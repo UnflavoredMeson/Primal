@@ -1,0 +1,6 @@
+# Copyright (c) 2026 Charles Smith
+# Distributed under the MIT license. See the LICENSE file in the project root for more information.
+
+# Commits that only reformat or rename, skipped by `git blame`.
+# One full commit hash per line, with a comment line above it saying what the commit did.
+# Turn it on in each clone: git config blame.ignoreRevsFile .git-blame-ignore-revs

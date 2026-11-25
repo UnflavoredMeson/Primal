@@ -1,0 +1,48 @@
+# Copyright (c) 2026 Charles Smith
+# Distributed under the MIT license. See the LICENSE file in the project root for more information.
+
+UseTab: Never
+IndentWidth: 4
+BreakBeforeBraces: Allman
+AllowShortIfStatementsOnASingleLine: false
+NamespaceIndentation: None
+FixNamespaceComments: false
+AllowAllConstructorInitializersOnNextLine: true
+BreakConstructorInitializers: BeforeComma
+AllowShortBlocksOnASingleLine: Never
+AlignTrailingComments: true
+ColumnLimit: 120
+AllowShortFunctionsOnASingleLine: None
+BinPackArguments: false
+BinPackParameters: false
+AlignAfterOpenBracket: AlwaysBreak
+IndentCaseLabels: true
+AllowAllParametersOfDeclarationOnNextLine: false
+PenaltyBreakBeforeFirstCallParameter: 80
+PenaltyReturnTypeOnItsOwnLine: 1000
+ExperimentalAutoDetectBinPacking: false
+PointerAlignment: Right
+AlwaysBreakTemplateDeclarations: Yes
+AllowShortCaseLabelsOnASingleLine: true
+IndentExternBlock: NoIndent
+InsertNewlineAtEOF: true
+
+# Includes are sorted and grouped: the file's own header, project headers ("..."), system and third-party headers
+# (<x.h>, <dir/x.h>), then the C++ standard library (<x>). The headers are self-contained, so the order doesn't
+# matter to the compiler (checked by the header_check target and Tools/check_include_cycles.py).
+SortIncludes: CaseSensitive
+IncludeBlocks: Regroup
+IncludeCategories:
+  # A reflected header's generated header must be its last include.
+  - Regex: '\.generated\.h"$'
+    Priority: 4
+  - Regex: '^"'
+    Priority: 1
+  - Regex: '^<[a-z_]+>$'
+    Priority: 3
+  - Regex: '^<'
+    Priority: 2
+# Braces on every if/else/for/while/do body, even single statements.
+# One-line `if (x) { return; }` is not available: AllowShortBlocksOnASingleLine: Always would collapse every short
+# block (and an inline member's body onto its own line as `{ return _x; }`), and clang-format has no "leave as is".
+InsertBraces: true

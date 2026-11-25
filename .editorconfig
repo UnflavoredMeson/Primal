@@ -1,0 +1,31 @@
+# Copyright (c) 2026 Charles Smith
+# Distributed under the MIT license. See the LICENSE file in the project root for more information.
+
+# top-most EditorConfig file
+root = true
+
+# Unix-style newlines with a newline ending every file
+[*]
+end_of_line = lf
+insert_final_newline = true
+
+[*.{c++,cc,cpp,cxx,h,h++,hh,hpp,hxx,inl,ipp,tlh,tli,lua}]
+charset = utf-8
+indent_style = space
+indent_size = 4
+
+[{CMakeLists.txt,*.cmake,*.rst}]
+indent_size = 2
+indent_style = space
+
+# Tab indentation (no size specified)
+[Makefile]
+indent_style = tab
+
+[*.cs]
+charset = utf-8
+indent_style = space
+indent_size = 4
+
+# Braces on every if/else/for/foreach/while body, even a one-line one.
+csharp_prefer_braces = true:warning
