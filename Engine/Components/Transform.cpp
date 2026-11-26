@@ -5,30 +5,19 @@
 namespace primal::transform {
 namespace {
 
-#ifdef _MSC_VER
-#pragma warning(push)
-#pragma warning(disable:4201)
-#endif
-// C4201: nonstandard extension used: nameless struct/union
+// The three axes are kept as separate vectors; GCC rejects an anonymous struct of XMFLOAT3s (they
+// have constructors) in a union with the matrix, so the matrix is built when it's needed.
 struct local_frame
 {
-    union {
-        struct {
-            math::v3 right;
-            math::v3 up;
-            math::v3 front;
-        };
-        math::m3x3 frame;
-    };
+    math::v3 right{ 1.f, 0.f, 0.f };
+    math::v3 up{ 0.f, 1.f, 0.f };
+    math::v3 front{ 0.f, 0.f, 1.f };
 
-    local_frame()
-        : right{ 1.f, 0.f, 0.f }, up{ 0.f, 1.f, 0.f }, front{ 0.f, 0.f, 1.f }
-    {}
+    [[nodiscard]] constexpr auto matrix() const -> math::m3x3
+    {
+        return math::m3x3{ right.x, right.y, right.z, up.x, up.y, up.z, front.x, front.y, front.z };
+    }
 };
-
-#ifdef _MSC_VER
-#pragma warning(pop)
-#endif
 
 utl::vector<math::m4x4>     to_world;
 utl::vector<math::m4x4>     inv_world;
@@ -264,7 +253,7 @@ math::m3x3
 component::local_frame() const
 {
     assert(is_valid());
-    return local_frames[id::index(_id)].frame;
+    return local_frames[id::index(_id)].matrix();
 }
 
 DirectX::XMVECTOR
@@ -273,7 +262,8 @@ component::calculate_local_position(math::v3 delta) const
     assert(is_valid());
     const id::id_type index{ id::index(_id) };
     using namespace DirectX;
-    XMMATRIX frame{ XMLoadFloat3x3(&local_frames[index].frame) };
+    const math::m3x3 local_frame_matrix{ local_frames[index].matrix() };
+    XMMATRIX frame{ XMLoadFloat3x3(&local_frame_matrix) };
     XMVECTOR l_pos{ XMLoadFloat3(&delta) };
     l_pos = XMVector3Transform(l_pos, frame);
     XMVECTOR w_pos{ XMLoadFloat3(&positions[index]) };

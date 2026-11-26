@@ -35,9 +35,9 @@ typedef struct compiled_shader
 {
     static constexpr u32 hash_length{ 16 };
     constexpr u64 byte_code_size() const { return _byte_code_size; }
-    constexpr const u8 *const hash() const { return &_hash[0]; }
-    constexpr const u8 *const byte_code() const { return &_byte_code; }
-    constexpr const u64 buffer_size() const { return sizeof(_byte_code_size) + hash_length + _byte_code_size; }
+    constexpr const u8 *hash() const { return &_hash[0]; }
+    constexpr const u8 *byte_code() const { return &_byte_code; }
+    constexpr u64 buffer_size() const { return sizeof(_byte_code_size) + hash_length + _byte_code_size; }
     constexpr static u64 buffer_size(u64 size) { return sizeof(_byte_code_size) + hash_length + size; }
 private:
     u64         _byte_code_size;
