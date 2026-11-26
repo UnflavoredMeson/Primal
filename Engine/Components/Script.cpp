@@ -59,7 +59,7 @@ exists(script_id id)
 #endif
 
 #if USE_TRANSFORM_CACHE_MAP
-transform::component_cache *const
+transform::component_cache *
 get_cache_ptr(const game_entity::entity *const entity)
 {
     assert(game_entity::is_alive((*entity).get_id()));
@@ -85,7 +85,7 @@ get_cache_ptr(const game_entity::entity *const entity)
     return &transform_cache[index];
 }
 #else
-transform::component_cache *const
+transform::component_cache *
 get_cache_ptr(const game_entity::entity *const entity)
 {
     assert(game_entity::is_alive((*entity).get_id()));

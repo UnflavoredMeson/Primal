@@ -2,6 +2,8 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 
+#include "PlatformDetection.h"
+
 #ifdef _WIN64
 #pragma warning(disable: 4530) // disable exception warning
 #endif

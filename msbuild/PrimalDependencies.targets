@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026 Charles Smith
+  Distributed under the MIT license. See the LICENSE file in the project root for more information.
+
+  Third-party dependencies for the MSBuild build. Each one is downloaded once into build/_deps/msbuild/, its
+  SHA-256 checked, and unpacked there. Keep the versions and hashes the same as in cmake/PrimalDependencies.cmake.
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <PrimalDepsDir>$(MSBuildThisFileDirectory)..\build\_deps\msbuild\</PrimalDepsDir>
+
+    <PrimalDirectXMathVersion>jun2026</PrimalDirectXMathVersion>
+    <PrimalDirectXMathUrl>https://github.com/microsoft/DirectXMath/archive/refs/tags/$(PrimalDirectXMathVersion).zip</PrimalDirectXMathUrl>
+    <PrimalDirectXMathSha256>d1595ddbb53583485126968465a7a6a770c8280c4519ba5d7a69af34a9ab4fe6</PrimalDirectXMathSha256>
+    <PrimalDirectXMathArchive>$(PrimalDepsDir)DirectXMath-$(PrimalDirectXMathVersion).zip</PrimalDirectXMathArchive>
+    <PrimalDirectXMathDir>$(PrimalDepsDir)DirectXMath-$(PrimalDirectXMathVersion)\</PrimalDirectXMathDir>
+    <PrimalDirectXMathStamp>$(PrimalDirectXMathDir).primal-sha256-$(PrimalDirectXMathSha256)</PrimalDirectXMathStamp>
+  </PropertyGroup>
+
+  <!-- The downloaded DirectXMath comes before the Windows SDK's copy on the include path. -->
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(PrimalDirectXMathDir)Inc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
+  <Target Name="PrimalFetchDirectXMath" BeforeTargets="PrepareForBuild" Condition="!Exists('$(PrimalDirectXMathStamp)')">
+    <DownloadFile SourceUrl="$(PrimalDirectXMathUrl)" DestinationFolder="$(PrimalDepsDir)" DestinationFileName="DirectXMath-$(PrimalDirectXMathVersion).zip" />
+    <GetFileHash Files="$(PrimalDirectXMathArchive)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimalDirectXMathHash" />
+    </GetFileHash>
+    <Delete Files="$(PrimalDirectXMathArchive)" Condition="'$(_PrimalDirectXMathHash)' != '$(PrimalDirectXMathSha256)'" />
+    <Error Condition="'$(_PrimalDirectXMathHash)' != '$(PrimalDirectXMathSha256)'" Text="DirectXMath $(PrimalDirectXMathVersion): SHA-256 is $(_PrimalDirectXMathHash), expected $(PrimalDirectXMathSha256)." />
+    <RemoveDir Directories="$(PrimalDirectXMathDir)" />
+    <Unzip SourceFiles="$(PrimalDirectXMathArchive)" DestinationFolder="$(PrimalDepsDir)" />
+    <Touch Files="$(PrimalDirectXMathStamp)" AlwaysCreate="true" />
+  </Target>
+</Project>

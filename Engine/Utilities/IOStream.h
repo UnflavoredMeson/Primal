@@ -39,8 +39,8 @@ public:
         _position += offset;
     }
 
-    [[nodiscard]] constexpr const u8 *const buffer_start() const { return _buffer; }
-    [[nodiscard]] constexpr const u8 *const position() const { return _position; }
+    [[nodiscard]] constexpr const u8 *buffer_start() const { return _buffer; }
+    [[nodiscard]] constexpr const u8 *position() const { return _position; }
     [[nodiscard]] constexpr size_t offset() const { return _position - _buffer; }
 private:
     const u8 *const _buffer;
@@ -91,9 +91,9 @@ public:
         _position += offset;
     }
 
-    [[nodiscard]] constexpr const u8 *const buffer_start() const { return _buffer; }
-    [[nodiscard]] constexpr const u8 *const buffer_end() const { return &_buffer[_buffer_size]; }
-    [[nodiscard]] constexpr const u8 *const position() const { return _position; }
+    [[nodiscard]] constexpr const u8 *buffer_start() const { return _buffer; }
+    [[nodiscard]] constexpr const u8 *buffer_end() const { return &_buffer[_buffer_size]; }
+    [[nodiscard]] constexpr const u8 *position() const { return _position; }
     [[nodiscard]] constexpr size_t offset() const { return _position - _buffer; }
 private:
     u8 *const   _buffer;

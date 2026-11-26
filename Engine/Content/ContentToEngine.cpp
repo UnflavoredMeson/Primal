@@ -11,18 +11,19 @@ class geometry_hierarchy_stream
 {
 public:
     DISABLE_COPY_AND_MOVE(geometry_hierarchy_stream);
-    explicit geometry_hierarchy_stream(u8 *const buffer, u32 lods = u32_invalid_id)
+    // Reads an existing hierarchy.
+    explicit geometry_hierarchy_stream(u8 *const buffer)
     {
-        assert(buffer && lods);
-        if (lods != u32_invalid_id)
-        {
-            *((u32*)buffer) = lods;
-        }
+        assert(buffer);
+        set_pointers(buffer, *reinterpret_cast<const u32*>(buffer));
+    }
 
-        _lod_count = *((u32*)buffer);
-        _thresholds = (f32*)(&buffer[sizeof(u32)]);
-        _lod_offsets = (lod_offset*)(&_thresholds[_lod_count]);
-        _gpu_ids = (id::id_type*)(&_lod_offsets[_lod_count]);
+    // Starts a new hierarchy with the given number of LODs.
+    geometry_hierarchy_stream(u8 *const buffer, const u32 lods)
+    {
+        assert(buffer && lods && lods != u32_invalid_id);
+        *reinterpret_cast<u32*>(buffer) = lods;
+        set_pointers(buffer, lods);
     }
 
     constexpr void gpu_ids(u32 lod, id::id_type*& ids, u32& id_count)
@@ -51,20 +52,24 @@ public:
     [[nodiscard]] constexpr id::id_type* gpu_ids() const { return _gpu_ids; }
 
 private:
+    void set_pointers(u8 *const buffer, const u32 lods)
+    {
+        _lod_count = lods;
+        _thresholds = reinterpret_cast<f32*>(&buffer[sizeof(u32)]);
+        _lod_offsets = reinterpret_cast<lod_offset*>(&_thresholds[_lod_count]);
+        _gpu_ids = reinterpret_cast<id::id_type*>(&_lod_offsets[_lod_count]);
+    }
+
     f32*            _thresholds;
     lod_offset*     _lod_offsets;
     id::id_type*    _gpu_ids;
     u32             _lod_count;
 };
 
-// NOTE: This is needed to maintain compatibility with STL vector.
+// NOTE: free_list relocates its items bitwise, which breaks std::unordered_map in libstdc++
+//       (it can point into itself). Keeping the map on the heap makes the item relocatable.
 struct noexcept_map {
-    std::unordered_map<u32, std::unique_ptr<u8[]>> map;
-    noexcept_map() = default;
-    noexcept_map(const noexcept_map&) = default;
-    noexcept_map(noexcept_map&&) noexcept = default;
-    noexcept_map& operator=(const noexcept_map&) = default;
-    noexcept_map& operator=(noexcept_map&&) noexcept = default;
+    std::unique_ptr<std::unordered_map<u32, std::unique_ptr<u8[]>>> map{ std::make_unique<std::unordered_map<u32, std::unique_ptr<u8[]>>>() };
 };
 
 // This constant indicates that an element in geometry_hierarchies is not a pointer, but a gpu_id
@@ -80,12 +85,12 @@ u32
 get_geometry_hierarchy_buffer_size(const void *const data)
 {
     assert(data);
-    utl::blob_stream_reader blob{ (const u8 *const)data };
+    utl::blob_stream_reader blob{ static_cast<const u8 *>(data) };
     const u32 lod_count{ blob.read<u32>() };
     assert(lod_count);
     blob.skip(sizeof(f32) * lod_count); // skip thresholds
     // add size of  lod_count, thresholds and lod offsets to the size of hierarchy.
-    u32 size{ sizeof(u32) + (sizeof(f32) + sizeof(lod_offset)) * lod_count };
+    u32 size{ static_cast<u32>(sizeof(u32) + (sizeof(f32) + sizeof(lod_offset)) * lod_count) };
 
     u32 mesh_count{ 0 };
     for (u32 lod_idx{ 0 }; lod_idx < lod_count; ++lod_idx)
@@ -105,9 +110,9 @@ create_mesh_hierarchy(const void *const data)
 {
     assert(data);
     const u32 size{ get_geometry_hierarchy_buffer_size(data) };
-    u8 *const hierarchy_buffer{ (u8 *const)malloc(size) };
+    u8 *const hierarchy_buffer{ static_cast<u8 *>(std::malloc(size)) };
 
-    utl::blob_stream_reader blob{ (const u8 *const)data };
+    utl::blob_stream_reader blob{ static_cast<const u8 *>(data) };
     const u32 lod_count{ blob.read<u32>() };
     assert(lod_count);
     geometry_hierarchy_stream stream{ hierarchy_buffer, lod_count };
@@ -152,7 +157,7 @@ id::id_type
 create_single_submesh(const void *const data)
 {
     assert(data);
-    utl::blob_stream_reader blob{ (const u8 *const)data };
+    utl::blob_stream_reader blob{ static_cast<const u8 *>(data) };
     // skip lod_count, lod_threshold, submesh_count
     blob.skip(sizeof(u32) + sizeof(f32) + sizeof(u32));
     id::id_type gpu_id{ id::invalid_id };
@@ -162,7 +167,7 @@ create_single_submesh(const void *const data)
     // create a fake pointer and put it in the geometry_hierarchies.
     static_assert(sizeof(uintptr_t) > sizeof(id::id_type));
     constexpr u8 shift_bits{ (sizeof(uintptr_t) - sizeof(id::id_type)) << 3 };
-    u8 *const fake_pointer{ (u8 *const)((((uintptr_t)gpu_id) << shift_bits) | single_mesh_marker) };
+    u8 *const fake_pointer{ reinterpret_cast<u8 *>((static_cast<uintptr_t>(gpu_id) << shift_bits) | single_mesh_marker) };
     std::lock_guard lock{ geometry_mutex };
     return geometry_hierarchies.add(fake_pointer);
 }
@@ -173,7 +178,7 @@ bool
 is_single_mesh(const void *const data)
 {
     assert(data);
-    utl::blob_stream_reader blob{ (const u8 *const)data };
+    utl::blob_stream_reader blob{ static_cast<const u8 *>(data) };
     const u32 lod_count{ blob.read<u32>() };
     assert(lod_count);
     if (lod_count > 1) return false;
@@ -272,7 +277,7 @@ destroy_geometry_resource(id::id_type id)
 create_material_resource(const void *const data)
 {
     assert(data);
-    return graphics::add_material(*(const graphics::material_init_info *const)data);
+    return graphics::add_material(*static_cast<const graphics::material_init_info *>(data));
 }
 
 void
@@ -293,7 +298,7 @@ destroy_material_resource(id::id_type id)
 create_texture_resource(const void *const data)
 {
     assert(data);
-    return graphics::add_texture((const u8 *const)data);
+    return graphics::add_texture(static_cast<const u8 *>(data));
 }
 
 void
@@ -318,6 +323,8 @@ create_resource(const void *const data, asset_type::type type)
     case asset_type::mesh:	id = create_geometry_resource(data); break;
     case asset_type::skeleton: break;
     case asset_type::texture: id = create_texture_resource(data); break;
+    case asset_type::unknown:
+    case asset_type::count: break;
     }
 
     assert(id::is_valid(id));
@@ -352,11 +359,11 @@ add_shader_group(const u8 *const * shaders, u32 num_shaders, const u32 *const ke
     for (u32 i{ 0 }; i < num_shaders; ++i)
     {
         assert(shaders[i]);
-        const compiled_shader_ptr shader_ptr{ (const compiled_shader_ptr)shaders[i] };
+        const compiled_shader_ptr shader_ptr{ reinterpret_cast<compiled_shader_ptr>(shaders[i]) };
         const u64 size{ shader_ptr->buffer_size() };
         std::unique_ptr<u8[]> shader{ std::make_unique<u8[]>(size) };
         memcpy(shader.get(), shaders[i], size);
-        group.map[keys[i]] = std::move(shader);
+        (*group.map)[keys[i]] = std::move(shader);
     }
     std::lock_guard lock{ shader_mutex };
     return shader_groups.add(std::move(group));
@@ -368,7 +375,7 @@ remove_shader_group(id::id_type id)
     std::lock_guard lock{ shader_mutex };
     assert(id::is_valid(id));
 
-    shader_groups[id].map.clear();
+    shader_groups[id].map->clear();
     shader_groups.remove(id);
 }
 
@@ -378,11 +385,11 @@ get_shader(id::id_type id, u32 shader_key)
     std::lock_guard lock{ shader_mutex };
     assert(id::is_valid(id));
 
-    for (const auto& [key, value] : shader_groups[id].map)
+    for (const auto& [key, value] : *shader_groups[id].map)
     {
         if (key == shader_key)
         {
-            return (const compiled_shader_ptr)value.get();
+            return reinterpret_cast<compiled_shader_ptr>(value.get());
         }
     }
 

@@ -2,6 +2,9 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "CommonHeaders.h"
+#include <cstdlib>
+#include <cstring>
+#include <type_traits>
 
 namespace primal::utl {
 
@@ -13,6 +16,14 @@ template<typename T, bool destruct = true>
 class vector
 {
 public:
+    // Items are relocated (when growing or erasing) with realloc()/memcpy() unless that would break
+    // them: types that aren't trivially copyable but have a move constructor are move-constructed
+    // instead. E.g. std::string/std::wstring and std::unordered_map in libstdc++ hold pointers into
+    // themselves; MSVC's happen to survive a byte copy. Types that can't be moved (DISABLE_MOVE)
+    // keep the bitwise relocation the engine relies on, and so does vector<T, false> (used by
+    // free_list), whose storage may contain destroyed items.
+    static constexpr bool relocate_with_move{ destruct && !std::is_trivially_copyable_v<T> && std::is_move_constructible_v<T> };
+
     // Default constructor. Doesn't allocate memory.
     constexpr vector() = default;
 
@@ -167,27 +178,46 @@ public:
     {
         if (new_capacity > _capacity)
         {
-            // NOTE: realoc() will automatically copy the data in the buffer
-            //       if a new region of memory is allocated.
-            void* new_buffer{ realloc(_data, new_capacity * sizeof(T)) };
-            assert(new_buffer);
-            if (new_buffer)
+            if constexpr (relocate_with_move)
             {
-                _data = static_cast<T*>(new_buffer);
-                _capacity = new_capacity;
+                T *const new_buffer{ static_cast<T*>(std::malloc(new_capacity * sizeof(T))) };
+                assert(new_buffer);
+                if (new_buffer)
+                {
+                    for (u64 i{ 0 }; i < _size; ++i)
+                    {
+                        new (std::addressof(new_buffer[i])) T(std::move(_data[i]));
+                        _data[i].~T();
+                    }
+                    std::free(_data);
+                    _data = new_buffer;
+                    _capacity = new_capacity;
+                }
+            }
+            else
+            {
+                // NOTE: realoc() will automatically copy the data in the buffer
+                //       if a new region of memory is allocated.
+                void* new_buffer{ std::realloc(static_cast<void*>(_data), new_capacity * sizeof(T)) };
+                assert(new_buffer);
+                if (new_buffer)
+                {
+                    _data = static_cast<T*>(new_buffer);
+                    _capacity = new_capacity;
+                }
             }
         }
     }
 
     // Removes the item at specified index.
-    constexpr T *const erase(u64 index)
+    constexpr T *erase(u64 index)
     {
         assert(_data && index < _size);
         return erase(std::addressof(_data[index]));
     }
 
     // Removes the item at specified location.
-    constexpr T *const erase(T *const item)
+    constexpr T *erase(T *const item)
     {
         assert(_data && item >= std::addressof(_data[0]) &&
                item < std::addressof(_data[_size]));
@@ -195,21 +225,32 @@ public:
         --_size;
         if (item < std::addressof(_data[_size]))
         {
-            memcpy(item, item + 1, (std::addressof(_data[_size]) - item) * sizeof(T));
+            if constexpr (relocate_with_move)
+            {
+                for (T* at{ item }; at < std::addressof(_data[_size]); ++at)
+                {
+                    new (at) T(std::move(*(at + 1)));
+                    (at + 1)->~T();
+                }
+            }
+            else
+            {
+                std::memmove(item, item + 1, (std::addressof(_data[_size]) - item) * sizeof(T));
+            }
         }
 
         return item;
     }
 
     // Same as erase() but faster because it just copies the last item.
-    constexpr T *const erase_unordered(u64 index)
+    constexpr T *erase_unordered(u64 index)
     {
         assert(_data && index < _size);
         return erase_unordered(std::addressof(_data[index]));
     }
 
     // Same as erase() but faster because it just copies the last item.
-    constexpr T *const erase_unordered(T *const item)
+    constexpr T *erase_unordered(T *const item)
     {
         assert(_data && item >= std::addressof(_data[0]) &&
                item < std::addressof(_data[_size]));
@@ -217,7 +258,15 @@ public:
         --_size;
         if (item < std::addressof(_data[_size]))
         {
-            memcpy(item, std::addressof(_data[_size]), sizeof(T));
+            if constexpr (relocate_with_move)
+            {
+                new (item) T(std::move(_data[_size]));
+                _data[_size].~T();
+            }
+            else
+            {
+                std::memcpy(item, std::addressof(_data[_size]), sizeof(T));
+            }
         }
 
         return item;
@@ -251,7 +300,7 @@ public:
     }
 
     // Pointer to the start of data. Might be null.
-    [[nodiscard]] constexpr T *const data() const
+    [[nodiscard]] constexpr T *data() const
     {
         return _data;
     }
