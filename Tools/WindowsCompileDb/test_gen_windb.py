@@ -22,6 +22,7 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
                 "Engine/ThirdParty/Dependency.h",
                 "ContentTools/FbxImporter.h",
                 "Engine/Platform/IncludeWindowCpp.h",
+                "UnitTests/UnitTests.h",
                 "Engine/Unsupported.hpp",
                 "Other/Outside.h",
             ):
@@ -45,14 +46,14 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
 
             self.assertEqual(result, 0)
             databases = sorted(output.glob("*/compile_commands.json"))
-            self.assertEqual(len(databases), 11)
+            self.assertEqual(len(databases), 13)
             database_names = json.loads((output / "databases.json").read_text(encoding="utf-8"))
             self.assertEqual(set(database_names), {database.parent.name for database in databases})
             self.assertIn("headers", database_names)
             entries = [(database, json.loads(database.read_text(encoding="utf-8"))) for database in databases]
             self.assertEqual(
                 sum(len(items) for database, items in entries if database.parent.name != "headers"),
-                136,
+                144,
             )
 
             for _, items in entries:
@@ -102,6 +103,15 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
                 (output / "contenttools-debugeditor" / "compile_commands.json").read_text(encoding="utf-8")
             )[0]["arguments"]
             self.assertIn(f"-I{xwin / 'contenttools-inc'}", contenttools)
+
+            unittests_debug = json.loads(
+                (output / "unittests-debug" / "compile_commands.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(len(unittests_debug), 4)
+            for entry in unittests_debug:
+                self.assertIn("/D_DEBUG", entry["arguments"])
+                self.assertIn("/D_CONSOLE", entry["arguments"])
+                self.assertIn(f"-I{REPO / 'build' / 'linux-debug' / '_deps' / 'doctest-src'}", entry["arguments"])
 
 
 if __name__ == "__main__":

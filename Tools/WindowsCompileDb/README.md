@@ -13,8 +13,9 @@
   - `vk-include`, `directxtex`, and `contenttools-inc`
 - `contenttools-inc` must include the FBX SDK headers used by `ContentTools/FbxImporter.cpp`. The Windows-only FBX SDK include path in the project file is mapped to this supplied directory; no machine-specific absolute path is committed.
 - The DirectXMath include path from `msbuild/PrimalDependencies.targets` (normally populated by the MSBuild dependency setup).
+- Configure the Linux CMake build so doctest is downloaded to `build/linux-debug/_deps/doctest-src` for the `UnitTests` databases.
 
-The D3D12 and DXC package identifiers are read from the project imports. The generator expands project/configuration include directories, preprocessor definitions, and the shared MSBuild dependency target, then adds the relevant xwin-provided headers. `Engine` gets Debug, DebugEditor, Release, and ReleaseEditor databases; the other projects get only configurations present in their project files. Each configuration remains separate because its definitions and compile options can differ. The `headers` database compiles `.h` files under `Engine`, `EngineDLL`, `EngineTest`, and `ContentTools` with editor definitions and all tests disabled; third-party headers, `MikkTSpace`, `FbxImporter.h`, and `IncludeWindowCpp.h` are excluded.
+The D3D12 and DXC package identifiers are read from the project imports. The generator expands project/configuration include directories, preprocessor definitions, and the shared MSBuild dependency target, then adds the relevant xwin-provided headers. `Engine` gets Debug, DebugEditor, Release, and ReleaseEditor databases; the other projects get only configurations present in their project files. Each configuration remains separate because its definitions and compile options can differ. `UnitTests` uses the doctest headers from the Linux CMake download. The `headers` database compiles `.h` files under `Engine`, `EngineDLL`, `EngineTest`, and `ContentTools` with editor definitions and all tests disabled; third-party headers, `MikkTSpace`, `FbxImporter.h`, and `IncludeWindowCpp.h` are excluded.
 
 ## Generate
 
