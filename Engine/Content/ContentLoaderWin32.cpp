@@ -170,6 +170,8 @@ void unload_game()
     {
         game_entity::remove(entity.get_id());
     }
+    // NOTE: without this, the next unload_game() would remove the same entities again.
+    entities.clear();
 }
 
 bool load_engine_shaders(std::unique_ptr<u8[]> &shaders, u64 &size)

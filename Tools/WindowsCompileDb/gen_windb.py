@@ -19,8 +19,9 @@ PROJECTS = {
     "EngineDLL": Path("EngineDLL/EngineDLL.vcxproj"),
     "EngineTest": Path("EngineTest/EngineTest.vcxproj"),
     "ContentTools": Path("ContentTools/ContentTools.vcxproj"),
+    "UnitTests": Path("UnitTests/UnitTests.vcxproj"),
 }
-HEADER_ROOTS = tuple(PROJECTS)
+HEADER_ROOTS = ("Engine", "EngineDLL", "EngineTest", "ContentTools")
 HEADER_EXCLUDE_PATTERN = re.compile(r"ThirdParty/|MikkTSpace/|FbxImporter\.h$|IncludeWindowCpp\.h$")
 TEST_NAMES = ("ENTITY_COMPONENTS", "WINDOW", "RENDERER")
 CLANG_CL_FLAGS = [
@@ -241,6 +242,8 @@ def project_extra_includes(
         extras.extend([repo / "EngineDLL", repo / "ContentTools"])
     if project_name == "ContentTools":
         extras.extend([xwin / "directxtex", xwin / "contenttools-inc"])
+    if project_name == "UnitTests":
+        extras.append(repo / "build" / "linux-debug" / "_deps" / "doctest-src")
     return extras
 
 

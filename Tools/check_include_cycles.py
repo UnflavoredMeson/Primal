@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 
-SOURCE_ROOTS = ("Engine", "EngineDLL", "EngineTest", "ContentTools")
+SOURCE_ROOTS = ("Engine", "EngineDLL", "EngineTest", "UnitTests", "ContentTools")
 SOURCE_EXTENSIONS = {".h", ".cpp", ".hlsli"}
 PROJECT_INCLUDE_DIRS = {
     "Engine": (Path("Engine"), Path("Engine/Common")),

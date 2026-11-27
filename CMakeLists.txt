@@ -38,5 +38,9 @@ include(PrimalBuildSettings)
 add_subdirectory(Engine)
 add_subdirectory(EngineTest)
 
+# The automated tests (doctest), also registered with CTest.
+enable_testing()
+add_subdirectory(UnitTests)
+
 # Self-contained header check (target header_check, not built by default).
 include(PrimalHeaderCheck)
