@@ -22,14 +22,16 @@
 #include <Windows.h>
 
 // TODO: duplicate!
-std::filesystem::path
-set_current_directory_to_executable_path()
+std::filesystem::path set_current_directory_to_executable_path()
 {
     // set the working directory to the executable path
     wchar_t path[MAX_PATH];
-    const uint32_t length{ GetModuleFileName(0, &path[0], MAX_PATH) };
-    if (!length || GetLastError() == ERROR_INSUFFICIENT_BUFFER) return {};
-    std::filesystem::path p{ path };
+    const uint32_t length{GetModuleFileName(0, &path[0], MAX_PATH)};
+    if (!length || GetLastError() == ERROR_INSUFFICIENT_BUFFER)
+    {
+        return {};
+    }
+    std::filesystem::path p{path};
     std::filesystem::current_path(p.parent_path());
     return std::filesystem::current_path();
 }
@@ -47,7 +49,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int)
     if (test.initialize())
     {
         MSG msg{};
-        bool is_running{ true };
+        bool is_running{true};
         while (is_running)
         {
             while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE))
@@ -67,28 +69,33 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int)
 #elif PRIMAL_PLATFORM_LINUX
 
 // TODO: duplicate!
-std::filesystem::path
-set_current_directory_to_executable_path()
+auto set_current_directory_to_executable_path() -> std::filesystem::path
 {
     // set the working directory to the executable path
     std::error_code ec;
-    const std::filesystem::path p{ std::filesystem::read_symlink("/proc/self/exe", ec) };
-    if (ec) return {};
+    const std::filesystem::path p{std::filesystem::read_symlink("/proc/self/exe", ec)};
+    if (ec)
+    {
+        return {};
+    }
     std::filesystem::current_path(p.parent_path(), ec);
-    if (ec) return {};
+    if (ec)
+    {
+        return {};
+    }
     return std::filesystem::current_path();
 }
 
 // NOTE: there is no _CrtSetDbgFlag on Linux. For leak checking, configure with
 //       -DPRIMAL_ENABLE_SANITIZERS=ON (AddressSanitizer includes LeakSanitizer).
-int main()
+auto main() -> int
 {
     set_current_directory_to_executable_path();
-    engine_test test{};
+    EngineTest test{};
 
     if (test.initialize())
     {
-        //TODO: replace with the platform event pump once the platform layer is ported
+        // TODO: replace with the platform event pump once the platform layer is ported
         test.run();
     }
 

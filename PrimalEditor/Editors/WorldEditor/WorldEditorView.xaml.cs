@@ -1,4 +1,4 @@
-﻿// Copyright (c) Arash Khatami
+// Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 using PrimalEditor.Components;
 using PrimalEditor.Content;
@@ -26,7 +26,7 @@ partial class WorldEditorView : UserControl
     }
 
     private void OnWorldEditorDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
-    {        
+    {
         if (DataContext is Project vm)
         {
             var index = LightSet.LightSets.IndexOf(vm.ActiveScene.LightSetKey);
@@ -137,7 +137,7 @@ partial class WorldEditorView : UserControl
         var lightSetKey = (sender as ComboBox).SelectedItem as string;
 
         var key = LightSet.GetKey(lightSetKey);
-        if(key == LightSet.InvalidKey)
+        if (key == LightSet.InvalidKey)
         {
             key = LightSet.AddLightSet(lightSetKey, true);
         }

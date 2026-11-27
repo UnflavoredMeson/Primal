@@ -1,4 +1,4 @@
-﻿// Copyright (c) Arash Khatami
+// Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 using PrimalEditor.Components;
 using PrimalEditor.Content;
@@ -26,7 +26,7 @@ namespace PrimalEditor.EngineAPIStructs
         ShaderCompilation,
         [Description("Graphics module initialization failed")]
         Graphics,
-    }    
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     class TransformComponent

@@ -3,28 +3,39 @@
 #pragma once
 #include "CommonHeaders.h"
 
-namespace primal::platform {
-
-DEFINE_TYPED_ID(window_id);
-
-class window
+namespace primal::platform
 {
-public:
-    constexpr explicit window(window_id id) : _id{ id } {}
-    constexpr window() = default;
-    constexpr window_id get_id() const { return _id; }
-    constexpr bool is_valid() const { return id::is_valid(_id); }
+
+DEFINE_TYPED_ID(WindowId);
+
+class Window
+{
+  public:
+    constexpr explicit Window(WindowId id)
+        : _id{id}
+    {
+    }
+    constexpr Window() = default;
+    constexpr auto get_id() const -> WindowId
+    {
+        return _id;
+    }
+    constexpr auto is_valid() const -> bool
+    {
+        return id::is_valid(_id);
+    }
 
     void set_fullscreen(bool is_fullscreen) const;
-    bool is_fullscreen() const;
-    void* handle() const;
-    void set_caption(const wchar_t* caption) const;
-    math::u32v4 size() const;
+    auto is_fullscreen() const -> bool;
+    auto handle() const -> void *;
+    void set_caption(const wchar_t *caption) const;
+    auto size() const -> math::u32v4;
     void resize(u32 width, u32 height) const;
-    u32 width() const;
-    u32 height() const;
-    bool is_closed() const;
-private:
-    window_id _id{ id::invalid_id };
+    auto width() const -> u32;
+    auto height() const -> u32;
+    auto is_closed() const -> bool;
+
+  private:
+    WindowId _id{id::invalid_id};
 };
 }

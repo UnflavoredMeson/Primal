@@ -3,23 +3,33 @@
 #pragma once
 #include "CommonHeaders.h"
 
-namespace primal::graphics {
-
-DEFINE_TYPED_ID(camera_id);
-
-class camera
+namespace primal::graphics
 {
-public:
-    enum type : u32
+
+DEFINE_TYPED_ID(CameraId);
+
+class Camera
+{
+  public:
+    enum Type : u32
     {
         perspective,
         orthographic
     };
 
-    constexpr explicit camera(camera_id id) : _id{ id } {}
-    constexpr camera() = default;
-    constexpr camera_id get_id() const { return _id; }
-    constexpr bool is_valid() const { return id::is_valid(_id); }
+    constexpr explicit Camera(CameraId id)
+        : _id{id}
+    {
+    }
+    constexpr Camera() = default;
+    constexpr auto get_id() const -> CameraId
+    {
+        return _id;
+    }
+    constexpr auto is_valid() const -> bool
+    {
+        return id::is_valid(_id);
+    }
 
     void up(math::v3 up) const;
     void field_of_view(f32 fov) const;
@@ -28,22 +38,22 @@ public:
     void view_height(f32 height) const;
     void range(f32 near_z, f32 far_z) const;
 
-    math::m4x4 view() const;
-    math::m4x4 projection() const;
-    math::m4x4 inverse_projection() const;
-    math::m4x4 view_projection() const;
-    math::m4x4 inverse_view_projection() const;
-    math::v3 up() const;
-    f32 near_z() const;
-    f32 far_z() const;
-    f32 field_of_view() const;
-    f32 aspect_ratio() const;
-    f32 view_width() const;
-    f32 view_height() const;
-    type projection_type() const;
-    id::id_type entity_id() const;
+    auto view() const -> math::m4x4;
+    auto projection() const -> math::m4x4;
+    auto inverse_projection() const -> math::m4x4;
+    auto view_projection() const -> math::m4x4;
+    auto inverse_view_projection() const -> math::m4x4;
+    auto up() const -> math::v3;
+    auto near_z() const -> f32;
+    auto far_z() const -> f32;
+    auto field_of_view() const -> f32;
+    auto aspect_ratio() const -> f32;
+    auto view_width() const -> f32;
+    auto view_height() const -> f32;
+    auto projection_type() const -> Type;
+    auto entity_id() const -> id::id_type;
 
-private:
-    camera_id _id{ id::invalid_id };
+  private:
+    CameraId _id{id::invalid_id};
 };
 }

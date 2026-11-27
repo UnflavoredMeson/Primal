@@ -1,0 +1,392 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Charles Smith
+# Distributed under the MIT license. See the LICENSE file in the project root for more information.
+"""Generate clang-cl compile databases from the checked-in MSBuild projects."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+
+MSBUILD_NS = {"m": "http://schemas.microsoft.com/developer/msbuild/2003"}
+PROJECTS = {
+    "Engine": Path("Engine/Engine.vcxproj"),
+    "EngineDLL": Path("EngineDLL/EngineDLL.vcxproj"),
+    "EngineTest": Path("EngineTest/EngineTest.vcxproj"),
+    "ContentTools": Path("ContentTools/ContentTools.vcxproj"),
+}
+CLANG_CL_FLAGS = [
+    "clang-cl",
+    "--target=x86_64-pc-windows-msvc",
+    "/std:c++23preview",
+    "/W4",
+    "-Wno-unknown-pragmas",
+    "-Wno-microsoft-include",
+    "-Wno-c++11-narrowing",
+]
+
+
+class GenerationError(Exception):
+    """Raised when a project cannot be represented faithfully."""
+
+
+def local_name(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def condition_matches(condition: str | None, configuration: str, platform: str) -> bool:
+    if not condition:
+        return True
+    expected = f"'$(Configuration)|$(Platform)'=='{configuration}|{platform}'"
+    normalized = re.sub(r"\s+", "", condition).lower()
+    return normalized == re.sub(r"\s+", "", expected).lower()
+
+
+def split_msbuild_list(value: str | None) -> list[str]:
+    if not value:
+        return []
+    return [entry.strip() for entry in value.split(";") if entry.strip() and "%(" not in entry]
+
+
+def expand_properties(value: str, properties: dict[str, str]) -> str:
+    unresolved = set()
+
+    def replace(match: re.Match[str]) -> str:
+        name = match.group(1)
+        if name not in properties:
+            unresolved.add(name)
+            return match.group(0)
+        return properties[name]
+
+    expanded = re.sub(r"\$\(([^)]+)\)", replace, value)
+    if unresolved:
+        names = ", ".join(sorted(unresolved))
+        raise GenerationError(f"Unsupported MSBuild properties in '{value}': {names}")
+    return expanded
+
+
+def normalized_path(value: str, base: Path) -> Path:
+    value = value.strip().replace("\\", "/")
+    if re.match(r"^[A-Za-z]:/", value):
+        raise GenerationError(f"Unmapped Windows-only path: {value}")
+    path = Path(value)
+    if not path.is_absolute():
+        path = base / path
+    return Path(os.path.normpath(path))
+
+
+def resolve_source(repo: Path, project_dir: Path, include: str) -> Path:
+    relative = Path(include.replace("\\", "/"))
+    if relative.is_absolute():
+        candidate = relative
+    else:
+        candidate = project_dir / relative
+
+    parts = candidate.relative_to(repo).parts
+    resolved = repo
+    for part in parts:
+        if not resolved.is_dir():
+            raise GenerationError(f"Source path component is not a directory: {resolved}")
+        matches = [entry for entry in resolved.iterdir() if entry.name.casefold() == part.casefold()]
+        if len(matches) != 1:
+            raise GenerationError(f"Cannot resolve MSBuild source path '{include}' under {repo}")
+        resolved = matches[0]
+    if not resolved.is_file():
+        raise GenerationError(f"MSBuild source does not exist: {resolved}")
+    return resolved
+
+
+def get_configurations(root: ET.Element) -> list[tuple[str, str]]:
+    configurations = []
+    for item in root.findall("m:ItemGroup[@Label='ProjectConfigurations']/m:ProjectConfiguration", MSBUILD_NS):
+        include = item.get("Include", "")
+        config = item.findtext("m:Configuration", namespaces=MSBUILD_NS)
+        platform = item.findtext("m:Platform", namespaces=MSBUILD_NS)
+        if (not config or not platform) and "|" in include:
+            config, platform = include.split("|", 1)
+        if not config or not platform:
+            raise GenerationError(f"Invalid ProjectConfiguration entry: {include!r}")
+        configurations.append((config, platform))
+    if not configurations:
+        raise GenerationError("Project has no ProjectConfigurations")
+    return configurations
+
+
+def project_compile_items(root: ET.Element, configuration: str, platform: str) -> list[ET.Element]:
+    items = []
+    for item in root.findall(".//m:ClCompile", MSBUILD_NS):
+        if not item.get("Include") or Path(item.get("Include", "")).suffix.lower() != ".cpp":
+            continue
+        if condition_matches(item.get("Condition"), configuration, platform):
+            items.append(item)
+    return items
+
+
+def definition_values(
+    root: ET.Element, configuration: str, platform: str
+) -> tuple[list[str], list[str], list[str]]:
+    definitions: list[str] = []
+    includes: list[str] = []
+    options: list[str] = []
+    for group in root.findall("m:ItemDefinitionGroup", MSBUILD_NS):
+        if not condition_matches(group.get("Condition"), configuration, platform):
+            continue
+        for compile_settings in group.findall("m:ClCompile", MSBUILD_NS):
+            for entry in compile_settings.findall("m:PreprocessorDefinitions", MSBUILD_NS):
+                if condition_matches(entry.get("Condition"), configuration, platform):
+                    definitions.extend(split_msbuild_list(entry.text))
+            for entry in compile_settings.findall("m:AdditionalIncludeDirectories", MSBUILD_NS):
+                if condition_matches(entry.get("Condition"), configuration, platform):
+                    includes.extend(split_msbuild_list(entry.text))
+            for entry in compile_settings.findall("m:AdditionalOptions", MSBUILD_NS):
+                if condition_matches(entry.get("Condition"), configuration, platform) and entry.text:
+                    options.extend(entry.text.split())
+    return definitions, includes, options
+
+
+def shared_target_data(
+    project_file: Path, configuration: str, platform: str, repo: Path
+) -> tuple[dict[str, str], list[str]]:
+    properties: dict[str, str] = {
+        "SolutionDir": f"{repo}/",
+        "ProjectDir": f"{project_file.parent}/",
+        "MSBuildProjectDirectory": str(project_file.parent),
+        "Platform": platform,
+        "PlatformTarget": platform,
+        "Configuration": configuration,
+    }
+    includes: list[str] = []
+    for import_node in project_file_root(project_file).findall("m:Import", MSBUILD_NS):
+        import_value = import_node.get("Project", "")
+        if "$(" in import_value:
+            continue
+        target_path = normalized_path(import_value, project_file.parent)
+        if not target_path.is_file():
+            continue
+
+        target_root = ET.parse(target_path).getroot()
+        properties["MSBuildThisFileDirectory"] = f"{target_path.parent}/"
+        for group in target_root.findall("m:PropertyGroup", MSBUILD_NS):
+            if not condition_matches(group.get("Condition"), configuration, platform):
+                continue
+            for prop in group:
+                name = local_name(prop.tag)
+                if name in {"PrimalDepsDir", "PrimalDirectXMathVersion", "PrimalDirectXMathDir"} and prop.text:
+                    expanded = expand_properties(prop.text.strip(), properties)
+                    if name.endswith("Dir"):
+                        expanded = str(normalized_path(expanded, target_path.parent)) + "/"
+                    properties[name] = expanded
+
+        for group in target_root.findall("m:ItemDefinitionGroup", MSBUILD_NS):
+            if not condition_matches(group.get("Condition"), configuration, platform):
+                continue
+            for compile_settings in group.findall("m:ClCompile", MSBUILD_NS):
+                for entry in compile_settings.findall("m:AdditionalIncludeDirectories", MSBUILD_NS):
+                    if condition_matches(entry.get("Condition"), configuration, platform):
+                        includes.extend(split_msbuild_list(entry.text))
+    return properties, includes
+
+
+def project_file_root(project_file: Path) -> ET.Element:
+    return ET.parse(project_file).getroot()
+
+
+def package_directories(repo: Path, xwin: Path) -> dict[str, Path]:
+    packages = {}
+    for project_path in PROJECTS.values():
+        root = project_file_root(repo / project_path)
+        for import_node in root.findall("m:Import", MSBUILD_NS):
+            match = re.search(r"packages[\\/](Microsoft\.Direct3D\.[^\\/]+)[\\/]build[\\/]native", import_node.get("Project", ""), re.I)
+            if match:
+                package = match.group(1)
+                packages[package.split(".")[2]] = xwin / "packages" / package / "build" / "native" / "include"
+    return packages
+
+
+def project_extra_includes(
+    project_name: str, repo: Path, xwin: Path, packages: dict[str, Path]
+) -> list[Path]:
+    extras: list[Path] = []
+    if project_name in {"Engine", "EngineDLL", "EngineTest"}:
+        for package in ("D3D12", "DXC"):
+            if package in packages:
+                extras.append(packages[package])
+        extras.extend([xwin / "vk-include", repo / "Engine" / "ThirdParty" / "vma"])
+    if project_name == "EngineTest":
+        extras.extend([repo / "EngineDLL", repo / "ContentTools"])
+    if project_name == "ContentTools":
+        extras.extend([xwin / "directxtex", xwin / "contenttools-inc"])
+    return extras
+
+
+def expand_include(
+    include: str, properties: dict[str, str], project_dir: Path, xwin: Path
+) -> Path:
+    expanded = expand_properties(include, properties).strip().replace("\\", "/")
+    if re.match(r"^[A-Za-z]:/", expanded):
+        if "autodesk/fbx" in expanded.casefold():
+            return xwin / "contenttools-inc"
+        raise GenerationError(f"Cannot map Windows include path into xwin: {expanded}")
+    return normalized_path(expanded, project_dir)
+
+
+def per_file_values(
+    item: ET.Element, configuration: str, platform: str
+) -> tuple[list[str], list[str], list[str]]:
+    definitions: list[str] = []
+    includes: list[str] = []
+    options: list[str] = []
+    for entry in item:
+        if not condition_matches(entry.get("Condition"), configuration, platform):
+            continue
+        name = local_name(entry.tag)
+        if name == "PreprocessorDefinitions":
+            definitions.extend(split_msbuild_list(entry.text))
+        elif name == "AdditionalIncludeDirectories":
+            includes.extend(split_msbuild_list(entry.text))
+        elif name == "AdditionalOptions" and entry.text:
+            options.extend(entry.text.split())
+    return definitions, includes, options
+
+
+def project_flags(root: ET.Element, configuration: str, platform: str) -> list[str]:
+    flags = ["/EHsc"]
+    for group in root.findall("m:PropertyGroup", MSBUILD_NS):
+        if not condition_matches(group.get("Condition"), configuration, platform):
+            continue
+        character_set = group.findtext("m:CharacterSet", namespaces=MSBUILD_NS)
+        if character_set == "Unicode":
+            flags.extend(["/DUNICODE", "/D_UNICODE"])
+
+    for group in root.findall("m:ItemDefinitionGroup", MSBUILD_NS):
+        if not condition_matches(group.get("Condition"), configuration, platform):
+            continue
+        settings = group.find("m:ClCompile", MSBUILD_NS)
+        if settings is None:
+            continue
+        for node in settings:
+            if not condition_matches(node.get("Condition"), configuration, platform):
+                continue
+            name = local_name(node.tag)
+            value = (node.text or "").strip()
+            if name == "ExceptionHandling" and value.lower() == "false":
+                flags.remove("/EHsc")
+                flags.append("-fno-exceptions")
+            elif name == "ExceptionHandling" and value.lower() != "false":
+                flags[:] = [flag for flag in flags if flag != "-fno-exceptions"]
+                if "/EHsc" not in flags:
+                    flags.append("/EHsc")
+            elif name == "RuntimeTypeInfo" and value.lower() == "false":
+                flags.append("/GR-")
+            elif name == "FloatingPointModel" and value.lower() == "fast":
+                flags.append("/fp:fast")
+            elif name == "EnableEnhancedInstructionSet" and value == "AdvancedVectorExtensions2":
+                flags.append("/arch:AVX2")
+            elif name == "ConformanceMode" and value.lower() == "true":
+                flags.append("/permissive-")
+    return flags
+
+
+def build_database(
+    project_name: str,
+    project_file: Path,
+    repo: Path,
+    xwin: Path,
+    packages: dict[str, Path],
+    configuration: str,
+    platform: str,
+) -> list[dict[str, object]]:
+    root = project_file_root(project_file)
+    project_dir = project_file.parent
+    properties, shared_includes = shared_target_data(project_file, configuration, platform, repo)
+    definitions, project_includes, project_options = definition_values(root, configuration, platform)
+    definitions = [value for value in definitions if not value.startswith("%(")]
+    includes = [
+        expand_include(item, properties, project_dir, xwin)
+        for item in [*shared_includes, *project_includes]
+    ]
+    includes.extend(project_extra_includes(project_name, repo, xwin, packages))
+    includes = list(dict.fromkeys(str(path) for path in includes))
+    config_flags = project_flags(root, configuration, platform)
+    base_args = [*CLANG_CL_FLAGS, "/winsysroot", str(xwin / "sysroot"), *config_flags]
+    base_args.extend(f"/D{definition}" for definition in definitions)
+    base_args.extend(f"-I{include}" for include in includes)
+    base_args.extend(project_options)
+
+    entries = []
+    for item in project_compile_items(root, configuration, platform):
+        source = resolve_source(repo, project_dir, item.get("Include", ""))
+        file_definitions, file_includes, file_options = per_file_values(item, configuration, platform)
+        args = list(base_args)
+        args.extend(f"/D{definition}" for definition in file_definitions if not definition.startswith("%("))
+        args.extend(f"-I{expand_include(include, properties, project_dir, xwin)}" for include in file_includes)
+        args.extend(file_options)
+        args.extend(["/c", str(source)])
+        entries.append(
+            {
+                "directory": str(project_dir),
+                "file": str(source),
+                "arguments": args,
+            }
+        )
+    if not entries:
+        raise GenerationError(f"No C++ sources found in {project_file} for {configuration}|{platform}")
+    return entries
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 4:
+        print(f"Usage: {Path(argv[0]).name} <repo> <xwin dir> <out dir>", file=sys.stderr)
+        return 2
+
+    repo, xwin, out = (Path(arg).resolve() for arg in argv[1:])
+    if not repo.is_dir():
+        raise GenerationError(f"Repository directory does not exist: {repo}")
+    if not xwin.is_dir() or not (xwin / "sysroot").is_dir():
+        raise GenerationError(f"xwin directory must contain a sysroot directory: {xwin}")
+
+    packages = package_directories(repo, xwin)
+    generated = 0
+    database_names = []
+    out.mkdir(parents=True, exist_ok=True)
+    for project_name, relative_project in PROJECTS.items():
+        project_file = repo / relative_project
+        if not project_file.is_file():
+            continue
+        root = project_file_root(project_file)
+        for configuration, platform in get_configurations(root):
+            entries = build_database(
+                project_name,
+                project_file,
+                repo,
+                xwin,
+                packages,
+                configuration,
+                platform,
+            )
+            database_name = f"{project_name.lower()}-{configuration.lower()}"
+            database_dir = out / database_name
+            database_dir.mkdir(parents=True, exist_ok=True)
+            database_file = database_dir / "compile_commands.json"
+            database_file.write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
+            database_names.append(database_name)
+            generated += len(entries)
+            print(f"{database_name}: {len(entries)} source files -> {database_file}")
+
+    if not generated:
+        raise GenerationError("No compile databases were generated")
+    (out / "databases.json").write_text(json.dumps(database_names, indent=2) + "\n", encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main(sys.argv))
+    except (GenerationError, ET.ParseError, OSError) as error:
+        print(f"gen_windb.py: error: {error}", file=sys.stderr)
+        raise SystemExit(1) from error

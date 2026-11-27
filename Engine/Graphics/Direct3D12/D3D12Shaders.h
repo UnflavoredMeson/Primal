@@ -3,10 +3,13 @@
 #pragma once
 #include "D3D12CommonHeaders.h"
 
-namespace primal::graphics::d3d12::shaders {
+namespace primal::graphics::d3d12::shaders
+{
 
-struct engine_shader {
-    enum id : u32 {
+struct engine_shader
+{
+    enum id : u32
+    {
         fullscreen_triangle_vs = 0,
         post_process_ps,
         grid_frustums_cs,

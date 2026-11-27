@@ -1,4 +1,4 @@
-﻿// Copyright (c) Arash Khatami
+// Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 global using SliceArray3D = System.Collections.Generic.List<System.Collections.Generic.List<System.Collections.Generic.List<PrimalEditor.Content.Slice>>>;
 using PrimalEditor.ContentToolsAPIStructs;

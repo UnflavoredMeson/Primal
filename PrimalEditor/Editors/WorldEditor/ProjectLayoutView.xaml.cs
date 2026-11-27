@@ -1,4 +1,4 @@
-﻿// Copyright (c) Arash Khatami
+// Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 using PrimalEditor.Components;
 using PrimalEditor.Content;
@@ -31,7 +31,7 @@ partial class ProjectLayoutView : UserControl
     private void OnGameEntities_ListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         var listBox = sender as ListBox;
-        if(listBox.DataContext is not Scene vm) return;
+        if (listBox.DataContext is not Scene vm) return;
 
         var newSelection = listBox.SelectedItems.Cast<GameEntity>().ToList();
         var newSelectedIndices = newSelection.Select(vm.GameEntities.IndexOf).ToList();
@@ -123,8 +123,8 @@ partial class ProjectLayoutView : UserControl
                     }
                 }
 
-            // TODO: If the scene hasn't an ambient light and there are textures in dropped files, then we can try to create one.
-            // TODO: add asset flags to AssetInfo, so that we can have more info about textures without reading them.
+                // TODO: If the scene hasn't an ambient light and there are textures in dropped files, then we can try to create one.
+                // TODO: add asset flags to AssetInfo, so that we can have more info about textures without reading them.
             });
 
             if (entities.Count > 0)

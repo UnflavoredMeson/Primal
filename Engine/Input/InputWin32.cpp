@@ -3,10 +3,13 @@
 #ifdef _WIN64
 
 #include "InputWin32.h"
+
 #include "Input.h"
 
-namespace primal::input {
-namespace {
+namespace primal::input
+{
+namespace
+{
 
 constexpr u32 vk_mapping[256]{
     /* 0x00 */ u32_invalid_id,
@@ -282,8 +285,10 @@ constexpr u32 vk_mapping[256]{
     /* 0xFF */ u32_invalid_id,
 };
 
-struct modifier_flags {
-    enum flags : u8 {
+struct modifier_flags
+{
+    enum flags : u8
+    {
         left_shift = 0x10,
         left_control = 0x20,
         left_alt = 0x40,
@@ -294,25 +299,23 @@ struct modifier_flags {
     };
 };
 
-u8 modifier_keys_state{ 0 };
+u8 modifier_keys_state{0};
 
-void
-set_modifier_input(u8 virtual_key, input_code::code code, modifier_flags::flags flags)
+void set_modifier_input(u8 virtual_key, input_code::code code, modifier_flags::flags flags)
 {
     if (GetKeyState(virtual_key) < 0)
     {
-        set(input_source::keyboard, code, { 1.f, 0.f, 0.f });
+        set(input_source::keyboard, code, {1.f, 0.f, 0.f});
         modifier_keys_state |= flags;
     }
     else if (modifier_keys_state & flags)
     {
-        set(input_source::keyboard, code, { 0.f, 0.f, 0.f });
+        set(input_source::keyboard, code, {0.f, 0.f, 0.f});
         modifier_keys_state &= ~flags;
     }
 }
 
-void
-set_modifier_inputs(input_code::code code)
+void set_modifier_inputs(input_code::code code)
 {
     if (code == input_code::key_shift)
     {
@@ -331,80 +334,87 @@ set_modifier_inputs(input_code::code code)
     }
 }
 
-constexpr math::v2
-get_mouse_position(LPARAM lparam)
+constexpr math::v2 get_mouse_position(LPARAM lparam)
 {
-    return { (f32)((s16)(lparam & 0x0000ffff)), (f32)((s16)(lparam >> 16)) };
+    return {static_cast<f32>(static_cast<s16>(lparam & 0x0000ffff)), static_cast<f32>(static_cast<s16>(lparam >> 16))};
 }
 
-} // anonymous namespace
+}
 
 HRESULT
 process_input_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 {
     switch (msg)
     {
-    case WM_KEYDOWN:
-    case WM_SYSKEYDOWN:
-    {
-        assert(wparam <= 0xff);
-        const input_code::code code{ vk_mapping[wparam & 0xff] };
-        if (code != u32_invalid_id)
+        case WM_KEYDOWN:
+        case WM_SYSKEYDOWN:
         {
-            set(input_source::keyboard, code, { 1.f, 0.f, 0.f });
-            set_modifier_inputs(code);
+            assert(wparam <= 0xff);
+            const input_code::code code{vk_mapping[wparam & 0xff]};
+            if (code != u32_invalid_id)
+            {
+                set(input_source::keyboard, code, {1.f, 0.f, 0.f});
+                set_modifier_inputs(code);
+            }
         }
-    }
-    break;
-    case WM_KEYUP:
-    case WM_SYSKEYUP:
-    {
-        assert(wparam <= 0xff);
-        const input_code::code code{ vk_mapping[wparam & 0xff] };
-        if (code != u32_invalid_id)
+        break;
+        case WM_KEYUP:
+        case WM_SYSKEYUP:
         {
-            set(input_source::keyboard, code, { 0.f, 0.f, 0.f });
-            set_modifier_inputs(code);
+            assert(wparam <= 0xff);
+            const input_code::code code{vk_mapping[wparam & 0xff]};
+            if (code != u32_invalid_id)
+            {
+                set(input_source::keyboard, code, {0.f, 0.f, 0.f});
+                set_modifier_inputs(code);
+            }
         }
-    }
-    break;
-    case WM_MOUSEMOVE:
-    {
-        const math::v2 pos{ get_mouse_position(lparam) };
-        set(input_source::mouse, input_code::mouse_position_x, { pos.x, 0.f, 0.f });
-        set(input_source::mouse, input_code::mouse_position_y, { pos.y, 0.f, 0.f });
-        set(input_source::mouse, input_code::mouse_position, { pos.x, pos.y, 0.f });
-    }
-    break;
-    case WM_LBUTTONDOWN:
-    case WM_RBUTTONDOWN:
-    case WM_MBUTTONDOWN:
-    {
-        SetCapture(hwnd);
-        const input_code::code code{ msg == WM_LBUTTONDOWN ? input_code::mouse_left : msg == WM_RBUTTONDOWN ? input_code::mouse_right : input_code::mouse_middle };
-        const math::v2 pos{ get_mouse_position(lparam) };
-        set(input_source::mouse, code, { pos.x, pos.y, 1.f });
-    }
-    break;
-    case WM_LBUTTONUP:
-    case WM_RBUTTONUP:
-    case WM_MBUTTONUP:
-    {
-        ReleaseCapture();
-        const input_code::code code{ msg == WM_LBUTTONUP ? input_code::mouse_left : msg == WM_RBUTTONUP ? input_code::mouse_right : input_code::mouse_middle };
-        const math::v2 pos{ get_mouse_position(lparam) };
-        set(input_source::mouse, code, { pos.x, pos.y, 0.f });
-    }
-    break;
-    case WM_MOUSEWHEEL:
-    {
-        set(input_source::mouse, input_code::mouse_wheel, { (f32)(GET_WHEEL_DELTA_WPARAM(wparam)), 0.f, 0.f });
-    }
-    break;
+        break;
+        case WM_MOUSEMOVE:
+        {
+            const math::v2 pos{get_mouse_position(lparam)};
+            set(input_source::mouse, input_code::mouse_position_x, {pos.x, 0.f, 0.f});
+            set(input_source::mouse, input_code::mouse_position_y, {pos.y, 0.f, 0.f});
+            set(input_source::mouse, input_code::mouse_position, {pos.x, pos.y, 0.f});
+        }
+        break;
+        case WM_LBUTTONDOWN:
+        case WM_RBUTTONDOWN:
+        case WM_MBUTTONDOWN:
+        {
+            SetCapture(hwnd);
+            const input_code::code code{
+                msg == WM_LBUTTONDOWN   ? input_code::mouse_left
+                : msg == WM_RBUTTONDOWN ? input_code::mouse_right
+                                        : input_code::mouse_middle};
+            const math::v2 pos{get_mouse_position(lparam)};
+            set(input_source::mouse, code, {pos.x, pos.y, 1.f});
+        }
+        break;
+        case WM_LBUTTONUP:
+        case WM_RBUTTONUP:
+        case WM_MBUTTONUP:
+        {
+            ReleaseCapture();
+            const input_code::code code{
+                msg == WM_LBUTTONUP   ? input_code::mouse_left
+                : msg == WM_RBUTTONUP ? input_code::mouse_right
+                                      : input_code::mouse_middle};
+            const math::v2 pos{get_mouse_position(lparam)};
+            set(input_source::mouse, code, {pos.x, pos.y, 0.f});
+        }
+        break;
+        case WM_MOUSEWHEEL:
+        {
+            set(input_source::mouse,
+                input_code::mouse_wheel,
+                {static_cast<f32>(GET_WHEEL_DELTA_WPARAM(wparam)), 0.f, 0.f});
+        }
+        break;
     }
 
     return S_OK;
 }
 }
 
-#endif // !_WIN64
+#endif

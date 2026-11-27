@@ -5,7 +5,7 @@
 
 class engine_test : public test
 {
-public: 
+  public:
     bool initialize() override;
     void run() override;
     void shutdown() override;
