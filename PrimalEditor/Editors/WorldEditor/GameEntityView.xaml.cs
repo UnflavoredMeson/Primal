@@ -1,4 +1,4 @@
-﻿// Copyright (c) Arash Khatami
+// Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 using PrimalEditor.Components;
 using PrimalEditor.Content;
@@ -110,7 +110,7 @@ partial class GameEntityView : UserControl
             _propertyName = string.Empty;
         });
     }
-    
+
 
     // NOTE: when the selection is a mix of game entities and lights, or any other heterogeneous selection, then the multi-selection type
     //       will be an MSEntity and therefore cannot handle IsEnabled property for selected lights. This is why we handle it here instead
@@ -154,7 +154,7 @@ partial class GameEntityView : UserControl
             _propertyName = string.Empty;
         });
     }
-    
+
     private void OnAddComponent_Button_PreviewMouse_LBD(object sender, MouseButtonEventArgs e)
     {
         var menu = FindResource("addComponentMenu") as ContextMenu;

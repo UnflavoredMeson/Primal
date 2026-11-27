@@ -1,4 +1,4 @@
-﻿// Copyright (c) Arash Khatami
+// Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 using PrimalEditor.Editors;
 using PrimalEditor.GameProject;
@@ -257,7 +257,7 @@ partial class ContentBrowserView : UserControl, IDisposable
 
         pathStack.Children.Add(new System.Windows.Shapes.Path());
 
-_addCurrentDirectory:
+    _addCurrentDirectory:
         pathStack.Children.Add(new TextBlock()
         {
             Text = $"[ {Path.GetFileName(Path.TrimEndingDirectorySeparator(vm.SelectedFolder))} ]",

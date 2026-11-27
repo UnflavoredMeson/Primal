@@ -1,4 +1,4 @@
-﻿// Copyright (c) Arash Khatami
+// Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 using System;
 using System.Numerics;
@@ -53,7 +53,7 @@ class VectorBox : Control
 
     public event RoutedPropertyChangedEventHandler<Vector4> ValueChanged
     {
-        add => AddHandler(ValueChangedEvent, value); 
+        add => AddHandler(ValueChangedEvent, value);
         remove => RemoveHandler(ValueChangedEvent, value);
     }
 

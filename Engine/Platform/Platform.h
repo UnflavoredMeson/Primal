@@ -4,10 +4,11 @@
 #include "CommonHeaders.h"
 #include "Window.h"
 
-namespace primal::platform {
+namespace primal::platform
+{
 
-struct window_init_info;
+struct WindowInitInfo;
 
-window create_window(const window_init_info* const init_info = nullptr);
+auto create_window(const WindowInitInfo *const init_info = nullptr) -> window;
 void remove_window(window_id id);
 }

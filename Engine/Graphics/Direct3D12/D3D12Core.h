@@ -3,29 +3,34 @@
 #pragma once
 #include "D3D12CommonHeaders.h"
 
-namespace primal::graphics::d3d12 {
+namespace primal::graphics::d3d12
+{
 
-namespace camera { class d3d12_camera; }
+namespace camera
+{
+class d3d12_camera;
+}
 
 struct d3d12_frame_info
 {
-    const frame_info*           info{ nullptr };
-    camera::d3d12_camera*       camera{ nullptr };
-    D3D12_GPU_VIRTUAL_ADDRESS   global_shader_data{ 0 };
-    u32                         surface_width{ 0 };
-    u32                         surface_height{ 0 };
-    id::id_type                 light_culling_id{ id::invalid_id };
-    u32                         frame_index{ 0 };
+    const frame_info *info{nullptr};
+    camera::d3d12_camera *camera{nullptr};
+    D3D12_GPU_VIRTUAL_ADDRESS global_shader_data{0};
+    u32 surface_width{0};
+    u32 surface_height{0};
+    id::id_type light_culling_id{id::invalid_id};
+    u32 frame_index{0};
 };
 }
 
-namespace primal::graphics::d3d12::core {
+namespace primal::graphics::d3d12::core
+{
 
 bool initialize();
 void shutdown();
 
-template<typename T>
-constexpr void release(T*& resource)
+template <typename T>
+constexpr void release(T *&resource)
 {
     if (resource)
     {
@@ -34,12 +39,13 @@ constexpr void release(T*& resource)
     }
 }
 
-namespace detail {
-void deferred_release(IUnknown* resource);
+namespace detail
+{
+void deferred_release(IUnknown *resource);
 }
 
-template<typename T>
-constexpr void deferred_release(T*& resource)
+template <typename T>
+constexpr void deferred_release(T *&resource)
 {
     if (resource)
     {
@@ -50,12 +56,12 @@ constexpr void deferred_release(T*& resource)
 void set_option(renderer_option::option option, const void *const parameter, u32 parameter_size);
 void get_option(renderer_option::option option, void *const parameter, u32 parameter_size);
 
-[[nodiscard]] id3d12_device* device();
-[[nodiscard]] descriptor_heap& rtv_heap();
-[[nodiscard]] descriptor_heap& dsv_heap();
-[[nodiscard]] descriptor_heap& srv_heap();
-[[nodiscard]] descriptor_heap& uav_heap();
-[[nodiscard]] constant_buffer& cbuffer();
+[[nodiscard]] id3d12_device *device();
+[[nodiscard]] descriptor_heap &rtv_heap();
+[[nodiscard]] descriptor_heap &dsv_heap();
+[[nodiscard]] descriptor_heap &srv_heap();
+[[nodiscard]] descriptor_heap &uav_heap();
+[[nodiscard]] constant_buffer &cbuffer();
 [[nodiscard]] u32 current_frame_index();
 void set_deferred_releases_flag(u32 frame_idx);
 

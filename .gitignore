@@ -296,6 +296,17 @@ paket-files/
 
 # JetBrains Rider
 .idea/
+!.idea/
+.idea/*
+!.idea/inspectionProfiles/
+.idea/inspectionProfiles/*
+!.idea/inspectionProfiles/Project_Default.xml
+!.idea/scopes/
+.idea/scopes/*
+!.idea/scopes/Primal_sources.xml
+!.idea/dictionaries/
+.idea/dictionaries/*
+!.idea/dictionaries/project.xml
 *.sln.iml
 
 # CodeRush personal settings

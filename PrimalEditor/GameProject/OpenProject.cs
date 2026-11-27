@@ -1,4 +1,4 @@
-﻿// Copyright (c) Arash Khatami
+// Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 using PrimalEditor.Utilities;
 using System;
@@ -21,10 +21,10 @@ class ProjectData
     [DataMember]
     public DateTime Date { get; set; }
 
-        public string FullPath => $"{ProjectPath}{ProjectName}{Project.Extension}";
-        public byte[] Icon { get; set; }
-        public byte[] Screenshot { get; set; }
-    }
+    public string FullPath => $"{ProjectPath}{ProjectName}{Project.Extension}";
+    public byte[] Icon { get; set; }
+    public byte[] Screenshot { get; set; }
+}
 
 [DataContract]
 class ProjectDataList
