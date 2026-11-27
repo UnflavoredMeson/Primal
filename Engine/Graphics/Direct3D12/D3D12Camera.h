@@ -9,7 +9,7 @@ namespace primal::graphics::d3d12::camera
 class d3d12_camera
 {
   public:
-    explicit d3d12_camera(camera_init_info info);
+    explicit d3d12_camera(CameraInitInfo info);
 
     void update();
     void up(math::v3 up);
@@ -76,7 +76,7 @@ class d3d12_camera
     {
         return _view_height;
     }
-    [[nodiscard]] constexpr graphics::camera::type projection_type() const
+    [[nodiscard]] constexpr graphics::Camera::Type projection_type() const
     {
         return _projection_type;
     }
@@ -106,14 +106,14 @@ class d3d12_camera
         f32 _aspect_ratio; // Width/height aspect ratio for perspective camera
         f32 _view_height;  // View height in pixels for orthographic camera
     };
-    graphics::camera::type _projection_type;
+    graphics::Camera::Type _projection_type;
     id::id_type _entity_id;
     bool _is_dirty;
 };
 
-graphics::camera create(camera_init_info info);
-void remove(camera_id id);
-void set_parameter(camera_id id, camera_parameter::parameter parameter, const void *const data, u32 data_size);
-void get_parameter(camera_id id, camera_parameter::parameter parameter, void *const data, u32 data_size);
-[[nodiscard]] d3d12_camera &get(camera_id id);
+graphics::Camera create(CameraInitInfo info);
+void remove(CameraId id);
+void set_parameter(CameraId id, CameraParameter::Parameter parameter, const void *const data, u32 data_size);
+void get_parameter(CameraId id, CameraParameter::Parameter parameter, void *const data, u32 data_size);
+[[nodiscard]] d3d12_camera &get(CameraId id);
 }

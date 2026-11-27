@@ -1,6 +1,6 @@
 # Windows clang-tidy compile databases
 
-`gen_windb.py` reads the checked-in `.vcxproj` files and emits separate clang-cl compilation databases for each project configuration. It includes only C++ translation units declared by those projects; missing or stale source paths are treated as errors.
+`gen_windb.py` reads the checked-in `.vcxproj` files and emits separate clang-cl compilation databases for each project configuration, plus a database that compiles eligible headers as standalone translation units. Missing or stale project source paths are treated as errors.
 
 ## Prerequisites
 
@@ -14,7 +14,7 @@
 - `contenttools-inc` must include the FBX SDK headers used by `ContentTools/FbxImporter.cpp`. The Windows-only FBX SDK include path in the project file is mapped to this supplied directory; no machine-specific absolute path is committed.
 - The DirectXMath include path from `msbuild/PrimalDependencies.targets` (normally populated by the MSBuild dependency setup).
 
-The D3D12 and DXC package identifiers are read from the project imports. The generator expands project/configuration include directories, preprocessor definitions, and the shared MSBuild dependency target, then adds the relevant xwin-provided headers. `Engine` gets Debug, DebugEditor, Release, and ReleaseEditor databases; the other projects get only configurations present in their project files. Each configuration remains separate because its definitions and compile options can differ.
+The D3D12 and DXC package identifiers are read from the project imports. The generator expands project/configuration include directories, preprocessor definitions, and the shared MSBuild dependency target, then adds the relevant xwin-provided headers. `Engine` gets Debug, DebugEditor, Release, and ReleaseEditor databases; the other projects get only configurations present in their project files. Each configuration remains separate because its definitions and compile options can differ. The `headers` database compiles `.h` files under `Engine`, `EngineDLL`, `EngineTest`, and `ContentTools` with editor definitions and all tests disabled; third-party headers, `MikkTSpace`, `FbxImporter.h`, and `IncludeWindowCpp.h` are excluded.
 
 ## Generate
 
@@ -22,7 +22,7 @@ The D3D12 and DXC package identifiers are read from the project imports. The gen
 python3 Tools/WindowsCompileDb/gen_windb.py "$PWD" /path/to/xwin build/windows-db
 ```
 
-The command writes `compile_commands.json` under directories such as `build/windows-db/engine-debug/` and `build/windows-db/enginetest-release/`, plus a `databases.json` index for the runner. The output directory is generated state and should not be committed.
+The command writes `compile_commands.json` under directories such as `build/windows-db/engine-debug/`, `build/windows-db/enginetest-release/`, and `build/windows-db/headers/`. Generated header translation units are stored under `build/windows-db/headers/tu/`; `databases.json` indexes all databases for the runner. The output directory is generated state and should not be committed.
 
 For a single database, run clang-tidy from that database directory (the repository's `Tools/tidy.sh` coordinates all Linux and Windows databases):
 

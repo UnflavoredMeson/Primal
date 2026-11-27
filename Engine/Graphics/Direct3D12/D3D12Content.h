@@ -40,13 +40,13 @@ struct materials_cache
 {
     ID3D12RootSignature **const root_signatures;
     ID3D12CommandSignature **const cmd_signatures;
-    material_type::type *const material_types;
+    MaterialType::Type *const material_types;
     u32 **const descriptor_indices;
     u32 *const texture_count;
-    material_surface **const material_surfaces;
+    MaterialSurface **const material_surfaces;
 };
 
-id::id_type add(material_init_info info);
+id::id_type add(MaterialInitInfo info);
 void remove(id::id_type id);
 void get_materials(
     const id::id_type *const material_ids,
@@ -73,7 +73,7 @@ id::id_type add(
     u32 material_count,
     const id::id_type *const material_ids);
 void remove(id::id_type id);
-void get_d3d12_render_item_ids(const frame_info &info, utl::vector<id::id_type> &d3d12_render_item_ids);
+void get_d3d12_render_item_ids(const FrameInfo &info, utl::vector<id::id_type> &d3d12_render_item_ids);
 void get_items(const id::id_type *const d3d12_render_item_ids, u32 id_count, const items_cache &cache);
 }
 }

@@ -38,3 +38,5 @@ include(PrimalBuildSettings)
 add_subdirectory(Engine)
 add_subdirectory(EngineTest)
 
+# Self-contained header check (target header_check, not built by default).
+include(PrimalHeaderCheck)

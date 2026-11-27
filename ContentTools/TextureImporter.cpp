@@ -346,12 +346,12 @@ void texture_info_from_metadata(const TexMetadata &metadata, texture_info &info)
     info.height = static_cast<u32>(metadata.height);
     info.array_size = metadata.IsVolumemap() ? static_cast<u32>(metadata.depth) : static_cast<u32>(metadata.arraySize);
     info.mip_levels = static_cast<u32>(metadata.mipLevels);
-    set_or_clear_flag(info.flags, texture_flags::has_alpha, HasAlpha(format));
-    set_or_clear_flag(info.flags, texture_flags::is_hdr, is_hdr(format));
-    set_or_clear_flag(info.flags, texture_flags::is_premultiplied_alpha, metadata.IsPMAlpha());
-    set_or_clear_flag(info.flags, texture_flags::is_cube_map, metadata.IsCubemap());
-    set_or_clear_flag(info.flags, texture_flags::is_volume_map, metadata.IsVolumemap());
-    set_or_clear_flag(info.flags, texture_flags::is_srgb, IsSRGB(format));
+    set_or_clear_flag(info.flags, TextureFlags::has_alpha, HasAlpha(format));
+    set_or_clear_flag(info.flags, TextureFlags::is_hdr, is_hdr(format));
+    set_or_clear_flag(info.flags, TextureFlags::is_premultiplied_alpha, metadata.IsPMAlpha());
+    set_or_clear_flag(info.flags, TextureFlags::is_cube_map, metadata.IsCubemap());
+    set_or_clear_flag(info.flags, TextureFlags::is_volume_map, metadata.IsVolumemap());
+    set_or_clear_flag(info.flags, TextureFlags::is_srgb, IsSRGB(format));
 }
 
 void copy_subresources(const ScratchImage &scratch, texture_data *const data)
@@ -379,7 +379,7 @@ void copy_subresources(const ScratchImage &scratch, texture_data *const data)
     data->subresource_data = static_cast<u8 *>(CoTaskMemRealloc(data->subresource_data, subresource_size));
     assert(data->subresource_data);
 
-    utl::blob_stream_writer blob{data->subresource_data, data->subresource_size};
+    utl::BlobStreamWriter blob{data->subresource_data, data->subresource_size};
 
     for (u32 i{0}; i < image_count; ++i)
     {
@@ -401,7 +401,7 @@ void copy_subresources(const ScratchImage &scratch, texture_data *const data)
     const texture_info &info{data->info};
     u32 image_count{info.array_size};
 
-    if (info.flags & content::texture_flags::is_volume_map)
+    if (info.flags & content::TextureFlags::is_volume_map)
     {
         u32 depth_per_mip_level{info.array_size};
         for (u32 i{1}; i < info.mip_levels; ++i)
@@ -415,7 +415,7 @@ void copy_subresources(const ScratchImage &scratch, texture_data *const data)
         image_count *= info.mip_levels;
     }
 
-    utl::blob_stream_reader blob{data->subresource_data};
+    utl::BlobStreamReader blob{data->subresource_data};
     utl::vector<Image> images(image_count);
 
     for (u32 i{0}; i < image_count; ++i)
@@ -452,7 +452,7 @@ void copy_icon(const Image &bc_image, texture_data *const data)
     data->icon = static_cast<u8 *>(CoTaskMemRealloc(data->icon, data->icon_size));
     assert(data->icon);
 
-    utl::blob_stream_writer blob{data->icon, data->icon_size};
+    utl::BlobStreamWriter blob{data->icon, data->icon_size};
     blob.write(static_cast<u32>(image.width));
     blob.write(static_cast<u32>(image.height));
     blob.write(static_cast<u32>(image.rowPitch));
@@ -503,7 +503,7 @@ void copy_icon(const Image &bc_image, texture_data *const data)
         hr = LoadFromHDRFile(file, nullptr, scratch);
         if (SUCCEEDED(hr))
         {
-            data->info.flags |= texture_flags::is_hdr;
+            data->info.flags |= TextureFlags::is_hdr;
         }
     }
 
@@ -677,7 +677,7 @@ determine_output_format(texture_data *const data, ScratchImage &scratch, const I
         goto _done;
     }
 
-    if ((data->info.flags & texture_flags::is_hdr) || image_format == DXGI_FORMAT_BC6H_UF16 ||
+    if ((data->info.flags & TextureFlags::is_hdr) || image_format == DXGI_FORMAT_BC6H_UF16 ||
         image_format == DXGI_FORMAT_BC6H_SF16)
     {
         output_format = DXGI_FORMAT_BC6H_UF16;
@@ -693,7 +693,7 @@ determine_output_format(texture_data *const data, ScratchImage &scratch, const I
     // Test if the source image is a normal map and if so, use BC5 format for the output.
     else if (is_normal_map(image) || image_format == DXGI_FORMAT_BC5_UNORM || image_format == DXGI_FORMAT_BC5_SNORM)
     {
-        data->info.flags |= texture_flags::is_imported_as_normal_map;
+        data->info.flags |= TextureFlags::is_imported_as_normal_map;
         output_format = DXGI_FORMAT_BC5_UNORM;
 
         if (IsSRGB(image_format))
@@ -719,7 +719,7 @@ _done:
     assert(IsCompressed(output_format));
     if (HasAlpha(output_format))
     {
-        data->info.flags |= texture_flags::has_alpha;
+        data->info.flags |= TextureFlags::has_alpha;
     }
 
     return IsSRGB(image_format) ? MakeSRGB(output_format) : output_format;
@@ -801,7 +801,7 @@ bool can_use_gpu(DXGI_FORMAT format)
     const DXGI_FORMAT format{static_cast<DXGI_FORMAT>(info.format)};
     assert(IsCompressed(format));
     utl::vector<Image> images = subresource_data_to_images(data);
-    const bool is_3d{(info.flags & texture_flags::is_volume_map) != 0};
+    const bool is_3d{(info.flags & TextureFlags::is_volume_map) != 0};
 
     TexMetadata metadata{};
     metadata.width = info.width;
@@ -809,9 +809,9 @@ bool can_use_gpu(DXGI_FORMAT format)
     metadata.depth = is_3d ? info.array_size : 1;
     metadata.arraySize = is_3d ? 1 : info.array_size;
     metadata.mipLevels = info.mip_levels;
-    metadata.miscFlags = info.flags & texture_flags::is_cube_map ? TEX_MISC_TEXTURECUBE : 0;
-    metadata.miscFlags2 = info.flags & texture_flags::is_premultiplied_alpha ? TEX_ALPHA_MODE_PREMULTIPLIED
-                          : info.flags & texture_flags::has_alpha            ? TEX_ALPHA_MODE_STRAIGHT
+    metadata.miscFlags = info.flags & TextureFlags::is_cube_map ? TEX_MISC_TEXTURECUBE : 0;
+    metadata.miscFlags2 = info.flags & TextureFlags::is_premultiplied_alpha ? TEX_ALPHA_MODE_PREMULTIPLIED
+                          : info.flags & TextureFlags::has_alpha            ? TEX_ALPHA_MODE_STRAIGHT
                                                                              : TEX_ALPHA_MODE_OPAQUE;
     metadata.format = format;
     // TODO: handle 1D textures?
@@ -837,7 +837,7 @@ void prefilter_ibl(texture_data *const data, ibl_filter::type filter_type)
     assert(!IsCompressed(format));
     utl::vector<Image> images = subresource_data_to_images(data);
     assert(!images.empty() && !IsCompressed(images[0].format));
-    assert(info.flags & content::texture_flags::is_cube_map);
+    assert(info.flags & content::TextureFlags::is_cube_map);
     assert(info.width == info.height);
     const u32 cubemap_count{info.array_size / 6};
     assert(info.mip_levels == static_cast<u8>(math::log2(info.width) + 1));

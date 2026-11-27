@@ -69,10 +69,10 @@ constexpr const char *shaders_source_path{"../../Engine/Graphics/Direct3D12/Shad
 
 constexpr engine_shader_info engine_shader_files[]{
     {engine_shader::fullscreen_triangle_vs,
-     {"FullScreenTriangle.hlsl", "FullScreenTriangleVS", graphics::shader_type::vertex}},
-    {engine_shader::post_process_ps, {"PostProcess.hlsl", "PostProcessPS", graphics::shader_type::pixel}},
-    {engine_shader::grid_frustums_cs, {"GridFrustums.hlsl", "ComputeGridFrustumsCS", graphics::shader_type::compute}},
-    {engine_shader::light_culling_cs, {"CullLights.hlsl", "CullLightsCS", graphics::shader_type::compute}},
+     {"FullScreenTriangle.hlsl", "FullScreenTriangleVS", graphics::ShaderType::vertex}},
+    {engine_shader::post_process_ps, {"PostProcess.hlsl", "PostProcessPS", graphics::ShaderType::pixel}},
+    {engine_shader::grid_frustums_cs, {"GridFrustums.hlsl", "ComputeGridFrustumsCS", graphics::ShaderType::compute}},
+    {engine_shader::light_culling_cs, {"CullLights.hlsl", "CullLightsCS", graphics::ShaderType::compute}},
 };
 
 static_assert(_countof(engine_shader_files) == engine_shader::count);
@@ -119,13 +119,13 @@ class shader_compiler
     dxc_compiled_shader compile(
         u8 *data,
         u32 data_size,
-        graphics::shader_type::type type,
+        graphics::ShaderType::Type type,
         const char *function,
         utl::vector<std::wstring> &extra_args)
     {
         assert(_compiler && _utils && _include_handler);
         assert(data && data_size && function);
-        assert(type < graphics::shader_type::count);
+        assert(type < graphics::ShaderType::count);
         HRESULT hr{S_OK};
 
         ComPtr<IDxcBlobEncoding> source_blob{nullptr};
@@ -300,7 +300,7 @@ class shader_compiler
     // NOTE: Shader Model 6.x can also be used (AS and MS are only supported from SM6.5 on).
     constexpr static const char
         *_profile_strings[]{"vs_6_6", "hs_6_6", "ds_6_6", "gs_6_6", "ps_6_6", "cs_6_6", "as_6_6", "ms_6_6"};
-    static_assert(_countof(_profile_strings) == graphics::shader_type::count);
+    static_assert(_countof(_profile_strings) == graphics::ShaderType::count);
 
     ComPtr<IDxcCompiler3> _compiler{nullptr};
     ComPtr<IDxcUtils> _utils{nullptr};
@@ -310,7 +310,7 @@ class shader_compiler
 // Get the path to the compiled shaders binary file.
 decltype(auto) get_engine_shaders_path()
 {
-    return std::filesystem::path{graphics::get_engine_shaders_path(graphics::graphics_platform::direct3d12)};
+    return std::filesystem::path{graphics::get_engine_shaders_path(graphics::GraphicsPlatform::direct3d12)};
 }
 
 bool compiled_shaders_are_up_to_date()
@@ -362,18 +362,18 @@ std::unique_ptr<u8[]> pack_compiled_shader(dxc_compiled_shader compiled_shader, 
     if (compiled_shader.byte_code && compiled_shader.byte_code->GetBufferPointer() &&
         compiled_shader.byte_code->GetBufferSize())
     {
-        static_assert(content::compiled_shader::hash_length == _countof(DxcShaderHash::HashDigest));
+        static_assert(content::CompiledShader::hash_length == _countof(DxcShaderHash::HashDigest));
         const u64 extra_size{
             include_errors_and_disassembly ? sizeof(u64) + sizeof(u64) + compiled_shader.errors->GetStringLength() +
                                                  compiled_shader.assembly->GetStringLength()
                                            : 0};
         const u64 buffer_size{
-            sizeof(u64) + content::compiled_shader::hash_length + compiled_shader.byte_code->GetBufferSize() +
+            sizeof(u64) + content::CompiledShader::hash_length + compiled_shader.byte_code->GetBufferSize() +
             extra_size};
         std::unique_ptr<u8[]> buffer{std::make_unique<u8[]>(buffer_size)};
-        utl::blob_stream_writer blob{buffer.get(), buffer_size};
+        utl::BlobStreamWriter blob{buffer.get(), buffer_size};
         blob.write(compiled_shader.byte_code->GetBufferSize());
-        blob.write(compiled_shader.hash.HashDigest, content::compiled_shader::hash_length);
+        blob.write(compiled_shader.hash.HashDigest, content::CompiledShader::hash_length);
         blob.write(
             static_cast<const u8 *>(compiled_shader.byte_code->GetBufferPointer()),
             compiled_shader.byte_code->GetBufferSize());

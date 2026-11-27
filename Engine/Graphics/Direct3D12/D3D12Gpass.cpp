@@ -53,10 +53,10 @@ struct gpass_cache
     ID3D12PipelineState **depth_pipeline_states{nullptr};
     ID3D12RootSignature **root_signatures{nullptr};
     ID3D12CommandSignature **cmd_signatures{nullptr};
-    material_type::type *material_types{nullptr};
+    MaterialType::Type *material_types{nullptr};
     u32 **descriptor_indices{nullptr};
     u32 *texture_counts{nullptr};
-    material_surface **material_surfaces{nullptr};
+    MaterialSurface **material_surfaces{nullptr};
     D3D12_GPU_VIRTUAL_ADDRESS *position_buffers{nullptr};
     D3D12_GPU_VIRTUAL_ADDRESS *element_buffers{nullptr};
     D3D12_INDEX_BUFFER_VIEW *index_buffer_views{nullptr};
@@ -112,10 +112,10 @@ struct gpass_cache
             depth_pipeline_states = reinterpret_cast<ID3D12PipelineState **>(&gpass_pipeline_states[items_count]);
             root_signatures = reinterpret_cast<ID3D12RootSignature **>(&depth_pipeline_states[items_count]);
             cmd_signatures = reinterpret_cast<ID3D12CommandSignature **>(&root_signatures[items_count]);
-            material_types = reinterpret_cast<material_type::type *>(&cmd_signatures[items_count]);
+            material_types = reinterpret_cast<MaterialType::Type *>(&cmd_signatures[items_count]);
             descriptor_indices = reinterpret_cast<u32 **>(&material_types[items_count]);
             texture_counts = reinterpret_cast<u32 *>(&descriptor_indices[items_count]);
-            material_surfaces = reinterpret_cast<material_surface **>(&texture_counts[items_count]);
+            material_surfaces = reinterpret_cast<MaterialSurface **>(&texture_counts[items_count]);
             position_buffers = reinterpret_cast<D3D12_GPU_VIRTUAL_ADDRESS *>(&material_surfaces[items_count]);
             element_buffers = reinterpret_cast<D3D12_GPU_VIRTUAL_ADDRESS *>(&position_buffers[items_count]);
             index_buffer_views = reinterpret_cast<D3D12_INDEX_BUFFER_VIEW *>(&element_buffers[items_count]);
@@ -135,10 +135,10 @@ struct gpass_cache
         sizeof(ID3D12PipelineState *) +     // depth_pipeline_states
         sizeof(ID3D12RootSignature *) +     // root_signatures
         sizeof(ID3D12CommandSignature *) +  // cmd_signatures
-        sizeof(material_type::type) +       // material_types
+        sizeof(MaterialType::Type) +       // material_types
         sizeof(u32 *) +                     // descriptor_indices
         sizeof(u32) +                       // texture_counts
-        sizeof(material_surface *) +        // material_surface
+        sizeof(MaterialSurface *) +        // MaterialSurface
         sizeof(D3D12_GPU_VIRTUAL_ADDRESS) + // position_buffers
         sizeof(D3D12_GPU_VIRTUAL_ADDRESS) + // element_buffers
         sizeof(D3D12_INDEX_BUFFER_VIEW) +   // index_buffer_views
@@ -305,10 +305,10 @@ void set_root_parameters(id3d12_graphics_command_list *const cmd_list, u32 cache
     const gpass_cache &cache{frame_cache};
     assert(cache_index < cache.size());
 
-    const material_type::type mtl_type{cache.material_types[cache_index]};
+    const MaterialType::Type mtl_type{cache.material_types[cache_index]};
     switch (mtl_type)
     {
-        case material_type::opaque:
+        case MaterialType::opaque:
         {
             using params = opaque_root_parameter;
             cmd_list->SetGraphicsRootShaderResourceView(params::position_buffer, cache.position_buffers[cache_index]);
@@ -345,16 +345,16 @@ void prepare_render_frame(const d3d12_frame_info &d3d12_info)
     material::get_materials(items_cache.material_ids, items_count, materials_cache, cache.descriptor_index_count);
 
     constant_buffer &cbuffer{core::cbuffer()};
-    const u32 size{items_count * sizeof(material_surface) + cache.descriptor_index_count * sizeof(u32)};
-    u32 *const material_data{static_cast<u32 *>(cbuffer.allocate(size))};
+    const u32 size{items_count * sizeof(MaterialSurface) + cache.descriptor_index_count * sizeof(u32)};
+    u32 *const material_data{reinterpret_cast<u32 *>(cbuffer.allocate(size))};
     u32 mtl_data_offset{0};
 
     for (u32 i{0}; i < items_count; ++i)
     {
         cache.material_data[i] = cbuffer.gpu_address(material_data + mtl_data_offset);
 
-        memcpy(&material_data[mtl_data_offset], cache.material_surfaces[i], sizeof(material_surface));
-        mtl_data_offset += sizeof(material_surface) / sizeof(u32);
+        memcpy(&material_data[mtl_data_offset], cache.material_surfaces[i], sizeof(MaterialSurface));
+        mtl_data_offset += sizeof(MaterialSurface) / sizeof(u32);
         const u32 texture_count{cache.texture_counts[i]};
 
         if (texture_count)
@@ -468,7 +468,7 @@ void record_depth_command_buffer(
 
         switch (cache.material_types[cache_index])
         {
-            case material_type::opaque:
+            case MaterialType::opaque:
             {
                 using idx = opaque_root_parameter;
                 cmd.opaque.parameters[idx::global_shader_data] = d3d12_info.global_shader_data;
@@ -526,7 +526,7 @@ void record_gpass_command_buffer(
 
         switch (cache.material_types[cache_index])
         {
-            case material_type::opaque:
+            case MaterialType::opaque:
             {
                 using idx = opaque_root_parameter;
                 cmd.opaque.parameters[idx::global_shader_data] = d3d12_info.global_shader_data;

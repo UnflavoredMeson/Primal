@@ -8,7 +8,7 @@ struct shader_file_info
 {
     const char *file_name;
     const char *function;
-    primal::graphics::shader_type::type type;
+    primal::graphics::ShaderType::Type type;
 };
 
 std::unique_ptr<u8[]> compile_shader(

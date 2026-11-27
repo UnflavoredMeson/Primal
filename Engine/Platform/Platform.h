@@ -9,6 +9,6 @@ namespace primal::platform
 
 struct WindowInitInfo;
 
-auto create_window(const WindowInitInfo *const init_info = nullptr) -> window;
-void remove_window(window_id id);
+auto create_window(const WindowInitInfo *const init_info = nullptr) -> Window;
+void remove_window(WindowId id);
 }

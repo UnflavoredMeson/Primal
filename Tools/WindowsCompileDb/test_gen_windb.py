@@ -10,6 +10,30 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 class WindowsCompileDatabaseTests(unittest.TestCase):
+    def test_discovers_eligible_headers_under_project_roots(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            repo = Path(temporary_directory)
+            for relative_path in (
+                "Engine/Engine.h",
+                "EngineDLL/Dll.h",
+                "EngineTest/Test.h",
+                "ContentTools/Tool.h",
+                "ContentTools/MikkTSpace/mikktspace.h",
+                "Engine/ThirdParty/Dependency.h",
+                "ContentTools/FbxImporter.h",
+                "Engine/Platform/IncludeWindowCpp.h",
+                "Engine/Unsupported.hpp",
+                "Other/Outside.h",
+            ):
+                path = repo / relative_path
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+
+            self.assertEqual(
+                gen_windb.discover_headers(repo),
+                ["ContentTools/Tool.h", "Engine/Engine.h", "EngineDLL/Dll.h", "EngineTest/Test.h"],
+            )
+
     def test_generates_all_project_configuration_databases(self):
         with tempfile.TemporaryDirectory(dir=REPO / "build") as temporary_directory:
             temporary_root = Path(temporary_directory)
@@ -21,11 +45,15 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
 
             self.assertEqual(result, 0)
             databases = sorted(output.glob("*/compile_commands.json"))
-            self.assertEqual(len(databases), 10)
+            self.assertEqual(len(databases), 11)
             database_names = json.loads((output / "databases.json").read_text(encoding="utf-8"))
             self.assertEqual(set(database_names), {database.parent.name for database in databases})
+            self.assertIn("headers", database_names)
             entries = [(database, json.loads(database.read_text(encoding="utf-8"))) for database in databases]
-            self.assertEqual(sum(len(items) for _, items in entries), 136)
+            self.assertEqual(
+                sum(len(items) for database, items in entries if database.parent.name != "headers"),
+                136,
+            )
 
             for _, items in entries:
                 for item in items:
@@ -33,6 +61,31 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
                     self.assertIn("/std:c++23preview", item["arguments"])
                     self.assertIn("/winsysroot", item["arguments"])
                     self.assertFalse(item["file"].lower().endswith(".c"))
+
+            header_entries = json.loads((output / "headers" / "compile_commands.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(header_entries), len(gen_windb.discover_headers(REPO)))
+            self.assertTrue(header_entries)
+            generated_headers = set()
+            for entry in header_entries:
+                translation_unit = Path(entry["file"])
+                self.assertEqual(entry["arguments"][-1], str(translation_unit))
+                self.assertEqual(translation_unit.parent, output / "headers" / "tu")
+                generated_headers.add(translation_unit.read_text(encoding="utf-8"))
+                for define in (
+                    "/D_DEBUG",
+                    "/D_LIB",
+                    "/DUSE_WITH_EDITOR",
+                    "/DTEST_ENTITY_COMPONENTS=0",
+                    "/DTEST_WINDOW=0",
+                    "/DTEST_RENDERER=0",
+                ):
+                    self.assertIn(define, entry["arguments"])
+                for include in (REPO / "ContentTools", xwin / "directxtex", xwin / "contenttools-inc"):
+                    self.assertIn(f"-I{include}", entry["arguments"])
+            self.assertEqual(
+                generated_headers,
+                {f'#include "{REPO}/{header}"\n' for header in gen_windb.discover_headers(REPO)},
+            )
 
             engine_debug_editor = json.loads(
                 (output / "engine-debugeditor" / "compile_commands.json").read_text(encoding="utf-8")

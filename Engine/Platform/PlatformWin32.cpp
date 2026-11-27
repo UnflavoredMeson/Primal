@@ -23,7 +23,7 @@ struct window_info
 
 utl::free_list<window_info> windows;
 
-window_info &get_from_id(window_id id)
+window_info &get_from_id(WindowId id)
 {
     assert(windows[id].hwnd);
     return windows[id];
@@ -31,7 +31,7 @@ window_info &get_from_id(window_id id)
 
 window_info &get_from_handle(window_handle handle)
 {
-    const window_id id{static_cast<window_id>(GetWindowLongPtr(handle, GWLP_USERDATA))};
+    const WindowId id{static_cast<WindowId>(GetWindowLongPtr(handle, GWLP_USERDATA))};
     return get_from_id(id);
 }
 
@@ -45,7 +45,7 @@ LRESULT CALLBACK internal_window_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM
         {
             // Put the window id in the user data field of window's data buffer.
             DEBUG_OP(SetLastError(0));
-            const window_id id{windows.add()};
+            const WindowId id{windows.add()};
             windows[id].hwnd = hwnd;
             SetWindowLongPtr(hwnd, GWLP_USERDATA, static_cast<LONG_PTR>(id));
             assert(GetLastError() == 0);
@@ -89,7 +89,7 @@ void resize_window(const window_info &info, const RECT &area)
     MoveWindow(info.hwnd, info.top_left.x, info.top_left.y, width, height, true);
 }
 
-void resize_window(window_id id, u32 width, u32 height)
+void resize_window(WindowId id, u32 width, u32 height)
 {
     window_info &info{get_from_id(id)};
 
@@ -111,7 +111,7 @@ void resize_window(window_id id, u32 width, u32 height)
     }
 }
 
-void set_window_fullscreen(window_id id, bool is_fullscreen)
+void set_window_fullscreen(WindowId id, bool is_fullscreen)
 {
     window_info &info{get_from_id(id)};
 
@@ -140,23 +140,23 @@ void set_window_fullscreen(window_id id, bool is_fullscreen)
     }
 }
 
-bool is_window_fullscreen(window_id id)
+bool is_window_fullscreen(WindowId id)
 {
     return get_from_id(id).is_fullscreen;
 }
 
-window_handle get_window_handle(window_id id)
+window_handle get_window_handle(WindowId id)
 {
     return get_from_id(id).hwnd;
 }
 
-void set_window_caption(window_id id, const wchar_t *caption)
+void set_window_caption(WindowId id, const wchar_t *caption)
 {
     window_info &info{get_from_id(id)};
     SetWindowText(info.hwnd, caption);
 }
 
-math::u32v4 get_window_size(window_id id)
+math::u32v4 get_window_size(WindowId id)
 {
     window_info &info{get_from_id(id)};
     RECT &area{info.is_fullscreen ? info.fullscreen_area : info.client_area};
@@ -167,13 +167,13 @@ math::u32v4 get_window_size(window_id id)
         static_cast<u32>(area.bottom)};
 }
 
-bool is_window_closed(window_id id)
+bool is_window_closed(WindowId id)
 {
     return get_from_id(id).is_closed;
 }
 }
 
-auto create_window(const WindowInitInfo *const init_info) -> window
+auto create_window(const WindowInitInfo *const init_info) -> Window
 {
     const window_proc callback{init_info ? init_info->callback : nullptr};
     const window_handle parent{init_info ? init_info->parent : nullptr};
@@ -243,15 +243,15 @@ auto create_window(const WindowInitInfo *const init_info) -> window
         ShowWindow(info.hwnd, SW_SHOWNORMAL);
         UpdateWindow(info.hwnd);
 
-        window_id id{static_cast<window_id>(GetWindowLongPtr(info.hwnd, GWLP_USERDATA))};
+        WindowId id{static_cast<WindowId>(GetWindowLongPtr(info.hwnd, GWLP_USERDATA))};
         windows[id] = info;
 
-        return window{id};
+        return Window{id};
     }
     return {};
 }
 
-void remove_window(window_id id)
+void remove_window(WindowId id)
 {
     window_info &info{get_from_id(id)};
     DestroyWindow(info.hwnd);

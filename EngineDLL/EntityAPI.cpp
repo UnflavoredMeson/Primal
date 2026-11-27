@@ -299,11 +299,11 @@ EDITOR_INTERFACE void SetRotation(id::id_type *ids, f32 *x, f32 *y, f32 *z, u32 
     using frame_fn_ptr = math::v4 (*)(math::v3, u32);
     frame_fn_ptr frame_fn{&get_absolute_quat};
 
-    if (frame == transform::space::local)
+    if (frame == transform::Space::local)
     {
         frame_fn = &get_local_quat;
     }
-    else if (frame == transform::space::world)
+    else if (frame == transform::Space::world)
     {
         frame_fn = &get_world_quat;
     }

@@ -20,6 +20,9 @@ PROJECTS = {
     "EngineTest": Path("EngineTest/EngineTest.vcxproj"),
     "ContentTools": Path("ContentTools/ContentTools.vcxproj"),
 }
+HEADER_ROOTS = tuple(PROJECTS)
+HEADER_EXCLUDE_PATTERN = re.compile(r"ThirdParty/|MikkTSpace/|FbxImporter\.h$|IncludeWindowCpp\.h$")
+TEST_NAMES = ("ENTITY_COMPONENTS", "WINDOW", "RENDERER")
 CLANG_CL_FLAGS = [
     "clang-cl",
     "--target=x86_64-pc-windows-msvc",
@@ -125,6 +128,23 @@ def project_compile_items(root: ET.Element, configuration: str, platform: str) -
         if condition_matches(item.get("Condition"), configuration, platform):
             items.append(item)
     return items
+
+
+def discover_headers(repo: Path | str) -> list[str]:
+    repo = Path(repo).resolve()
+    headers = []
+    for top in HEADER_ROOTS:
+        root = repo / top
+        if not root.is_dir():
+            continue
+        for directory, _, filenames in os.walk(root):
+            for filename in sorted(filenames):
+                if not filename.endswith(".h"):
+                    continue
+                relative = (Path(directory) / filename).relative_to(repo).as_posix()
+                if not HEADER_EXCLUDE_PATTERN.search(relative):
+                    headers.append(relative)
+    return sorted(headers)
 
 
 def definition_values(
@@ -339,6 +359,52 @@ def build_database(
     return entries
 
 
+def build_header_database(repo: Path, xwin: Path, packages: dict[str, Path], out: Path) -> list[dict[str, object]]:
+    project_file = repo / PROJECTS["EngineTest"]
+    root = project_file_root(project_file)
+    configuration, platform = "Debug", "x64"
+    if (configuration, platform) not in get_configurations(root):
+        raise GenerationError(f"EngineTest has no {configuration}|{platform} configuration for header checks")
+
+    project_dir = project_file.parent
+    properties, shared_includes = shared_target_data(project_file, configuration, platform, repo)
+    _, project_includes, project_options = definition_values(root, configuration, platform)
+    includes = [
+        expand_include(item, properties, project_dir, xwin)
+        for item in [*shared_includes, *project_includes]
+    ]
+    includes.extend(project_extra_includes("EngineTest", repo, xwin, packages))
+    includes.extend([repo / "ContentTools", xwin / "directxtex", xwin / "contenttools-inc"])
+    includes = list(dict.fromkeys(str(path) for path in includes))
+
+    header_defines = ["_DEBUG", "_LIB", "USE_WITH_EDITOR", *(f"TEST_{name}=0" for name in TEST_NAMES)]
+    base_arguments = [
+        *CLANG_CL_FLAGS,
+        "/winsysroot",
+        str(xwin / "sysroot"),
+        *project_flags(root, configuration, platform),
+        *(f"/D{definition}" for definition in header_defines),
+        *(f"-I{include}" for include in includes),
+        *project_options,
+    ]
+
+    translation_unit_dir = out / "headers" / "tu"
+    translation_unit_dir.mkdir(parents=True, exist_ok=True)
+    entries = []
+    for relative in discover_headers(repo):
+        translation_unit = translation_unit_dir / (re.sub(r"[/.]", "_", relative) + ".cpp")
+        translation_unit.write_text(f'#include "{repo / relative}"\n', encoding="utf-8")
+        source_root = relative.split("/", 1)[0]
+        entries.append(
+            {
+                "directory": str(repo / source_root),
+                "file": str(translation_unit),
+                "arguments": [*base_arguments, "/c", str(translation_unit)],
+            }
+        )
+    return entries
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 4:
         print(f"Usage: {Path(argv[0]).name} <repo> <xwin dir> <out dir>", file=sys.stderr)
@@ -377,6 +443,16 @@ def main(argv: list[str]) -> int:
             database_names.append(database_name)
             generated += len(entries)
             print(f"{database_name}: {len(entries)} source files -> {database_file}")
+
+    header_entries = build_header_database(repo, xwin, packages, out)
+    header_database_name = "headers"
+    header_database_dir = out / header_database_name
+    header_database_dir.mkdir(parents=True, exist_ok=True)
+    header_database_file = header_database_dir / "compile_commands.json"
+    header_database_file.write_text(json.dumps(header_entries, indent=2) + "\n", encoding="utf-8")
+    database_names.append(header_database_name)
+    generated += len(header_entries)
+    print(f"{header_database_name}: {len(header_entries)} header files -> {header_database_file}")
 
     if not generated:
         raise GenerationError("No compile databases were generated")

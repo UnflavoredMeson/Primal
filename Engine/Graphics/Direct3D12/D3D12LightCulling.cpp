@@ -6,6 +6,7 @@
 #include "D3D12Core.h"
 #include "D3D12GPass.h"
 #include "D3D12Light.h"
+#include "D3D12Resources.h"
 #include "D3D12Shaders.h"
 #include "Shaders/SharedTypes.h"
 

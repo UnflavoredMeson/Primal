@@ -1,6 +1,5 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
-#include "../ContentTools/Geometry.h"
 #include "../EngineDLL/ShaderCompilation.h"
 #include "CommonHeaders.h"
 #include "Components/Entity.h"
@@ -8,8 +7,10 @@
 #include "Content/ContentToEngine.h"
 #include "Graphics/Renderer.h"
 #include "Test.h"
+#include "../ContentTools/Geometry.h"
 
 #include <filesystem>
+#include <iterator>
 
 #if TEST_RENDERER
 
@@ -66,9 +67,9 @@ id::id_type fembot_mtl_id{id::invalid_id};
 
 id::id_type pbr_mtl_ids[12];
 
-graphics::light ibl_light{};
+graphics::Light ibl_light{};
 
-[[nodiscard]] id::id_type load_asset(const char *path, content::asset_type::type type)
+[[nodiscard]] id::id_type load_asset(const char *path, content::AssetType::Type type)
 {
     std::unique_ptr<u8[]> buffer;
     u64 size{0};
@@ -82,13 +83,13 @@ graphics::light ibl_light{};
 [[nodiscard]] id::id_type load_model(const char *path)
 {
     // load test model
-    return load_asset(path, content::asset_type::mesh);
+    return load_asset(path, content::AssetType::mesh);
 }
 
 [[nodiscard]] id::id_type load_texture(const char *path)
 {
     // load test texture
-    return load_asset(path, content::asset_type::texture);
+    return load_asset(path, content::AssetType::texture);
 }
 
 void load_shaders()
@@ -97,7 +98,7 @@ void load_shaders()
     shader_file_info info{};
     info.file_name = "TestShader.hlsl";
     info.function = "TestShaderVS";
-    info.type = graphics::shader_type::vertex;
+    info.type = graphics::ShaderType::vertex;
 
     const char *shader_path{"..\\..\\enginetest\\"};
 
@@ -122,7 +123,7 @@ void load_shaders()
 
     extra_args.clear();
     info.function = "TestShaderPS";
-    info.type = graphics::shader_type::pixel;
+    info.type = graphics::ShaderType::pixel;
     utl::vector<std::unique_ptr<u8[]>> pixel_shaders;
 
     pixel_shaders.emplace_back(compile_shader(info, shader_path, extra_args));
@@ -148,11 +149,11 @@ void load_shaders()
 void create_material()
 {
     assert(id::is_valid(vs_id) && id::is_valid(ps_id) && id::is_valid(textured_ps_id));
-    graphics::material_init_info info{};
-    info.shader_ids[graphics::shader_type::vertex] = vs_id;
-    info.shader_ids[graphics::shader_type::pixel] = ps_id;
-    info.type = graphics::material_type::opaque;
-    default_mtl_id = content::create_resource(&info, content::asset_type::material);
+    graphics::MaterialInitInfo info{};
+    info.shader_ids[graphics::ShaderType::vertex] = vs_id;
+    info.shader_ids[graphics::ShaderType::pixel] = ps_id;
+    info.type = graphics::MaterialType::opaque;
+    default_mtl_id = content::create_resource(&info, content::AssetType::material);
 
     memset(pbr_mtl_ids, 0xff, sizeof(pbr_mtl_ids));
     math::v2 metal_rough[_countof(pbr_mtl_ids)]{
@@ -169,7 +170,7 @@ void create_material()
         {1.f, 0.8f},
         {1.f, 1.f},
     };
-    graphics::material_surface &s{info.surface};
+    graphics::MaterialSurface &s{info.surface};
     s.base_color[0] = s.base_color[1] = s.base_color[2] = 172;
     s.base_color[3] = 255;
     s.emissive[0] = 255;
@@ -181,20 +182,20 @@ void create_material()
     {
         s.metallic = static_cast<u8>(255 * metal_rough[i].x);
         s.roughness = static_cast<u8>(255 * metal_rough[i].y);
-        pbr_mtl_ids[i] = content::create_resource(&info, content::asset_type::material);
+        pbr_mtl_ids[i] = content::create_resource(&info, content::AssetType::material);
     }
 
-    info.shader_ids[graphics::shader_type::pixel] = textured_ps_id;
+    info.shader_ids[graphics::ShaderType::pixel] = textured_ps_id;
     info.texture_count = texture_usage::count;
     info.texture_ids = &texture_ids[0];
-    fembot_mtl_id = content::create_resource(&info, content::asset_type::material);
+    fembot_mtl_id = content::create_resource(&info, content::AssetType::material);
 }
 
 void create_ibl_light()
 {
-    graphics::light_init_info info{};
+    graphics::LightInitInfo info{};
     info.entity_id = 0;
-    info.type = graphics::light::ambient;
+    info.type = graphics::Light::ambient;
     info.ambient_params.brdf_lut_texture_id = ibl_brdf_lut_id;
     info.ambient_params.diffuse_texture_id = ibl_diffuse_id;
     info.ambient_params.specular_texture_id = ibl_specular_id;
@@ -206,7 +207,7 @@ void remove_model(id::id_type model_id)
 {
     if (id::is_valid(model_id))
     {
-        content::destroy_resource(model_id, content::asset_type::mesh);
+        content::destroy_resource(model_id, content::AssetType::mesh);
     }
 }
 }
@@ -320,19 +321,19 @@ void destroy_render_items()
     // remove material
     if (id::is_valid(default_mtl_id))
     {
-        content::destroy_resource(default_mtl_id, content::asset_type::material);
+        content::destroy_resource(default_mtl_id, content::AssetType::material);
     }
 
     if (id::is_valid(fembot_mtl_id))
     {
-        content::destroy_resource(fembot_mtl_id, content::asset_type::material);
+        content::destroy_resource(fembot_mtl_id, content::AssetType::material);
     }
 
     for (id::id_type id : pbr_mtl_ids)
     {
         if (id::is_valid(id))
         {
-            content::destroy_resource(id, content::asset_type::material);
+            content::destroy_resource(id, content::AssetType::material);
         }
     }
 
@@ -341,23 +342,23 @@ void destroy_render_items()
     {
         if (id::is_valid(id))
         {
-            content::destroy_resource(id, content::asset_type::texture);
+            content::destroy_resource(id, content::AssetType::texture);
         }
     }
 
     if (id::is_valid(ibl_brdf_lut_id))
     {
-        content::destroy_resource(ibl_brdf_lut_id, content::asset_type::texture);
+        content::destroy_resource(ibl_brdf_lut_id, content::AssetType::texture);
     }
 
     if (id::is_valid(ibl_diffuse_id))
     {
-        content::destroy_resource(ibl_diffuse_id, content::asset_type::texture);
+        content::destroy_resource(ibl_diffuse_id, content::AssetType::texture);
     }
 
     if (id::is_valid(ibl_specular_id))
     {
-        content::destroy_resource(ibl_specular_id, content::asset_type::texture);
+        content::destroy_resource(ibl_specular_id, content::AssetType::texture);
     }
 
     // remove shaders and textures

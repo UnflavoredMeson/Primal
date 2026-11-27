@@ -710,7 +710,7 @@ u64 get_scene_size(const scene &scene)
     return size;
 }
 
-void pack_mesh_data(const mesh &m, utl::blob_stream_writer &blob)
+void pack_mesh_data(const mesh &m, utl::BlobStreamWriter &blob)
 {
     // mesh name
     blob.write(static_cast<u32>(m.name.size()));
@@ -886,7 +886,7 @@ void pack_data(const scene &scene, scene_data &data)
     data.buffer = static_cast<u8 *>(CoTaskMemAlloc(scene_size));
     assert(data.buffer);
 
-    utl::blob_stream_writer blob{data.buffer, data.buffer_size};
+    utl::BlobStreamWriter blob{data.buffer, data.buffer_size};
 
     // scene name
     blob.write(static_cast<u32>(scene.name.size()));

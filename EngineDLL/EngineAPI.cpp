@@ -31,9 +31,9 @@ _get_script_creator get_script_creator{nullptr};
 using _get_script_names = LPSAFEARRAY (*)(void);
 _get_script_names get_script_names{nullptr};
 
-struct viewport_surface : public graphics::render_surface
+struct viewport_surface : public graphics::RenderSurface
 {
-    graphics::camera camera{};
+    graphics::Camera camera{};
     utl::vector<id::id_type> geometry_ids{};
 };
 
@@ -104,7 +104,7 @@ WinProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 
 u8 *patch_material_data(u8 *data)
 {
-    utl::blob_stream_reader blob{data};
+    utl::BlobStreamReader blob{data};
     const u32 texture_count{blob.read<u32>()};
     if (texture_count)
     {
@@ -169,13 +169,13 @@ game_entity::Entity create_one_game_entity(
     return ntt;
 }
 
-graphics::camera create_camera()
+graphics::Camera create_camera()
 {
     game_entity::Entity ntt{create_one_game_entity({0, 1, 10}, {0, -math::pi, 0}, nullptr, nullptr)};
-    return graphics::create_camera(graphics::perspective_camera_init_info{ntt.get_id()});
+    return graphics::create_camera(graphics::PerspectiveCameraInitInfo{ntt.get_id()});
 }
 
-void remove_camera(graphics::camera &camera)
+void remove_camera(graphics::Camera &camera)
 {
     const game_entity::EntityId id{camera.entity_id()};
     graphics::remove_camera(camera.get_id());
@@ -207,7 +207,7 @@ EDITOR_INTERFACE engine_init_error::error_code InitializeEngine()
         }
     }
 
-    if (!graphics::initialize(graphics::graphics_platform::direct3d12))
+    if (!graphics::initialize(graphics::GraphicsPlatform::direct3d12))
     {
         return engine_init_error::graphics;
     }
@@ -289,7 +289,7 @@ EDITOR_INTERFACE void ResizeRenderSurface(u32 id)
 {
     std::lock_guard lock{mutex};
     assert(id < surfaces.size());
-    platform::window &window{surfaces[id].window};
+    platform::Window &window{surfaces[id].window};
     window.resize(0, 0);
     surfaces[id].surface.resize(window.width(), window.height());
     surfaces[id].camera.aspect_ratio(static_cast<f32>(window.width()) / window.height());
@@ -302,26 +302,26 @@ EDITOR_INTERFACE HWND GetWindowHandle(u32 id)
     return static_cast<HWND>(surfaces[id].window.handle());
 }
 
-EDITOR_INTERFACE id::id_type CreateResource(u8 *data, content::asset_type::type type)
+EDITOR_INTERFACE id::id_type CreateResource(u8 *data, content::AssetType::Type type)
 {
-    if (type == content::asset_type::material)
+    if (type == content::AssetType::material)
     {
         data = patch_material_data(data);
     }
 
-    assert(data && type < content::asset_type::count);
+    assert(data && type < content::AssetType::count);
     return content::create_resource(data, type);
 }
 
-EDITOR_INTERFACE void DestroyResource(id::id_type id, content::asset_type::type type)
+EDITOR_INTERFACE void DestroyResource(id::id_type id, content::AssetType::Type type)
 {
-    assert(id::is_valid(id) && type < content::asset_type::count);
+    assert(id::is_valid(id) && type < content::AssetType::count);
     content::destroy_resource(id, type);
 }
 
 EDITOR_INTERFACE id::id_type AddShaderGroup(shader_group_data *data)
 {
-    assert(data && data->type < graphics::shader_type::count && data->count && data->data_size && data->data);
+    assert(data && data->type < graphics::ShaderType::count && data->count && data->data_size && data->data);
     const u32 count{data->count};
 
     // data->data =
@@ -334,7 +334,7 @@ EDITOR_INTERFACE id::id_type AddShaderGroup(shader_group_data *data)
     //    } blocks[count];
     // }
     //
-    utl::blob_stream_reader blob{data->data};
+    utl::BlobStreamReader blob{data->data};
     const u32 *const keys{reinterpret_cast<const u32 *>(blob.position())};
     blob.skip(count * sizeof(u32)); // skip keys
 
@@ -345,7 +345,7 @@ EDITOR_INTERFACE id::id_type AddShaderGroup(shader_group_data *data)
 
         // NOTE: byteCodeLength is a 64-bit value!
         const u32 block_size{
-            sizeof(u64) + content::compiled_shader::hash_length + *reinterpret_cast<const u32 *>(blob.position())};
+            sizeof(u64) + content::CompiledShader::hash_length + *reinterpret_cast<const u32 *>(blob.position())};
         shader_pointers[i] = blob.position();
         blob.skip(block_size);
     }
@@ -365,7 +365,7 @@ EDITOR_INTERFACE u32 CompileShader(shader_data *data)
     assert(data && data->code && data->code_size && data->function_name);
     shader_file_info info{};
     info.function = data->function_name;
-    info.type = static_cast<graphics::shader_type::type>(data->type);
+    info.type = static_cast<graphics::ShaderType::Type>(data->type);
 
     utl::vector<std::string> extra_args{split(data->extra_args, ';')};
     utl::vector<std::wstring> w_extra_args{};
@@ -385,9 +385,9 @@ EDITOR_INTERFACE u32 CompileShader(shader_data *data)
     u64 buffer_size{0};
 
     {
-        utl::blob_stream_reader blob{compiled_shader.get()};
+        utl::BlobStreamReader blob{compiled_shader.get()};
         data->byte_code_size = static_cast<u32>(blob.read<u64>());
-        data->hash_size = content::compiled_shader::hash_length;
+        data->hash_size = content::CompiledShader::hash_length;
         blob.skip(data->hash_size + data->byte_code_size);
         data->errors_size = static_cast<u32>(blob.read<u64>());
         data->assembly_size = static_cast<u32>(blob.read<u64>());
@@ -400,7 +400,7 @@ EDITOR_INTERFACE u32 CompileShader(shader_data *data)
     assert(data->byte_code_error_assembly_hash);
 
     {
-        utl::blob_stream_reader blob{compiled_shader.get()};
+        utl::BlobStreamReader blob{compiled_shader.get()};
         blob.skip(sizeof(u64)); // skip the size of byte-code buffer.
         blob.read(&data->byte_code_error_assembly_hash[buffer_size - data->hash_size], data->hash_size);
         blob.read(data->byte_code_error_assembly_hash, data->byte_code_size);
@@ -451,11 +451,11 @@ EDITOR_INTERFACE void RenderFrame(u32 surface_id, id::id_type camera_id, u64 lig
         calculate_thresholds(entity_ids, thresholds, count, surface_id);
     }
 
-    graphics::frame_info info{};
+    graphics::FrameInfo info{};
     info.render_item_ids = item_ids;
     info.render_item_count = count;
     info.thresholds = thresholds;
-    info.camera_id = !id::is_valid(camera_id) ? surface.camera.get_id() : graphics::camera_id{camera_id};
+    info.camera_id = !id::is_valid(camera_id) ? surface.camera.get_id() : graphics::CameraId{camera_id};
     info.light_set_key = light_set;
 
     surface.surface.render(info);
@@ -535,27 +535,27 @@ EDITOR_INTERFACE id::id_type CreateLight(
 {
     std::lock_guard lock{mutex};
     assert(id::is_valid(entity_id) && data && data_size);
-    utl::blob_stream_reader blob{data};
-    graphics::light_init_info info{};
+    utl::BlobStreamReader blob{data};
+    graphics::LightInitInfo info{};
     info.light_set_key = light_set_key;
     info.entity_id = entity_id;
-    info.type = static_cast<graphics::light::type>(blob.read<id::id_type>());
+    info.type = static_cast<graphics::Light::Type>(blob.read<id::id_type>());
     info.intensity = blob.read<f32>();
     info.color = {blob.read<f32>(), blob.read<f32>(), blob.read<f32>()};
     info.is_enabled = blob.read<u32>() != 0;
 
-    if (info.type == graphics::light::ambient)
+    if (info.type == graphics::Light::ambient)
     {
         info.ambient_params.diffuse_texture_id = blob.read<id::id_type>();
         info.ambient_params.specular_texture_id = blob.read<id::id_type>();
         info.ambient_params.brdf_lut_texture_id = blob.read<id::id_type>();
     }
-    else if (info.type == graphics::light::point)
+    else if (info.type == graphics::Light::point)
     {
         info.point_params.range = blob.read<f32>();
         info.point_params.attenuation = {blob.read<f32>(), blob.read<f32>(), blob.read<f32>()};
     }
-    else if (info.type == graphics::light::spot)
+    else if (info.type == graphics::Light::spot)
     {
         info.spot_params.range = blob.read<f32>();
         info.spot_params.attenuation = {blob.read<f32>(), blob.read<f32>(), blob.read<f32>()};
@@ -570,7 +570,7 @@ EDITOR_INTERFACE void RemoveLight(id::id_type light_id, u64 light_set_key)
 {
     std::lock_guard lock{mutex};
     assert(id::is_valid(light_id));
-    graphics::remove_light(graphics::light_id{light_id}, light_set_key);
+    graphics::remove_light(graphics::LightId{light_id}, light_set_key);
 }
 
 EDITOR_INTERFACE void GetLightIsEnabled(id::id_type *ids, u64 *light_set_keys, u32 *is_enabled, u32 count)
@@ -581,7 +581,7 @@ EDITOR_INTERFACE void GetLightIsEnabled(id::id_type *ids, u64 *light_set_keys, u
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::light light{graphics::light_id{ids[i]}, light_set_keys[i]};
+        graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
         is_enabled[i] = light.is_enabled() ? 1 : 0;
     }
 }
@@ -594,7 +594,7 @@ EDITOR_INTERFACE void GetLightIntensity(id::id_type *ids, u64 *light_set_keys, f
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::light light{graphics::light_id{ids[i]}, light_set_keys[i]};
+        graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
         intensities[i] = light.intensity();
     }
 }
@@ -607,7 +607,7 @@ EDITOR_INTERFACE void GetLightRange(id::id_type *ids, u64 *light_set_keys, f32 *
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::light light{graphics::light_id{ids[i]}, light_set_keys[i]};
+        graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
         ranges[i] = light.range();
     }
 }
@@ -620,7 +620,7 @@ EDITOR_INTERFACE void GetLightConeAngles(id::id_type *ids, u64 *light_set_keys, 
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::light light{graphics::light_id{ids[i]}, light_set_keys[i]};
+        graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
         umbras[i] = light.umbra() * math::to_deg;
         penumbras[i] = light.penumbra() * math::to_deg;
     }
@@ -634,7 +634,7 @@ EDITOR_INTERFACE void GetLightColor(id::id_type *ids, u64 *light_set_keys, f32 *
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::light light{graphics::light_id{ids[i]}, light_set_keys[i]};
+        graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
         const math::v3 color{light.color()};
         r[i] = color.x;
         g[i] = color.y;
@@ -650,7 +650,7 @@ EDITOR_INTERFACE void GetLightAttenuation(id::id_type *ids, u64 *light_set_keys,
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::light light{graphics::light_id{ids[i]}, light_set_keys[i]};
+        graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
         const math::v3 attenuation{light.attenuation()};
         a[i] = attenuation.x;
         b[i] = attenuation.y;
@@ -666,7 +666,7 @@ EDITOR_INTERFACE void SetLightIsEnabled(id::id_type *ids, u64 *light_set_keys, u
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::light light{graphics::light_id{ids[i]}, light_set_keys[i]};
+        graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
         light.is_enabled(is_enabled[i] != 0);
     }
 }
@@ -679,7 +679,7 @@ EDITOR_INTERFACE void SetLightIntensity(id::id_type *ids, u64 *light_set_keys, f
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::light light{graphics::light_id{ids[i]}, light_set_keys[i]};
+        graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
         light.intensity(intensities[i]);
     }
 }
@@ -692,7 +692,7 @@ EDITOR_INTERFACE void SetLightRange(id::id_type *ids, u64 *light_set_keys, f32 *
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::light light{graphics::light_id{ids[i]}, light_set_keys[i]};
+        graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
         light.range(ranges[i]);
     }
 }
@@ -705,7 +705,7 @@ EDITOR_INTERFACE void SetLightConeAngles(id::id_type *ids, u64 *light_set_keys, 
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::light light{graphics::light_id{ids[i]}, light_set_keys[i]};
+        graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
         light.cone_angles(umbras[i] * math::to_rad, penumbras[i] * math::to_rad);
     }
 }
@@ -718,7 +718,7 @@ EDITOR_INTERFACE void SetLightColor(id::id_type *ids, u64 *light_set_keys, f32 *
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::light light{graphics::light_id{ids[i]}, light_set_keys[i]};
+        graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
         light.color({r[i], g[i], b[i]});
     }
 }
@@ -731,7 +731,7 @@ EDITOR_INTERFACE void SetLightAttenuation(id::id_type *ids, u64 *light_set_keys,
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::light light{graphics::light_id{ids[i]}, light_set_keys[i]};
+        graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
         light.attenuation({a[i], b[i], c[i]});
     }
 }

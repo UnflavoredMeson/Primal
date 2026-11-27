@@ -2,8 +2,8 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 
+#include "../Common/PrimitiveTypes.h"
 #include "MathTypes.h"
-#include "PrimitiveTypes.h"
 
 #include <DirectXMath.h>
 #include <immintrin.h> // _mm_crc32_u64 (SSE4.2)

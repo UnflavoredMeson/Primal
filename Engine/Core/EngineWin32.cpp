@@ -13,7 +13,7 @@ using namespace primal;
 namespace
 {
 
-graphics::render_surface game_window{};
+graphics::RenderSurface game_window{};
 
 LRESULT CALLBACK win_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 {
