@@ -3,10 +3,10 @@
 #pragma once
 namespace primal::graphics
 {
-struct platform_interface;
+struct PlatformInterface;
 
 namespace d3d12
 {
-void get_platform_interface(platform_interface &pi);
+void get_platform_interface(PlatformInterface &pi);
 }
 }

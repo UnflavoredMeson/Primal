@@ -3,6 +3,7 @@
 #include "D3D12Upload.h"
 
 #include "D3D12Core.h"
+#include "D3D12Helpers.h"
 
 namespace primal::graphics::d3d12::upload
 {

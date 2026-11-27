@@ -7,6 +7,7 @@
 #include "D3D12Camera.h"
 #include "D3D12Content.h"
 #include "D3D12GPass.h"
+#include "D3D12Helpers.h"
 #include "D3D12Light.h"
 #include "D3D12LightCulling.h"
 #include "D3D12PostProcess.h"
@@ -312,7 +313,7 @@ void __declspec(noinline) process_deferred_releases(u32 frame_idx, bool force_re
 }
 
 d3d12_frame_info get_d3d12_frame_info(
-    const frame_info &info,
+    const FrameInfo &info,
     constant_buffer &cbuffer,
     const d3d12_surface &surface,
     u32 frame_idx)
@@ -586,28 +587,28 @@ void shutdown()
     release(d3d12_sdk_config);
 }
 
-void set_option(renderer_option::option option, const void *const parameter, [[maybe_unused]] u32 parameter_size)
+void set_option(RendererOption::Option option, const void *const parameter, [[maybe_unused]] u32 parameter_size)
 {
-    assert(option < renderer_option::count);
+    assert(option < RendererOption::count);
     assert(parameter && parameter_size);
 
     switch (option)
     {
-        case renderer_option::vsync:
+        case RendererOption::vsync:
         {
             assert(parameter_size == sizeof(bool));
             const bool enable{*static_cast<const bool *>(parameter)};
             options.enable_vsync = enable || !tearing_is_supported;
         }
         break;
-        case renderer_option::raytracing:
+        case RendererOption::raytracing:
         {
             assert(parameter_size == sizeof(bool));
             const bool enable{*static_cast<const bool *>(parameter)};
             options.enable_dxr = enable;
         }
         break;
-        case renderer_option::msaa:
+        case RendererOption::msaa:
         {
             assert(parameter_size == sizeof(u32));
             const u32 msaa_samples{*static_cast<const u32 *>(parameter)};
@@ -621,25 +622,25 @@ void set_option(renderer_option::option option, const void *const parameter, [[m
     }
 }
 
-void get_option(renderer_option::option option, void *const parameter, [[maybe_unused]] u32 parameter_size)
+void get_option(RendererOption::Option option, void *const parameter, [[maybe_unused]] u32 parameter_size)
 {
-    assert(option < renderer_option::count);
+    assert(option < RendererOption::count);
     assert(parameter && parameter_size);
     switch (option)
     {
-        case renderer_option::vsync:
+        case RendererOption::vsync:
         {
             assert(parameter_size == sizeof(bool));
             *static_cast<bool *>(parameter) = options.enable_vsync;
         }
         break;
-        case renderer_option::raytracing:
+        case RendererOption::raytracing:
         {
             assert(parameter_size == sizeof(bool));
             *static_cast<bool *>(parameter) = options.enable_dxr;
         }
         break;
-        case renderer_option::msaa:
+        case RendererOption::msaa:
         {
             assert(parameter_size == sizeof(u32));
             *static_cast<u32 *>(parameter) = options.msaa_samples;
@@ -700,36 +701,36 @@ bool vsync_enabled()
     return options.enable_vsync;
 }
 
-surface create_surface(platform::window window)
+Surface create_surface(platform::Window window)
 {
-    surface_id id{surfaces.add(window)};
+    SurfaceId id{surfaces.add(window)};
     surfaces[id].create_swap_chain(dxgi_factory, gfx_command.command_queue());
-    return surface{id};
+    return Surface{id};
 }
 
-void remove_surface(surface_id id)
+void remove_surface(SurfaceId id)
 {
     gfx_command.flush();
     surfaces.remove(id);
 }
 
-void resize_surface(surface_id id, u32, u32)
+void resize_surface(SurfaceId id, u32, u32)
 {
     gfx_command.flush();
     surfaces[id].resize();
 }
 
-u32 surface_width(surface_id id)
+u32 surface_width(SurfaceId id)
 {
     return surfaces[id].width();
 }
 
-u32 surface_height(surface_id id)
+u32 surface_height(SurfaceId id)
 {
     return surfaces[id].height();
 }
 
-void render_surface(surface_id id, frame_info info)
+void render_surface(SurfaceId id, FrameInfo info)
 {
     // Wait for the GPU to finish with the command allocator and
     // reset the allocator once the GPU is done with it.

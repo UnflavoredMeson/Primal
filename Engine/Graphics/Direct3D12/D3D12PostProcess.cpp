@@ -4,6 +4,7 @@
 
 #include "D3D12Core.h"
 #include "D3D12GPass.h"
+#include "D3D12Helpers.h"
 #include "D3D12LightCulling.h"
 #include "D3D12Shaders.h"
 #include "D3D12Surface.h"

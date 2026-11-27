@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "D3D12CommonHeaders.h"
+#include "D3D12Resources.h"
 
 namespace primal::graphics::d3d12
 {
@@ -13,7 +14,7 @@ class d3d12_camera;
 
 struct d3d12_frame_info
 {
-    const frame_info *info{nullptr};
+    const FrameInfo *info{nullptr};
     camera::d3d12_camera *camera{nullptr};
     D3D12_GPU_VIRTUAL_ADDRESS global_shader_data{0};
     u32 surface_width{0};
@@ -53,8 +54,8 @@ constexpr void deferred_release(T *&resource)
         resource = nullptr;
     }
 }
-void set_option(renderer_option::option option, const void *const parameter, u32 parameter_size);
-void get_option(renderer_option::option option, void *const parameter, u32 parameter_size);
+void set_option(RendererOption::Option option, const void *const parameter, u32 parameter_size);
+void get_option(RendererOption::Option option, void *const parameter, u32 parameter_size);
 
 [[nodiscard]] id3d12_device *device();
 [[nodiscard]] descriptor_heap &rtv_heap();
@@ -67,10 +68,10 @@ void set_deferred_releases_flag(u32 frame_idx);
 
 [[nodiscard]] bool allow_tearing();
 [[nodiscard]] bool vsync_enabled();
-[[nodiscard]] surface create_surface(platform::window window);
-void remove_surface(surface_id id);
-void resize_surface(surface_id id, u32, u32);
-[[nodiscard]] u32 surface_width(surface_id id);
-[[nodiscard]] u32 surface_height(surface_id id);
-void render_surface(surface_id id, frame_info info);
+[[nodiscard]] Surface create_surface(platform::Window window);
+void remove_surface(SurfaceId id);
+void resize_surface(SurfaceId id, u32, u32);
+[[nodiscard]] u32 surface_width(SurfaceId id);
+[[nodiscard]] u32 surface_height(SurfaceId id);
+void render_surface(SurfaceId id, FrameInfo info);
 }

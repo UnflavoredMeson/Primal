@@ -67,12 +67,12 @@ void joint_test_workers()
 struct camera_surface
 {
     game_entity::Entity entity{};
-    graphics::camera camera{};
-    graphics::render_surface surface{};
+    graphics::Camera camera{};
+    graphics::RenderSurface surface{};
 };
 
 camera_surface _surfaces[4]{};
-time_it timer{};
+TimeIt timer{};
 
 bool resized{false};
 bool is_restarting{false};
@@ -129,9 +129,9 @@ LRESULT win_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
             else if (wparam == VK_SPACE)
             {
                 bool vsync{false};
-                graphics::get_option(graphics::renderer_option::vsync, &vsync, sizeof(bool));
+                graphics::get_option(graphics::RendererOption::vsync, &vsync, sizeof(bool));
                 vsync = !vsync;
-                graphics::set_option(graphics::renderer_option::vsync, &vsync, sizeof(bool));
+                graphics::set_option(graphics::RendererOption::vsync, &vsync, sizeof(bool));
             }
             else if (wparam == VK_F11)
             {
@@ -143,7 +143,7 @@ LRESULT win_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 
     if ((resized && GetKeyState(VK_LBUTTON) >= 0) || toggle_fullscreen)
     {
-        platform::window win{platform::window_id{static_cast<id::id_type>(GetWindowLongPtr(hwnd, GWLP_USERDATA))}};
+        platform::Window win{platform::WindowId{static_cast<id::id_type>(GetWindowLongPtr(hwnd, GWLP_USERDATA))}};
         for (u32 i{0}; i < _countof(_surfaces); ++i)
         {
             if (win.get_id() == _surfaces[i].surface.window.get_id())
@@ -238,7 +238,7 @@ void create_camera_surface(camera_surface &surface, const platform::WindowInitIn
     surface.entity = create_one_game_entity({13.76f, 3.f, -1.1f}, {-0.137f, -1.70f, 0.f}, nullptr, "camera_script");
     // surface.entity = create_one_game_entity({ -5.49f, 1.73f, 9.26f }, { 0.19f, 5.61f, 0.f }, nullptr,
     // "camera_script");
-    surface.camera = graphics::create_camera(graphics::perspective_camera_init_info{surface.entity.get_id()});
+    surface.camera = graphics::create_camera(graphics::PerspectiveCameraInitInfo{surface.entity.get_id()});
     surface.camera.aspect_ratio(static_cast<f32>(surface.surface.window.width()) / surface.surface.window.height());
 }
 
@@ -277,7 +277,7 @@ bool test_initialize()
         }
     }
 
-    if (!graphics::initialize(graphics::graphics_platform::direct3d12))
+    if (!graphics::initialize(graphics::GraphicsPlatform::direct3d12))
     {
         return false;
     }
@@ -304,33 +304,33 @@ bool test_initialize()
     render_item_id_cache.resize(4 + 12);
     geometry::get_render_item_ids(render_item_id_cache.data(), static_cast<u32>(render_item_id_cache.size()));
 
-    input::input_source source{};
+    input::InputSource source{};
     source.binding = std::hash<std::string>()("move");
-    source.source_type = input::input_source::keyboard;
-    source.code = input::input_code::key_a;
+    source.source_type = input::InputSource::keyboard;
+    source.code = input::InputCode::key_a;
     source.multiplier = 1.f;
-    source.axis = input::axis::x;
+    source.axis = input::Axis::x;
     input::bind(source);
 
-    source.code = input::input_code::key_d;
+    source.code = input::InputCode::key_d;
     source.multiplier = -1.f;
     input::bind(source);
 
-    source.code = input::input_code::key_w;
+    source.code = input::InputCode::key_w;
     source.multiplier = 1.f;
-    source.axis = input::axis::z;
+    source.axis = input::Axis::z;
     input::bind(source);
 
-    source.code = input::input_code::key_s;
+    source.code = input::InputCode::key_s;
     source.multiplier = -1.f;
     input::bind(source);
 
-    source.code = input::input_code::key_q;
+    source.code = input::InputCode::key_q;
     source.multiplier = -1.f;
-    source.axis = input::axis::y;
+    source.axis = input::Axis::y;
     input::bind(source);
 
-    source.code = input::input_code::key_e;
+    source.code = input::InputCode::key_e;
     source.multiplier = 1.f;
     input::bind(source);
 
@@ -375,7 +375,7 @@ void engine_test::run()
         {
             f32 thresholds[4 + 12]{};
 
-            graphics::frame_info info{};
+            graphics::FrameInfo info{};
             info.render_item_ids = render_item_id_cache.data() + 0;
             info.render_item_count = 4 + 12 - 0;
             info.thresholds = &thresholds[0];

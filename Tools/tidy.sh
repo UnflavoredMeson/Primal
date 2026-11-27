@@ -19,7 +19,7 @@ if [[ ! -d "$xwin_dir/sysroot" ]]; then
 fi
 xwin_dir="$(cd -- "$xwin_dir" && pwd)"
 
-for command_name in python3 clang-tidy run-clang-tidy clang-cl; do
+for command_name in python3 cmake clang-tidy run-clang-tidy clang-cl; do
     if ! command -v "$command_name" >/dev/null 2>&1; then
         printf 'Required command not found on PATH: %s\n' "$command_name" >&2
         exit 127
@@ -33,6 +33,11 @@ if [[ ! -f "$linux_database/compile_commands.json" ]]; then
 fi
 
 cd "$repo_root"
+printf 'Checking standalone headers...\n'
+cmake --build --preset linux-debug --target header_check
+printf 'Checking include cycles...\n'
+python3 "$repo_root/Tools/check_include_cycles.py" "$repo_root"
+
 printf 'Linting Linux compile database...\n'
 # Exclude CMake's generated std.compat module entry; clang-tidy cannot consume its missing BMI.
 run-clang-tidy -p "$linux_database" 'Engine/(?!CMakeFiles/)|EngineTest/'

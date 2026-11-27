@@ -116,7 +116,7 @@ class camera_script : public script::EntityScript
     explicit camera_script(game_entity::Entity entity)
         : script::EntityScript{entity}
     {
-        _input_system.add_handler(input::input_source::mouse, this, &camera_script::mouse_move);
+        _input_system.add_handler(input::InputSource::mouse, this, &camera_script::mouse_move);
 
         const u64 binding{std::hash<std::string>()("move")};
         _input_system.add_handler(binding, this, &camera_script::on_move);
@@ -162,7 +162,7 @@ class camera_script : public script::EntityScript
     }
 
   private:
-    void on_move(u64 binding, const input::input_value &value)
+    void on_move(u64 binding, const input::InputValue &value)
     {
         using namespace DirectX;
 
@@ -170,14 +170,14 @@ class camera_script : public script::EntityScript
         _move_magnitude = XMVectorGetX(XMVector3LengthSq(_move));
     }
 
-    void mouse_move(input::input_source::type type, input::input_code::code code, const input::input_value &mouse_pos)
+    void mouse_move(input::InputSource::Type type, input::InputCode::Code code, const input::InputValue &mouse_pos)
     {
         using namespace DirectX;
 
-        if (code == input::input_code::mouse_position)
+        if (code == input::InputCode::mouse_position)
         {
-            input::input_value value;
-            input::get(input::input_source::mouse, input::input_code::mouse_left, value);
+            input::InputValue value;
+            input::get(input::InputSource::mouse, input::InputCode::mouse_left, value);
             if (value.current.z == 0.f)
             {
                 return;
@@ -232,7 +232,7 @@ class camera_script : public script::EntityScript
         }
     }
 
-    input::input_system<camera_script> _input_system{};
+    input::InputSystem<camera_script> _input_system{};
 
     DirectX::XMVECTOR _desired_position;
     DirectX::XMVECTOR _desired_spherical;

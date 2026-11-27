@@ -23,12 +23,12 @@ constexpr const char *engine_shader_paths[]{
 PlatformInterface gfx{};
 
 #ifndef PRIMAL_PLUS
-auto set_platform_interface(GraphicsPlatform platform, [[maybe_unused]] const PlatformInterface &pi) -> bool
+auto set_platform_interface(GraphicsPlatform platform, [[maybe_unused]] PlatformInterface &pi) -> bool
 {
     switch (platform)
     {
 #if PRIMAL_GRAPHICS_D3D12
-        case graphics_platform::direct3d12: d3d12::get_platform_interface(pi); break;
+        case GraphicsPlatform::direct3d12: d3d12::get_platform_interface(pi); break;
 #endif
         default: return false;
     }
@@ -40,7 +40,7 @@ auto set_platform_interface(GraphicsPlatform platform, [[maybe_unused]] const Pl
 }
 
 #ifdef PRIMAL_PLUS
-extern bool set_platform_interface(graphics_platform platform, platform_interface &pi);
+extern bool set_platform_interface(GraphicsPlatform platform, PlatformInterface &pi);
 #endif
 
 auto initialize(GraphicsPlatform platform) -> bool

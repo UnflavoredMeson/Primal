@@ -21,18 +21,18 @@ void shutdown();
 
 void create_light_set(u64 light_set_key);
 void remove_light_set(u64 light_set_key);
-graphics::light create(light_init_info info);
-void remove(light_id id, u64 light_set_key);
+graphics::Light create(LightInitInfo info);
+void remove(LightId id, u64 light_set_key);
 void set_parameter(
-    light_id id,
+    LightId id,
     u64 light_set_key,
-    light_parameter::parameter parameter,
+    LightParameter::Parameter parameter,
     const void *const data,
     u32 data_size);
 void get_parameter(
-    light_id id,
+    LightId id,
     u64 light_set_key,
-    light_parameter::parameter parameter,
+    LightParameter::Parameter parameter,
     void *const data,
     u32 data_size);
 

@@ -5,6 +5,8 @@
 #include "Content/ContentToEngine.h"
 #include "D3D12Core.h"
 #include "D3D12GPass.h"
+#include "D3D12Helpers.h"
+#include "D3D12Resources.h"
 #include "D3D12Upload.h"
 #include "Utilities/IOStream.h"
 
@@ -63,11 +65,11 @@ std::mutex pso_mutex{};
 
 struct
 {
-    utl::vector<primal::content::lod_offset> lod_offsets;
+    utl::vector<primal::content::LodOffset> lod_offsets;
     utl::vector<id::id_type> geometry_ids;
 } frame_cache;
 
-id::id_type create_root_signature(material_type::type type, shader_flags::flags flags);
+id::id_type create_root_signature(MaterialType::Type type, ShaderFlags::Flags flags);
 
 class d3d12_material_stream
 {
@@ -79,13 +81,13 @@ class d3d12_material_stream
         initialize();
     }
 
-    explicit d3d12_material_stream(std::unique_ptr<u8[]> &material_buffer, material_init_info info)
+    explicit d3d12_material_stream(std::unique_ptr<u8[]> &material_buffer, MaterialInitInfo info)
     {
         assert(!material_buffer);
 
         u32 shader_count{0};
         u32 flags{0};
-        for (u32 i{0}; i < shader_type::count; ++i)
+        for (u32 i{0}; i < ShaderType::count; ++i)
         {
             if (id::is_valid(info.shader_ids[i]))
             {
@@ -97,11 +99,11 @@ class d3d12_material_stream
         assert(shader_count && flags);
 
         const u32 buffer_size{
-            sizeof(material_type::type) +        // material type
-            sizeof(shader_flags::flags) +        // shader flags
+            sizeof(MaterialType::Type) +        // material type
+            sizeof(ShaderFlags::Flags) +        // shader flags
             sizeof(id::id_type) +                // root signature id
             sizeof(u32) +                        // texture count
-            sizeof(material_surface) +           // PBR material properties
+            sizeof(MaterialSurface) +           // PBR material properties
             sizeof(id::id_type) * shader_count + // shader ids
             (sizeof(id::id_type) + sizeof(u32)) *
                 info.texture_count // texture ids and descriptor indices (maybe 0 if no textures used).
@@ -111,12 +113,12 @@ class d3d12_material_stream
         _buffer = material_buffer.get();
         u8 *const buffer{_buffer};
 
-        *reinterpret_cast<material_type::type *>(buffer) = info.type;
-        *reinterpret_cast<shader_flags::flags *>(&buffer[shader_flags_index]) = static_cast<shader_flags::flags>(flags);
+        *reinterpret_cast<MaterialType::Type *>(buffer) = info.type;
+        *reinterpret_cast<ShaderFlags::Flags *>(&buffer[shader_flags_index]) = static_cast<ShaderFlags::Flags>(flags);
         *reinterpret_cast<id::id_type *>(&buffer[root_signature_index]) =
-            create_root_signature(info.type, static_cast<shader_flags::flags>(flags));
+            create_root_signature(info.type, static_cast<ShaderFlags::Flags>(flags));
         *reinterpret_cast<u32 *>(&buffer[texture_count_index]) = info.texture_count;
-        *reinterpret_cast<material_surface *>(&buffer[material_surface_index]) = info.surface;
+        *reinterpret_cast<MaterialSurface *>(&buffer[material_surface_index]) = info.surface;
 
         initialize();
 
@@ -127,7 +129,7 @@ class d3d12_material_stream
         }
 
         u32 shader_index{0};
-        for (u32 i{0}; i < shader_type::count; ++i)
+        for (u32 i{0}; i < ShaderType::count; ++i)
         {
             if (id::is_valid(info.shader_ids[i]))
             {
@@ -143,11 +145,11 @@ class d3d12_material_stream
     {
         return _texture_count;
     }
-    [[nodiscard]] constexpr material_type::type material_type() const
+    [[nodiscard]] constexpr MaterialType::Type material_type() const
     {
         return _type;
     }
-    [[nodiscard]] constexpr shader_flags::flags shader_flags() const
+    [[nodiscard]] constexpr ShaderFlags::Flags shader_flags() const
     {
         return _shader_flags;
     }
@@ -167,7 +169,7 @@ class d3d12_material_stream
     {
         return _shader_ids;
     }
-    [[nodiscard]] constexpr material_surface *surface() const
+    [[nodiscard]] constexpr MaterialSurface *surface() const
     {
         return _material_surface;
     }
@@ -178,44 +180,44 @@ class d3d12_material_stream
         assert(_buffer);
         u8 *const buffer{_buffer};
 
-        _type = *reinterpret_cast<material_type::type *>(buffer);
-        _shader_flags = *reinterpret_cast<shader_flags::flags *>(&buffer[shader_flags_index]);
+        _type = *reinterpret_cast<MaterialType::Type *>(buffer);
+        _shader_flags = *reinterpret_cast<ShaderFlags::Flags *>(&buffer[shader_flags_index]);
         _root_signature_id = *reinterpret_cast<id::id_type *>(&buffer[root_signature_index]);
         _texture_count = *reinterpret_cast<u32 *>(&buffer[texture_count_index]);
-        _material_surface = reinterpret_cast<material_surface *>(&buffer[material_surface_index]);
+        _material_surface = reinterpret_cast<MaterialSurface *>(&buffer[material_surface_index]);
 
-        _shader_ids = reinterpret_cast<id::id_type *>(&buffer[material_surface_index + sizeof(material_surface)]);
+        _shader_ids = reinterpret_cast<id::id_type *>(&buffer[material_surface_index + sizeof(MaterialSurface)]);
         _texture_ids = _texture_count ? &_shader_ids[_mm_popcnt_u32(_shader_flags)] : nullptr;
         _descriptor_indices = _texture_count ? reinterpret_cast<u32 *>(&_texture_ids[_texture_count]) : nullptr;
     }
 
-    constexpr static u32 shader_flags_index{sizeof(material_type::type)};
-    constexpr static u32 root_signature_index{shader_flags_index + sizeof(shader_flags::flags)};
+    constexpr static u32 shader_flags_index{sizeof(MaterialType::Type)};
+    constexpr static u32 root_signature_index{shader_flags_index + sizeof(ShaderFlags::Flags)};
     constexpr static u32 texture_count_index{root_signature_index + sizeof(id::id_type)};
     constexpr static u32 material_surface_index{texture_count_index + sizeof(u32)};
 
     u8 *_buffer;
-    material_surface *_material_surface;
+    MaterialSurface *_material_surface;
     id::id_type *_texture_ids;
     u32 *_descriptor_indices;
     id::id_type *_shader_ids;
     id::id_type _root_signature_id;
     u32 _texture_count;
-    material_type::type _type;
-    shader_flags::flags _shader_flags;
+    MaterialType::Type _type;
+    ShaderFlags::Flags _shader_flags;
 };
 
-constexpr D3D_PRIMITIVE_TOPOLOGY get_d3d_primitive_topology(primitive_topology::type type)
+constexpr D3D_PRIMITIVE_TOPOLOGY get_d3d_primitive_topology(PrimitiveTopology::Type type)
 {
-    assert(type < primitive_topology::count);
+    assert(type < PrimitiveTopology::count);
 
     switch (type)
     {
-        case primitive_topology::point_list: return D3D_PRIMITIVE_TOPOLOGY_POINTLIST;
-        case primitive_topology::line_list: return D3D_PRIMITIVE_TOPOLOGY_LINELIST;
-        case primitive_topology::line_strip: return D3D_PRIMITIVE_TOPOLOGY_LINESTRIP;
-        case primitive_topology::triangle_list: return D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
-        case primitive_topology::triangle_strip: return D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP;
+        case PrimitiveTopology::point_list: return D3D_PRIMITIVE_TOPOLOGY_POINTLIST;
+        case PrimitiveTopology::line_list: return D3D_PRIMITIVE_TOPOLOGY_LINELIST;
+        case PrimitiveTopology::line_strip: return D3D_PRIMITIVE_TOPOLOGY_LINESTRIP;
+        case PrimitiveTopology::triangle_list: return D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
+        case PrimitiveTopology::triangle_strip: return D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP;
     }
 
     return D3D_PRIMITIVE_TOPOLOGY_UNDEFINED;
@@ -235,41 +237,41 @@ constexpr D3D12_PRIMITIVE_TOPOLOGY_TYPE get_d3d_primitive_topology_type(D3D_PRIM
     return D3D12_PRIMITIVE_TOPOLOGY_TYPE_UNDEFINED;
 }
 
-constexpr D3D12_ROOT_SIGNATURE_FLAGS get_root_signature_flags(shader_flags::flags flags)
+constexpr D3D12_ROOT_SIGNATURE_FLAGS get_root_signature_flags(ShaderFlags::Flags flags)
 {
     D3D12_ROOT_SIGNATURE_FLAGS default_flags{d3dx::d3d12_root_signature_desc::default_flags};
-    if (flags & shader_flags::vertex)
+    if (flags & ShaderFlags::vertex)
     {
         default_flags &= ~D3D12_ROOT_SIGNATURE_FLAG_DENY_VERTEX_SHADER_ROOT_ACCESS;
     }
-    if (flags & shader_flags::hull)
+    if (flags & ShaderFlags::hull)
     {
         default_flags &= ~D3D12_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS;
     }
-    if (flags & shader_flags::domain)
+    if (flags & ShaderFlags::domain)
     {
         default_flags &= ~D3D12_ROOT_SIGNATURE_FLAG_DENY_DOMAIN_SHADER_ROOT_ACCESS;
     }
-    if (flags & shader_flags::geometry)
+    if (flags & ShaderFlags::geometry)
     {
         default_flags &= ~D3D12_ROOT_SIGNATURE_FLAG_DENY_GEOMETRY_SHADER_ROOT_ACCESS;
     }
-    if (flags & shader_flags::pixel)
+    if (flags & ShaderFlags::pixel)
     {
         default_flags &= ~D3D12_ROOT_SIGNATURE_FLAG_DENY_PIXEL_SHADER_ROOT_ACCESS;
     }
-    if (flags & shader_flags::amplification)
+    if (flags & ShaderFlags::amplification)
     {
         default_flags &= ~D3D12_ROOT_SIGNATURE_FLAG_DENY_AMPLIFICATION_SHADER_ROOT_ACCESS;
     }
-    if (flags & shader_flags::mesh)
+    if (flags & ShaderFlags::mesh)
     {
         default_flags &= ~D3D12_ROOT_SIGNATURE_FLAG_DENY_MESH_SHADER_ROOT_ACCESS;
     }
     return default_flags;
 }
 
-void create_command_signature(material_type::type type, u32 root_sig_id)
+void create_command_signature(MaterialType::Type type, u32 root_sig_id)
 {
     assert(root_sig_id < root_signatures.size());
     assert(root_sig_id == cmd_signatures.size());
@@ -278,7 +280,7 @@ void create_command_signature(material_type::type type, u32 root_sig_id)
 
     switch (type)
     {
-        case material_type::opaque:
+        case MaterialType::opaque:
         {
             using params = gpass::opaque_root_parameter;
             d3dx::d3d12_indirect_argument_desc args[params::count + 2]{};
@@ -310,9 +312,9 @@ void create_command_signature(material_type::type type, u32 root_sig_id)
     assert(root_sig_id == cmd_signatures.size() - 1);
 }
 
-id::id_type create_root_signature(material_type::type type, shader_flags::flags flags)
+id::id_type create_root_signature(MaterialType::Type type, ShaderFlags::Flags flags)
 {
-    assert(type < material_type::count);
+    assert(type < MaterialType::count);
     static_assert(sizeof(type) == sizeof(u32) && sizeof(flags) == sizeof(u32));
     const u64 key{(static_cast<u64>(type) << 32) | flags};
     auto pair = mtl_rs_map.find(key);
@@ -326,7 +328,7 @@ id::id_type create_root_signature(material_type::type type, shader_flags::flags 
 
     switch (type)
     {
-        case material_type::opaque:
+        case MaterialType::opaque:
         {
             using params = gpass::opaque_root_parameter;
             d3dx::d3d12_root_parameter parameters[params::count]{};
@@ -334,25 +336,25 @@ id::id_type create_root_signature(material_type::type type, shader_flags::flags 
             D3D12_SHADER_VISIBILITY buffer_visibility{};
             D3D12_SHADER_VISIBILITY data_visibility{};
 
-            if (flags & shader_flags::vertex)
+            if (flags & ShaderFlags::vertex)
             {
                 buffer_visibility = D3D12_SHADER_VISIBILITY_VERTEX;
                 data_visibility = D3D12_SHADER_VISIBILITY_VERTEX;
             }
-            else if (flags & shader_flags::mesh)
+            else if (flags & ShaderFlags::mesh)
             {
                 buffer_visibility = D3D12_SHADER_VISIBILITY_MESH;
                 data_visibility = D3D12_SHADER_VISIBILITY_MESH;
             }
 
-            if ((flags & shader_flags::hull) || (flags & shader_flags::geometry) ||
-                (flags & shader_flags::amplification))
+            if ((flags & ShaderFlags::hull) || (flags & ShaderFlags::geometry) ||
+                (flags & ShaderFlags::amplification))
             {
                 buffer_visibility = D3D12_SHADER_VISIBILITY_ALL;
                 data_visibility = D3D12_SHADER_VISIBILITY_ALL;
             }
 
-            if ((flags & shader_flags::pixel) || (flags & shader_flags::compute))
+            if ((flags & ShaderFlags::pixel) || (flags & ShaderFlags::compute))
             {
                 data_visibility = D3D12_SHADER_VISIBILITY_ALL;
             }
@@ -433,24 +435,24 @@ id::id_type create_pso_if_needed(const u8 *const stream_ptr, u64 aligned_stream_
 }
 
 #pragma intrinsic(_BitScanForward)
-shader_type::type get_shader_type(u32 flag)
+ShaderType::Type get_shader_type(u32 flag)
 {
     assert(flag);
     unsigned long index;
     _BitScanForward(&index, flag);
-    return static_cast<shader_type::type>(index);
+    return static_cast<ShaderType::Type>(index);
 }
 
 D3D12_SHADER_BYTECODE
 get_shader_byte_code(
-    shader_type::type shader_type,
+    ShaderType::Type shader_type,
     u32 elements_type,
     const d3d12_material_stream &material,
     u32 shader_index)
 {
     // NOTE: each type of shader may have keys that are generated from different properties of the submesh or material.
     //       At the moment, we only have different kinds of vertex shaders depending on elements_type
-    const u32 key{shader_type == shader_type::vertex ? elements_type : u32_invalid_id};
+    const u32 key{shader_type == ShaderType::vertex ? elements_type : u32_invalid_id};
     primal::content::compiled_shader_ptr shader{primal::content::get_shader(material.shader_ids()[shader_index], key)};
     assert(shader);
     return {shader->byte_code(), shader->byte_code_size()};
@@ -484,38 +486,38 @@ pso_id create_pso(id::id_type material_id, D3D12_PRIMITIVE_TOPOLOGY primitive_to
         stream.depth_stencil1 = d3dx::depth_state.reversed_readonly;
         stream.blend = d3dx::blend_state.disabled;
 
-        const shader_flags::flags flags{material.shader_flags()};
+        const ShaderFlags::Flags flags{material.shader_flags()};
         const bool use_position_only_for_depth_prepass{
-            !(flags & ((1 << shader_type::amplification) | (1 << shader_type::geometry) | (1 << shader_type::hull) |
-                       (1 << shader_type::domain)))};
-        D3D12_SHADER_BYTECODE shaders[shader_type::count]{};
+            !(flags & ((1 << ShaderType::amplification) | (1 << ShaderType::geometry) | (1 << ShaderType::hull) |
+                       (1 << ShaderType::domain)))};
+        D3D12_SHADER_BYTECODE shaders[ShaderType::count]{};
         u32 shader_index{0};
-        for (u32 i{0}; i < shader_type::count; ++i)
+        for (u32 i{0}; i < ShaderType::count; ++i)
         {
             const u32 flag{flags & (1 << i)};
 
             if (flag)
             {
 
-                const shader_type::type shader_type{get_shader_type(flag)};
+                const ShaderType::Type shader_type{get_shader_type(flag)};
                 shaders[i] = get_shader_byte_code(shader_type, elements_type, material, shader_index);
 
                 ++shader_index;
             }
         }
 
-        stream.vs = shaders[shader_type::vertex];
-        stream.gs = shaders[shader_type::geometry];
-        stream.hs = shaders[shader_type::hull];
-        stream.ds = shaders[shader_type::domain];
-        stream.cs = shaders[shader_type::compute];
-        stream.ps = shaders[shader_type::pixel];
-        stream.as = shaders[shader_type::amplification];
-        stream.ms = shaders[shader_type::mesh];
+        stream.vs = shaders[ShaderType::vertex];
+        stream.gs = shaders[ShaderType::geometry];
+        stream.hs = shaders[ShaderType::hull];
+        stream.ds = shaders[ShaderType::domain];
+        stream.cs = shaders[ShaderType::compute];
+        stream.ps = shaders[ShaderType::pixel];
+        stream.as = shaders[ShaderType::amplification];
+        stream.ms = shaders[ShaderType::mesh];
 
         depth_prepass_vertex_shader = use_position_only_for_depth_prepass
-                                          ? get_shader_byte_code(shader_type::vertex, 0, material, 0)
-                                          : shaders[shader_type::vertex];
+                                          ? get_shader_byte_code(ShaderType::vertex, 0, material, 0)
+                                          : shaders[ShaderType::vertex];
     }
     pso_id id_pair{};
     id_pair.gpass_pso_id = create_pso_if_needed(stream_ptr, aligned_stream_size, false);
@@ -538,7 +540,7 @@ pso_id create_pso(id::id_type material_id, D3D12_PRIMITIVE_TOPOLOGY primitive_to
 d3d12_texture create_resource_from_texture_data(const u8 *const data)
 {
     assert(data);
-    utl::blob_stream_reader blob{data};
+    utl::BlobStreamReader blob{data};
     const u32 width{blob.read<u32>()};
     const u32 height{blob.read<u32>()};
     u32 depth{1};
@@ -546,7 +548,7 @@ d3d12_texture create_resource_from_texture_data(const u8 *const data)
     const u32 flags{blob.read<u32>()};
     const u32 mip_levels{blob.read<u32>()};
     const DXGI_FORMAT format{static_cast<DXGI_FORMAT>(blob.read<u32>())};
-    const bool is_3d{(flags & primal::content::texture_flags::is_volume_map) != 0};
+    const bool is_3d{(flags & primal::content::TextureFlags::is_volume_map) != 0};
 
     assert(mip_levels <= d3d12_texture::max_mips);
 
@@ -598,7 +600,7 @@ d3d12_texture create_resource_from_texture_data(const u8 *const data)
     desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
     desc.Flags = D3D12_RESOURCE_FLAG_NONE;
 
-    assert(!(flags & primal::content::texture_flags::is_cube_map && (array_size % 6)));
+    assert(!(flags & primal::content::TextureFlags::is_cube_map && (array_size % 6)));
     const u32 subresource_count{array_size * mip_levels};
     assert(subresource_count);
 
@@ -677,7 +679,7 @@ d3d12_texture create_resource_from_texture_data(const u8 *const data)
     d3d12_texture_init_info info{};
     info.resource = resource;
 
-    if (flags & primal::content::texture_flags::is_cube_map)
+    if (flags & primal::content::TextureFlags::is_cube_map)
     {
         assert(array_size % 6 == 0);
         srv_desc.Format = format;
@@ -766,7 +768,7 @@ void add(const u8 *const data, id::id_type *const ids, u32 count)
 {
     assert(data && ids && count);
 
-    utl::blob_stream_reader blob{data};
+    utl::BlobStreamReader blob{data};
     const u32 mesh_data_size{blob.read<u32>()};
     ID3D12Resource *resource{d3dx::create_buffer(blob.position(), mesh_data_size)};
     D3D12_GPU_VIRTUAL_ADDRESS address{resource->GetGPUVirtualAddress()};
@@ -812,7 +814,7 @@ void add(const u8 *const data, id::id_type *const ids, u32 count)
         view.index_buffer_view.SizeInBytes = index_buffer_size;
         view.index_buffer_view.Format = (index_size == sizeof(u16)) ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT;
 
-        view.primitive_topology = get_d3d_primitive_topology(static_cast<primitive_topology::type>(primitive_topology));
+        view.primitive_topology = get_d3d_primitive_topology(static_cast<PrimitiveTopology::Type>(primitive_topology));
         view.elements_type = elements_type;
         view.resource_index = resource_id;
 
@@ -904,15 +906,15 @@ namespace material
 // Output format:
 //
 // struct {
-// material_type::type  type,
-// shader_flags::flags  flags,
+// MaterialType::Type  type,
+// ShaderFlags::Flags  flags,
 // id::id_type          root_signature_id,
 // u32                  texture_count,
 // id::id_type          shader_ids[shader_count],
 // id::id_type          texture_ids[texture_count],
 // u32*                 descriptor_indices[texture_count]
 // } d3d12_material
-id::id_type add(material_init_info info)
+id::id_type add(MaterialInitInfo info)
 {
     std::unique_ptr<u8[]> buffer;
     std::lock_guard lock{material_mutex};
@@ -1035,7 +1037,7 @@ void remove(id::id_type id)
     render_item_ids.remove(id);
 }
 
-void get_d3d12_render_item_ids(const frame_info &info, utl::vector<id::id_type> &d3d12_render_item_ids)
+void get_d3d12_render_item_ids(const FrameInfo &info, utl::vector<id::id_type> &d3d12_render_item_ids)
 {
     assert(info.render_item_ids && info.thresholds && info.render_item_count);
     assert(d3d12_render_item_ids.empty());
@@ -1068,7 +1070,7 @@ void get_d3d12_render_item_ids(const frame_info &info, utl::vector<id::id_type> 
     for (u32 i{0}; i < count; ++i)
     {
         const id::id_type *const item_ids{&render_item_ids[info.render_item_ids[i]][1]};
-        const primal::content::lod_offset &lod_offset{frame_cache.lod_offsets[i]};
+        const primal::content::LodOffset &lod_offset{frame_cache.lod_offsets[i]};
         memcpy(
             &d3d12_render_item_ids[item_index], &item_ids[lod_offset.offset], sizeof(id::id_type) * lod_offset.count);
         item_index += lod_offset.count;

@@ -26,6 +26,10 @@ class Test
 };
 
 #if PRIMAL_PLATFORM_WINDOWS
+// Lean: the full Windows.h pulls in winsock, whose shutdown() clashes with the tests' own.
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
 #include <Windows.h>
 #else
 #include <cstdio>

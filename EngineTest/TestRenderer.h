@@ -3,7 +3,7 @@
 #pragma once
 #include "Test.h"
 
-class engine_test : public test
+class engine_test : public Test
 {
   public:
     bool initialize() override;

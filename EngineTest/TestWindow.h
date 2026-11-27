@@ -7,7 +7,7 @@
 
 using namespace primal;
 
-platform::window _windows[4];
+platform::Window _windows[4];
 
 LRESULT win_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 {
@@ -33,8 +33,8 @@ LRESULT win_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
         case WM_SYSCHAR:
             if (wparam == VK_RETURN && (HIWORD(lparam) & KF_ALTDOWN))
             {
-                platform::window win{
-                    platform::window_id{static_cast<id::id_type>(GetWindowLongPtr(hwnd, GWLP_USERDATA))}};
+                platform::Window win{
+                    platform::WindowId{static_cast<id::id_type>(GetWindowLongPtr(hwnd, GWLP_USERDATA))}};
                 win.set_fullscreen(!win.is_fullscreen());
                 return 0;
             }
@@ -44,7 +44,7 @@ LRESULT win_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
     return DefWindowProc(hwnd, msg, wparam, lparam);
 }
 
-class engine_test : public test
+class engine_test : public Test
 {
   public:
     bool initialize() override

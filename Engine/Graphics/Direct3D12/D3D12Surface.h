@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "D3D12CommonHeaders.h"
+#include "D3D12Resources.h"
 
 namespace primal::graphics::d3d12
 {
@@ -13,7 +14,7 @@ class d3d12_surface
     constexpr static DXGI_FORMAT default_back_buffer_format{DXGI_FORMAT_R16G16B16A16_FLOAT};
     constexpr static u32 buffer_count{4};
 
-    explicit d3d12_surface(platform::window window)
+    explicit d3d12_surface(platform::Window window)
         : _window{window}
     {
         assert(_window.handle());
@@ -135,7 +136,7 @@ class d3d12_surface
     //       when using std::vector (from STL)
     IDXGISwapChain4 *_swap_chain{nullptr};
     render_target_data _render_target_data[buffer_count]{};
-    platform::window _window{};
+    platform::Window _window{};
     mutable u32 _current_bb_index{0};
     D3D12_VIEWPORT _viewport{};
     D3D12_RECT _scissor_rect{};
