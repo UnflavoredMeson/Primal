@@ -11,6 +11,7 @@ add_executable(UnitTests
         VectorTests.cpp
         IOStreamTests.cpp
         IdTests.cpp
+        LogTests.cpp
 )
 
 # doctest is downloaded at configure time (cmake/PrimalDependencies.cmake).

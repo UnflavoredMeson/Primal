@@ -94,6 +94,7 @@
 	    <ClCompile Include="IdTests.cpp" />
 	    <ClCompile Include="IOStreamTests.cpp" />
 	    <ClCompile Include="VectorTests.cpp" />
+	    <ClCompile Include="LogTests.cpp" />
 	  </ItemGroup>
 	  <Import Project="$(SolutionDir)Engine\Vulkan.props" />
 	  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
