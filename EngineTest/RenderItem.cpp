@@ -1,5 +1,6 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
+#include "../ContentTools/Geometry.h"
 #include "../EngineDLL/ShaderCompilation.h"
 #include "CommonHeaders.h"
 #include "Components/Entity.h"
@@ -7,8 +8,8 @@
 #include "Content/ContentToEngine.h"
 #include "Graphics/Renderer.h"
 #include "Test.h"
-#include "../ContentTools/Geometry.h"
 
+#include <cstring>
 #include <filesystem>
 #include <iterator>
 
@@ -16,13 +17,13 @@
 
 using namespace primal;
 
-game_entity::Entity create_one_game_entity(
-    math::v3 position,
-    math::v3 rotation,
-    geometry::InitInfo *geometry_info,
-    const char *script_name);
-void remove_game_entity(game_entity::EntityId id);
-bool read_file(std::filesystem::path, std::unique_ptr<u8[]> &, u64 &);
+auto create_one_game_entity(
+    const math::v3 position,
+    const math::v3 rotation,
+    geometry::InitInfo *const geometry_info,
+    const char *const script_name) -> game_entity::Entity;
+auto remove_game_entity(const game_entity::EntityId id) -> void;
+auto read_file(const std::filesystem::path path, std::unique_ptr<u8[]> &data, u64 &size) -> bool;
 
 namespace
 {
@@ -39,21 +40,18 @@ game_entity::EntityId lab_entity_id{id::invalid_id};
 game_entity::EntityId fembot_entity_id{id::invalid_id};
 game_entity::EntityId sphere_entity_ids[12];
 
-struct texture_usage
+enum class TextureUsage : u32
 {
-    enum usage : u32
-    {
-        ambient_occlusion = 0,
-        base_color,
-        emissive,
-        metal_rough,
-        normal,
+    ambient_occlusion = 0,
+    base_color,
+    emissive,
+    metal_rough,
+    normal,
 
-        count
-    };
+    count
 };
 
-id::id_type texture_ids[texture_usage::count];
+id::id_type texture_ids[std::to_underlying(TextureUsage::count)];
 
 id::id_type ibl_brdf_lut_id{id::invalid_id};
 id::id_type ibl_diffuse_id{id::invalid_id};
@@ -69,7 +67,7 @@ id::id_type pbr_mtl_ids[12];
 
 graphics::Light ibl_light{};
 
-[[nodiscard]] id::id_type load_asset(const char *path, content::AssetType::Type type)
+[[nodiscard]] auto load_asset(const char *const path, const content::AssetType::Type type) -> id::id_type
 {
     std::unique_ptr<u8[]> buffer;
     u64 size{0};
@@ -80,27 +78,27 @@ graphics::Light ibl_light{};
     return asset_id;
 }
 
-[[nodiscard]] id::id_type load_model(const char *path)
+[[nodiscard]] auto load_model(const char *const path) -> id::id_type
 {
     // load test model
     return load_asset(path, content::AssetType::mesh);
 }
 
-[[nodiscard]] id::id_type load_texture(const char *path)
+[[nodiscard]] auto load_texture(const char *const path) -> id::id_type
 {
     // load test texture
     return load_asset(path, content::AssetType::texture);
 }
 
-void load_shaders()
+auto load_shaders() -> void
 {
     // Let's say our material uses a vertex shader and a pixel shader.
-    shader_file_info info{};
+    ShaderFileInfo info{};
     info.file_name = "TestShader.hlsl";
     info.function = "TestShaderVS";
     info.type = graphics::ShaderType::vertex;
 
-    const char *shader_path{"..\\..\\enginetest\\"};
+    const char *const shader_path{"..\\..\\enginetest\\"};
 
     std::wstring defines[]{L"ELEMENTS_TYPE=0", L"ELEMENTS_TYPE=1", L"ELEMENTS_TYPE=3"};
     utl::vector<u32> keys;
@@ -146,7 +144,7 @@ void load_shaders()
     textured_ps_id = content::add_shader_group(pixel_shader_pointers, 1, &u32_invalid_id);
 }
 
-void create_material()
+auto create_material() -> void
 {
     assert(id::is_valid(vs_id) && id::is_valid(ps_id) && id::is_valid(textured_ps_id));
     graphics::MaterialInitInfo info{};
@@ -155,8 +153,8 @@ void create_material()
     info.type = graphics::MaterialType::opaque;
     default_mtl_id = content::create_resource(&info, content::AssetType::material);
 
-    memset(pbr_mtl_ids, 0xff, sizeof(pbr_mtl_ids));
-    math::v2 metal_rough[_countof(pbr_mtl_ids)]{
+    std::memset(pbr_mtl_ids, 0xff, sizeof(pbr_mtl_ids));
+    const math::v2 metal_rough[_countof(pbr_mtl_ids)]{
         {0.f, 0.0f},
         {0.f, 0.2f},
         {0.f, 0.4f},
@@ -186,12 +184,12 @@ void create_material()
     }
 
     info.shader_ids[graphics::ShaderType::pixel] = textured_ps_id;
-    info.texture_count = texture_usage::count;
+    info.texture_count = std::to_underlying(TextureUsage::count);
     info.texture_ids = &texture_ids[0];
     fembot_mtl_id = content::create_resource(&info, content::AssetType::material);
 }
 
-void create_ibl_light()
+auto create_ibl_light() -> void
 {
     graphics::LightInitInfo info{};
     info.entity_id = 0;
@@ -203,7 +201,7 @@ void create_ibl_light()
     ibl_light = graphics::create_light(info);
 }
 
-void remove_model(id::id_type model_id)
+auto remove_model(const id::id_type model_id) -> void
 {
     if (id::is_valid(model_id))
     {
@@ -212,7 +210,7 @@ void remove_model(id::id_type model_id)
 }
 }
 
-void create_render_items()
+auto create_render_items() -> void
 {
     // NOTE: you can get these models if you're a patreon or ko-fi supporter of Primal Engine.
     //       https://www.patreon.com/collection/270663
@@ -224,18 +222,32 @@ void create_render_items()
     assert(std::filesystem::exists("..\\..\\x64\\int_model.model"));
     assert(std::filesystem::exists("..\\..\\x64\\fembot_model.model"));
 
-    memset(&texture_ids[0], 0xff, sizeof(id::id_type) * _countof(texture_ids));
+    std::memset(&texture_ids[0], 0xff, sizeof(id::id_type) * _countof(texture_ids));
 
     std::thread threads[]{
         std::thread{[]
                     {
-                        texture_ids[texture_usage::ambient_occlusion] =
+                        texture_ids[std::to_underlying(TextureUsage::ambient_occlusion)] =
                             load_texture("..\\..\\x64\\ambient_occlusion.texture");
                     }},
-        std::thread{[] { texture_ids[texture_usage::base_color] = load_texture("..\\..\\x64\\base_color.texture"); }},
-        std::thread{[] { texture_ids[texture_usage::emissive] = load_texture("..\\..\\x64\\emissive.texture"); }},
-        std::thread{[] { texture_ids[texture_usage::metal_rough] = load_texture("..\\..\\x64\\metal_rough.texture"); }},
-        std::thread{[] { texture_ids[texture_usage::normal] = load_texture("..\\..\\x64\\normal.texture"); }},
+        std::thread{[]
+                    {
+                        texture_ids[std::to_underlying(TextureUsage::base_color)] =
+                            load_texture("..\\..\\x64\\base_color.texture");
+                    }},
+        std::thread{[]
+                    {
+                        texture_ids[std::to_underlying(TextureUsage::emissive)] =
+                            load_texture("..\\..\\x64\\emissive.texture");
+                    }},
+        std::thread{[]
+                    {
+                        texture_ids[std::to_underlying(TextureUsage::metal_rough)] =
+                            load_texture("..\\..\\x64\\metal_rough.texture");
+                    }},
+        std::thread{
+            []
+            { texture_ids[std::to_underlying(TextureUsage::normal)] = load_texture("..\\..\\x64\\normal.texture"); }},
 
         std::thread{[] { ibl_brdf_lut_id = load_texture("..\\..\\x64\\ibl\\brdf_lut.texture"); }},
 
@@ -285,17 +297,17 @@ void create_render_items()
     geometry_info.material_count = 1;
     for (u32 i{0}; i < _countof(sphere_entity_ids); ++i)
     {
-        id::id_type id{pbr_mtl_ids[i]};
+        const id::id_type id{pbr_mtl_ids[i]};
         id::id_type sphere_mtls[]{id};
         geometry_info.material_ids = &sphere_mtls[0];
         const f32 x{-6.f + i % 6};
         const f32 y{(i < 6) ? 7.f : 5.5f};
-        const f32 z = x;
+        const f32 z{x};
         sphere_entity_ids[i] = create_one_game_entity({x, y, z}, {}, &geometry_info, nullptr).get_id();
     }
 }
 
-void destroy_render_items()
+auto destroy_render_items() -> void
 {
     remove_game_entity(lab_entity_id);
     remove_game_entity(fan_entity_id);
@@ -329,7 +341,7 @@ void destroy_render_items()
         content::destroy_resource(fembot_mtl_id, content::AssetType::material);
     }
 
-    for (id::id_type id : pbr_mtl_ids)
+    for (const id::id_type id : pbr_mtl_ids)
     {
         if (id::is_valid(id))
         {
@@ -338,7 +350,7 @@ void destroy_render_items()
     }
 
     // remove textures
-    for (id::id_type id : texture_ids)
+    for (const id::id_type id : texture_ids)
     {
         if (id::is_valid(id))
         {

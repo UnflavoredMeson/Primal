@@ -4,22 +4,22 @@
 #include "CommonHeaders.h"
 #include "Graphics/Renderer.h"
 
-struct shader_file_info
+struct ShaderFileInfo
 {
     const char *file_name;
     const char *function;
     primal::graphics::ShaderType::Type type;
 };
 
-std::unique_ptr<u8[]> compile_shader(
-    shader_file_info info,
+auto compile_shader(
+    ShaderFileInfo info,
     u8 *code,
     u32 code_size,
-    primal::utl::vector<std::wstring> &extra_args,
-    bool include_errors_and_disassembly = false);
-std::unique_ptr<u8[]> compile_shader(
-    shader_file_info info,
+    const primal::utl::vector<std::wstring> &extra_args,
+    bool include_errors_and_disassembly = false) -> std::unique_ptr<u8[]>;
+auto compile_shader(
+    ShaderFileInfo info,
     const char *file_path,
-    primal::utl::vector<std::wstring> &extra_args,
-    bool include_errors_and_disassembly = false);
-bool compile_shaders();
+    const primal::utl::vector<std::wstring> &extra_args,
+    bool include_errors_and_disassembly = false) -> std::unique_ptr<u8[]>;
+auto compile_shaders() -> bool;

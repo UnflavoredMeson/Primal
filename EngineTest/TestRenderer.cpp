@@ -14,6 +14,7 @@
 #include "Platform/Platform.h"
 #include "Platform/PlatformTypes.h"
 
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #if TEST_RENDERER
@@ -29,7 +30,7 @@ std::thread workers[num_threads];
 
 utl::vector<u8> buffer(1024 * 1024, 0);
 // Test worker for upload context
-void buffer_test_worker()
+auto buffer_test_worker() -> void
 {
     while (!shutdown)
     {
@@ -41,7 +42,7 @@ void buffer_test_worker()
 }
 
 template <class FnPtr, class... Args>
-void init_test_workers(FnPtr &&fnPtr, Args &&...args)
+auto init_test_workers(FnPtr &&fnPtr, Args &&...args) -> void
 {
 #if ENABLE_TEST_WORKERS
     shutdown = false;
@@ -52,7 +53,7 @@ void init_test_workers(FnPtr &&fnPtr, Args &&...args)
 #endif
 }
 
-void joint_test_workers()
+auto joint_test_workers() -> void
 {
 #if ENABLE_TEST_WORKERS
     shutdown = true;
@@ -62,16 +63,17 @@ void joint_test_workers()
     }
 #endif
 }
+
 /////////////////////////////////////////////////////////////////////////////////////
 
-struct camera_surface
+struct CameraSurface
 {
     game_entity::Entity entity{};
     graphics::Camera camera{};
     graphics::RenderSurface surface{};
 };
 
-camera_surface _surfaces[4]{};
+CameraSurface _surfaces[4]{};
 TimeIt timer{};
 
 bool resized{false};
@@ -79,16 +81,24 @@ bool is_restarting{false};
 
 utl::vector<id::id_type> render_item_id_cache;
 
-void destroy_camera_surface(camera_surface &surface);
-bool test_initialize();
-void test_shutdown();
-void create_render_items();
-void destroy_render_items();
-void generate_lights();
-void remove_lights();
-void test_lights(f32 dt);
+auto destroy_camera_surface(CameraSurface &surface) -> void;
 
-LRESULT win_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
+auto test_initialize() -> bool;
+
+auto test_shutdown() -> void;
+
+auto create_render_items() -> void;
+
+auto destroy_render_items() -> void;
+
+auto generate_lights() -> void;
+
+auto remove_lights() -> void;
+
+auto test_lights(const f32 dt) -> void;
+
+// NOLINTNEXTLINE(modernize-use-trailing-return-type): Windows window procedure callback.
+LRESULT win_proc(const HWND hwnd, const UINT msg, const WPARAM wparam, const LPARAM lparam)
 {
     bool toggle_fullscreen{false};
 
@@ -113,7 +123,7 @@ LRESULT win_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
             }
             if (all_closed && !is_restarting)
             {
-                PostQuitMessage(0);
+                ::PostQuitMessage(0);
                 return 0;
             }
         }
@@ -123,7 +133,7 @@ LRESULT win_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
         case WM_KEYDOWN:
             if (wparam == VK_ESCAPE)
             {
-                PostMessage(hwnd, WM_CLOSE, 0, 0);
+                ::PostMessage(hwnd, WM_CLOSE, 0, 0);
                 return 0;
             }
             else if (wparam == VK_SPACE)
@@ -141,9 +151,10 @@ LRESULT win_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
             }
     }
 
-    if ((resized && GetKeyState(VK_LBUTTON) >= 0) || toggle_fullscreen)
+    if ((resized && ::GetKeyState(VK_LBUTTON) >= 0) || toggle_fullscreen)
     {
-        platform::Window win{platform::WindowId{static_cast<id::id_type>(GetWindowLongPtr(hwnd, GWLP_USERDATA))}};
+        const platform::Window win{
+            platform::WindowId{static_cast<id::id_type>(::GetWindowLongPtr(hwnd, GWLP_USERDATA))}};
         for (u32 i{0}; i < _countof(_surfaces); ++i)
         {
             if (win.get_id() == _surfaces[i].surface.window.get_id())
@@ -169,21 +180,21 @@ LRESULT win_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
         }
     }
 
-    return DefWindowProc(hwnd, msg, wparam, lparam);
+    return ::DefWindowProc(hwnd, msg, wparam, lparam);
 }
 
-game_entity::Entity create_one_game_entity(
-    math::v3 position,
-    math::v3 rotation,
-    geometry::InitInfo *geometry_info,
-    const char *script_name)
+auto create_one_game_entity(
+    const math::v3 position,
+    const math::v3 rotation,
+    geometry::InitInfo *const geometry_info,
+    const char *const script_name) -> game_entity::Entity
 {
     transform::InitInfo transform_info{};
-    DirectX::XMVECTOR quat{DirectX::XMQuaternionRotationRollPitchYawFromVector(DirectX::XMLoadFloat3(&rotation))};
+    const DirectX::XMVECTOR quat{DirectX::XMQuaternionRotationRollPitchYawFromVector(DirectX::XMLoadFloat3(&rotation))};
     math::v4a rot_quat;
     DirectX::XMStoreFloat4A(&rot_quat, quat);
-    memcpy(&transform_info.rotation[0], &rot_quat.x, sizeof(transform_info.rotation));
-    memcpy(&transform_info.position[0], &position.x, sizeof(transform_info.position));
+    std::memcpy(&transform_info.rotation[0], &rot_quat.x, sizeof(transform_info.rotation));
+    std::memcpy(&transform_info.position[0], &position.x, sizeof(transform_info.position));
 
     script::InitInfo script_info{};
     if (script_name)
@@ -201,12 +212,12 @@ game_entity::Entity create_one_game_entity(
     return ntt;
 }
 
-void remove_game_entity(game_entity::EntityId id)
+auto remove_game_entity(const game_entity::EntityId id) -> void
 {
     game_entity::remove(id);
 }
 
-bool read_file(std::filesystem::path path, std::unique_ptr<u8[]> &data, u64 &size)
+auto read_file(const std::filesystem::path path, std::unique_ptr<u8[]> &data, u64 &size) -> bool
 {
     if (!std::filesystem::exists(path))
     {
@@ -231,7 +242,7 @@ bool read_file(std::filesystem::path path, std::unique_ptr<u8[]> &data, u64 &siz
     return true;
 }
 
-void create_camera_surface(camera_surface &surface, const platform::WindowInitInfo &info)
+auto create_camera_surface(CameraSurface &surface, const platform::WindowInitInfo &info) -> void
 {
     surface.surface.window = platform::create_window(&info);
     surface.surface.surface = graphics::create_surface(surface.surface.window);
@@ -242,9 +253,9 @@ void create_camera_surface(camera_surface &surface, const platform::WindowInitIn
     surface.camera.aspect_ratio(static_cast<f32>(surface.surface.window.width()) / surface.surface.window.height());
 }
 
-void destroy_camera_surface(camera_surface &surface)
+auto destroy_camera_surface(CameraSurface &surface) -> void
 {
-    camera_surface temp{surface};
+    const CameraSurface temp{surface};
     surface = {};
 
     if (temp.surface.surface.is_valid())
@@ -265,17 +276,20 @@ void destroy_camera_surface(camera_surface &surface)
     }
 }
 
-bool test_initialize()
+auto test_initialize() -> bool
 {
-    while (!compile_shaders())
+
+    log::error(log::Category::test, "Failed to compile the engine shaders.");
+#if PRIMAL_PLATFORM_WINDOWS
+    // Pop up a message box allowing the user to retry compilation.
+    if (::MessageBox(nullptr, L"Failed to compile engine shaders.", L"Shader Compilation Error", MB_RETRYCANCEL) !=
+        IDRETRY)
     {
-        // Pop up a message box allowing the user to retry compilation.
-        if (MessageBox(nullptr, L"Failed to compile engine shaders.", L"Shader Compilation Error", MB_RETRYCANCEL) !=
-            IDRETRY)
-        {
-            return false;
-        }
+        return false;
     }
+#else
+    return false;
+#endif
 
     if (!graphics::initialize(graphics::GraphicsPlatform::direct3d12))
     {
@@ -283,10 +297,30 @@ bool test_initialize()
     }
 
     const platform::WindowInitInfo info[]{
-        {&win_proc, nullptr, L"Render window 1", 100 - 3000, 100 - 700, 400, 800},
-        {&win_proc, nullptr, L"Render window 2", 150 - 3000, 150 - 700, 800, 400},
-        {&win_proc, nullptr, L"Render window 3", 200 - 3000, 200 - 700, 400, 400},
-        {&win_proc, nullptr, L"Render window 4", 250 - 3000, 250 - 700, 800, 600},
+        {.callback = &win_proc,
+         .caption = L"Render window 1",
+         .left = 100 - 3000,
+         .top = 100 - 700,
+         .width = 400,
+         .height = 800},
+        {.callback = &win_proc,
+         .caption = L"Render window 2",
+         .left = 150 - 3000,
+         .top = 150 - 700,
+         .width = 800,
+         .height = 400},
+        {.callback = &win_proc,
+         .caption = L"Render window 3",
+         .left = 200 - 3000,
+         .top = 200 - 700,
+         .width = 400,
+         .height = 400},
+        {.callback = &win_proc,
+         .caption = L"Render window 4",
+         .left = 250 - 3000,
+         .top = 250 - 700,
+         .width = 800,
+         .height = 600},
     };
     static_assert(_countof(info) == _countof(_surfaces));
 
@@ -338,7 +372,7 @@ bool test_initialize()
     return true;
 }
 
-void test_shutdown()
+auto test_shutdown() -> void
 {
     input::unbind(std::hash<std::string>()("move"));
     destroy_render_items();
@@ -353,15 +387,15 @@ void test_shutdown()
     graphics::shutdown();
 }
 
-bool engine_test::initialize()
+auto engine_test::initialize() -> bool
 {
     return test_initialize();
 }
 
-void engine_test::run()
+auto engine_test::run() -> void
 {
     static u32 counter{0};
-    static u32 light_set_key{0};
+    static const u32 light_set_key{0};
     ++counter;
     // if ((counter % 90) == 0) light_set_key = (light_set_key + 1) % 2;
 
@@ -390,7 +424,7 @@ void engine_test::run()
     timer.end();
 }
 
-void engine_test::shutdown()
+auto engine_test::shutdown() -> void
 {
     test_shutdown();
 }

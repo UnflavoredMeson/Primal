@@ -16,6 +16,8 @@
 #include "D3D12Upload.h"
 #include "Shaders/SharedTypes.h"
 
+#include <cstring>
+
 using namespace Microsoft::WRL;
 
 namespace primal::graphics::d3d12::core
@@ -24,12 +26,14 @@ namespace primal::graphics::d3d12::core
 namespace
 {
 
-class d3d12_command
+class D3D12Command
 {
   public:
-    d3d12_command() = default;
-    DISABLE_COPY_AND_MOVE(d3d12_command);
-    explicit d3d12_command(id3d12_device *const device, D3D12_COMMAND_LIST_TYPE type)
+    D3D12Command() = default;
+
+    DISABLE_COPY_AND_MOVE(D3D12Command);
+
+    explicit D3D12Command(id3d12_device *const device, const D3D12_COMMAND_LIST_TYPE type)
     {
         HRESULT hr{S_OK};
         D3D12_COMMAND_QUEUE_DESC desc{};
@@ -51,7 +55,7 @@ class d3d12_command
 
         for (u32 i{0}; i < frame_buffer_count; ++i)
         {
-            command_frame &frame{_cmd_frames[i]};
+            CommandFrame &frame{_cmd_frames[i]};
             DXCall(hr = device->CreateCommandAllocator(type, IID_PPV_ARGS(&frame.cmd_allocator)));
             if (FAILED(hr))
             {
@@ -91,22 +95,22 @@ class d3d12_command
         release();
     }
 
-    ~d3d12_command()
+    ~D3D12Command()
     {
         assert(!_cmd_queue && !_cmd_list && !_fence);
     }
 
     // Wait for the current frame to be signaled and reset the command list/allocator.
-    void begin_frame()
+    auto begin_frame() -> void
     {
-        command_frame &frame{_cmd_frames[_frame_index]};
+        CommandFrame &frame{_cmd_frames[_frame_index]};
         frame.wait(_fence);
         DXCall(frame.cmd_allocator->Reset());
         DXCall(_cmd_list->Reset(frame.cmd_allocator, nullptr));
     }
 
     // Signal the fence with the new fence value.
-    void end_frame(const d3d12_surface &surface)
+    auto end_frame(const d3d12_surface &surface) -> void
     {
         DXCall(_cmd_list->Close());
         ID3D12CommandList *const cmd_lists[]{_cmd_list};
@@ -116,14 +120,14 @@ class d3d12_command
         surface.present();
 
         const u64 fence_value{++_fence_value};
-        command_frame &frame{_cmd_frames[_frame_index]};
+        CommandFrame &frame{_cmd_frames[_frame_index]};
         frame.fence_value = fence_value;
         DXCall(_cmd_queue->Signal(_fence, fence_value));
 
         _frame_index = (_frame_index + 1) % frame_buffer_count;
     }
 
-    void flush()
+    auto flush() -> void
     {
         for (u32 i{0}; i < frame_buffer_count; ++i)
         {
@@ -132,7 +136,7 @@ class d3d12_command
         _frame_index = 0;
     }
 
-    void release()
+    auto release() -> void
     {
         flush();
         core::release(_fence);
@@ -147,26 +151,28 @@ class d3d12_command
         }
     }
 
-    [[nodiscard]] constexpr ID3D12CommandQueue *const command_queue() const
+    [[nodiscard]] constexpr auto command_queue() const -> ID3D12CommandQueue *
     {
         return _cmd_queue;
     }
-    [[nodiscard]] constexpr id3d12_graphics_command_list *const command_list() const
+
+    [[nodiscard]] constexpr auto command_list() const -> id3d12_graphics_command_list *
     {
         return _cmd_list;
     }
-    [[nodiscard]] constexpr u32 frame_index() const
+
+    [[nodiscard]] constexpr auto frame_index() const -> u32
     {
         return _frame_index;
     }
 
   private:
-    struct command_frame
+    struct CommandFrame
     {
         ID3D12CommandAllocator *cmd_allocator{nullptr};
         u64 fence_value{0};
 
-        void wait(ID3D12Fence1 *fence) const
+        auto wait(ID3D12Fence1 *const fence) const -> void
         {
             assert(fence);
             // If the current fence value is still less than "fence_value"
@@ -181,7 +187,7 @@ class d3d12_command
             }
         }
 
-        void release()
+        auto release() -> void
         {
             core::release(cmd_allocator);
             fence_value = 0;
@@ -192,7 +198,7 @@ class d3d12_command
     id3d12_graphics_command_list *_cmd_list{nullptr};
     ID3D12Fence1 *_fence{nullptr};
     u64 _fence_value{0};
-    command_frame _cmd_frames[frame_buffer_count]{};
+    CommandFrame _cmd_frames[frame_buffer_count]{};
     u32 _frame_index{0};
 };
 
@@ -206,7 +212,7 @@ ID3D12SDKConfiguration1 *d3d12_sdk_config{nullptr};
 ID3D12DeviceFactory *d3d12_device_factory{nullptr};
 id3d12_device *main_device{nullptr};
 IDXGIFactory7 *dxgi_factory{nullptr};
-d3d12_command gfx_command;
+D3D12Command gfx_command;
 surface_collection surfaces;
 d3dx::d3d12_resource_barrier resource_barriers{};
 constant_buffer constant_buffers[frame_buffer_count];
@@ -223,14 +229,14 @@ std::mutex deferred_releases_mutex{};
 // VSync can only be disabled if DXGI supports tearing.
 b32 tearing_is_supported{0};
 
-struct options
+struct Options
 {
     bool enable_vsync{true}; // enable/disable vsync
     bool enable_dxr{false};  // enable/disable DXR (ray tracing)
     u32 msaa_samples{1};     // MSAA samples (1, 2, 4, 8)
 } options;
 
-bool failed_init()
+auto failed_init() -> bool
 {
     shutdown();
     return false;
@@ -240,7 +246,7 @@ bool failed_init()
 // NOTE: this function can be expanded in functionality with, for example, checking if any
 //       output devices (i.e. screens) are attached, enumerate the supported resolutions, provide
 //       a means for the user to choose which adapter to use in a multi-adapter setting, etc.
-IDXGIAdapter4 *determine_main_adapter()
+auto determine_main_adapter() -> IDXGIAdapter4 *
 {
     IDXGIAdapter4 *adapter{nullptr};
 
@@ -262,8 +268,7 @@ IDXGIAdapter4 *determine_main_adapter()
     return nullptr;
 }
 
-D3D_FEATURE_LEVEL
-get_max_feature_level(IDXGIAdapter4 *adapter)
+auto get_max_feature_level(IDXGIAdapter4 *const adapter) -> D3D_FEATURE_LEVEL
 {
     constexpr D3D_FEATURE_LEVEL feature_levels[4]{
         D3D_FEATURE_LEVEL_11_0,
@@ -282,7 +287,7 @@ get_max_feature_level(IDXGIAdapter4 *adapter)
     return feature_level_info.MaxSupportedFeatureLevel;
 }
 
-void __declspec(noinline) process_deferred_releases(u32 frame_idx, bool force_release = false)
+PRIMAL_NOINLINE auto process_deferred_releases(const u32 frame_idx, const bool force_release = false) -> void
 {
     std::lock_guard lock{deferred_releases_mutex};
 
@@ -312,11 +317,11 @@ void __declspec(noinline) process_deferred_releases(u32 frame_idx, bool force_re
     }
 }
 
-d3d12_frame_info get_d3d12_frame_info(
+auto get_d3d12_frame_info(
     const FrameInfo &info,
     constant_buffer &cbuffer,
     const d3d12_surface &surface,
-    u32 frame_idx)
+    const u32 frame_idx) -> d3d12_frame_info
 {
     camera::d3d12_camera &camera{camera::get(info.camera_id)};
     camera.update();
@@ -339,16 +344,16 @@ d3d12_frame_info get_d3d12_frame_info(
     // NOTE: be careful not to read from this buffer. Reads are really really slow.
     hlsl::GlobalShaderData *const shader_data{cbuffer.allocate<hlsl::GlobalShaderData>()};
     // TODO: handle the case when cbuffer is full.
-    memcpy(shader_data, &data, sizeof(hlsl::GlobalShaderData));
+    std::memcpy(shader_data, &data, sizeof(hlsl::GlobalShaderData));
 
     d3d12_frame_info d3d12_info{
-        &info,
-        &camera,
-        cbuffer.gpu_address(shader_data),
-        surface.width(),
-        surface.height(),
-        surface.light_culling_id(),
-        frame_idx,
+        .info = &info,
+        .camera = &camera,
+        .global_shader_data = cbuffer.gpu_address(shader_data),
+        .surface_width = surface.width(),
+        .surface_height = surface.height(),
+        .light_culling_id = surface.light_culling_id(),
+        .frame_index = frame_idx,
     };
 
     return d3d12_info;
@@ -358,7 +363,7 @@ d3d12_frame_info get_d3d12_frame_info(
 
 namespace detail
 {
-void deferred_release(IUnknown *resource)
+auto deferred_release(IUnknown *const resource) -> void
 {
     std::lock_guard lock{deferred_releases_mutex};
     const u32 frame_idx{current_frame_index()};
@@ -367,7 +372,7 @@ void deferred_release(IUnknown *resource)
 }
 } // detail namespace
 
-bool initialize()
+auto initialize() -> bool
 {
     // determine what is the maximum feature level that is supported
     // create a ID3D12Device (this a virtual adapter).
@@ -379,7 +384,7 @@ bool initialize()
 
     HRESULT hr{S_OK};
 
-    DXCall(hr = D3D12GetInterface(CLSID_D3D12SDKConfiguration, IID_PPV_ARGS(&d3d12_sdk_config)));
+    DXCall(hr = ::D3D12GetInterface(CLSID_D3D12SDKConfiguration, IID_PPV_ARGS(&d3d12_sdk_config)));
     if (FAILED(hr))
     {
         return failed_init();
@@ -409,16 +414,17 @@ bool initialize()
         }
         else
         {
-            OutputDebugStringA(
-                "Warning: D3D12 Debug interface is not available. Verify that Graphics Tools optional feature is "
-                "installed on this system.\n");
+            log::warning(
+                log::Category::d3d12,
+                "The debug interface is not available. Verify that the Graphics Tools optional feature is installed "
+                "on this system.");
         }
 
         dxgi_factory_flags |= DXGI_CREATE_FACTORY_DEBUG;
     }
 #endif
 
-    DXCall(hr = CreateDXGIFactory2(dxgi_factory_flags, IID_PPV_ARGS(&dxgi_factory)));
+    DXCall(hr = ::CreateDXGIFactory2(dxgi_factory_flags, IID_PPV_ARGS(&dxgi_factory)));
     if (FAILED(hr))
     {
         return failed_init();
@@ -441,7 +447,7 @@ bool initialize()
         return failed_init();
     }
 
-    D3D_FEATURE_LEVEL max_feature_level{get_max_feature_level(main_adapter.Get())};
+    const D3D_FEATURE_LEVEL max_feature_level{get_max_feature_level(main_adapter.Get())};
     assert(max_feature_level >= minimum_feature_level);
     if (max_feature_level < minimum_feature_level)
     {
@@ -497,7 +503,7 @@ bool initialize()
         }
     }
 
-    new (&gfx_command) d3d12_command(main_device, D3D12_COMMAND_LIST_TYPE_DIRECT);
+    new (&gfx_command) D3D12Command(main_device, D3D12_COMMAND_LIST_TYPE_DIRECT);
     if (!gfx_command.command_queue())
     {
         return failed_init();
@@ -519,7 +525,7 @@ bool initialize()
     return true;
 }
 
-void shutdown()
+auto shutdown() -> void
 {
     gfx_command.release();
 
@@ -587,7 +593,10 @@ void shutdown()
     release(d3d12_sdk_config);
 }
 
-void set_option(RendererOption::Option option, const void *const parameter, [[maybe_unused]] u32 parameter_size)
+auto set_option(
+    const RendererOption::Option option,
+    const void *const parameter,
+    [[maybe_unused]] const u32 parameter_size) -> void
 {
     assert(option < RendererOption::count);
     assert(parameter && parameter_size);
@@ -622,7 +631,8 @@ void set_option(RendererOption::Option option, const void *const parameter, [[ma
     }
 }
 
-void get_option(RendererOption::Option option, void *const parameter, [[maybe_unused]] u32 parameter_size)
+auto get_option(const RendererOption::Option option, void *const parameter, [[maybe_unused]] const u32 parameter_size)
+    -> void
 {
     assert(option < RendererOption::count);
     assert(parameter && parameter_size);
@@ -650,87 +660,87 @@ void get_option(RendererOption::Option option, void *const parameter, [[maybe_un
     }
 }
 
-id3d12_device *device()
+auto device() -> id3d12_device *
 {
     return main_device;
 }
 
-descriptor_heap &rtv_heap()
+auto rtv_heap() -> descriptor_heap &
 {
     return rtv_desc_heap;
 }
 
-descriptor_heap &dsv_heap()
+auto dsv_heap() -> descriptor_heap &
 {
     return dsv_desc_heap;
 }
 
-descriptor_heap &srv_heap()
+auto srv_heap() -> descriptor_heap &
 {
     return srv_desc_heap;
 }
 
-descriptor_heap &uav_heap()
+auto uav_heap() -> descriptor_heap &
 {
     return uav_desc_heap;
 }
 
-constant_buffer &cbuffer()
+auto cbuffer() -> constant_buffer &
 {
     return constant_buffers[current_frame_index()];
 }
 
-u32 current_frame_index()
+auto current_frame_index() -> u32
 {
     return gfx_command.frame_index();
 }
 
-void set_deferred_releases_flag(u32 frame_idx)
+auto set_deferred_releases_flag(const u32 frame_idx) -> void
 {
     std::lock_guard lock{deferred_releases_mutex};
     deferred_releases_flag[frame_idx] = 1;
 }
 
-bool allow_tearing()
+auto allow_tearing() -> bool
 {
     return tearing_is_supported;
 }
 
-bool vsync_enabled()
+auto vsync_enabled() -> bool
 {
     return options.enable_vsync;
 }
 
-Surface create_surface(platform::Window window)
+auto create_surface(const platform::Window window) -> Surface
 {
-    SurfaceId id{surfaces.add(window)};
+    const SurfaceId id{surfaces.add(window)};
     surfaces[id].create_swap_chain(dxgi_factory, gfx_command.command_queue());
     return Surface{id};
 }
 
-void remove_surface(SurfaceId id)
+auto remove_surface(const SurfaceId id) -> void
 {
     gfx_command.flush();
     surfaces.remove(id);
 }
 
-void resize_surface(SurfaceId id, u32, u32)
+auto resize_surface(const SurfaceId id, const u32, const u32) -> void
 {
     gfx_command.flush();
     surfaces[id].resize();
 }
 
-u32 surface_width(SurfaceId id)
+auto surface_width(const SurfaceId id) -> u32
 {
     return surfaces[id].width();
 }
 
-u32 surface_height(SurfaceId id)
+auto surface_height(const SurfaceId id) -> u32
 {
     return surfaces[id].height();
 }
 
-void render_surface(SurfaceId id, FrameInfo info)
+auto render_surface(const SurfaceId id, const FrameInfo info) -> void
 {
     // Wait for the GPU to finish with the command allocator and
     // reset the allocator once the GPU is done with it.

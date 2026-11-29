@@ -38,11 +38,15 @@ Checks: >
   -modernize-use-nodiscard,
   -modernize-macro-to-enum,
   -modernize-use-auto,
-  -modernize-use-designated-initializers,
   -modernize-use-std-print,
   -modernize-use-std-format,
   -modernize-use-ranges,
   -modernize-use-integer-sign-comparison,
+  modernize-return-braced-init-list,
+  modernize-use-default-member-init,
+  modernize-use-designated-initializers,
+  cppcoreguidelines-init-variables,
+  cppcoreguidelines-narrowing-conversions,
   readability-identifier-naming,
   readability-redundant-*,
   readability-container-size-empty,
@@ -117,6 +121,7 @@ CheckOptions:
   modernize-use-override.IgnoreDestructors: true
   performance-unnecessary-value-param.AllowedTypes: 'com_ptr;ComPtr;window;surface;.*_id$'
   readability-redundant-member-init.IgnoreBaseInCopyConstructors: true
+  modernize-use-default-member-init.UseAssignment: 'false'
   # trailing return types for functions (void too: this check skips void, so write `-> void` by hand);
   # lambdas keep their usual form. Functions with a calling convention (WINAPI, CALLBACK, VKAPI_CALL) keep the
   # classic form (NOLINT at those declarations).

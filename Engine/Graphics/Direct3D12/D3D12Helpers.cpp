@@ -5,6 +5,8 @@
 #include "D3D12Core.h"
 #include "D3D12Upload.h"
 
+#include <cstring>
+
 namespace primal::graphics::d3d12::d3dx
 {
 namespace
@@ -12,13 +14,13 @@ namespace
 
 }
 
-void transition_resource(
-    id3d12_graphics_command_list *cmd_list,
-    ID3D12Resource *resource,
-    D3D12_RESOURCE_STATES before,
-    D3D12_RESOURCE_STATES after,
-    D3D12_RESOURCE_BARRIER_FLAGS flags /* = D3D12_RESOURCE_BARRIER_FLAG_NONE*/,
-    u32 subresource /*= D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES*/)
+auto transition_resource(
+    id3d12_graphics_command_list *const cmd_list,
+    ID3D12Resource *const resource,
+    const D3D12_RESOURCE_STATES before,
+    const D3D12_RESOURCE_STATES after,
+    const D3D12_RESOURCE_BARRIER_FLAGS flags /* = D3D12_RESOURCE_BARRIER_FLAG_NONE*/,
+    const u32 subresource /*= D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES*/) -> void
 {
     D3D12_RESOURCE_BARRIER barrier{};
     barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -31,7 +33,7 @@ void transition_resource(
     cmd_list->ResourceBarrier(1, &barrier);
 }
 
-ID3D12RootSignature *create_root_signature(const D3D12_ROOT_SIGNATURE_DESC1 &desc)
+auto create_root_signature(const D3D12_ROOT_SIGNATURE_DESC1 &desc) -> ID3D12RootSignature *
 {
     D3D12_VERSIONED_ROOT_SIGNATURE_DESC versioned_desc{};
     versioned_desc.Version = D3D_ROOT_SIGNATURE_VERSION_1_1;
@@ -42,7 +44,7 @@ ID3D12RootSignature *create_root_signature(const D3D12_ROOT_SIGNATURE_DESC1 &des
     ComPtr<ID3DBlob> error_blob{nullptr};
     HRESULT hr{S_OK};
 
-    id3d12_device *device{core::device()};
+    id3d12_device *const device{core::device()};
     ComPtr<ID3D12DeviceConfiguration1> device_config;
     DXCall(hr = device->QueryInterface(IID_PPV_ARGS(&device_config)));
     if (FAILED(hr))
@@ -52,8 +54,8 @@ ID3D12RootSignature *create_root_signature(const D3D12_ROOT_SIGNATURE_DESC1 &des
 
     if (FAILED(hr = device_config->SerializeVersionedRootSignature(&versioned_desc, &signature_blob, &error_blob)))
     {
-        DEBUG_OP(const char *error_msg{error_blob ? static_cast<const char *>(error_blob->GetBufferPointer()) : ""});
-        DEBUG_OP(OutputDebugStringA(error_msg));
+        const char *const error_msg{error_blob ? static_cast<const char *>(error_blob->GetBufferPointer()) : ""};
+        log::error(log::Category::d3d12, "Root signature serialization failed: {}", error_msg);
         return nullptr;
     }
 
@@ -70,12 +72,11 @@ ID3D12RootSignature *create_root_signature(const D3D12_ROOT_SIGNATURE_DESC1 &des
     return signature;
 }
 
-ID3D12CommandSignature *create_command_signature(
-    const D3D12_COMMAND_SIGNATURE_DESC &desc,
-    ID3D12RootSignature *root_signature)
+auto create_command_signature(const D3D12_COMMAND_SIGNATURE_DESC &desc, ID3D12RootSignature *const root_signature)
+    -> ID3D12CommandSignature *
 {
     assert(root_signature);
-    id3d12_device *device{core::device()};
+    id3d12_device *const device{core::device()};
     HRESULT hr{S_OK};
 
     ID3D12CommandSignature *signature{nullptr};
@@ -89,7 +90,7 @@ ID3D12CommandSignature *create_command_signature(
     return signature;
 }
 
-ID3D12PipelineState *create_pipeline_state(D3D12_PIPELINE_STATE_STREAM_DESC desc)
+auto create_pipeline_state(const D3D12_PIPELINE_STATE_STREAM_DESC desc) -> ID3D12PipelineState *
 {
     assert(desc.pPipelineStateSubobjectStream && desc.SizeInBytes >= sizeof(void *));
     ID3D12PipelineState *pso{nullptr};
@@ -98,7 +99,7 @@ ID3D12PipelineState *create_pipeline_state(D3D12_PIPELINE_STATE_STREAM_DESC desc
     return pso;
 }
 
-ID3D12PipelineState *create_pipeline_state(void *stream, u64 stream_size)
+auto create_pipeline_state(void *const stream, const u64 stream_size) -> ID3D12PipelineState *
 {
     assert(stream && stream_size);
     D3D12_PIPELINE_STATE_STREAM_DESC desc{};
@@ -107,14 +108,14 @@ ID3D12PipelineState *create_pipeline_state(void *stream, u64 stream_size)
     return create_pipeline_state(desc);
 }
 
-ID3D12Resource *create_buffer(
-    const void *data,
-    u32 buffer_size,
-    bool is_cpu_accessible /* = false */,
-    D3D12_RESOURCE_STATES state /* = D3D12_RESOURCE_STATE_COMMON */,
-    D3D12_RESOURCE_FLAGS flags /* = D3D12_RESOURCE_FLAG_NONE */,
-    ID3D12Heap *heap /* = nullptr */,
-    u64 heap_offset /* = 0 */)
+auto create_buffer(
+    const void *const data,
+    const u32 buffer_size,
+    const bool is_cpu_accessible /* = false */,
+    const D3D12_RESOURCE_STATES state /* = D3D12_RESOURCE_STATE_COMMON */,
+    const D3D12_RESOURCE_FLAGS flags /* = D3D12_RESOURCE_FLAG_NONE */,
+    ID3D12Heap *const heap /* = nullptr */,
+    const u64 heap_offset /* = 0 */) -> ID3D12Resource *
 {
     assert(buffer_size);
 
@@ -167,13 +168,13 @@ ID3D12Resource *create_buffer(
             void *cpu_address{nullptr};
             DXCall(resource->Map(0, &range, reinterpret_cast<void **>(&cpu_address)));
             assert(cpu_address);
-            memcpy(cpu_address, data, buffer_size);
+            std::memcpy(cpu_address, data, buffer_size);
             resource->Unmap(0, nullptr);
         }
         else
         {
             upload::d3d12_upload_context context{buffer_size};
-            memcpy(context.cpu_address(), data, buffer_size);
+            std::memcpy(context.cpu_address(), data, buffer_size);
             context.command_list()->CopyResource(resource, context.upload_buffer());
             context.end_upload();
         }

@@ -2,7 +2,6 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Log.h"
 
-
 #include "../Common/PlatformDetection.h"
 
 #if PRIMAL_PLATFORM_WINDOWS
@@ -28,10 +27,13 @@
 #include <cstring>
 #include <deque>
 #include <exception>
-#include <iterator>
+#include <filesystem>
 #include <memory>
 #include <mutex>
+#include <span>
+#include <system_error>
 #include <thread>
+#include <utility>
 
 namespace primal::log
 {
@@ -66,8 +68,7 @@ struct Record
             .line = line,
             .thread = thread,
             .level = level,
-            .category = category
-        };
+            .category = category};
     }
 };
 
@@ -102,25 +103,29 @@ struct State
     u32 next_sink_id{1};
     bool console_enabled{true};
     bool console_is_terminal{false};
+    ConsoleStyle console_style{ConsoleStyle::full};
+    std::FILE *file{nullptr};
 
     std::atomic<Level> level{compiled_level};
     std::atomic<u32> thread_count{0};
     std::chrono::steady_clock::time_point start_time{std::chrono::steady_clock::now()};
+
+    State();
+    ~State();
+    State(const State &) = delete;
+    auto operator=(const State &) -> State & = delete;
+    State(State &&) = delete;
+    auto operator=(State &&) -> State & = delete;
 };
 
-// Never destroyed: messages may still be logged while static objects are destroyed.
+// Set when the State is destroyed, as the process ends. Static objects that are destroyed later may still log:
+// their messages go straight to stderr.
+std::atomic<bool> state_destroyed{false};
+
 auto state() -> State &
 {
-    static State *const instance{
-        []
-        {
-            auto *const new_state{new State{}}; // NOLINT(cppcoreguidelines-owning-memory): lives until the process ends
-#if PRIMAL_PLATFORM_LINUX
-            new_state->console_is_terminal = ::isatty(STDERR_FILENO) != 0 && std::getenv("NO_COLOR") == nullptr;
-#endif
-            return new_state;
-        }()};
-    return *instance;
+    static State instance;
+    return instance;
 }
 
 // Set while this thread is inside a sink, to catch a sink that logs.
@@ -135,7 +140,7 @@ auto thread_number() -> u32
 // An output iterator that writes into a Record and drops what doesn't fit.
 class RecordWriter
 {
-public:
+  public:
     using difference_type = std::ptrdiff_t;
 
     explicit RecordWriter(Record &record)
@@ -143,7 +148,7 @@ public:
     {
     }
 
-    auto operator=(char character) -> RecordWriter &
+    auto operator=(const char character) -> RecordWriter &
     {
         if (_record->length < max_message_length)
         {
@@ -169,11 +174,11 @@ public:
         return *this;
     }
 
-private:
+  private:
     Record *_record;
 };
 
-auto format_text(Record &record, std::string_view format, std::format_args args) -> void
+auto format_text(Record &record, const std::string_view format, const std::format_args args) -> void
 {
     record.length = 0;
     try
@@ -193,7 +198,7 @@ auto format_text(Record &record, std::string_view format, std::format_args args)
     }
 }
 
-auto color_of(Level level) -> std::string_view
+auto color_of(const Level level) -> std::string_view
 {
     switch (level)
     {
@@ -206,42 +211,70 @@ auto color_of(Level level) -> std::string_view
 }
 
 // The file name without its folders.
-auto short_file_name(const char *file) -> std::string_view
+auto short_file_name(const char *const file) -> std::string_view
 {
     const std::string_view path{file ? file : ""};
     const size_t separator{path.find_last_of("/\\")};
     return separator == std::string_view::npos ? path : path.substr(separator + 1);
 }
 
-auto write_to_console(const State &current, const Message &message) -> void
+// Writes "[time] [level] [category] text (file:line)" and a line end into 'line'. Returns the text written.
+auto format_line(const std::span<char> line, const Message &message, const bool colored, const ConsoleStyle style)
+    -> std::string_view
 {
-    // The whole line goes out in one write, so that other writers to stderr don't end up inside it.
-    std::array<char, max_message_length + 512> line;
+    const std::string_view color_on{colored ? color_of(message.level) : std::string_view{}};
+    const std::string_view color_off{colored ? std::string_view{"\x1b[0m"} : std::string_view{}};
+    // One character is left for a terminator.
+    const auto size{static_cast<std::ptrdiff_t>(line.size() - 1)};
+
+    if (style == ConsoleStyle::plain)
+    {
+        const auto result{std::format_to_n(line.data(), size, "{}{}{}\n", color_on, message.text, color_off)};
+        return {line.data(), static_cast<size_t>(result.out - line.data())};
+    }
+
     const double seconds{static_cast<double>(message.time_ns) * 1e-9};
     const bool has_location{message.level >= Level::warning && message.file};
-    const bool colored{current.console_is_terminal && message.level != Level::info};
     const std::string location{
         has_location ? std::format(" ({}:{})", short_file_name(message.file), message.line) : std::string{}};
 
     const auto result{std::format_to_n(
         line.data(),
-        static_cast<std::ptrdiff_t>(line.size() - 1),
+        size,
         "{}[{:10.4f}] [{:<7}] [{}] {}{}{}\n",
-        colored ? color_of(message.level) : std::string_view{},
+        color_on,
         seconds,
         to_string(message.level),
         to_string(message.category),
         message.text,
         location,
-        colored ? std::string_view{"\x1b[0m"} : std::string_view{})};
+        color_off)};
+    return {line.data(), static_cast<size_t>(result.out - line.data())};
+}
 
-    const std::string_view text{line.data(), static_cast<size_t>(result.out  - line.data())};
+auto write_to_console(const State &current, const Message &message) -> void
+{
+    // The whole line goes out in one write, so that other writers to stderr don't end up inside it.
+    std::array<char, max_message_length + 512> line;
+    const bool colored{current.console_is_terminal && message.level != Level::info};
+    const std::string_view text{format_line(line, message, colored, current.console_style)};
     std::fwrite(text.data(), 1, text.size(), stderr);
 #if PRIMAL_PLATFORM_WINDOWS
     // Visible in a debugger's output window. (No colors on Windows: console_is_terminal is never set.)
     line[text.size()] = '\0';
     ::OutputDebugStringA(line.data());
 #endif
+}
+
+auto write_to_file(const State &current, const Message &message) -> void
+{
+    std::array<char, max_message_length + 512> line;
+    const std::string_view text{format_line(line, message, false, ConsoleStyle::full)};
+    std::fwrite(text.data(), 1, text.size(), current.file);
+    if (message.level >= Level::warning)
+    {
+        std::fflush(current.file);
+    }
 }
 
 // Gives one message to the ring buffer and to every sink.
@@ -254,8 +287,7 @@ auto deliver(State &current, const Record &record) -> void
     {
         current.ring.pop_front();
     }
-    current.ring.push_back(
-    {
+    current.ring.push_back({
         .sequence = message.sequence,
         .time_ns = message.time_ns,
         .text = std::string{message.text},
@@ -271,6 +303,10 @@ auto deliver(State &current, const Record &record) -> void
     {
         write_to_console(current, message);
     }
+    if (current.file)
+    {
+        write_to_file(current, message);
+    }
     for (const Sink &sink : current.sinks)
     {
         sink.function(message, sink.user_data);
@@ -278,60 +314,19 @@ auto deliver(State &current, const Record &record) -> void
     in_sink = false;
 }
 
-auto logger_thread() -> void
+auto flush_outputs(State &current) -> void
 {
-    State &current{state()};
-    // Not on the stack of every caller: a Record is 2 KiB, and this one lives as long as the thread.
-    const auto record{std::make_unique<Record>()};
-
-    std::unique_lock lock{current.queue_mutex};
-    while (true)
+    std::fflush(stderr);
+    const std::scoped_lock lock{current.sink_mutex};
+    if (current.file)
     {
-        current.not_empty.wait(
-            lock,
-            [&current]
-            {
-                return current.queue_count || current.stop_requested;
-            });
-        if (!current.queue_count)
-        {
-            // Stop was requested and everything has been written.
-            return;
-        }
-
-        *record = current.queue[current.queue_head];
-        current.queue_head = (current.queue_head + 1) % queue_capacity;
-        --current.queue_count;
-        current.not_full.notify_one();
-
-        lock.unlock();
-        deliver(current, *record);
-        lock.lock();
-
-        current.delivered_sequence = record->sequence;
-        current.delivered_changed.notify_all();
+        std::fflush(current.file);
     }
 }
 
-}
-
-auto initialize() -> void
+// Lets the logger thread write what is queued, and waits until it has ended.
+auto stop_logger_thread(State &current) -> void
 {
-    State &current{state()};
-    const std::scoped_lock lock{current.queue_mutex};
-    if (current.thread_running)
-    {
-        return;
-    }
-
-    current.stop_requested = false;
-    current.thread_running = true;
-    current.thread = std::thread{logger_thread};
-}
-
-auto shutdown() -> void
-{
-    State &current{state()};
     std::thread thread;
     {
         const std::scoped_lock lock{current.queue_mutex};
@@ -353,37 +348,129 @@ auto shutdown() -> void
         current.thread_running = false;
     }
     current.delivered_changed.notify_all();
-    std::fflush(stderr);
+    flush_outputs(current);
+}
+
+auto logger_thread() -> void
+{
+    State &current{state()};
+    // Not on the stack of every caller: a Record is 2 KiB, and this one lives as long as the thread.
+    const auto record{std::make_unique<Record>()};
+
+    std::unique_lock lock{current.queue_mutex};
+    while (true)
+    {
+        current.not_empty.wait(lock, [&current] { return current.queue_count || current.stop_requested; });
+        if (!current.queue_count)
+        {
+            // Stop was requested and everything has been written.
+            return;
+        }
+
+        *record = current.queue[current.queue_head];
+        current.queue_head = (current.queue_head + 1) % queue_capacity;
+        --current.queue_count;
+        current.not_full.notify_one();
+
+        lock.unlock();
+        deliver(current, *record);
+        lock.lock();
+
+        current.delivered_sequence = record->sequence;
+        current.delivered_changed.notify_all();
+    }
+}
+
+State::State()
+{
+#if PRIMAL_PLATFORM_LINUX
+    console_is_terminal = ::isatty(STDERR_FILENO) != 0 && std::getenv("NO_COLOR") == nullptr;
+#endif
+}
+
+State::~State()
+{
+    // The process is ending without log::shutdown(): write what is queued.
+    stop_logger_thread(*this);
+    if (file)
+    {
+        std::fclose(file);
+    }
+    state_destroyed.store(true);
+}
+
+}
+
+auto initialize() -> void
+{
+    if (state_destroyed.load())
+    {
+        return;
+    }
+
+    State &current{state()};
+    const std::scoped_lock lock{current.queue_mutex};
+    if (current.thread_running)
+    {
+        return;
+    }
+
+    current.stop_requested = false;
+    current.thread_running = true;
+    current.thread = std::thread{logger_thread};
+}
+
+auto shutdown() -> void
+{
+    if (!state_destroyed.load())
+    {
+        stop_logger_thread(state());
+    }
 }
 
 auto flush() -> void
 {
+    if (state_destroyed.load())
+    {
+        return;
+    }
+
     State &current{state()};
     {
         std::unique_lock lock{current.queue_mutex};
         const u64 target{current.last_sequence};
-        current.delivered_changed.wait(
-            lock,
-            [&current, target]
-            {
-                return current.delivered_sequence >= target;
-            });
+        current.delivered_changed.wait(lock, [&current, target] { return current.delivered_sequence >= target; });
     }
-    std::fflush(stderr);
+    flush_outputs(current);
 }
 
-auto set_level(Level level) -> void
+auto set_level(const Level level) -> void
 {
+    if (state_destroyed.load())
+    {
+        return;
+    }
+
     state().level.store(level, std::memory_order_relaxed);
 }
 
 auto level() -> Level
 {
+    if (state_destroyed.load())
+    {
+        return compiled_level;
+    }
+
     return state().level.load(std::memory_order_relaxed);
 }
 
-auto add_sink(sink_function function, void *user_data) -> u32
+auto add_sink(const sink_function function, void *const user_data) -> u32
 {
+    if (state_destroyed.load())
+    {
+        return 0;
+    }
+
     State &current{state()};
     const std::scoped_lock lock{current.sink_mutex};
     const u32 id{current.next_sink_id++};
@@ -391,27 +478,110 @@ auto add_sink(sink_function function, void *user_data) -> u32
     return id;
 }
 
-auto remove_sink(u32 sink_id) -> void
+auto remove_sink(const u32 sink_id) -> void
 {
+    if (state_destroyed.load())
+    {
+        return;
+    }
+
     State &current{state()};
     const std::scoped_lock lock{current.sink_mutex};
-    std::erase_if(
-        current.sinks,
-        [sink_id](const Sink &sink)
-        {
-            return sink.id == sink_id;
-        });
+    std::erase_if(current.sinks, [sink_id](const Sink &sink) { return sink.id == sink_id; });
 }
 
-auto enable_console(bool enabled) -> void
+auto enable_console(const bool enabled) -> void
 {
+    if (state_destroyed.load())
+    {
+        return;
+    }
+
     State &current{state()};
     const std::scoped_lock lock{current.sink_mutex};
     current.console_enabled = enabled;
 }
 
-auto read_recent(u64 after_sequence, std::vector<StoredMessage> &messages) -> u64
+auto set_console_style(const ConsoleStyle style) -> void
 {
+    if (state_destroyed.load())
+    {
+        return;
+    }
+
+    State &current{state()};
+    const std::scoped_lock lock{current.sink_mutex};
+    current.console_style = style;
+}
+
+auto open_file(const char *const utf8_path) -> bool
+{
+    if (state_destroyed.load())
+    {
+        return false;
+    }
+
+    close_file();
+
+    // The path is UTF-8 on every platform (a char path would be the ANSI code page on Windows).
+    const std::string_view utf8{utf8_path};
+    const std::filesystem::path path{std::u8string{utf8.begin(), utf8.end()}};
+    std::error_code error;
+    if (std::filesystem::exists(path, error))
+    {
+        std::filesystem::path previous{path};
+        previous.replace_extension();
+        previous += ".1";
+        previous += path.extension();
+        std::filesystem::rename(path, previous, error);
+    }
+
+#if PRIMAL_PLATFORM_WINDOWS
+    std::FILE *file{nullptr};
+    if (::_wfopen_s(&file, path.c_str(), L"wb") != 0)
+    {
+        file = nullptr;
+    }
+#else
+    std::FILE *const file{std::fopen(path.c_str(), "wb")};
+#endif
+    if (!file)
+    {
+        return false;
+    }
+
+    State &current{state()};
+    const std::scoped_lock lock{current.sink_mutex};
+    current.file = file;
+    return true;
+}
+
+auto close_file() -> void
+{
+    if (state_destroyed.load())
+    {
+        return;
+    }
+
+    // What was logged so far belongs in the file.
+    flush();
+
+    State &current{state()};
+    const std::scoped_lock lock{current.sink_mutex};
+    if (current.file)
+    {
+        std::fclose(current.file);
+        current.file = nullptr;
+    }
+}
+
+auto read_recent(const u64 after_sequence, std::vector<StoredMessage> &messages) -> u64
+{
+    if (state_destroyed.load())
+    {
+        return after_sequence;
+    }
+
     State &current{state()};
     const std::scoped_lock lock{current.sink_mutex};
     for (const StoredMessage &message : current.ring)
@@ -424,7 +594,7 @@ auto read_recent(u64 after_sequence, std::vector<StoredMessage> &messages) -> u6
     return current.ring.empty() ? after_sequence : std::max(after_sequence, current.ring.back().sequence);
 }
 
-auto to_string(Level level) -> std::string_view
+auto to_string(const Level level) -> std::string_view
 {
     switch (level)
     {
@@ -436,11 +606,11 @@ auto to_string(Level level) -> std::string_view
     return "?";
 }
 
-auto to_string(Category category) -> std::string_view
+auto to_string(const Category category) -> std::string_view
 {
-    constexpr std::array<std::string_view, static_cast<size_t>(Category::count)> names{
-        "core", "graphics", "vulkan", "d3d12", "content", "input", "script", "tools"};
-    const auto index{static_cast<size_t>(category)};
+    constexpr std::array<std::string_view, std::to_underlying(Category::count)> names{
+        "core", "graphics", "vulkan", "d3d12", "content", "input", "script", "tools", "test"};
+    const size_t index{std::to_underlying(category)};
     return index < names.size() ? names[index] : "?";
 }
 
@@ -448,12 +618,27 @@ namespace detail
 {
 
 auto write(
-    Level level,
-    Category category,
+    const Level level,
+    const Category category,
     const std::source_location &location,
-    std::string_view format,
-    std::format_args args) -> void
+    const std::string_view format,
+    const std::format_args args) -> void
 {
+    if (state_destroyed.load())
+    {
+        Record record;
+        format_text(record, format, args);
+        const std::string_view name{to_string(level)};
+        std::fprintf(
+            stderr,
+            "[%.*s] %.*s\n",
+            static_cast<int>(name.size()),
+            name.data(),
+            static_cast<int>(record.length),
+            record.text.data());
+        return;
+    }
+
     State &current{state()};
     if (level < current.level.load(std::memory_order_relaxed))
     {
@@ -463,7 +648,7 @@ auto write(
     Record record;
     record.time_ns = static_cast<u64>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - current.start_time)
-        .count());
+            .count());
     record.file = location.file_name();
     record.line = location.line();
     record.thread = thread_number();
@@ -481,12 +666,7 @@ auto write(
     std::unique_lock lock{current.queue_mutex};
     if (current.thread_running && !current.stop_requested)
     {
-        current.not_full.wait(
-            lock,
-            [&current]
-            {
-                return current.queue_count < queue_capacity;
-            });
+        current.not_full.wait(lock, [&current] { return current.queue_count < queue_capacity; });
     }
 
     if (current.thread_running && !current.stop_requested)
@@ -500,13 +680,9 @@ auto write(
         {
             const u64 sequence{record.sequence};
             current.delivered_changed.wait(
-                lock,
-                [&current, sequence]
-                {
-                    return current.delivered_sequence >= sequence;
-                });
+                lock, [&current, sequence] { return current.delivered_sequence >= sequence; });
             lock.unlock();
-            std::fflush(stderr);
+            flush_outputs(current);
         }
         return;
     }
@@ -514,11 +690,7 @@ auto write(
     // No logger thread (not started, or stopping): this thread writes the message. While the logger thread is
     // stopping, wait until it has written what was queued, to keep the order.
     current.delivered_changed.wait(
-        lock,
-        [&current]
-        {
-            return !current.thread_running || current.delivered_sequence == current.last_sequence;
-        });
+        lock, [&current] { return !current.thread_running || current.delivered_sequence == current.last_sequence; });
     record.sequence = ++current.last_sequence;
     // Delivered under the queue lock, so that messages written this way reach the sinks in sequence order.
     deliver(current, record);

@@ -7,7 +7,6 @@
 #include "Test.h"
 
 #include <cstdlib>
-#include <iostream>
 #include <random>
 
 using namespace primal;
@@ -21,7 +20,7 @@ class EngineTest : public Test
         return true;
     }
 
-    void run() override
+    auto run() -> void override
     {
         do
         {
@@ -35,14 +34,14 @@ class EngineTest : public Test
         } while (std::getchar() != 'q');
     }
 
-    void shutdown() override
+    auto shutdown() -> void override
     {
     }
 
   private:
-    void create_random()
+    auto create_random() -> void
     {
-        u32 count = std::rand() % 20;
+        u32 count{static_cast<u32>(std::rand()) % 20};
         if (_entities.empty())
         {
             count = 1000;
@@ -63,9 +62,9 @@ class EngineTest : public Test
         }
     }
 
-    void remove_random()
+    auto remove_random() -> void
     {
-        u32 count = std::rand() % 20;
+        u32 count{static_cast<u32>(std::rand()) % 20};
         if (_entities.size() < 1000)
         {
             return;
@@ -86,10 +85,12 @@ class EngineTest : public Test
         }
     }
 
-    void print_results() const
+    auto print_results() const -> void
     {
-        std::cout << "Entities created: " << _added << "\n";
-        std::cout << "Entities deleted: " << _removed << "\n";
+        log::info(log::Category::test, "Entities created: {}", _added);
+        log::info(log::Category::test, "Entities deleted: {}", _removed);
+        // The console loop prints its prompt next.
+        log::flush();
     }
 
     utl::vector<game_entity::Entity> _entities;
