@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "../Engine/Common/PlatformDetection.h"
+#include "../Engine/Core/Log.h"
 
 #include <chrono>
 #include <string>
@@ -21,8 +22,8 @@ class Test
 {
   public:
     virtual auto initialize() -> bool = 0;
-    virtual void run() = 0;
-    virtual void shutdown() = 0;
+    virtual auto run() -> void = 0;
+    virtual auto shutdown() -> void = 0;
 };
 
 #if PRIMAL_PLATFORM_WINDOWS
@@ -32,7 +33,6 @@ class Test
 #endif
 #include <Windows.h>
 #else
-#include <cstdio>
 #endif
 class TimeIt
 {
@@ -46,14 +46,14 @@ class TimeIt
         return _dt_avg * 1e-6f;
     }
 
-    void begin()
+    auto begin() -> void
     {
         _start = clock::now();
     }
 
-    void end()
+    auto end() -> void
     {
-        const auto dt = clock::now() - _start;
+        const auto dt{clock::now() - _start};
         _us_avg += (static_cast<float>(std::chrono::duration_cast<std::chrono::microseconds>(dt).count()) - _us_avg) /
                    static_cast<float>(_counter);
         ++_counter;
@@ -61,13 +61,8 @@ class TimeIt
 
         if (std::chrono::duration_cast<std::chrono::seconds>(clock::now() - _seconds).count() >= 1)
         {
-            const std::string msg{
-                "Avg. frame (ms): " + std::to_string(_us_avg * 0.001f) + " " + std::to_string(_counter) + " fps\n"};
-#if PRIMAL_PLATFORM_WINDOWS
-            OutputDebugStringA(msg.c_str());
-#else
-            std::fputs(msg.c_str(), stderr);
-#endif
+            primal::log::info(
+                primal::log::Category::test, "Avg. frame (ms): {:.6f} {} fps", _us_avg * 0.001f, _counter);
             _us_avg = 0.f;
             _counter = 1;
             _seconds = clock::now();

@@ -31,7 +31,7 @@ window_info &get_from_id(WindowId id)
 
 window_info &get_from_handle(window_handle handle)
 {
-    const WindowId id{static_cast<WindowId>(GetWindowLongPtr(handle, GWLP_USERDATA))};
+    const WindowId id{static_cast<id::id_type>(GetWindowLongPtr(handle, GWLP_USERDATA))};
     return get_from_id(id);
 }
 
@@ -243,7 +243,7 @@ auto create_window(const WindowInitInfo *const init_info) -> Window
         ShowWindow(info.hwnd, SW_SHOWNORMAL);
         UpdateWindow(info.hwnd);
 
-        WindowId id{static_cast<WindowId>(GetWindowLongPtr(info.hwnd, GWLP_USERDATA))};
+        WindowId id{static_cast<id::id_type>(GetWindowLongPtr(info.hwnd, GWLP_USERDATA))};
         windows[id] = info;
 
         return Window{id};

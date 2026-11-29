@@ -1,10 +1,7 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
+#include "Core/Log.h"
 #include "Test.h"
-
-#ifdef _MSC_VER
-#pragma comment(lib, "engine.lib")
-#endif
 
 #if TEST_ENTITY_COMPONENTS
 #include "TestEntityComponents.h"
@@ -17,6 +14,26 @@
 #endif
 
 #include <filesystem>
+
+namespace
+{
+
+auto initialize_logging() -> void
+{
+    primal::log::initialize();
+    if (!primal::log::open_file("EngineTest.log"))
+    {
+        primal::log::error(primal::log::Category::test, "Failed to open EngineTest.log");
+    }
+}
+
+auto shutdown_logging() -> void
+{
+    primal::log::shutdown();
+    primal::log::close_file();
+}
+
+}
 
 #if PRIMAL_PLATFORM_WINDOWS
 #include <Windows.h>
@@ -45,6 +62,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int)
 #endif
 
     set_current_directory_to_executable_path();
+    initialize_logging();
     engine_test test{};
     if (test.initialize())
     {
@@ -63,6 +81,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int)
         }
     }
     test.shutdown();
+    shutdown_logging();
     return 0;
 }
 
@@ -91,6 +110,7 @@ auto set_current_directory_to_executable_path() -> std::filesystem::path
 auto main() -> int
 {
     set_current_directory_to_executable_path();
+    initialize_logging();
     EngineTest test{};
 
     if (test.initialize())
@@ -100,5 +120,7 @@ auto main() -> int
     }
 
     test.shutdown();
+    shutdown_logging();
+    return 0;
 }
 #endif

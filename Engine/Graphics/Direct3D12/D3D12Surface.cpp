@@ -10,7 +10,7 @@ namespace primal::graphics::d3d12
 namespace
 {
 
-constexpr DXGI_FORMAT to_non_srgb(DXGI_FORMAT format)
+constexpr auto to_non_srgb(const DXGI_FORMAT format) -> DXGI_FORMAT
 {
     if (format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB)
     {
@@ -20,7 +20,7 @@ constexpr DXGI_FORMAT to_non_srgb(DXGI_FORMAT format)
     return format;
 }
 
-u32 get_flags()
+auto get_flags() -> u32
 {
     return (core::allow_tearing() ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0) |
            DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
@@ -28,7 +28,7 @@ u32 get_flags()
 
 }
 
-void d3d12_surface::create_swap_chain(IDXGIFactory7 *factory, ID3D12CommandQueue *cmd_queue)
+auto d3d12_surface::create_swap_chain(IDXGIFactory7 *const factory, ID3D12CommandQueue *const cmd_queue) -> void
 {
     assert(factory && cmd_queue);
     release();
@@ -48,7 +48,7 @@ void d3d12_surface::create_swap_chain(IDXGIFactory7 *factory, ID3D12CommandQueue
     desc.Stereo = false;
 
     IDXGISwapChain1 *swap_chain;
-    HWND hwnd{static_cast<HWND>(_window.handle())};
+    const HWND hwnd{static_cast<HWND>(_window.handle())};
     DXCall(factory->CreateSwapChainForHwnd(cmd_queue, hwnd, &desc, nullptr, nullptr, &swap_chain));
     DXCall(factory->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER));
     DXCall(swap_chain->QueryInterface(IID_PPV_ARGS(&_swap_chain)));
@@ -67,7 +67,7 @@ void d3d12_surface::create_swap_chain(IDXGIFactory7 *factory, ID3D12CommandQueue
     _light_culling_id = delight::add_culler();
 }
 
-void d3d12_surface::present() const
+auto d3d12_surface::present() const -> void
 {
     const u32 sync_interval{core::vsync_enabled() ? u32{1} : u32{0}};
     assert(_swap_chain);
@@ -75,7 +75,7 @@ void d3d12_surface::present() const
     _current_bb_index = _swap_chain->GetCurrentBackBufferIndex();
 }
 
-void d3d12_surface::resize()
+auto d3d12_surface::resize() -> void
 {
     assert(_swap_chain);
     for (u32 i{0}; i < buffer_count; ++i)
@@ -89,10 +89,10 @@ void d3d12_surface::resize()
 
     finalize();
 
-    DEBUG_OP(OutputDebugString(L"::D3D12 Surface Resized.\n"));
+    log::debug(log::Category::d3d12, "Surface resized.");
 }
 
-void d3d12_surface::finalize()
+auto d3d12_surface::finalize() -> void
 {
     // create RTVs for back-buffers
     for (u32 i{0}; i < buffer_count; ++i)
@@ -125,7 +125,7 @@ void d3d12_surface::finalize()
     DXCall(_swap_chain->SetMaximumFrameLatency(buffer_count));
 }
 
-void d3d12_surface::release()
+auto d3d12_surface::release() -> void
 {
     if (id::is_valid(_light_culling_id))
     {

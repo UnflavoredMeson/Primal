@@ -21,6 +21,7 @@
     <ClInclude Include="Platform\PlatformTypes.h" />
     <ClInclude Include="Graphics\Renderer.h" />
     <ClInclude Include="Utilities\Math.h" />
+    <ClInclude Include="Core\Log.h" />
     <ClInclude Include="Graphics\GraphicsPlatformInterface.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12Interface.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12Core.h" />
@@ -57,6 +58,7 @@
     <ClCompile Include="Components\Script.cpp" />
     <ClCompile Include="Core\MainWin32.cpp" />
     <ClCompile Include="Core\EngineWin32.cpp" />
+    <ClInclude Include="Core\Log.cpp" />
     <ClCompile Include="Content\ContentLoaderWin32.cpp" />
     <ClCompile Include="Platform\PlatformWin32.cpp" />
     <ClCompile Include="Graphics\Renderer.cpp" />

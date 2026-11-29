@@ -1,7 +1,5 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
-#pragma comment(lib, "engine.lib")
-
 // DllMain.cpp : Defines the entry point for the DLL application.
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>

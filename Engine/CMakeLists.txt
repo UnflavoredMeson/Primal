@@ -5,6 +5,7 @@ add_library(Engine STATIC)
 
 # Platform-neutral sources.
 target_sources(Engine PRIVATE
+        Core/Log.cpp
         Components/Entity.cpp
         Components/Geometry.cpp
         Components/Script.cpp

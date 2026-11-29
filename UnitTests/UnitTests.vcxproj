@@ -70,7 +70,6 @@
 	      <SubSystem>Console</SubSystem>
 	      <GenerateDebugInformation>true</GenerateDebugInformation>
 	      <AdditionalLibraryDirectories>$(OutDir)</AdditionalLibraryDirectories>
-	      <AdditionalDependencies>engine.lib;%(AdditionalDependencies)</AdditionalDependencies>
 	    </Link>
 	  </ItemDefinitionGroup>
 	  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
@@ -94,8 +93,15 @@
 	    <ClCompile Include="IdTests.cpp" />
 	    <ClCompile Include="IOStreamTests.cpp" />
 	    <ClCompile Include="VectorTests.cpp" />
+	    <ClCompile Include="LogTests.cpp" />
 	  </ItemGroup>
-	  <Import Project="$(SolutionDir)Engine\Vulkan.props" />
+	  <ItemGroup>
+	    <ProjectReference Include="..\Engine\Engine.vcxproj">
+	      <Project>{fca0e998-f996-4f06-b797-b2aa744845d9}</Project>
+	      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+	      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+	    </ProjectReference>
+	  </ItemGroup>
 	  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 	  <ImportGroup Label="ExtensionTargets">
 	  </ImportGroup>

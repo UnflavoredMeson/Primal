@@ -162,7 +162,7 @@ class camera_script : public script::EntityScript
     }
 
   private:
-    void on_move(u64 binding, const input::InputValue &value)
+    void on_move(u64, const input::InputValue &value)
     {
         using namespace DirectX;
 
@@ -170,7 +170,7 @@ class camera_script : public script::EntityScript
         _move_magnitude = XMVectorGetX(XMVector3LengthSq(_move));
     }
 
-    void mouse_move(input::InputSource::Type type, input::InputCode::Code code, const input::InputValue &mouse_pos)
+    void mouse_move(input::InputSource::Type, input::InputCode::Code code, const input::InputValue &mouse_pos)
     {
         using namespace DirectX;
 
