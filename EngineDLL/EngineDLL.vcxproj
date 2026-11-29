@@ -101,6 +101,13 @@
     <ClInclude Include="Common.h" />
     <ClInclude Include="ShaderCompilation.h" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Engine\Engine.vcxproj">
+      <Project>{fca0e998-f996-4f06-b797-b2aa744845d9}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
   <Import Project="$(MSBuildProjectDirectory)\..\msbuild\PrimalBuildSettings.targets" />
   <Import Project="$(MSBuildProjectDirectory)\..\msbuild\PrimalDependencies.targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

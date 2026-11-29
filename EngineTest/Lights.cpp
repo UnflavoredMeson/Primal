@@ -13,8 +13,8 @@ using namespace primal;
 game_entity::Entity create_one_game_entity(
     math::v3 position,
     math::v3 rotation,
-    geometry::InitInfo *geometry_info,
-    const char *script_name);
+    geometry::InitInfo *const geometry_info,
+    const char *const script_name);
 void remove_game_entity(game_entity::EntityId id);
 
 namespace
@@ -177,7 +177,7 @@ void remove_lights()
     graphics::remove_light_set(right_set);
 }
 
-void test_lights(f32 dt)
+void test_lights(f32)
 {
 #if 0
     static f32 t{0};

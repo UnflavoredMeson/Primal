@@ -33,7 +33,7 @@ using id3d12_graphics_command_list = ID3D12GraphicsCommandList6;
 #define DXCall(x)                                                                                                      \
     if (FAILED(x))                                                                                                     \
     {                                                                                                                  \
-        \ primal::log::error(primal::log::Category::d3d12, "D3D12 call failed: {}", #x);                               \
+        primal::log::error(primal::log::Category::d3d12, "D3D12 call failed: {}", #x);                                 \
         __debugbreak();                                                                                                \
     }
 #endif

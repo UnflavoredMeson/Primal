@@ -7,9 +7,15 @@
 #include <array>
 #include <atomic>
 #include <charconv>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <mutex>
 #include <ostream>
+#include <stdexcept>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -22,6 +28,47 @@ TEST_SUITE_BEGIN("log");
 
 namespace
 {
+
+class TemporaryDirectory
+{
+  public:
+    TemporaryDirectory()
+    {
+        const std::filesystem::path base{std::filesystem::temp_directory_path()};
+        const auto ticks{std::chrono::steady_clock::now().time_since_epoch().count()};
+        for (u32 attempt{0}; attempt < 100; ++attempt)
+        {
+            const std::filesystem::path candidate{
+                base / ("primal-log-tests-" + std::to_string(ticks) + "-" + std::to_string(attempt))};
+            std::error_code error;
+            if (std::filesystem::create_directory(candidate, error))
+            {
+                _path = candidate;
+                return;
+            }
+        }
+        throw std::runtime_error{"Could not create a temporary directory for the log test"};
+    }
+
+    ~TemporaryDirectory()
+    {
+        std::error_code error;
+        std::filesystem::remove_all(_path, error);
+    }
+
+    TemporaryDirectory(const TemporaryDirectory &) = delete;
+    auto operator=(const TemporaryDirectory &) -> TemporaryDirectory & = delete;
+    TemporaryDirectory(TemporaryDirectory &&) = delete;
+    auto operator=(TemporaryDirectory &&) -> TemporaryDirectory & = delete;
+
+    [[nodiscard]] auto path() const -> const std::filesystem::path &
+    {
+        return _path;
+    }
+
+  private:
+    std::filesystem::path _path;
+};
 
 // Collects what a sink receives.
 struct Collector
@@ -70,6 +117,7 @@ class LogTest
     ~LogTest()
     {
         log::shutdown();
+        log::close_file();
         log::remove_sink(_sink_id);
         log::set_level(_level);
         log::enable_console(true);
@@ -258,6 +306,41 @@ TEST_CASE("with the logger thread: flush() and error() wait for the sinks")
     CHECK(test.collector.count() == 213);
     log::shutdown();
     log::flush();
+}
+
+TEST_CASE("file sink rotates an existing log and writes full uncolored lines")
+{
+    TemporaryDirectory directory;
+    LogTest test{true};
+
+    const std::filesystem::path file_path{directory.path() / "EngineTest.log"};
+    {
+        std::ofstream previous_file{file_path};
+        REQUIRE(previous_file.good());
+        previous_file << "previous log\n";
+    }
+
+    const std::u8string utf8_path{file_path.u8string()};
+    const std::string path{utf8_path.begin(), utf8_path.end()};
+    REQUIRE(log::open_file(path.c_str()));
+    log::info(log::Category::test, "file message {}", 42);
+    log::close_file();
+
+    std::filesystem::path previous_path{file_path};
+    previous_path.replace_extension();
+    previous_path += ".1";
+    previous_path += file_path.extension();
+
+    std::ifstream previous_file{previous_path};
+    REQUIRE(previous_file.good());
+    const std::string previous_text{std::istreambuf_iterator<char>{previous_file}, std::istreambuf_iterator<char>{}};
+    CHECK(previous_text == "previous log\n");
+
+    std::ifstream file{file_path};
+    REQUIRE(file.good());
+    const std::string text{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+    CHECK(text.find("[test] file message 42\n") != std::string::npos);
+    CHECK(text.find("\x1b[") == std::string::npos);
 }
 
 TEST_CASE("many threads: nothing is lost, sequences rise, each thread's messages stay in order")

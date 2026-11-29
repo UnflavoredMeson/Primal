@@ -42,7 +42,7 @@ auto buffer_test_worker() -> void
 }
 
 template <class FnPtr, class... Args>
-auto init_test_workers(FnPtr &&fnPtr, Args &&...args) -> void
+auto init_test_workers([[maybe_unused]] FnPtr &&fnPtr, Args &&...args) -> void
 {
 #if ENABLE_TEST_WORKERS
     shutdown = false;
@@ -78,6 +78,7 @@ TimeIt timer{};
 
 bool resized{false};
 bool is_restarting{false};
+bool is_graphics_initialized{false};
 
 utl::vector<id::id_type> render_item_id_cache;
 
@@ -95,7 +96,7 @@ auto generate_lights() -> void;
 
 auto remove_lights() -> void;
 
-auto test_lights(const f32 dt) -> void;
+auto test_lights(const f32) -> void;
 
 // NOLINTNEXTLINE(modernize-use-trailing-return-type): Windows window procedure callback.
 LRESULT win_proc(const HWND hwnd, const UINT msg, const WPARAM wparam, const LPARAM lparam)
@@ -278,23 +279,26 @@ auto destroy_camera_surface(CameraSurface &surface) -> void
 
 auto test_initialize() -> bool
 {
-
-    log::error(log::Category::test, "Failed to compile the engine shaders.");
-#if PRIMAL_PLATFORM_WINDOWS
-    // Pop up a message box allowing the user to retry compilation.
-    if (::MessageBox(nullptr, L"Failed to compile engine shaders.", L"Shader Compilation Error", MB_RETRYCANCEL) !=
-        IDRETRY)
+    while (!::compile_shaders())
     {
-        return false;
-    }
+        log::error(log::Category::test, "Failed to compile the engine shaders.");
+#if PRIMAL_PLATFORM_WINDOWS
+        // Pop up a message box allowing the user to retry compilation.
+        if (::MessageBox(nullptr, L"Failed to compile engine shaders.", L"Shader Compilation Error", MB_RETRYCANCEL) !=
+            IDRETRY)
+        {
+            return false;
+        }
 #else
-    return false;
+        return false;
 #endif
+    }
 
     if (!graphics::initialize(graphics::GraphicsPlatform::direct3d12))
     {
         return false;
     }
+    is_graphics_initialized = true;
 
     const platform::WindowInitInfo info[]{
         {.callback = &win_proc,
@@ -374,6 +378,12 @@ auto test_initialize() -> bool
 
 auto test_shutdown() -> void
 {
+    if (!is_graphics_initialized)
+    {
+        return;
+    }
+    is_graphics_initialized = false;
+
     input::unbind(std::hash<std::string>()("move"));
     destroy_render_items();
     remove_lights();

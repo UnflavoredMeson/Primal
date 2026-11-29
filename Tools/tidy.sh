@@ -37,6 +37,8 @@ printf 'Checking standalone headers...\n'
 cmake --build --preset linux-debug --target header_check
 printf 'Checking include cycles...\n'
 python3 "$repo_root/Tools/check_include_cycles.py" "$repo_root"
+printf 'Checking logging usage...\n'
+python3 "$repo_root/Tools/check_log_usage.py" "$repo_root"
 
 printf 'Linting Linux compile database...\n'
 # Exclude CMake's generated std.compat module entry; clang-tidy cannot consume its missing BMI.
