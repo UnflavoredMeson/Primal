@@ -23,6 +23,8 @@ constexpr const char *engine_shader_paths[]{
 PlatformInterface gfx{};
 
 #ifndef PRIMAL_PLUS
+// D3D12 fills this interface on Windows; that code is compiled out in the Linux CMake build.
+// NOLINTNEXTLINE(misc-const-correctness)
 auto set_platform_interface(GraphicsPlatform platform, [[maybe_unused]] PlatformInterface &pi) -> bool
 {
     switch (platform)
@@ -170,7 +172,7 @@ void Light::cone_angles(f32 umbra, f32 penumbra) const
 auto Light::is_enabled() const -> bool
 {
     assert(is_valid());
-    bool is_enabled;
+    bool is_enabled{};
     gfx.light.get_parameter(_id, _light_set_key, LightParameter::is_enabled, &is_enabled, sizeof(is_enabled));
     return is_enabled;
 }
@@ -178,7 +180,7 @@ auto Light::is_enabled() const -> bool
 auto Light::intensity() const -> f32
 {
     assert(is_valid());
-    f32 intensity;
+    f32 intensity{};
     gfx.light.get_parameter(_id, _light_set_key, LightParameter::intensity, &intensity, sizeof(intensity));
     return intensity;
 }
@@ -202,7 +204,7 @@ auto Light::attenuation() const -> math::v3
 auto Light::range() const -> f32
 {
     assert(is_valid());
-    f32 range;
+    f32 range{};
     gfx.light.get_parameter(_id, _light_set_key, LightParameter::range, &range, sizeof(range));
     return range;
 }
@@ -210,7 +212,7 @@ auto Light::range() const -> f32
 auto Light::umbra() const -> f32
 {
     assert(is_valid());
-    f32 umbra;
+    f32 umbra{};
     gfx.light.get_parameter(_id, _light_set_key, LightParameter::umbra, &umbra, sizeof(umbra));
     return umbra;
 }
@@ -218,7 +220,7 @@ auto Light::umbra() const -> f32
 auto Light::penumbra() const -> f32
 {
     assert(is_valid());
-    f32 penumbra;
+    f32 penumbra{};
     gfx.light.get_parameter(_id, _light_set_key, LightParameter::penumbra, &penumbra, sizeof(penumbra));
     return penumbra;
 }
@@ -226,7 +228,7 @@ auto Light::penumbra() const -> f32
 auto Light::light_type() const -> Light::Type
 {
     assert(is_valid());
-    Type type;
+    Type type{};
     gfx.light.get_parameter(_id, _light_set_key, LightParameter::type, &type, sizeof(type));
     return type;
 }
@@ -234,7 +236,7 @@ auto Light::light_type() const -> Light::Type
 auto Light::entity_id() const -> id::id_type
 {
     assert(is_valid());
-    id::id_type id;
+    id::id_type id{};
     gfx.light.get_parameter(_id, _light_set_key, LightParameter::entity_id, &id, sizeof(id));
     return id;
 }
@@ -337,7 +339,7 @@ auto Camera::up() const -> math::v3
 auto Camera::near_z() const -> f32
 {
     assert(is_valid());
-    f32 near_z;
+    f32 near_z{};
     gfx.camera.get_parameter(_id, CameraParameter::near_z, &near_z, sizeof(near_z));
     return near_z;
 }
@@ -345,7 +347,7 @@ auto Camera::near_z() const -> f32
 auto Camera::far_z() const -> f32
 {
     assert(is_valid());
-    f32 far_z;
+    f32 far_z{};
     gfx.camera.get_parameter(_id, CameraParameter::far_z, &far_z, sizeof(far_z));
     return far_z;
 }
@@ -353,7 +355,7 @@ auto Camera::far_z() const -> f32
 auto Camera::field_of_view() const -> f32
 {
     assert(is_valid());
-    f32 fov;
+    f32 fov{};
     gfx.camera.get_parameter(_id, CameraParameter::field_of_view, &fov, sizeof(fov));
     return fov;
 }
@@ -361,7 +363,7 @@ auto Camera::field_of_view() const -> f32
 auto Camera::aspect_ratio() const -> f32
 {
     assert(is_valid());
-    f32 aspect_ratio;
+    f32 aspect_ratio{};
     gfx.camera.get_parameter(_id, CameraParameter::aspect_ratio, &aspect_ratio, sizeof(aspect_ratio));
     return aspect_ratio;
 }
@@ -369,7 +371,7 @@ auto Camera::aspect_ratio() const -> f32
 auto Camera::view_width() const -> f32
 {
     assert(is_valid());
-    f32 width;
+    f32 width{};
     gfx.camera.get_parameter(_id, CameraParameter::view_width, &width, sizeof(width));
     return width;
 }
@@ -377,7 +379,7 @@ auto Camera::view_width() const -> f32
 auto Camera::view_height() const -> f32
 {
     assert(is_valid());
-    f32 height;
+    f32 height{};
     gfx.camera.get_parameter(_id, CameraParameter::view_height, &height, sizeof(height));
     return height;
 }
@@ -385,7 +387,7 @@ auto Camera::view_height() const -> f32
 auto Camera::projection_type() const -> Camera::Type
 {
     assert(is_valid());
-    Camera::Type type;
+    Camera::Type type{};
     gfx.camera.get_parameter(_id, CameraParameter::type, &type, sizeof(type));
     return type;
 }
@@ -393,7 +395,7 @@ auto Camera::projection_type() const -> Camera::Type
 auto Camera::entity_id() const -> id::id_type
 {
     assert(is_valid());
-    id::id_type entity_id;
+    id::id_type entity_id{};
     gfx.camera.get_parameter(_id, CameraParameter::entity_id, &entity_id, sizeof(entity_id));
     return entity_id;
 }

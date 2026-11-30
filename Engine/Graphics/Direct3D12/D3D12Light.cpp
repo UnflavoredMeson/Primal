@@ -1066,12 +1066,7 @@ void set_parameter(
     set_functions[parameter](light_sets[light_set_key], id, data, data_size);
 }
 
-void get_parameter(
-    LightId id,
-    u64 light_set_key,
-    LightParameter::Parameter parameter,
-    void *const data,
-    u32 data_size)
+void get_parameter(LightId id, u64 light_set_key, LightParameter::Parameter parameter, void *const data, u32 data_size)
 {
     assert(data && data_size);
     assert(light_sets.count(light_set_key));

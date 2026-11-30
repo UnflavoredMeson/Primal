@@ -1,0 +1,51 @@
+# Copyright (c) 2026 Charles Smith
+# Distributed under the MIT license. See the LICENSE file in the project root for more information.
+name: Windows
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: powershell
+
+jobs:
+  build:
+    name: Build (${{ matrix.configuration }})
+    runs-on: windows
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        configuration: [Debug, Release, DebugEditor, ReleaseEditor]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find MSBuild
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $msbuild = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe | Select-Object -First 1
+          if (-not $msbuild) { throw "MSBuild not found" }
+          [System.IO.File]::AppendAllText($env:GITHUB_ENV, "MSBUILD=$msbuild`n")
+
+      - name: Restore packages
+        run: |
+          & $env:MSBUILD Primal.slnx /t:Restore /p:RestorePackagesConfig=true /p:Configuration=${{ matrix.configuration }} /p:Platform=x64 /m /nologo /v:minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build
+        run: |
+          & $env:MSBUILD Primal.slnx /p:Configuration=${{ matrix.configuration }} /p:Platform=x64 /m /nologo /v:minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run unit tests
+        if: matrix.configuration == 'Debug' || matrix.configuration == 'Release'
+        run: |
+          & "x64\${{ matrix.configuration }}\UnitTests.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

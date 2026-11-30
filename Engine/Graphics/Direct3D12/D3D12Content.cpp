@@ -99,11 +99,11 @@ class d3d12_material_stream
         assert(shader_count && flags);
 
         const u32 buffer_size{
-            sizeof(MaterialType::Type) +        // material type
-            sizeof(ShaderFlags::Flags) +        // shader flags
+            sizeof(MaterialType::Type) +         // material type
+            sizeof(ShaderFlags::Flags) +         // shader flags
             sizeof(id::id_type) +                // root signature id
             sizeof(u32) +                        // texture count
-            sizeof(MaterialSurface) +           // PBR material properties
+            sizeof(MaterialSurface) +            // PBR material properties
             sizeof(id::id_type) * shader_count + // shader ids
             (sizeof(id::id_type) + sizeof(u32)) *
                 info.texture_count // texture ids and descriptor indices (maybe 0 if no textures used).
@@ -347,8 +347,7 @@ id::id_type create_root_signature(MaterialType::Type type, ShaderFlags::Flags fl
                 data_visibility = D3D12_SHADER_VISIBILITY_MESH;
             }
 
-            if ((flags & ShaderFlags::hull) || (flags & ShaderFlags::geometry) ||
-                (flags & ShaderFlags::amplification))
+            if ((flags & ShaderFlags::hull) || (flags & ShaderFlags::geometry) || (flags & ShaderFlags::amplification))
             {
                 buffer_visibility = D3D12_SHADER_VISIBILITY_ALL;
                 data_visibility = D3D12_SHADER_VISIBILITY_ALL;

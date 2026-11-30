@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Copyright (c) 2026 Charles Smith
+# Distributed under the MIT license. See the LICENSE file in the project root for more information.
+#
+# The Linux jobs in .forgejo/workflows/linux.yml. Each job can also be run locally:
+#
+#   Tools/CI/ci.sh checks
+#   Tools/CI/ci.sh build linux-debug
+#   Tools/CI/ci.sh tidy
+#   Tools/CI/ci.sh sanitizers
+set -euo pipefail
+
+cd "$(dirname "$0")/../.."
+
+readonly jobs=${PRIMAL_CI_JOBS:-$(nproc)}
+
+usage() {
+    printf 'Usage: %s {checks|build <preset>|tidy|sanitizers}\n' "$0" >&2
+    printf 'Build presets: linux-debug, linux-release, linux-gcc-debug, linux-gcc-release\n' >&2
+}
+
+run_tests() {
+    local preset=$1
+    local configuration=$2
+
+    ctest --test-dir "build/${preset}" --output-on-failure
+    printf 'q\n' | "x64/${configuration}/EngineTest"
+}
+
+checks() {
+    git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.cxx' '*.h' '*.hh' '*.hpp' '*.hxx' |
+        xargs -0 -r clang-format --dry-run --Werror
+
+    python3 Tools/check_include_cycles.py
+    python3 Tools/check_log_usage.py
+    python3 Tools/test_check_include_cycles.py
+    python3 Tools/test_check_log_usage.py
+}
+
+build() {
+    local preset=$1
+    local configuration
+
+    case "$preset" in
+        linux-debug|linux-gcc-debug) configuration=Debug ;;
+        linux-release|linux-gcc-release) configuration=Release ;;
+        *)
+            printf 'Unknown build preset: %s\n' "$preset" >&2
+            usage
+            exit 2
+            ;;
+    esac
+
+    cmake --preset "$preset"
+    cmake --build --preset "$preset" --parallel "$jobs"
+    cmake --build --preset "$preset" --target header_check --parallel "$jobs"
+    run_tests "$preset" "$configuration"
+}
+
+tidy() {
+    cmake --preset linux-debug
+    run-clang-tidy -p build/linux-debug -j "$jobs" '-warnings-as-errors=*' 'Engine/(?!CMakeFiles/)|EngineTest/'
+}
+
+sanitizers() {
+    local build_dir=build/ci-sanitizers
+
+    cmake -S . -B "$build_dir" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Debug \
+        -DCMAKE_CXX_COMPILER=clang++ \
+        -DPRIMAL_ENABLE_SANITIZERS=ON
+    cmake --build "$build_dir" --parallel "$jobs"
+    ctest --test-dir "$build_dir" --output-on-failure
+    printf 'q\n' | x64/Debug/EngineTest
+}
+
+if (($# == 0)); then
+    usage
+    exit 2
+fi
+
+case "$1" in
+    checks)
+        (($# == 1)) || { usage; exit 2; }
+        checks
+        ;;
+    build)
+        (($# == 2)) || { usage; exit 2; }
+        build "$2"
+        ;;
+    tidy)
+        (($# == 1)) || { usage; exit 2; }
+        tidy
+        ;;
+    sanitizers)
+        (($# == 1)) || { usage; exit 2; }
+        sanitizers
+        ;;
+    *)
+        usage
+        exit 2
+        ;;
+esac
