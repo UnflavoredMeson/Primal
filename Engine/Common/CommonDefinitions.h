@@ -41,10 +41,10 @@
 
 namespace primal
 {
-    constexpr const struct Version
-    {
-        const int major{0};
-        const int minor{0};
-        const int revision{1};
-    } version;
+constexpr const struct Version
+{
+    const int major{0};
+    const int minor{0};
+    const int revision{1};
+} version;
 }

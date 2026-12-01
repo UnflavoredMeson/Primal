@@ -812,7 +812,7 @@ bool can_use_gpu(DXGI_FORMAT format)
     metadata.miscFlags = info.flags & TextureFlags::is_cube_map ? TEX_MISC_TEXTURECUBE : 0;
     metadata.miscFlags2 = info.flags & TextureFlags::is_premultiplied_alpha ? TEX_ALPHA_MODE_PREMULTIPLIED
                           : info.flags & TextureFlags::has_alpha            ? TEX_ALPHA_MODE_STRAIGHT
-                                                                             : TEX_ALPHA_MODE_OPAQUE;
+                                                                            : TEX_ALPHA_MODE_OPAQUE;
     metadata.format = format;
     // TODO: handle 1D textures?
     metadata.dimension = is_3d ? TEX_DIMENSION_TEXTURE3D : TEX_DIMENSION_TEXTURE2D;

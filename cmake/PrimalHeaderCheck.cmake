@@ -27,6 +27,9 @@ add_library(header_check OBJECT EXCLUDE_FROM_ALL ${_primal_header_tus})
 # Not in compile_commands.json: clang-tidy already sees every header through the real sources, and the generated
 # files are outside the folders whose .clang-tidy files apply (EngineTest/.clang-tidy).
 set_target_properties(header_check PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+# These generated translation units only include headers; scanning them for C++ module dependencies triggers a Ninja
+# dyndep assertion with the standard-library module sources.
+set_property(TARGET header_check PROPERTY CXX_SCAN_FOR_MODULES OFF)
 target_link_libraries(header_check PRIVATE Engine ShaderCompiler)
 target_include_directories(header_check SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/Engine/ThirdParty/vma)
 # The test headers are written for one test at a time; any one of them will do here.

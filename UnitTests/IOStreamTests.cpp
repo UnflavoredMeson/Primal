@@ -11,7 +11,8 @@ using namespace primal;
 
 TEST_SUITE_BEGIN("utl::BlobStream");
 
-TEST_CASE("values come back in the order and with the types they were written") {
+TEST_CASE("values come back in the order and with the types they were written")
+{
     std::array<u8, 64> buffer{};
     utl::BlobStreamWriter writer{buffer.data(), buffer.size()};
 
@@ -41,7 +42,8 @@ TEST_CASE("values come back in the order and with the types they were written") 
     CHECK(reader.position() == buffer.data() + reader.offset());
 }
 
-TEST_CASE("values are stored in the machine's byte order") {
+TEST_CASE("values are stored in the machine's byte order")
+{
     std::array<u8, 4> buffer{};
     utl::BlobStreamWriter writer{buffer.data(), buffer.size()};
     writer.write<u32>(0x0403'0201);
@@ -53,7 +55,8 @@ TEST_CASE("values are stored in the machine's byte order") {
     CHECK(buffer[3] == 4);
 }
 
-TEST_CASE("byte and char buffers") {
+TEST_CASE("byte and char buffers")
+{
     constexpr std::array<u8, 5> bytes{1, 2, 3, 4, 5};
     constexpr char text[]{"primal"};
 
@@ -74,7 +77,8 @@ TEST_CASE("byte and char buffers") {
     CHECK(reader.offset() == writer.offset());
 }
 
-TEST_CASE("skip moves the position without touching the bytes") {
+TEST_CASE("skip moves the position without touching the bytes")
+{
     std::array<u8, 16> buffer{};
     buffer.fill(0xee);
 
@@ -84,7 +88,8 @@ TEST_CASE("skip moves the position without touching the bytes") {
     writer.write<u16>(0x2222);
     CHECK(writer.offset() == 10U);
 
-    for (u32 i{2}; i < 8; ++i) {
+    for (u32 i{2}; i < 8; ++i)
+    {
         CHECK(buffer[i] == 0xee);
     }
 
@@ -95,7 +100,8 @@ TEST_CASE("skip moves the position without touching the bytes") {
     CHECK(reader.read<u16>() == 0x2222);
 }
 
-TEST_CASE("a buffer can be filled to its last byte") {
+TEST_CASE("a buffer can be filled to its last byte")
+{
     std::array<u8, 8> buffer{};
     utl::BlobStreamWriter writer{buffer.data(), buffer.size()};
     writer.write<u32>(1);

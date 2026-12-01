@@ -1,0 +1,52 @@
+# Copyright (c) 2026 Charles Smith
+# Distributed under the MIT license. See the LICENSE file in the project root for more information.
+name: Linux
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Format and source checks
+    runs-on: ubuntu-latest
+    container:
+      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-11-29
+    steps:
+      - uses: actions/checkout@v4
+      - run: Tools/CI/ci.sh checks
+
+  build:
+    name: Build (${{ matrix.preset }})
+    runs-on: ubuntu-latest
+    container:
+      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-11-29
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [linux-debug, linux-release, linux-gcc-debug, linux-gcc-release]
+    steps:
+      - uses: actions/checkout@v4
+      - run: Tools/CI/ci.sh build ${{ matrix.preset }}
+
+  sanitizers:
+    name: Address and undefined behavior sanitizers
+    runs-on: ubuntu-latest
+    container:
+      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-11-29
+    steps:
+      - uses: actions/checkout@v4
+      - run: Tools/CI/ci.sh sanitizers
+
+  tidy:
+    name: clang-tidy
+    runs-on: ubuntu-latest
+    container:
+      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-11-29
+    steps:
+      - uses: actions/checkout@v4
+      - run: Tools/CI/ci.sh tidy

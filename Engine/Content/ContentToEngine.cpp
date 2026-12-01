@@ -149,7 +149,10 @@ auto create_mesh_hierarchy(const void *const data) -> id::id_type
     {
         const u32 id_count{blob.read<u32>()};
         assert(id_count < (1 << 16));
-        stream.lod_offsets()[lod_idx] = {static_cast<u16>(submesh_index), static_cast<u16>(id_count)};
+        stream.lod_offsets()[lod_idx] = {
+            .offset = static_cast<u16>(submesh_index),
+            .count = static_cast<u16>(id_count),
+        };
         submesh_index += id_count;
         assert(submesh_index < (1 << 16));
     }
@@ -157,19 +160,19 @@ auto create_mesh_hierarchy(const void *const data) -> id::id_type
     id::id_type *const gpu_ids{stream.gpu_ids()};
     graphics::add_mesh(blob.position(), gpu_ids, submesh_index);
 
-    const bool thresholds_are_ascending{[&]
-                                        {
-                                            f32 previous_threshold{stream.thresholds()[0]};
-                                            for (u32 i{1}; i < lod_count; ++i)
-                                            {
-                                                if (stream.thresholds()[i] <= previous_threshold)
-                                                {
-                                                    return false;
-                                                }
-                                                previous_threshold = stream.thresholds()[i];
-                                            }
-                                            return true;
-                                        }()};
+    [[maybe_unused]] const bool thresholds_are_ascending{[&]
+                                                         {
+                                                             f32 previous_threshold{stream.thresholds()[0]};
+                                                             for (u32 i{1}; i < lod_count; ++i)
+                                                             {
+                                                                 if (stream.thresholds()[i] <= previous_threshold)
+                                                                 {
+                                                                     return false;
+                                                                 }
+                                                                 previous_threshold = stream.thresholds()[i];
+                                                             }
+                                                             return true;
+                                                         }()};
     assert(thresholds_are_ascending);
 
     static_assert(alignof(void *) > 2, "We need the least significant bit for the single mesh marker.");
@@ -425,7 +428,7 @@ void get_submesh_gpu_ids(id::id_type geometry_content_id, u32 id_count, id::id_t
     {
         const GeometryHierarchyStream stream{pointer};
 
-        const bool has_expected_gpu_id_count{
+        [[maybe_unused]] const bool has_expected_gpu_id_count{
             [&]
             {
                 const u32 lod_count{stream.lod_count()};
@@ -455,7 +458,7 @@ void get_lod_offsets(
         u8 *const pointer{geometry_hierarchies[geometry_ids[i]]};
         if (reinterpret_cast<uintptr_t>(pointer) & single_mesh_marker)
         {
-            offsets.emplace_back(LodOffset{0, 1});
+            offsets.emplace_back(LodOffset{.offset = 0, .count = 1});
         }
         else
         {

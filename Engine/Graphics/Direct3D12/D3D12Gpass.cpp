@@ -135,10 +135,10 @@ struct gpass_cache
         sizeof(ID3D12PipelineState *) +     // depth_pipeline_states
         sizeof(ID3D12RootSignature *) +     // root_signatures
         sizeof(ID3D12CommandSignature *) +  // cmd_signatures
-        sizeof(MaterialType::Type) +       // material_types
+        sizeof(MaterialType::Type) +        // material_types
         sizeof(u32 *) +                     // descriptor_indices
         sizeof(u32) +                       // texture_counts
-        sizeof(MaterialSurface *) +        // MaterialSurface
+        sizeof(MaterialSurface *) +         // MaterialSurface
         sizeof(D3D12_GPU_VIRTUAL_ADDRESS) + // position_buffers
         sizeof(D3D12_GPU_VIRTUAL_ADDRESS) + // element_buffers
         sizeof(D3D12_INDEX_BUFFER_VIEW) +   // index_buffer_views

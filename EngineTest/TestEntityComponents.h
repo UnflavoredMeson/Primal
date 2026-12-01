@@ -48,7 +48,7 @@ class EngineTest : public Test
         }
         transform::InitInfo transform_info{};
         const game_entity::EntityInfo entity_info{
-            &transform_info,
+            .transform = &transform_info,
         };
 
         while (count > 0)
