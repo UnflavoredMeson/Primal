@@ -59,6 +59,7 @@ build() {
 
 tidy() {
     cmake --preset linux-debug
+    cmake --build --preset linux-debug --target Engine EngineTest --parallel "$jobs"
     run-clang-tidy -p build/linux-debug -j "$jobs" '-warnings-as-errors=*' 'Engine/(?!CMakeFiles/)|EngineTest/'
 }
 
