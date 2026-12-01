@@ -302,11 +302,12 @@ class vector
     }
 
     // Swaps two vectors
-    constexpr void swap(vector &o) noexcept
+    constexpr auto swap(vector &o) noexcept -> void
     {
         if (this != std::addressof(o))
         {
-            auto temp(std::move(o));
+            vector temp;
+            temp.move(o);
             o.move(*this);
             move(temp);
         }
@@ -415,7 +416,7 @@ class vector
     }
 
   private:
-    constexpr void move(vector &o)
+    constexpr auto move(vector &o) -> void
     {
         _capacity = o._capacity;
         _size = o._size;

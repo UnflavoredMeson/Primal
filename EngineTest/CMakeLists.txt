@@ -5,9 +5,9 @@ set(_primal_tests ENTITY_COMPONENTS WINDOW RENDERER)
 if (NOT PRIMAL_ENGINE_TEST IN_LIST _primal_tests)
     message(FATAL_ERROR "PRIMAL_ENGINE_TEST must be one of: ${_primal_tests} (got '${PRIMAL_ENGINE_TEST}')")
 endif ()
-# The window and renderer tests need the platform layer and a graphics backend, which Linux doesn't have yet.
-if (NOT PRIMAL_ENGINE_TEST STREQUAL "ENTITY_COMPONENTS")
-    message(FATAL_ERROR "PRIMAL_ENGINE_TEST=${PRIMAL_ENGINE_TEST} needs the platform layer; only ENTITY_COMPONENTS builds on Linux for now")
+# The renderer test needs the D3D12 graphics backend, which is not available in the Linux build.
+if (PRIMAL_ENGINE_TEST STREQUAL "RENDERER")
+    message(FATAL_ERROR "PRIMAL_ENGINE_TEST=RENDERER needs the D3D12 graphics backend, which is only available on Windows")
 endif ()
 
 add_executable(EngineTest Main.cpp)

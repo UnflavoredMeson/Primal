@@ -10,12 +10,12 @@
 
 using namespace primal;
 
-game_entity::Entity create_one_game_entity(
-    math::v3 position,
-    math::v3 rotation,
+auto create_one_game_entity(
+    const math::v3 position,
+    const math::v3 rotation,
     geometry::InitInfo *const geometry_info,
-    const char *const script_name);
-void remove_game_entity(game_entity::EntityId id);
+    const char *const script_name) -> game_entity::Entity;
+auto remove_game_entity(const game_entity::EntityId id) -> void;
 
 namespace
 {
@@ -26,17 +26,21 @@ constexpr f32 inv_rand_max{1.f / RAND_MAX};
 utl::vector<graphics::Light> lights;
 utl::vector<graphics::Light> disabled_lights;
 
-constexpr math::v3 rgb_to_color(u8 r, u8 g, u8 b)
+constexpr auto rgb_to_color(const u8 r, const u8 g, const u8 b) -> math::v3
 {
     return {r / 255.f, g / 255.f, b / 255.f};
 }
 
-f32 random(f32 min = 0.f)
+auto random(const f32 min = 0.f) -> f32
 {
-    return std::max(min, rand() * inv_rand_max);
+    return std::max(min, ::rand() * inv_rand_max);
 }
 
-void create_light(math::v3 position, math::v3 rotation, graphics::Light::Type type, u64 light_set_key)
+auto create_light(
+    const math::v3 position,
+    const math::v3 rotation,
+    const graphics::Light::Type type,
+    const u64 light_set_key) -> void
 {
     const char *script_name{nullptr}; // { type == graphics::Light::spot ? "rotator_script" : nullptr };
     game_entity::EntityId entity_id{create_one_game_entity(position, rotation, nullptr, script_name).get_id()};
@@ -84,7 +88,7 @@ void create_light(math::v3 position, math::v3 rotation, graphics::Light::Type ty
 
 }
 
-void generate_lights()
+auto generate_lights() -> void
 {
     graphics::create_light_set(left_set);
     graphics::create_light_set(right_set);
@@ -127,7 +131,7 @@ void generate_lights()
     create_light({0, 3, 2.5f}, {}, graphics::Light::point, left_set);
     create_light({0, 0.1f, 7}, {0, 3.14f, 0}, graphics::Light::spot, left_set);
 #else
-    srand(37);
+    ::srand(37);
 
     constexpr f32 scale1{2};
     constexpr math::v3 scale{1.f * scale1, 0.5f * scale1, 1.f * scale1};
@@ -154,7 +158,7 @@ void generate_lights()
 #endif
 }
 
-void remove_lights()
+auto remove_lights() -> void
 {
     for (auto &light : lights)
     {
@@ -177,7 +181,7 @@ void remove_lights()
     graphics::remove_light_set(right_set);
 }
 
-void test_lights(f32)
+auto test_lights(const f32) -> void
 {
 #if 0
     static f32 t{0};

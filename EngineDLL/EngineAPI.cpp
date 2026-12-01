@@ -94,36 +94,6 @@ struct ShaderGroupData
     u8 *data;
 };
 
-bool tracking{false};
-
-auto track_mouse(const HWND hwnd) -> void
-{
-    TRACKMOUSEEVENT tme;
-    tme.cbSize = sizeof(TRACKMOUSEEVENT);
-    tme.dwFlags = TME_HOVER | TME_LEAVE;
-    tme.dwHoverTime = 10;
-    tme.hwndTrack = hwnd;
-
-    ::TrackMouseEvent(&tme);
-}
-
-// NOLINTNEXTLINE(modernize-use-trailing-return-type): Windows window procedure callback.
-LRESULT WinProc(const HWND hwnd, const UINT msg, const WPARAM wparam, const LPARAM lparam)
-{
-    switch (msg)
-    {
-        case WM_MOUSEMOVE:
-            if (!tracking)
-            {
-                track_mouse(hwnd);
-                tracking = true;
-            }
-            break;
-        case WM_MOUSELEAVE: tracking = false; break;
-    }
-    return ::DefWindowProc(hwnd, msg, wparam, lparam);
-}
-
 auto patch_material_data(u8 *const data) -> u8 *
 {
     utl::BlobStreamReader blob{data};
@@ -355,9 +325,12 @@ EDITOR_INTERFACE auto CreateRenderSurface(const HWND host, const s32 width, cons
     std::lock_guard lock{mutex};
 
     assert(host);
+    const platform::NativeWindowHandle parent_handle{
+        platform::NativeWindowHandle::Kind::win32,
+        reinterpret_cast<void *>(::GetModuleHandleW(nullptr)),
+        reinterpret_cast<u64>(host)};
     const platform::WindowInitInfo info{
-        .callback = &WinProc,
-        .parent = host,
+        .parent = &parent_handle,
         .width = width,
         .height = height,
     };
@@ -393,7 +366,9 @@ EDITOR_INTERFACE auto GetWindowHandle(const u32 id) -> HWND
 {
     std::lock_guard lock{mutex};
     assert(id < surfaces.size());
-    return static_cast<HWND>(surfaces[id].window.handle());
+    const platform::NativeWindowHandle *const handle{surfaces[id].window.handle()};
+    assert(handle->kind == platform::NativeWindowHandle::Kind::win32);
+    return reinterpret_cast<HWND>(handle->window);
 }
 
 EDITOR_INTERFACE auto CreateResource(u8 *const data, const content::AssetType::Type type) -> id::id_type

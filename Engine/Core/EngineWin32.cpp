@@ -1,6 +1,7 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
-#if !defined(SHIPPING) && defined(_WIN64)
+#include "Common/PlatformDetection.h"
+#if !defined(SHIPPING) && PRIMAL_PLATFORM_WINDOWS
 #include "Components/Script.h"
 #include "Content/ContentLoader.h"
 #include "Graphics/Renderer.h"
@@ -15,29 +16,23 @@ namespace
 
 graphics::RenderSurface game_window{};
 
-LRESULT CALLBACK win_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
+auto window_event_handler(const platform::WindowEvent &event) -> void
 {
-    switch (msg)
+    switch (event.type)
     {
-        case WM_DESTROY:
+        case platform::WindowEvent::Type::closed:
         {
-            if (game_window.window.is_closed())
-            {
-                PostQuitMessage(0);
-                return 0;
-            }
+            platform::post_quit();
+            break;
         }
-        break;
-        case WM_SYSCHAR:
-            if (wparam == VK_RETURN && (HIWORD(lparam) & KF_ALTDOWN))
+        case platform::WindowEvent::Type::key_down:
+            if (event.key == input::InputCode::key_return && (event.modifiers & input::ModifierKey::alt))
             {
                 game_window.window.set_fullscreen(!game_window.window.is_fullscreen());
-                return 0;
             }
             break;
+        default: break;
     }
-
-    return DefWindowProc(hwnd, msg, wparam, lparam);
 }
 
 }
@@ -49,8 +44,9 @@ auto engine_initialize() -> bool
         return false;
     }
 
-    platform::WindowInitInfo info{
-        &win_proc, nullptr, L"Primal Game" // TODO: get the game name from the loaded game file
+    const platform::WindowInitInfo info{
+        .callback = &window_event_handler,
+        .caption = "Primal Game", // TODO: get the game name from the loaded game file
     };
 
     game_window.window = platform::create_window(&info);

@@ -26,6 +26,11 @@
 #define DISABLE_COPY_AND_MOVE(T) DISABLE_COPY(T) DISABLE_MOVE(T)
 #endif
 
+// Engine is statically linked by both the CMake and MSBuild targets.
+#ifndef PRIMAL_API
+#define PRIMAL_API
+#endif
+
 // Keeps a function out of line (hot loops calling a rarely-run function). Goes first: PRIMAL_NOINLINE auto f() -> T
 #if defined(_MSC_VER)
 #define PRIMAL_NOINLINE __declspec(noinline)

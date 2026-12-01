@@ -18,6 +18,18 @@
     <RootNamespace>EngineTest</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
   </PropertyGroup>
+  <PropertyGroup>
+    <PRIMAL_ENGINE_TEST Condition="'$(PRIMAL_ENGINE_TEST)' == ''">RENDERER</PRIMAL_ENGINE_TEST>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PRIMAL_ENGINE_TEST)' == 'ENTITY_COMPONENTS'">
+    <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=1;TEST_WINDOW=0;TEST_RENDERER=0</EngineTestDefinitions>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PRIMAL_ENGINE_TEST)' == 'WINDOW'">
+    <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=0;TEST_WINDOW=1;TEST_RENDERER=0</EngineTestDefinitions>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'">
+    <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=0;TEST_WINDOW=0;TEST_RENDERER=1</EngineTestDefinitions>
+  </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
@@ -45,7 +57,7 @@
     <ClCompile>
       <WarningLevel>Level4</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_DEBUG;_CONSOLE;$(EngineTestDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp23</LanguageStandard>
@@ -68,7 +80,7 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NDEBUG;_CONSOLE;$(EngineTestDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp23</LanguageStandard>
@@ -87,12 +99,15 @@
       <EnableSegmentHeap>true</EnableSegmentHeap>
     </Manifest>
   </ItemDefinitionGroup>
+  <Target Name="ValidateEngineTestSelection" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(EngineTestDefinitions)' == ''" Text="PRIMAL_ENGINE_TEST must be ENTITY_COMPONENTS, WINDOW, or RENDERER." />
+  </Target>
   <ItemGroup>
-    <ClCompile Include="Lights.cpp" />
     <ClCompile Include="Main.cpp" />
-    <ClCompile Include="RenderItem.cpp" />
-    <ClCompile Include="Scripts.cpp" />
-    <ClCompile Include="TestRenderer.cpp" />
+    <ClCompile Include="Lights.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
+    <ClCompile Include="RenderItem.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
+    <ClCompile Include="Scripts.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
+    <ClCompile Include="TestRenderer.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Test.h" />

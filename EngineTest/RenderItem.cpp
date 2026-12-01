@@ -23,7 +23,7 @@ auto create_one_game_entity(
     geometry::InitInfo *const geometry_info,
     const char *const script_name) -> game_entity::Entity;
 auto remove_game_entity(const game_entity::EntityId id) -> void;
-auto read_file(const std::filesystem::path path, std::unique_ptr<u8[]> &data, u64 &size) -> bool;
+auto read_file(const std::filesystem::path &path, std::unique_ptr<u8[]> &data, u64 &size) -> bool;
 
 namespace
 {

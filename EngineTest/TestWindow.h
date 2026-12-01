@@ -5,75 +5,115 @@
 #include "../Platform/PlatformTypes.h"
 #include "Test.h"
 
-using namespace primal;
+#include <array>
 
-platform::Window _windows[4];
-
-LRESULT win_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
+namespace
 {
-    switch (msg)
+
+constexpr std::size_t window_count{4};
+std::array<primal::platform::Window, window_count> windows{};
+
+auto window_event_handler(const primal::platform::WindowEvent &event) -> void
+{
+    if (event.type == primal::platform::WindowEvent::Type::closed)
     {
-        case WM_DESTROY:
+        bool all_closed{true};
+        for (const auto &window : windows)
         {
-            bool all_closed{true};
-            for (u32 i{0}; i < _countof(_windows); ++i)
+            if (window.is_valid() && !window.is_closed())
             {
-                if (!_windows[i].is_closed())
-                {
-                    all_closed = false;
-                }
-            }
-            if (all_closed)
-            {
-                PostQuitMessage(0);
-                return 0;
+                all_closed = false;
+                break;
             }
         }
-        break;
-        case WM_SYSCHAR:
-            if (wparam == VK_RETURN && (HIWORD(lparam) & KF_ALTDOWN))
-            {
-                platform::Window win{
-                    platform::WindowId{static_cast<id::id_type>(GetWindowLongPtr(hwnd, GWLP_USERDATA))}};
-                win.set_fullscreen(!win.is_fullscreen());
-                return 0;
-            }
-            break;
+        if (all_closed)
+        {
+            primal::platform::post_quit();
+        }
+        return;
     }
 
-    return DefWindowProc(hwnd, msg, wparam, lparam);
+    if (event.type == primal::platform::WindowEvent::Type::key_down &&
+        event.key == primal::input::InputCode::key_return && (event.modifiers & primal::input::ModifierKey::alt))
+    {
+        for (const auto &window : windows)
+        {
+            if (window.get_id() == event.window)
+            {
+                window.set_fullscreen(!window.is_fullscreen());
+                return;
+            }
+        }
+    }
 }
 
-class engine_test : public Test
+}
+
+class EngineTest : public Test
 {
   public:
-    bool initialize() override
+    auto initialize() -> bool override
     {
-        const platform::WindowInitInfo info[]{
-            {&win_proc, nullptr, L"Test window 1", 100 - 2000, 100 - 700, 400, 800},
-            {&win_proc, nullptr, L"Test window 2", 150 - 2000, 150 - 700, 800, 400},
-            {&win_proc, nullptr, L"Test window 3", 200 - 2000, 200 - 700, 400, 400},
-            {&win_proc, nullptr, L"Test window 4", 250 - 2000, 250 - 700, 800, 600},
+        constexpr std::array info{
+            primal::platform::WindowInitInfo{
+                .callback = &window_event_handler,
+                .caption = "Test window 1",
+                .left = 20,
+                .top = 20,
+                .width = 400,
+                .height = 800,
+            },
+            primal::platform::WindowInitInfo{
+                .callback = &window_event_handler,
+                .caption = "Test window 2",
+                .left = 440,
+                .top = 20,
+                .width = 800,
+                .height = 400,
+            },
+            primal::platform::WindowInitInfo{
+                .callback = &window_event_handler,
+                .caption = "Test window 3",
+                .left = 440,
+                .top = 440,
+                .width = 400,
+                .height = 400,
+            },
+            primal::platform::WindowInitInfo{
+                .callback = &window_event_handler,
+                .caption = "Test window 4",
+                .left = 860,
+                .top = 440,
+                .width = 800,
+                .height = 600,
+            },
         };
-        static_assert(_countof(info) == _countof(_windows));
+        static_assert(info.size() == window_count);
 
-        for (u32 i{0}; i < _countof(_windows); ++i)
+        for (std::size_t index{0}; index < windows.size(); ++index)
         {
-            _windows[i] = platform::create_window(&info[i]);
+            windows[index] = primal::platform::create_window(&info[index]);
+            if (!windows[index].is_valid())
+            {
+                return false;
+            }
         }
         return true;
     }
 
-    void run() override
+    auto run() -> void override
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
 
-    void shutdown() override
+    auto shutdown() -> void override
     {
-        for (u32 i{0}; i < _countof(_windows); ++i)
+        for (const auto &window : windows)
         {
-            platform::remove_window(_windows[i].get_id());
+            if (window.is_valid())
+            {
+                primal::platform::remove_window(window.get_id());
+            }
         }
     }
 };

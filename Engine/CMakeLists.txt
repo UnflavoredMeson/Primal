@@ -15,7 +15,11 @@ target_sources(Engine PRIVATE
         Input/Input.cpp
 )
 
-# The Win32 platform layer and the Direct3D 12 backend are Windows-only and not part of this build.
+# Linux platform layer (SDL3). Window.cpp is compiled through PlatformLinux.cpp (IncludeWindowCpp.h).
+target_sources(Engine PRIVATE
+        Input/InputSDL.cpp
+        Platform/PlatformLinux.cpp
+)
 
 target_include_directories(Engine PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}
@@ -26,6 +30,7 @@ target_link_libraries(Engine PUBLIC
         primal::build_settings
         primal::sal
         Microsoft::DirectXMath
+        SDL3::SDL3
 )
 
 # PIC so the engine can become a shared library without changing how its code is compiled.

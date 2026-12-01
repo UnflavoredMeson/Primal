@@ -51,10 +51,10 @@ class Surface
         return id::is_valid(_id);
     }
 
-    void resize(u32 width, u32 height) const;
+    auto resize(u32 width, u32 height) const -> void;
     auto width() const -> u32;
     auto height() const -> u32;
-    void render(FrameInfo info) const;
+    auto render(FrameInfo info) const -> void;
 
   private:
     SurfaceId _id{id::invalid_id};
@@ -295,10 +295,10 @@ enum class GraphicsPlatform : u32
 #endif
 
 auto initialize(GraphicsPlatform platform) -> bool;
-void shutdown();
+auto shutdown() -> void;
 
-void set_option(RendererOption::Option option, const void *const parameter, u32 parameter_size);
-void get_option(RendererOption::Option option, void *const parameter, u32 parameter_size);
+auto set_option(RendererOption::Option option, const void *const parameter, u32 parameter_size) -> void;
+auto get_option(RendererOption::Option option, void *const parameter, u32 parameter_size) -> void;
 
 // Get the location of compiled engine shaders relative to the executable's path.
 // The path is for the graphics API that's currently in use.
@@ -309,30 +309,30 @@ auto get_engine_shaders_path() -> const char *;
 auto get_engine_shaders_path(GraphicsPlatform platform) -> const char *;
 
 auto create_surface(platform::Window window) -> Surface;
-void remove_surface(SurfaceId id);
+auto remove_surface(SurfaceId id) -> void;
 
-void create_light_set(u64 light_set_key);
-void remove_light_set(u64 light_set_key);
+auto create_light_set(u64 light_set_key) -> void;
+auto remove_light_set(u64 light_set_key) -> void;
 
 auto create_light(LightInitInfo info) -> Light;
-void remove_light(LightId id, u64 light_set_key);
+auto remove_light(LightId id, u64 light_set_key) -> void;
 
 auto create_camera(CameraInitInfo info) -> Camera;
-void remove_camera(CameraId id);
+auto remove_camera(CameraId id) -> void;
 
-void add_mesh(const u8 *const data, id::id_type *const ids, u32 count);
-void remove_mesh(const id::id_type *const ids, u32 count);
+auto add_mesh(const u8 *const data, id::id_type *const ids, u32 count) -> void;
+auto remove_mesh(const id::id_type *const ids, u32 count) -> void;
 
 auto add_texture(const u8 *const data) -> id::id_type;
-void remove_texture(id::id_type id);
+auto remove_texture(id::id_type id) -> void;
 
 auto add_material(MaterialInitInfo info) -> id::id_type;
-void remove_material(id::id_type id);
+auto remove_material(id::id_type id) -> void;
 
 auto add_render_item(
     id::id_type entity_id,
     id::id_type geometry_content_id,
     u32 material_count,
     const id::id_type *const material_ids) -> id::id_type;
-void remove_render_item(id::id_type id);
+auto remove_render_item(id::id_type id) -> void;
 }

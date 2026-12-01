@@ -7,8 +7,8 @@
 namespace primal::input
 {
 
-void bind(InputSource source);
-void unbind(InputSource::Type type, InputCode::Code code);
-void unbind(u64 binding);
-void set(InputSource::Type type, InputCode::Code code, math::v3 value);
+auto bind(InputSource source) -> void;
+auto unbind(InputSource::Type type, InputCode code) -> void;
+auto unbind(u64 binding) -> void;
+auto set(InputSource::Type type, InputCode code, math::v3 value) -> void;
 }

@@ -2,12 +2,12 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "CommonHeaders.h"
-#if !defined(SHIPPING) && defined(_WIN64)
+#if !defined(SHIPPING) && PRIMAL_PLATFORM_WINDOWS
 namespace primal::content
 {
-bool load_game();
-void unload_game();
+auto load_game() -> bool;
+auto unload_game() -> void;
 
-bool load_engine_shaders(std::unique_ptr<u8[]> &shaders, u64 &size);
+auto load_engine_shaders(std::unique_ptr<u8[]> &shaders, u64 &size) -> bool;
 }
 #endif

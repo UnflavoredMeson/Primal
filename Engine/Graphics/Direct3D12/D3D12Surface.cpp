@@ -4,6 +4,7 @@
 
 #include "D3D12Core.h"
 #include "D3D12LightCulling.h"
+#include "Platform/PlatformTypes.h"
 
 namespace primal::graphics::d3d12
 {
@@ -48,7 +49,9 @@ auto d3d12_surface::create_swap_chain(IDXGIFactory7 *const factory, ID3D12Comman
     desc.Stereo = false;
 
     IDXGISwapChain1 *swap_chain;
-    const HWND hwnd{static_cast<HWND>(_window.handle())};
+    const platform::NativeWindowHandle *const native_handle{_window.handle()};
+    assert(native_handle->kind == platform::NativeWindowHandle::Kind::win32);
+    const HWND hwnd{reinterpret_cast<HWND>(native_handle->window)};
     DXCall(factory->CreateSwapChainForHwnd(cmd_queue, hwnd, &desc, nullptr, nullptr, &swap_chain));
     DXCall(factory->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER));
     DXCall(swap_chain->QueryInterface(IID_PPV_ARGS(&_swap_chain)));
