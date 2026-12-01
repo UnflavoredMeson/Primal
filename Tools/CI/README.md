@@ -6,6 +6,8 @@ Forgejo Actions runs the workflows in `.forgejo/workflows/` on pushes and manual
 - `windows.yml` builds the four Visual Studio configurations on a Windows host-mode runner and runs `UnitTests.exe`
   for Debug and Release. See [WindowsRunner.md](WindowsRunner.md) for its requirements.
 
+For manual MSVC checks from Linux, use the separate [Windows development VM](../WinVM/README.md) helper.
+
 ## Run locally
 
 Install CMake 3.28 or newer, Ninja, clang/clang-tidy/clang-format, GCC, Python 3, and Git. The CMake configure step
