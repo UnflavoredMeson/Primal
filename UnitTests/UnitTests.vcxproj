@@ -43,6 +43,7 @@
 	    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
 	  </ImportGroup>
 	  <PropertyGroup>
+	    <IntDir>$(SolutionDir)$(Platform)\$(Configuration)\$(MSBuildProjectName)\</IntDir>
 	    <!-- doctest (one header), downloaded by the DownloadDoctest target below into the solution's packages folder.
 	         Same version and hash as cmake/PrimalDependencies.cmake: change both.
 	         An external include directory: its warnings are off (ExternalWarningLevel below). -->
