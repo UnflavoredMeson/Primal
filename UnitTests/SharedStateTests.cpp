@@ -75,7 +75,7 @@ class DynamicLibrary
 
 TEST_CASE("a dynamically loaded library shares the engine log state")
 {
-    using set_log_level_function = auto (*)(primal::log::Level) -> void;
+    using set_log_level_function = auto (*)(primal::log::Level)->void;
 
 #if PRIMAL_PLATFORM_WINDOWS
     const DynamicLibrary library{"PrimalTestEngineState.dll"};

@@ -124,7 +124,7 @@ extern "C"
     __attribute__((visibility("default")))
 #endif
 #endif
-auto get_script_creator(size_t tag) -> script_creator;
+    auto get_script_creator(size_t tag) -> script_creator;
 #else
 PRIMAL_API auto get_script_creator(size_t tag) -> script_creator;
 #endif

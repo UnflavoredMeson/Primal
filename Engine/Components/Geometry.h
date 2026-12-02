@@ -17,5 +17,8 @@ PRIMAL_API auto create(InitInfo info, game_entity::Entity entity) -> Component;
 PRIMAL_API void remove(Component c);
 PRIMAL_API void get_render_item_ids(id::id_type *const item_ids, u32 count);
 PRIMAL_API void get_render_item_ids(const id::id_type *const geometry_ids, id::id_type *const item_ids, u32 count);
-PRIMAL_API void get_entity_ids(const id::id_type *const geometry_ids, game_entity::EntityId *const entity_ids, u32 count);
+PRIMAL_API void get_entity_ids(
+    const id::id_type *const geometry_ids,
+    game_entity::EntityId *const entity_ids,
+    u32 count);
 }
