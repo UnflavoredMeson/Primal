@@ -8,6 +8,7 @@
 
 add_executable(UnitTests
         Main.cpp
+        MathTests.cpp
         VectorTests.cpp
         IOStreamTests.cpp
         IdTests.cpp

@@ -7,22 +7,19 @@
 #include "Components/Script.h"
 #include "Components/Transform.h"
 #include "Id.h"
+#include "Utilities/MathSimd.h"
 #include "Utilities/Threading.h"
 
 using namespace primal;
 
 math::v4 to_quat(math::v3 angles, bool is_degrees)
 {
-    using namespace DirectX;
     if (is_degrees)
     {
         angles = math::to_radians(angles);
     }
 
-    math::v4 quat_result{};
-    XMVECTOR quat{XMQuaternionRotationRollPitchYawFromVector(XMLoadFloat3(&angles))};
-    XMStoreFloat4(&quat_result, quat);
-    return quat_result;
+    return math::quat_from_euler(angles);
 }
 
 namespace
@@ -36,7 +33,6 @@ struct transform_component
 
     transform::InitInfo to_init_info() const
     {
-        using namespace DirectX;
         transform::InitInfo info{};
         memcpy(&info.position[0], &position[0], sizeof(position));
         memcpy(&info.scale[0], &scale[0], sizeof(scale));
@@ -118,40 +114,28 @@ math::v3 get_euler_angles_from_local_frame(const math::m3x3 &m)
 math::v3 get_local_pos(math::v3 pos, u32 id)
 {
     transform::Component xform{transform::TransformId{id}};
-    DirectX::XMVECTOR position{xform.calculate_local_position(pos)};
-    math::v3 result{};
-    DirectX::XMStoreFloat3(&result, position);
-    return result;
+    return xform.calculate_local_position(pos);
 }
 
 math::v4 get_world_quat(math::v3 w, u32 id)
 {
     w = math::to_radians(w);
     transform::Component xform{transform::TransformId{id}};
-    DirectX::XMVECTOR q{xform.calculate_world_rotation(w)};
-    math::v4 result{};
-    DirectX::XMStoreFloat4(&result, q);
-    return result;
+    return xform.calculate_world_rotation(w);
 }
 
 math::v4 get_local_quat(math::v3 w, u32 id)
 {
     w = math::to_radians(w);
     transform::Component xform{transform::TransformId{id}};
-    DirectX::XMVECTOR q{xform.calculate_local_rotation(w)};
-    math::v4 result{};
-    DirectX::XMStoreFloat4(&result, q);
-    return result;
+    return xform.calculate_local_rotation(w);
 }
 
 math::v4 get_absolute_quat(math::v3 w, u32 id)
 {
     w = math::to_radians(w);
     transform::Component xform{transform::TransformId{id}};
-    DirectX::XMVECTOR q{xform.calculate_absolute_rotation(w)};
-    math::v4 result{};
-    DirectX::XMStoreFloat4(&result, q);
-    return result;
+    return xform.calculate_absolute_rotation(w);
 }
 }
 

@@ -2,10 +2,10 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 
+#include "../Common/CommonDefinitions.h"
 #include "../Common/PrimitiveTypes.h"
 #include "MathTypes.h"
 
-#include <DirectXMath.h>
 #include <immintrin.h> // _mm_crc32_u64 (SSE4.2)
 
 #include <bit>
@@ -135,5 +135,8 @@ constexpr auto to_degrees(math::v3 radians) -> math::v3
 {
     return {radians.x * to_deg, radians.y * to_deg, radians.z * to_deg};
 }
+
+// From Euler angles in radians: x is pitch, y is yaw, z is roll; roll is applied first, then pitch, then yaw.
+[[nodiscard]] PRIMAL_API auto quat_from_euler(v3 angles) -> v4;
 
 }

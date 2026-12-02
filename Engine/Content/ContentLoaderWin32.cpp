@@ -5,6 +5,7 @@
 #include "Components/Transform.h"
 #include "ContentLoader.h"
 #include "Graphics/Renderer.h"
+#include "Utilities/MathSimd.h"
 
 #if !defined(SHIPPING) && PRIMAL_PLATFORM_WINDOWS
 
@@ -24,7 +25,6 @@ script::InitInfo script_info{};
 
 auto read_transform(const u8 *&data, game_entity::EntityInfo &info) -> bool
 {
-    using namespace DirectX;
     f32 rotation[3];
 
     assert(!info.transform);
@@ -35,10 +35,8 @@ auto read_transform(const u8 *&data, game_entity::EntityInfo &info) -> bool
     memcpy(&transform_info.scale[0], data, sizeof(transform_info.scale));
     data += sizeof(transform_info.scale);
 
-    XMFLOAT3A rot{&rotation[0]};
-    XMVECTOR quat{XMQuaternionRotationRollPitchYawFromVector(XMLoadFloat3A(&rot))};
-    XMFLOAT4A rot_quat{};
-    XMStoreFloat4A(&rot_quat, quat);
+    const math::v3 euler{rotation[0], rotation[1], rotation[2]};
+    const math::v4 rot_quat{math::quat_from_euler(math::load(euler))};
     memcpy(&transform_info.rotation[0], &rot_quat.x, sizeof(transform_info.rotation));
 
     info.transform = &transform_info;
