@@ -40,22 +40,22 @@ class Light
         return id::is_valid(_id);
     }
 
-    auto is_enabled(bool is_enabled) const -> void;
-    auto intensity(f32 intensity) const -> void;
-    auto color(math::v3 color) const -> void;
-    auto attenuation(math::v3 attenuation) const -> void;
-    auto range(f32 range) const -> void;
-    auto cone_angles(f32 umbra, f32 penumbra) const -> void;
+    PRIMAL_API auto is_enabled(bool is_enabled) const -> void;
+    PRIMAL_API auto intensity(f32 intensity) const -> void;
+    PRIMAL_API auto color(math::v3 color) const -> void;
+    PRIMAL_API auto attenuation(math::v3 attenuation) const -> void;
+    PRIMAL_API auto range(f32 range) const -> void;
+    PRIMAL_API auto cone_angles(f32 umbra, f32 penumbra) const -> void;
 
-    auto is_enabled() const -> bool;
-    auto intensity() const -> f32;
-    auto color() const -> math::v3;
-    auto attenuation() const -> math::v3;
-    auto range() const -> f32;
-    auto umbra() const -> f32;
-    auto penumbra() const -> f32;
-    auto light_type() const -> Type;
-    auto entity_id() const -> id::id_type;
+    PRIMAL_API auto is_enabled() const -> bool;
+    PRIMAL_API auto intensity() const -> f32;
+    PRIMAL_API auto color() const -> math::v3;
+    PRIMAL_API auto attenuation() const -> math::v3;
+    PRIMAL_API auto range() const -> f32;
+    PRIMAL_API auto umbra() const -> f32;
+    PRIMAL_API auto penumbra() const -> f32;
+    PRIMAL_API auto light_type() const -> Type;
+    PRIMAL_API auto entity_id() const -> id::id_type;
 
   private:
     u64 _light_set_key{0};

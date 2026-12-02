@@ -37,7 +37,7 @@ auto window_event_handler(const platform::WindowEvent &event) -> void
 
 }
 
-auto engine_initialize() -> bool
+PRIMAL_API auto engine_initialize() -> bool
 {
     if (!content::load_game())
     {
@@ -53,13 +53,13 @@ auto engine_initialize() -> bool
     return game_window.window.is_valid();
 }
 
-auto engine_update() -> void
+PRIMAL_API auto engine_update() -> void
 {
     script::update(10.f);
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
 }
 
-auto engine_shutdown() -> void
+PRIMAL_API auto engine_shutdown() -> void
 {
     platform::remove_window(game_window.window.get_id());
     content::unload_game();

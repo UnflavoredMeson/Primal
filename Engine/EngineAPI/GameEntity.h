@@ -31,9 +31,9 @@ class Entity
         return id::is_valid(_id);
     }
 
-    [[nodiscard]] auto transform() const -> transform::Component;
-    [[nodiscard]] auto script() const -> script::Component;
-    [[nodiscard]] auto geometry() const -> geometry::Component;
+    [[nodiscard]] PRIMAL_API auto transform() const -> transform::Component;
+    [[nodiscard]] PRIMAL_API auto script() const -> script::Component;
+    [[nodiscard]] PRIMAL_API auto geometry() const -> geometry::Component;
 
     [[nodiscard]] auto rotation() const -> math::v4
     {
@@ -101,9 +101,9 @@ class EntityScript : public game_entity::Entity
         set_scale(this, scale);
     }
 
-    static void set_rotation(const game_entity::Entity *const entity, math::v4 rotation_quaternion);
-    static void set_position(const game_entity::Entity *const entity, math::v3 position);
-    static void set_scale(const game_entity::Entity *const entity, math::v3 scale);
+    PRIMAL_API static void set_rotation(const game_entity::Entity *const entity, math::v4 rotation_quaternion);
+    PRIMAL_API static void set_position(const game_entity::Entity *const entity, math::v3 position);
+    PRIMAL_API static void set_scale(const game_entity::Entity *const entity, math::v3 scale);
 };
 
 namespace detail
@@ -112,11 +112,22 @@ using script_ptr = std::unique_ptr<EntityScript>;
 using script_creator = script_ptr (*)(game_entity::Entity entity);
 using string_hash = std::hash<std::string>;
 
-auto register_script(size_t, script_creator) -> u8;
+PRIMAL_API auto register_script(size_t, script_creator) -> u8;
 #ifdef USE_WITH_EDITOR
-extern "C" __declspec(dllexport)
+#if defined(PRIMAL_ENGINE_IMPORTS) || defined(PRIMAL_ENGINE_EXPORTS)
+extern "C" PRIMAL_API
+#else
+extern "C"
+#if defined(_MSC_VER)
+    __declspec(dllexport)
+#else
+    __attribute__((visibility("default")))
+#endif
 #endif
 auto get_script_creator(size_t tag) -> script_creator;
+#else
+PRIMAL_API auto get_script_creator(size_t tag) -> script_creator;
+#endif
 
 template <class script_class>
 auto create_script(game_entity::Entity entity) -> script_ptr
@@ -126,7 +137,7 @@ auto create_script(game_entity::Entity entity) -> script_ptr
 }
 
 #ifdef USE_WITH_EDITOR
-u8 add_script_name(const char *name);
+PRIMAL_API u8 add_script_name(const char *name);
 
 #define REGISTER_SCRIPT(TYPE)                                                                                          \
     namespace                                                                                                          \

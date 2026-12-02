@@ -51,10 +51,10 @@ class Surface
         return id::is_valid(_id);
     }
 
-    auto resize(u32 width, u32 height) const -> void;
-    auto width() const -> u32;
-    auto height() const -> u32;
-    auto render(FrameInfo info) const -> void;
+    PRIMAL_API auto resize(u32 width, u32 height) const -> void;
+    PRIMAL_API auto width() const -> u32;
+    PRIMAL_API auto height() const -> u32;
+    PRIMAL_API auto render(FrameInfo info) const -> void;
 
   private:
     SurfaceId _id{id::invalid_id};
@@ -294,40 +294,40 @@ enum class GraphicsPlatform : u32
 #include "Graphics/GraphicsPlatform.h"
 #endif
 
-auto initialize(GraphicsPlatform platform) -> bool;
-auto shutdown() -> void;
+PRIMAL_API auto initialize(GraphicsPlatform platform) -> bool;
+PRIMAL_API auto shutdown() -> void;
 
-auto set_option(RendererOption::Option option, const void *const parameter, u32 parameter_size) -> void;
-auto get_option(RendererOption::Option option, void *const parameter, u32 parameter_size) -> void;
+PRIMAL_API auto set_option(RendererOption::Option option, const void *const parameter, u32 parameter_size) -> void;
+PRIMAL_API auto get_option(RendererOption::Option option, void *const parameter, u32 parameter_size) -> void;
 
 // Get the location of compiled engine shaders relative to the executable's path.
 // The path is for the graphics API that's currently in use.
-auto get_engine_shaders_path() -> const char *;
+PRIMAL_API auto get_engine_shaders_path() -> const char *;
 
 // Get the location of compiled engine shaders, for the specified platform, relative to the executable's path.
 // The path is for the graphics API that's currently in use.
-auto get_engine_shaders_path(GraphicsPlatform platform) -> const char *;
+PRIMAL_API auto get_engine_shaders_path(GraphicsPlatform platform) -> const char *;
 
-auto create_surface(platform::Window window) -> Surface;
-auto remove_surface(SurfaceId id) -> void;
+PRIMAL_API auto create_surface(platform::Window window) -> Surface;
+PRIMAL_API auto remove_surface(SurfaceId id) -> void;
 
-auto create_light_set(u64 light_set_key) -> void;
-auto remove_light_set(u64 light_set_key) -> void;
+PRIMAL_API auto create_light_set(u64 light_set_key) -> void;
+PRIMAL_API auto remove_light_set(u64 light_set_key) -> void;
 
-auto create_light(LightInitInfo info) -> Light;
-auto remove_light(LightId id, u64 light_set_key) -> void;
+PRIMAL_API auto create_light(LightInitInfo info) -> Light;
+PRIMAL_API auto remove_light(LightId id, u64 light_set_key) -> void;
 
-auto create_camera(CameraInitInfo info) -> Camera;
-auto remove_camera(CameraId id) -> void;
+PRIMAL_API auto create_camera(CameraInitInfo info) -> Camera;
+PRIMAL_API auto remove_camera(CameraId id) -> void;
 
-auto add_mesh(const u8 *const data, id::id_type *const ids, u32 count) -> void;
-auto remove_mesh(const id::id_type *const ids, u32 count) -> void;
+PRIMAL_API auto add_mesh(const u8 *const data, id::id_type *const ids, u32 count) -> void;
+PRIMAL_API auto remove_mesh(const id::id_type *const ids, u32 count) -> void;
 
-auto add_texture(const u8 *const data) -> id::id_type;
-auto remove_texture(id::id_type id) -> void;
+PRIMAL_API auto add_texture(const u8 *const data) -> id::id_type;
+PRIMAL_API auto remove_texture(id::id_type id) -> void;
 
-auto add_material(MaterialInitInfo info) -> id::id_type;
-auto remove_material(id::id_type id) -> void;
+PRIMAL_API auto add_material(MaterialInitInfo info) -> id::id_type;
+PRIMAL_API auto remove_material(id::id_type id) -> void;
 
 auto add_render_item(
     id::id_type entity_id,

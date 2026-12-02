@@ -11,8 +11,8 @@ struct InitInfo
     detail::script_creator script_creator;
 };
 
-auto create(InitInfo info, game_entity::Entity entity) -> Component;
-void remove(Component c);
-void update(f32 dt);
+PRIMAL_API auto create(InitInfo info, game_entity::Entity entity) -> Component;
+PRIMAL_API void remove(Component c);
+PRIMAL_API void update(f32 dt);
 
 }

@@ -11,6 +11,7 @@
 // any time: before initialize() and after shutdown() a message is written by the calling thread, in between by
 // the logger thread. error() returns only when its message has reached the sinks.
 
+#include "../Common/CommonDefinitions.h"
 #include "../Common/PrimitiveTypes.h"
 
 #include <concepts>
@@ -88,26 +89,26 @@ struct StoredMessage
 using sink_function = void (*)(const Message &message, void *user_data);
 
 // Starts the logger thread. Without it everything still works, but each message is written by its caller.
-auto initialize() -> void;
+PRIMAL_API auto initialize() -> void;
 
 // Writes what is queued and stops the logger thread. Call it before a DLL that holds the engine is unloaded; a
 // program that just ends without it still gets its queued messages written.
-auto shutdown() -> void;
+PRIMAL_API auto shutdown() -> void;
 
 // Returns when every message logged before the call has reached the sinks.
-auto flush() -> void;
+PRIMAL_API auto flush() -> void;
 
 // Messages below 'level' are ignored at run time (default: compiled_level).
-auto set_level(Level level) -> void;
+PRIMAL_API auto set_level(Level level) -> void;
 
-[[nodiscard]] auto level() -> Level;
+[[nodiscard]] PRIMAL_API auto level() -> Level;
 
-[[nodiscard]] auto add_sink(sink_function function, void *user_data) -> u32;
+[[nodiscard]] PRIMAL_API auto add_sink(sink_function function, void *user_data) -> u32;
 
-auto remove_sink(u32 sink_id) -> void;
+PRIMAL_API auto remove_sink(u32 sink_id) -> void;
 
 // The built-in sink that writes to stderr (and to the debugger on Windows). On by default.
-auto enable_console(bool enabled) -> void;
+PRIMAL_API auto enable_console(bool enabled) -> void;
 
 enum class ConsoleStyle : u8
 {
@@ -116,20 +117,20 @@ enum class ConsoleStyle : u8
     // The text alone. For command-line tools whose output a build system reads (compiler error lines).
     plain,
 };
-auto set_console_style(ConsoleStyle style) -> void;
+PRIMAL_API auto set_console_style(ConsoleStyle style) -> void;
 
 // Also writes every message to a file (UTF-8, the full console style without colors). A file that is already there
 // is kept as "<name>.1<extension>" (primal.log -> primal.1.log). Returns false if the file can't be created.
-auto open_file(const char *utf8_path) -> bool;
-auto close_file() -> void;
+PRIMAL_API auto open_file(const char *utf8_path) -> bool;
+PRIMAL_API auto close_file() -> void;
 
 // The ring buffer keeps the most recent messages. Appends those with a sequence greater than 'after_sequence' to
 // 'messages' (oldest first) and returns the sequence of the newest message there is: pass it to the next call.
-auto read_recent(u64 after_sequence, std::vector<StoredMessage> &messages) -> u64;
+PRIMAL_API auto read_recent(u64 after_sequence, std::vector<StoredMessage> &messages) -> u64;
 
-[[nodiscard]] auto to_string(Level level) -> std::string_view;
+[[nodiscard]] PRIMAL_API auto to_string(Level level) -> std::string_view;
 
-[[nodiscard]] auto to_string(Category category) -> std::string_view;
+[[nodiscard]] PRIMAL_API auto to_string(Category category) -> std::string_view;
 
 namespace detail
 {
@@ -151,7 +152,7 @@ struct Format
     std::source_location location;
 };
 
-auto write(
+PRIMAL_API auto write(
     Level level,
     Category category,
     const std::source_location &location,

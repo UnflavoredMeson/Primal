@@ -70,8 +70,8 @@ struct WindowInitInfo
 };
 
 // Processes all pending window and input events. Returns false once a quit was requested.
-auto pump_events() -> bool;
+PRIMAL_API auto pump_events() -> bool;
 
 // Asks the application to quit: pump_events() returns false from now on (like PostQuitMessage).
-auto post_quit() -> void;
+PRIMAL_API auto post_quit() -> void;
 }

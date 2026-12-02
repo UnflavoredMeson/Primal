@@ -40,18 +40,18 @@ class Component final
 
     // TODO: we might want to add a parameter to rotation and position
     //       to get them with respect to the local frame or world space.
-    auto rotation() const -> math::v4;
-    auto position() const -> math::v3;
-    auto scale() const -> math::v3;
-    auto right() const -> math::v3;
-    auto up() const -> math::v3;
-    auto front() const -> math::v3;
-    auto local_frame() const -> math::m3x3;
+    PRIMAL_API auto rotation() const -> math::v4;
+    PRIMAL_API auto position() const -> math::v3;
+    PRIMAL_API auto scale() const -> math::v3;
+    PRIMAL_API auto right() const -> math::v3;
+    PRIMAL_API auto up() const -> math::v3;
+    PRIMAL_API auto front() const -> math::v3;
+    PRIMAL_API auto local_frame() const -> math::m3x3;
 
-    auto calculate_local_position(math::v3 delta) const -> DirectX::XMVECTOR;
-    auto calculate_absolute_rotation(math::v3 rotation) const -> DirectX::XMVECTOR;
-    auto calculate_local_rotation(math::v3 delta) const -> DirectX::XMVECTOR;
-    auto calculate_world_rotation(math::v3 delta) const -> DirectX::XMVECTOR;
+    PRIMAL_API auto calculate_local_position(math::v3 delta) const -> DirectX::XMVECTOR;
+    PRIMAL_API auto calculate_absolute_rotation(math::v3 rotation) const -> DirectX::XMVECTOR;
+    PRIMAL_API auto calculate_local_rotation(math::v3 delta) const -> DirectX::XMVECTOR;
+    PRIMAL_API auto calculate_world_rotation(math::v3 delta) const -> DirectX::XMVECTOR;
 
   private:
     TransformId _id;

@@ -34,10 +34,10 @@ struct ComponentCache
     u32 flags;
 };
 
-auto create(InitInfo info, game_entity::Entity entity) -> Component;
-void remove(Component c);
+PRIMAL_API auto create(InitInfo info, game_entity::Entity entity) -> Component;
+PRIMAL_API void remove(Component c);
 
-void get_transform_matrices(const game_entity::EntityId id, math::m4x4 &world, math::m4x4 &inverse_world);
-void get_updated_components_flags(const game_entity::EntityId *const ids, u32 count, u8 *const flags);
-void update(const ComponentCache *const cache, u32 count);
+PRIMAL_API void get_transform_matrices(const game_entity::EntityId id, math::m4x4 &world, math::m4x4 &inverse_world);
+PRIMAL_API void get_updated_components_flags(const game_entity::EntityId *const ids, u32 count, u8 *const flags);
+PRIMAL_API void update(const ComponentCache *const cache, u32 count);
 }
