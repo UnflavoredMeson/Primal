@@ -13,6 +13,9 @@
     <Build Solution="Release|*" Project="false" />
   </Project>
   <Project Path="Engine/Engine.vcxproj" Id="fca0e998-f996-4f06-b797-b2aa744845d9" />
+  <Project Path="EngineMain/EngineMain.vcxproj" Id="420000d1-83c8-4343-aebe-7dd37ae1bbc4">
+    <BuildDependency Project="Engine/Engine.vcxproj" />
+  </Project>
   <Project Path="EngineDLL/EngineDLL.vcxproj" Id="2749847b-f4fb-47cf-8652-e067d6ba09b5">
     <BuildDependency Project="Engine/Engine.vcxproj" />
     <BuildType Solution="Debug|*" Project="DebugEditor" />
@@ -29,9 +32,15 @@
   </Project>
   <Project Path="UnitTests/UnitTests.vcxproj" Id="d7dc3c8c-90e9-41bb-8e38-256d8f1d60f5">
   	<BuildDependency Project="Engine/Engine.vcxproj" />
+    <BuildDependency Project="UnitTests/EngineStateTestPlugin.vcxproj" />
   	<BuildType Solution="DebugEditor|*" Project="Debug" />
   	<BuildType Solution="ReleaseEditor|*" Project="Release" />
   	<Build Solution="DebugEditor|*" Project="false" />
   	<Build Solution="ReleaseEditor|*" Project="false" />
+  </Project>
+  <Project Path="UnitTests/EngineStateTestPlugin.vcxproj" Id="9b6ec563-f71b-4e16-bcde-7f833de06670">
+    <BuildDependency Project="Engine/Engine.vcxproj" />
+    <BuildType Solution="DebugEditor|*" Project="Debug" />
+    <BuildType Solution="ReleaseEditor|*" Project="Release" />
   </Project>
 </Solution>

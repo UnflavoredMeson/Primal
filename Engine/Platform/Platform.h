@@ -9,7 +9,7 @@ namespace primal::platform
 
 struct WindowInitInfo;
 
-auto create_window(const WindowInitInfo *const init_info = nullptr) -> Window;
-auto remove_window(WindowId id) -> void;
-auto set_current_directory_to_executable_path() -> bool;
+PRIMAL_API auto create_window(const WindowInitInfo *const init_info = nullptr) -> Window;
+PRIMAL_API auto remove_window(WindowId id) -> void;
+PRIMAL_API auto set_current_directory_to_executable_path() -> bool;
 }

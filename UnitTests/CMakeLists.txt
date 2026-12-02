@@ -13,10 +13,25 @@ add_executable(UnitTests
         IdTests.cpp
         LogTests.cpp
         InputSDLTests.cpp
+        SharedStateTests.cpp
 )
 
 # doctest is downloaded at configure time (cmake/PrimalDependencies.cmake).
-target_link_libraries(UnitTests PRIVATE Engine primal::doctest)
+target_link_libraries(UnitTests PRIVATE Engine primal::doctest ${CMAKE_DL_LIBS})
+
+add_library(EngineStateTestPlugin MODULE EngineStateTestPlugin.cpp)
+target_link_libraries(EngineStateTestPlugin PRIVATE Engine)
+set_target_properties(EngineStateTestPlugin PROPERTIES
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN YES
+        OUTPUT_NAME PrimalTestEngineState
+        LIBRARY_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/x64/$<CONFIG>"
+        RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/x64/$<CONFIG>"
+)
+add_dependencies(UnitTests EngineStateTestPlugin)
+if (NOT WIN32)
+    target_compile_definitions(UnitTests PRIVATE PRIMAL_TEST_PLUGIN_PATH=\"$<TARGET_FILE:EngineStateTestPlugin>\")
+endif ()
 
 set_target_properties(UnitTests PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/x64/$<CONFIG>"

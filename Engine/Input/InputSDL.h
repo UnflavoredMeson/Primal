@@ -12,13 +12,13 @@ namespace primal::input
 {
 // Updates the input state from an SDL keyboard, mouse button, mouse motion or mouse wheel event.
 // Other events are ignored.
-auto process_input_event(const SDL_Event &event) -> void;
+PRIMAL_API auto process_input_event(const SDL_Event &event) -> void;
 
 // Maps an SDL_Scancode to an input code. Returns InputCode::invalid for unmapped keys.
-auto map_scancode(u32 scancode) -> InputCode;
+PRIMAL_API auto map_scancode(u32 scancode) -> InputCode;
 
 // Currently held modifier keys as ModifierKey::Key flags.
-auto modifier_keys() -> u32;
+PRIMAL_API auto modifier_keys() -> u32;
 }
 
 #endif

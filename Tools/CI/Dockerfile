@@ -9,6 +9,6 @@ ARG ARCH_SNAPSHOT=2026/11/09
 RUN echo "Server = https://archive.archlinux.org/repos/${ARCH_SNAPSHOT}/\$repo/os/\$arch" > /etc/pacman.d/mirrorlist \
     && pacman -Syyuu --noconfirm --needed \
         clang compiler-rt gcc cmake ninja llvm \
-        python git nodejs \
+        python git nodejs sdl3 \
     && pacman -Scc --noconfirm \
     && rm -rf /var/cache/pacman/pkg/* /var/lib/pacman/sync/*

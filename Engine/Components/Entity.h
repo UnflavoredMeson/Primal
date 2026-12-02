@@ -39,9 +39,9 @@ struct EntityInfo
     geometry::InitInfo *geometry{nullptr};
 };
 
-auto create(EntityInfo info) -> Entity;
-void remove(EntityId id);
-auto update_component(EntityId id, EntityInfo info, ComponentType::Type type) -> bool;
-auto is_alive(EntityId id) -> bool;
+PRIMAL_API auto create(EntityInfo info) -> Entity;
+PRIMAL_API void remove(EntityId id);
+PRIMAL_API auto update_component(EntityId id, EntityInfo info, ComponentType::Type type) -> bool;
+PRIMAL_API auto is_alive(EntityId id) -> bool;
 }
 }

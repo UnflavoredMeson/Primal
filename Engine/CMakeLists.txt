@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Charles Smith
 # Distributed under the MIT license. See the LICENSE file in the project root for more information.
 
-add_library(Engine STATIC)
+add_library(Engine SHARED)
 
 # Platform-neutral sources.
 target_sources(Engine PRIVATE
@@ -33,8 +33,18 @@ target_link_libraries(Engine PUBLIC
         SDL3::SDL3
 )
 
-# PIC so the engine can become a shared library without changing how its code is compiled.
 set_target_properties(Engine PROPERTIES
-        POSITION_INDEPENDENT_CODE ON
-        OUTPUT_NAME engine
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN YES
+        OUTPUT_NAME PrimalEngine
+        DEFINE_SYMBOL PRIMAL_ENGINE_EXPORTS
+        LIBRARY_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/x64/$<CONFIG>"
+        RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/x64/$<CONFIG>"
+        ARCHIVE_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/x64/$<CONFIG>"
+)
+
+add_library(EngineMain STATIC Core/MainLinux.cpp)
+target_link_libraries(EngineMain PUBLIC Engine)
+set_target_properties(EngineMain PROPERTIES
+        ARCHIVE_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/x64/$<CONFIG>"
 )

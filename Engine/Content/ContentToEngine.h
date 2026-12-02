@@ -73,15 +73,15 @@ struct LodOffset
     u16 count;
 };
 
-auto create_resource(const void *const data, AssetType::Type type) -> id::id_type;
-void destroy_resource(id::id_type id, AssetType::Type type);
+PRIMAL_API auto create_resource(const void *const data, AssetType::Type type) -> id::id_type;
+PRIMAL_API void destroy_resource(id::id_type id, AssetType::Type type);
 
-auto add_shader_group(const u8 *const *shaders, u32 num_shaders, const u32 *const keys) -> id::id_type;
-void remove_shader_group(id::id_type id);
-auto get_shader(id::id_type id, u32 shader_key) -> compiled_shader_ptr;
+PRIMAL_API auto add_shader_group(const u8 *const *shaders, u32 num_shaders, const u32 *const keys) -> id::id_type;
+PRIMAL_API void remove_shader_group(id::id_type id);
+PRIMAL_API auto get_shader(id::id_type id, u32 shader_key) -> compiled_shader_ptr;
 
-void get_submesh_gpu_ids(id::id_type geometry_content_id, u32 id_count, id::id_type *const gpu_ids);
-void get_lod_offsets(
+PRIMAL_API void get_submesh_gpu_ids(id::id_type geometry_content_id, u32 id_count, id::id_type *const gpu_ids);
+PRIMAL_API void get_lod_offsets(
     const id::id_type *const geometry_ids,
     const f32 *const thresholds,
     u32 id_count,

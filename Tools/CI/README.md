@@ -10,8 +10,8 @@ For manual MSVC checks from Linux, use the separate [Windows development VM](../
 
 ## Run locally
 
-Install CMake 3.28 or newer, Ninja, clang/clang-tidy/clang-format, GCC, Python 3, and Git. The CMake configure step
-downloads the pinned DirectXMath and doctest sources.
+Install CMake 3.28 or newer, Ninja, clang/clang-tidy/clang-format, GCC, Python 3, Git, and the SDL3 3.2-or-newer
+development package. The CMake configure step downloads the pinned DirectXMath and doctest sources.
 
 ```sh
 Tools/CI/ci.sh checks
@@ -35,9 +35,9 @@ to an Arch Linux Archive snapshot so `-Werror` and clang-tidy results do not dri
 Build the image locally with the small CI directory as its context, then run a job from the repository root:
 
 ```sh
-docker build --tag primal-plus-plus-ci:2026-11-29 --file Tools/CI/Dockerfile Tools/CI
+docker build --tag primal-plus-plus-ci:2026-12-02 --file Tools/CI/Dockerfile Tools/CI
 docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:$PWD" --workdir "$PWD" \
-  primal-plus-plus-ci:2026-11-29 Tools/CI/ci.sh checks
+  primal-plus-plus-ci:2026-12-02 Tools/CI/ci.sh checks
 ```
 
 `Tools/CI/publish-image.sh` builds on the Forgejo server and pushes through the local registry endpoint, avoiding the

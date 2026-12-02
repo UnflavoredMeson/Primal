@@ -14,9 +14,9 @@
 
 #ifndef USE_WITH_EDITOR
 
-extern auto engine_initialize() -> bool;
-extern auto engine_update() -> void;
-extern auto engine_shutdown() -> void;
+PRIMAL_API auto engine_initialize() -> bool;
+PRIMAL_API auto engine_update() -> void;
+PRIMAL_API auto engine_shutdown() -> void;
 
 // NOLINTNEXTLINE(modernize-use-trailing-return-type): calling convention (keeps the classic return type, T02)
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int)

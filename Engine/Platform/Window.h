@@ -26,20 +26,20 @@ class Window
         return id::is_valid(_id);
     }
 
-    auto set_fullscreen(bool is_fullscreen) const -> void;
-    auto is_fullscreen() const -> bool;
-    auto handle() const -> const NativeWindowHandle *;
-    auto set_caption(const char *caption) const -> void; // UTF-8
-    auto size() const -> math::u32v4;
-    auto resize(u32 width, u32 height) const -> void;
-    auto width() const -> u32;
-    auto height() const -> u32;
-    auto is_closed() const -> bool;
+    PRIMAL_API auto set_fullscreen(bool is_fullscreen) const -> void;
+    PRIMAL_API auto is_fullscreen() const -> bool;
+    PRIMAL_API auto handle() const -> const NativeWindowHandle *;
+    PRIMAL_API auto set_caption(const char *caption) const -> void; // UTF-8
+    PRIMAL_API auto size() const -> math::u32v4;
+    PRIMAL_API auto resize(u32 width, u32 height) const -> void;
+    PRIMAL_API auto width() const -> u32;
+    PRIMAL_API auto height() const -> u32;
+    PRIMAL_API auto is_closed() const -> bool;
     // Same as the user closing the window: it's hidden and a WindowEvent::Type::closed is sent.
-    auto close() const -> void;
+    PRIMAL_API auto close() const -> void;
     // Called by the graphics backend when a surface starts/stops presenting to the window.
     // Until then the platform layer paints the window's background itself (Linux/SDL only).
-    auto set_has_graphics_surface(bool has_surface) const -> void;
+    PRIMAL_API auto set_has_graphics_surface(bool has_surface) const -> void;
 
   private:
     WindowId _id{id::invalid_id};
