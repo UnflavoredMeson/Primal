@@ -9,6 +9,8 @@
 #include "Shaders/SharedTypes.h"
 #include "Utilities/MathSimd.h"
 
+#include <utility>
+
 namespace primal::graphics::d3d12::light
 {
 namespace
@@ -524,7 +526,7 @@ class light_set
     }
 
   private:
-    void calculate_cone_bounding_sphere(const hlsl::LightParameters &params, hlsl::Sphere &sphere)
+    auto calculate_cone_bounding_sphere(const hlsl::LightParameters &params, hlsl::Sphere &sphere) -> void
     {
         const math::vec tip{math::load(params.Position)};
         const math::vec direction{math::load(params.Direction)};
@@ -696,24 +698,24 @@ class d3d12_light_buffer
 {
   public:
     d3d12_light_buffer() = default;
-    CONSTEXPR void update_light_buffers(light_set &set, u64 light_set_key, u32 frame_index)
+    CONSTEXPR auto update_light_buffers(light_set &set, const u64 light_set_key, const u32 frame_index) -> void
     {
         const u32 non_cullable_light_count{set.non_cullable_light_count()};
 
         if (non_cullable_light_count)
         {
             const u32 needed_size{non_cullable_light_count * sizeof(hlsl::DirectionalLightParameters)};
-            const u32 current_size{_buffers[light_buffer::non_cullable_light].buffer.size()};
+            const u32 current_size{_buffers[std::to_underlying(light_buffer::Type::non_cullable_light)].buffer.size()};
 
             if (current_size < needed_size)
             {
-                resize_buffer(light_buffer::non_cullable_light, needed_size);
+                resize_buffer(light_buffer::Type::non_cullable_light, needed_size);
             }
 
             set.non_cullable_lights(
                 reinterpret_cast<hlsl::DirectionalLightParameters *>(
-                    _buffers[light_buffer::non_cullable_light].cpu_address),
-                _buffers[light_buffer::non_cullable_light].buffer.size());
+                    _buffers[std::to_underlying(light_buffer::Type::non_cullable_light)].cpu_address),
+                _buffers[std::to_underlying(light_buffer::Type::non_cullable_light)].buffer.size());
         }
 
         // Update cullable light buffers
@@ -724,16 +726,17 @@ class d3d12_light_buffer
             const u32 needed_light_buffer_size{cullable_light_count * sizeof(hlsl::LightParameters)};
             const u32 needed_culling_buffer_size{cullable_light_count * sizeof(hlsl::LightCullingLightInfo)};
             const u32 needed_spheres_buffer_size{cullable_light_count * sizeof(hlsl::Sphere)};
-            const u32 current_light_buffer_size{_buffers[light_buffer::cullable_light].buffer.size()};
+            const u32 current_light_buffer_size{
+                _buffers[std::to_underlying(light_buffer::Type::cullable_light)].buffer.size()};
 
             bool buffers_resized{false};
             if (current_light_buffer_size < needed_light_buffer_size)
             {
                 // NOTE: we create buffers about 150% larger than needed to avoid recreating them
                 //       everytime a few lights are added.
-                resize_buffer(light_buffer::cullable_light, (needed_light_buffer_size * 3) >> 1);
-                resize_buffer(light_buffer::culling_info, (needed_culling_buffer_size * 3) >> 1);
-                resize_buffer(light_buffer::bounding_spheres, (needed_spheres_buffer_size * 3) >> 1);
+                resize_buffer(light_buffer::Type::cullable_light, (needed_light_buffer_size * 3) >> 1);
+                resize_buffer(light_buffer::Type::culling_info, (needed_culling_buffer_size * 3) >> 1);
+                resize_buffer(light_buffer::Type::bounding_spheres, (needed_spheres_buffer_size * 3) >> 1);
                 buffers_resized = true;
             }
 
@@ -742,15 +745,15 @@ class d3d12_light_buffer
             if (buffers_resized || _current_light_set_key != light_set_key)
             {
                 memcpy(
-                    _buffers[light_buffer::cullable_light].cpu_address,
+                    _buffers[std::to_underlying(light_buffer::Type::cullable_light)].cpu_address,
                     set._cullable_lights.data(),
                     needed_light_buffer_size);
                 memcpy(
-                    _buffers[light_buffer::culling_info].cpu_address,
+                    _buffers[std::to_underlying(light_buffer::Type::culling_info)].cpu_address,
                     set._culling_info.data(),
                     needed_culling_buffer_size);
                 memcpy(
-                    _buffers[light_buffer::bounding_spheres].cpu_address,
+                    _buffers[std::to_underlying(light_buffer::Type::bounding_spheres)].cpu_address,
                     set._bounding_spheres.data(),
                     needed_spheres_buffer_size);
                 _current_light_set_key = light_set_key;
@@ -770,12 +773,14 @@ class d3d12_light_buffer
                         assert(i * sizeof(hlsl::LightCullingLightInfo) < needed_culling_buffer_size);
                         assert(i * sizeof(hlsl::Sphere) < needed_spheres_buffer_size);
                         u8 *const light_dst{
-                            _buffers[light_buffer::cullable_light].cpu_address + (i * sizeof(hlsl::LightParameters))};
+                            _buffers[std::to_underlying(light_buffer::Type::cullable_light)].cpu_address +
+                            (i * sizeof(hlsl::LightParameters))};
                         u8 *const culling_dst{
-                            _buffers[light_buffer::culling_info].cpu_address +
+                            _buffers[std::to_underlying(light_buffer::Type::culling_info)].cpu_address +
                             (i * sizeof(hlsl::LightCullingLightInfo))};
                         u8 *const bounding_dst{
-                            _buffers[light_buffer::bounding_spheres].cpu_address + (i * sizeof(hlsl::Sphere))};
+                            _buffers[std::to_underlying(light_buffer::Type::bounding_spheres)].cpu_address +
+                            (i * sizeof(hlsl::Sphere))};
                         memcpy(light_dst, &set._cullable_lights[i], sizeof(hlsl::LightParameters));
                         memcpy(culling_dst, &set._culling_info[i], sizeof(hlsl::LightCullingLightInfo));
                         memcpy(bounding_dst, &set._bounding_spheres[i], sizeof(hlsl::Sphere));
@@ -789,36 +794,36 @@ class d3d12_light_buffer
         }
     }
 
-    constexpr void release()
+    constexpr auto release() -> void
     {
-        for (u32 i{0}; i < light_buffer::count; ++i)
+        for (u32 i{0}; i < std::to_underlying(light_buffer::Type::count); ++i)
         {
             _buffers[i].buffer.release();
             _buffers[i].cpu_address = nullptr;
         }
     }
 
-    constexpr D3D12_GPU_VIRTUAL_ADDRESS non_cullable_lights() const
+    constexpr auto non_cullable_lights() const -> D3D12_GPU_VIRTUAL_ADDRESS
     {
-        return _buffers[light_buffer::non_cullable_light].buffer.gpu_address();
+        return _buffers[std::to_underlying(light_buffer::Type::non_cullable_light)].buffer.gpu_address();
     }
-    constexpr D3D12_GPU_VIRTUAL_ADDRESS cullable_lights() const
+    constexpr auto cullable_lights() const -> D3D12_GPU_VIRTUAL_ADDRESS
     {
-        return _buffers[light_buffer::cullable_light].buffer.gpu_address();
+        return _buffers[std::to_underlying(light_buffer::Type::cullable_light)].buffer.gpu_address();
     }
-    constexpr D3D12_GPU_VIRTUAL_ADDRESS culling_info() const
+    constexpr auto culling_info() const -> D3D12_GPU_VIRTUAL_ADDRESS
     {
-        return _buffers[light_buffer::culling_info].buffer.gpu_address();
+        return _buffers[std::to_underlying(light_buffer::Type::culling_info)].buffer.gpu_address();
     }
-    constexpr D3D12_GPU_VIRTUAL_ADDRESS bounding_spheres() const
+    constexpr auto bounding_spheres() const -> D3D12_GPU_VIRTUAL_ADDRESS
     {
-        return _buffers[light_buffer::bounding_spheres].buffer.gpu_address();
+        return _buffers[std::to_underlying(light_buffer::Type::bounding_spheres)].buffer.gpu_address();
     }
 
   private:
     struct light_buffer
     {
-        enum type : u32
+        enum class Type : u32
         {
             non_cullable_light,
             cullable_light,
@@ -832,30 +837,32 @@ class d3d12_light_buffer
         u8 *cpu_address{nullptr};
     };
 
-    void resize_buffer(light_buffer::type type, u32 size)
+    auto resize_buffer(const light_buffer::Type type, const u32 size) -> void
     {
-        assert(type < light_buffer::count);
+        assert(type < light_buffer::Type::count);
+        const u32 index{std::to_underlying(type)};
         if (!size ||
-            _buffers[type].buffer.size() >= math::align_size_up<D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT>(size))
+            _buffers[index].buffer.size() >= math::align_size_up<D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT>(size))
         {
             return;
         }
 
-        _buffers[type].buffer = d3d12_buffer{constant_buffer::get_default_init_info(size), true};
+        _buffers[index].buffer = d3d12_buffer{constant_buffer::get_default_init_info(size), true};
         NAME_D3D12_OBJECT_INDEXED(
-            _buffers[type].buffer.buffer(),
+            _buffers[index].buffer.buffer(),
             core::current_frame_index(),
-            type == light_buffer::non_cullable_light ? L"Non-cullable Light Buffer"
-            : type == light_buffer::cullable_light   ? L"Cullable Light Buffer"
-            : type == light_buffer::culling_info     ? L"Light Culling Info Buffer"
-                                                     : L"Bounding Spheres Buffer");
+            type == light_buffer::Type::non_cullable_light ? L"Non-cullable Light Buffer"
+            : type == light_buffer::Type::cullable_light   ? L"Cullable Light Buffer"
+            : type == light_buffer::Type::culling_info     ? L"Light Culling Info Buffer"
+                                                           : L"Bounding Spheres Buffer");
 
         D3D12_RANGE range{};
-        DXCall(_buffers[type].buffer.buffer()->Map(0, &range, reinterpret_cast<void **>(&_buffers[type].cpu_address)));
-        assert(_buffers[type].cpu_address);
+        DXCall(
+            _buffers[index].buffer.buffer()->Map(0, &range, reinterpret_cast<void **>(&_buffers[index].cpu_address)));
+        assert(_buffers[index].cpu_address);
     }
 
-    light_buffer _buffers[light_buffer::count]{};
+    light_buffer _buffers[std::to_underlying(light_buffer::Type::count)]{};
     u64 _current_light_set_key{0};
 };
 

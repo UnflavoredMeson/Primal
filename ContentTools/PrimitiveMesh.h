@@ -5,7 +5,7 @@
 
 namespace primal::tools
 {
-enum primitive_mesh_type : u32
+enum class primitive_mesh_type : u32
 {
     plane,
     cube,

@@ -22,7 +22,7 @@ constexpr auto subtract(const math::v3 a, const math::v3 b) -> math::v3
     return {a.x - b.x, a.y - b.y, a.z - b.z};
 }
 
-constexpr auto scale(const math::v3 vector, const f32 value) -> math::v3
+constexpr auto scale_vector(const math::v3 vector, const f32 value) -> math::v3
 {
     return {vector.x * value, vector.y * value, vector.z * value};
 }
@@ -160,12 +160,12 @@ class camera_script : public script::EntityScript
         if (_move_magnitude > math::epsilon)
         {
             const f32 fps_scale{dt / 0.016667f};
-            const math::v3 d{math::rotate(scale(_move, 0.05f * fps_scale), rotation())};
+            const math::v3 d{math::rotate(scale_vector(_move, 0.05f * fps_scale), rotation())};
             if (_position_acceleration < 1.f)
             {
                 _position_acceleration += (0.02f * fps_scale);
             }
-            _desired_position = add(_desired_position, scale(d, _position_acceleration));
+            _desired_position = add(_desired_position, scale_vector(d, _position_acceleration));
             _move_position = true;
         }
         else if (_move_position)
@@ -222,13 +222,13 @@ class camera_script : public script::EntityScript
 
         if (_move_position)
         {
-            _position = add(_position, ::scale(p, scale));
+            _position = add(_position, scale_vector(p, scale));
             set_position(_position);
         }
 
         if (_move_rotation)
         {
-            _spherical = add(_spherical, ::scale(o, scale));
+            _spherical = add(_spherical, scale_vector(o, scale));
             _spherical.x = math::clamp(_spherical.x, 0.0001f - math::half_pi, math::half_pi - 0.0001f);
             set_rotation(math::quat_from_euler(_spherical));
         }

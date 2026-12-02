@@ -26,6 +26,7 @@
 #include <cstring>
 #include <mutex>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace primal;
@@ -177,7 +178,7 @@ auto remove_camera(graphics::Camera &camera) -> void
 
 extern utl::ticket_mutex mutex;
 
-auto to_quat(math::v3 euler_angles, bool is_degrees) -> math::v4;
+auto to_quat(const math::v3 euler_angles, const bool is_degrees) -> math::v4;
 
 EDITOR_INTERFACE auto GetEngineVersion(int *const major, int *const minor, int *const revision) -> void
 {
@@ -542,7 +543,8 @@ EDITOR_INTERFACE auto UpdateEditorCamera(
     transform::ComponentCache cache{};
     cache.position = {pos_x, pos_y, pos_z};
     cache.rotation = to_quat({rot_x, rot_y, rot_z}, false);
-    cache.flags = transform::ComponentFlags::position | transform::ComponentFlags::rotation;
+    cache.flags = std::to_underlying(transform::ComponentFlag::position) |
+                  std::to_underlying(transform::ComponentFlag::rotation);
     cache.id = transform::TransformId{entity_id};
 
     transform::update(&cache, 1);

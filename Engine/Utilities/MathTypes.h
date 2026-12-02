@@ -142,5 +142,4 @@ struct alignas(16) m4x4a
 #pragma warning(pop)
 #endif
 // NOLINTEND(readability-identifier-naming)
-
 }

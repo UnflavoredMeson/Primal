@@ -6,14 +6,11 @@
 namespace primal::transform
 {
 
-struct Space
+enum class Space : u32
 {
-    enum Frame : u32
-    {
-        absolute,
-        local,
-        world,
-    };
+    absolute,
+    local,
+    world,
 };
 
 DEFINE_TYPED_ID(TransformId);
@@ -48,10 +45,10 @@ class Component final
     PRIMAL_API auto front() const -> math::v3;
     PRIMAL_API auto local_frame() const -> math::m3x3;
 
-    PRIMAL_API auto calculate_local_position(math::v3 delta) const -> math::v3;
-    PRIMAL_API auto calculate_absolute_rotation(math::v3 rotation) const -> math::v4;
-    PRIMAL_API auto calculate_local_rotation(math::v3 delta) const -> math::v4;
-    PRIMAL_API auto calculate_world_rotation(math::v3 delta) const -> math::v4;
+    PRIMAL_API auto calculate_local_position(const math::v3 delta) const -> math::v3;
+    PRIMAL_API auto calculate_absolute_rotation(const math::v3 rotation) const -> math::v4;
+    PRIMAL_API auto calculate_local_rotation(const math::v3 delta) const -> math::v4;
+    PRIMAL_API auto calculate_world_rotation(const math::v3 delta) const -> math::v4;
 
   private:
     TransformId _id;

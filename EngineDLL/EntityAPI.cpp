@@ -10,16 +10,14 @@
 #include "Utilities/MathSimd.h"
 #include "Utilities/Threading.h"
 
+#include <utility>
+
 using namespace primal;
 
-math::v4 to_quat(math::v3 angles, bool is_degrees)
+auto to_quat(const math::v3 angles, const bool is_degrees) -> math::v4
 {
-    if (is_degrees)
-    {
-        angles = math::to_radians(angles);
-    }
-
-    return math::quat_from_euler(angles);
+    const math::v3 radians{is_degrees ? math::to_radians(angles) : angles};
+    return math::quat_from_euler(radians);
 }
 
 namespace
@@ -31,7 +29,7 @@ struct transform_component
     f32 rotation[3];
     f32 scale[3];
 
-    transform::InitInfo to_init_info() const
+    auto to_init_info() const -> transform::InitInfo
     {
         transform::InitInfo info{};
         memcpy(&info.position[0], &position[0], sizeof(position));
@@ -47,7 +45,7 @@ struct script_component
 {
     script::detail::script_creator script_creator;
 
-    script::InitInfo to_init_info() const
+    auto to_init_info() const -> script::InitInfo
     {
         script::InitInfo info{};
         info.script_creator = script_creator;
@@ -61,7 +59,7 @@ struct geometry_component
     u32 material_count;
     id::id_type *material_ids;
 
-    geometry::InitInfo to_init_info() const
+    auto to_init_info() const -> geometry::InitInfo
     {
         geometry::InitInfo info{};
         info.geometry_content_id = geometry_content_id;
@@ -80,7 +78,7 @@ struct game_entity_descriptor
 
 utl::vector<transform::ComponentCache> transform_cache{};
 
-math::v3 get_euler_angles_from_local_frame(const math::m3x3 &m)
+auto get_euler_angles_from_local_frame(const math::m3x3 &m) -> math::v3
 {
     float pitch{0.f}, yaw{0.f}, roll{0.f};
     // Assuming front is Z, up is Y and right is X
@@ -111,37 +109,37 @@ math::v3 get_euler_angles_from_local_frame(const math::m3x3 &m)
     return {pitch * math::to_deg, yaw * math::to_deg, roll * math::to_deg};
 }
 
-math::v3 get_local_pos(math::v3 pos, u32 id)
+auto get_local_pos(const math::v3 pos, const u32 id) -> math::v3
 {
     transform::Component xform{transform::TransformId{id}};
     return xform.calculate_local_position(pos);
 }
 
-math::v4 get_world_quat(math::v3 w, u32 id)
+auto get_world_quat(const math::v3 w, const u32 id) -> math::v4
 {
-    w = math::to_radians(w);
+    const math::v3 radians{math::to_radians(w)};
     transform::Component xform{transform::TransformId{id}};
-    return xform.calculate_world_rotation(w);
+    return xform.calculate_world_rotation(radians);
 }
 
-math::v4 get_local_quat(math::v3 w, u32 id)
+auto get_local_quat(const math::v3 w, const u32 id) -> math::v4
 {
-    w = math::to_radians(w);
+    const math::v3 radians{math::to_radians(w)};
     transform::Component xform{transform::TransformId{id}};
-    return xform.calculate_local_rotation(w);
+    return xform.calculate_local_rotation(radians);
 }
 
-math::v4 get_absolute_quat(math::v3 w, u32 id)
+auto get_absolute_quat(const math::v3 w, const u32 id) -> math::v4
 {
-    w = math::to_radians(w);
+    const math::v3 radians{math::to_radians(w)};
     transform::Component xform{transform::TransformId{id}};
-    return xform.calculate_absolute_rotation(w);
+    return xform.calculate_absolute_rotation(radians);
 }
 }
 
 utl::ticket_mutex mutex{};
 
-EDITOR_INTERFACE id::id_type CreateGameEntity(game_entity_descriptor *e)
+EDITOR_INTERFACE auto CreateGameEntity(game_entity_descriptor *const e) -> id::id_type
 {
     std::lock_guard lock{mutex};
     assert(e);
@@ -157,17 +155,20 @@ EDITOR_INTERFACE id::id_type CreateGameEntity(game_entity_descriptor *e)
     return game_entity::create(entity_info).get_id();
 }
 
-EDITOR_INTERFACE void RemoveGameEntity(id::id_type id)
+EDITOR_INTERFACE auto RemoveGameEntity(const id::id_type id) -> void
 {
     std::lock_guard lock{mutex};
     assert(id::is_valid(id));
     game_entity::remove(game_entity::EntityId{id});
 }
 
-EDITOR_INTERFACE b32 UpdateComponent(id::id_type entity_id, game_entity_descriptor *e, ComponentType::Type type)
+EDITOR_INTERFACE auto UpdateComponent(
+    const id::id_type entity_id,
+    game_entity_descriptor *const e,
+    const ComponentType::Type type) -> b32
 {
     std::lock_guard lock{mutex};
-    assert(id::is_valid(entity_id) && e && type != ComponentType::transform);
+    assert(id::is_valid(entity_id) && e && type != ComponentType::Type::transform);
     game_entity_descriptor &desc{*e};
     script::InitInfo script_info{desc.script.to_init_info()};
     geometry::InitInfo geometry_info{desc.geometry.to_init_info()};
@@ -179,7 +180,7 @@ EDITOR_INTERFACE b32 UpdateComponent(id::id_type entity_id, game_entity_descript
     return game_entity::update_component(game_entity::EntityId{entity_id}, entity_info, type) ? 1 : 0;
 }
 
-EDITOR_INTERFACE id::id_type GetComponentId(id::id_type entity_id, ComponentType::Type type)
+EDITOR_INTERFACE auto GetComponentId(const id::id_type entity_id, const ComponentType::Type type) -> id::id_type
 {
     std::lock_guard lock{mutex};
     assert(id::is_valid(entity_id));
@@ -187,14 +188,19 @@ EDITOR_INTERFACE id::id_type GetComponentId(id::id_type entity_id, ComponentType
 
     switch (type)
     {
-        case ComponentType::transform: return entity.transform().get_id();
-        case ComponentType::script: return entity.script().get_id();
-        case ComponentType::geometry: return entity.geometry().get_id();
+        case ComponentType::Type::transform: return entity.transform().get_id();
+        case ComponentType::Type::script: return entity.script().get_id();
+        case ComponentType::Type::geometry: return entity.geometry().get_id();
         default: return id::invalid_id;
     }
 }
 
-EDITOR_INTERFACE void GetPosition(id::id_type *ids, f32 *x, f32 *y, f32 *z, u32 count)
+EDITOR_INTERFACE auto GetPosition(
+    const id::id_type *const ids,
+    f32 *const x,
+    f32 *const y,
+    f32 *const z,
+    const u32 count) -> void
 {
     assert(ids && count);
     std::lock_guard lock{mutex};
@@ -213,7 +219,12 @@ EDITOR_INTERFACE void GetPosition(id::id_type *ids, f32 *x, f32 *y, f32 *z, u32 
     }
 }
 
-EDITOR_INTERFACE void GetRotation(id::id_type *ids, f32 *x, f32 *y, f32 *z, u32 count)
+EDITOR_INTERFACE auto GetRotation(
+    const id::id_type *const ids,
+    f32 *const x,
+    f32 *const y,
+    f32 *const z,
+    const u32 count) -> void
 {
     assert(ids && count);
     std::lock_guard lock{mutex};
@@ -232,7 +243,8 @@ EDITOR_INTERFACE void GetRotation(id::id_type *ids, f32 *x, f32 *y, f32 *z, u32 
     }
 }
 
-EDITOR_INTERFACE void GetScale(id::id_type *ids, f32 *x, f32 *y, f32 *z, u32 count)
+EDITOR_INTERFACE auto GetScale(const id::id_type *const ids, f32 *const x, f32 *const y, f32 *const z, const u32 count)
+    -> void
 {
     assert(ids && count);
     std::lock_guard lock{mutex};
@@ -251,7 +263,13 @@ EDITOR_INTERFACE void GetScale(id::id_type *ids, f32 *x, f32 *y, f32 *z, u32 cou
     }
 }
 
-EDITOR_INTERFACE void SetPosition(id::id_type *ids, f32 *x, f32 *y, f32 *z, u32 count, b32 is_local)
+EDITOR_INTERFACE auto SetPosition(
+    const id::id_type *const ids,
+    const f32 *const x,
+    const f32 *const y,
+    const f32 *const z,
+    const u32 count,
+    const b32 is_local) -> void
 {
     assert(ids && count);
     std::lock_guard lock{mutex};
@@ -262,7 +280,7 @@ EDITOR_INTERFACE void SetPosition(id::id_type *ids, f32 *x, f32 *y, f32 *z, u32 
     {
         math::v3 v{x[i], y[i], z[i]};
         transform_cache[i].position = !is_local ? v : get_local_pos(v, ids[i]);
-        transform_cache[i].flags = transform::ComponentFlags::position;
+        transform_cache[i].flags = std::to_underlying(transform::ComponentFlag::position);
         assert(
             transform::TransformId{ids[i]} == game_entity::Entity{game_entity::EntityId{ids[i]}}.transform().get_id());
         // NOTE: transform id is the same as entity id
@@ -272,7 +290,13 @@ EDITOR_INTERFACE void SetPosition(id::id_type *ids, f32 *x, f32 *y, f32 *z, u32 
     transform::update(transform_cache.data(), count);
 }
 
-EDITOR_INTERFACE void SetRotation(id::id_type *ids, f32 *x, f32 *y, f32 *z, u32 count, u32 frame)
+EDITOR_INTERFACE auto SetRotation(
+    const id::id_type *const ids,
+    const f32 *const x,
+    const f32 *const y,
+    const f32 *const z,
+    const u32 count,
+    const u32 frame) -> void
 {
     assert(ids && count);
     std::lock_guard lock{mutex};
@@ -282,11 +306,12 @@ EDITOR_INTERFACE void SetRotation(id::id_type *ids, f32 *x, f32 *y, f32 *z, u32 
     using frame_fn_ptr = math::v4 (*)(math::v3, u32);
     frame_fn_ptr frame_fn{&get_absolute_quat};
 
-    if (frame == transform::Space::local)
+    const auto rotation_frame{static_cast<transform::Space>(frame)};
+    if (rotation_frame == transform::Space::local)
     {
         frame_fn = &get_local_quat;
     }
-    else if (frame == transform::Space::world)
+    else if (rotation_frame == transform::Space::world)
     {
         frame_fn = &get_world_quat;
     }
@@ -295,7 +320,7 @@ EDITOR_INTERFACE void SetRotation(id::id_type *ids, f32 *x, f32 *y, f32 *z, u32 
     {
         math::v3 v{x[i], y[i], z[i]};
         transform_cache[i].rotation = frame_fn(v, ids[i]);
-        transform_cache[i].flags = transform::ComponentFlags::rotation;
+        transform_cache[i].flags = std::to_underlying(transform::ComponentFlag::rotation);
         assert(
             transform::TransformId{ids[i]} == game_entity::Entity{game_entity::EntityId{ids[i]}}.transform().get_id());
         // NOTE: transform id is the same as entity id
@@ -305,7 +330,13 @@ EDITOR_INTERFACE void SetRotation(id::id_type *ids, f32 *x, f32 *y, f32 *z, u32 
     transform::update(transform_cache.data(), count);
 }
 
-EDITOR_INTERFACE void SetScale(id::id_type *ids, f32 *x, f32 *y, f32 *z, u32 count, b32)
+EDITOR_INTERFACE auto SetScale(
+    const id::id_type *const ids,
+    const f32 *const x,
+    const f32 *const y,
+    const f32 *const z,
+    const u32 count,
+    [[maybe_unused]] const b32 is_local) -> void
 {
     assert(ids && count);
     std::lock_guard lock{mutex};
@@ -315,7 +346,7 @@ EDITOR_INTERFACE void SetScale(id::id_type *ids, f32 *x, f32 *y, f32 *z, u32 cou
     for (u32 i{0}; i < count; ++i)
     {
         transform_cache[i].scale = {x[i], y[i], z[i]};
-        transform_cache[i].flags = transform::ComponentFlags::scale;
+        transform_cache[i].flags = std::to_underlying(transform::ComponentFlag::scale);
         assert(
             transform::TransformId{ids[i]} == game_entity::Entity{game_entity::EntityId{ids[i]}}.transform().get_id());
         // NOTE: transform id is the same as entity id

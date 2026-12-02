@@ -19,6 +19,9 @@ class MathUsageTests(unittest.TestCase):
             [(1, "XMVECTOR")],
         )
 
+    def test_directxmath_calling_convention_types_are_rejected(self) -> None:
+        self.assertEqual(find_math_usages("Engine/EngineAPI/Camera.h", "FXMVECTOR vector;"), [(1, "FXMVECTOR")])
+
     def test_directxtex_namespace_is_allowed(self) -> None:
         source = '#include <DirectXTex.h>\nusing namespace DirectX;\nTexMetadata metadata;'
         self.assertEqual(find_math_usages("ContentTools/Texture.cpp", source), [])
@@ -32,6 +35,12 @@ class MathUsageTests(unittest.TestCase):
     def test_directxmath_stays_rejected_with_directxtex(self) -> None:
         source = '#include <DirectXTex.h>\nDirectX::XMVECTOR value;'
         self.assertEqual(find_math_usages("ContentTools/Texture.cpp", source), [(2, "XMVECTOR")])
+
+    def test_game_facing_sources_cannot_include_internal_math(self) -> None:
+        self.assertEqual(
+            find_math_usages("EngineTest/Scripts.cpp", '#include "Utilities/MathSimd.h"'),
+            [(1, "MathSimd.h include in game-facing source")],
+        )
 
 
 if __name__ == "__main__":

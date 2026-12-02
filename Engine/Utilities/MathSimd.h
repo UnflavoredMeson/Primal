@@ -201,13 +201,13 @@ inline auto XM_CALLCONV store(m4x4a &dst, DirectX::FXMMATRIX m) noexcept -> void
     return DirectX::XMVectorZero();
 }
 
-[[nodiscard]] inline auto XM_CALLCONV vec_set(f32 x, f32 y, f32 z, f32 w) noexcept -> vec
+[[nodiscard]] inline auto XM_CALLCONV vec_set(const f32 x, const f32 y, const f32 z, const f32 w) noexcept -> vec
 {
     return DirectX::XMVectorSet(x, y, z, w);
 }
 
 // All four components set to 'value'.
-[[nodiscard]] inline auto XM_CALLCONV vec_replicate(f32 value) noexcept -> vec
+[[nodiscard]] inline auto XM_CALLCONV vec_replicate(const f32 value) noexcept -> vec
 {
     return DirectX::XMVectorReplicate(value);
 }
@@ -222,7 +222,7 @@ inline auto XM_CALLCONV store(m4x4a &dst, DirectX::FXMMATRIX m) noexcept -> void
     return DirectX::XMVectorSubtract(a, b);
 }
 
-[[nodiscard]] inline auto XM_CALLCONV scale(DirectX::FXMVECTOR v, f32 value) noexcept -> vec
+[[nodiscard]] inline auto XM_CALLCONV scale(DirectX::FXMVECTOR v, const f32 value) noexcept -> vec
 {
     return DirectX::XMVectorScale(v, value);
 }
@@ -304,7 +304,8 @@ near_equal4(DirectX::FXMVECTOR a, DirectX::FXMVECTOR b, DirectX::FXMVECTOR toler
 }
 
 // 'normal_axis' must have length 1.
-[[nodiscard]] inline auto XM_CALLCONV quat_from_axis_angle(DirectX::FXMVECTOR normal_axis, f32 angle) noexcept -> vec
+[[nodiscard]] inline auto XM_CALLCONV quat_from_axis_angle(DirectX::FXMVECTOR normal_axis, const f32 angle) noexcept
+    -> vec
 {
     return DirectX::XMQuaternionRotationNormal(normal_axis, angle);
 }
@@ -352,13 +353,13 @@ near_equal4(DirectX::FXMVECTOR a, DirectX::FXMVECTOR b, DirectX::FXMVECTOR toler
 }
 
 // Splits an affine matrix into its scale, rotation (a quaternion) and translation.
-[[nodiscard]] inline auto XM_CALLCONV decompose(DirectX::FXMMATRIX m, vec &scale, vec &rotation, vec &translation) noexcept
-    -> bool
+[[nodiscard]] inline auto XM_CALLCONV
+decompose(DirectX::FXMMATRIX m, vec &scale, vec &rotation, vec &translation) noexcept -> bool
 {
     return DirectX::XMMatrixDecompose(&scale, &rotation, &translation, m);
 }
 
-inline auto XM_CALLCONV set_row(mat &m, u32 row, DirectX::FXMVECTOR v) noexcept -> void
+inline auto XM_CALLCONV set_row(mat &m, const u32 row, DirectX::FXMVECTOR v) noexcept -> void
 {
     m.r[row] = v;
 }
@@ -382,14 +383,14 @@ look_to_rh(DirectX::FXMVECTOR eye_position, DirectX::FXMVECTOR eye_direction, Di
 }
 
 // Right-handed projections to a depth range of [0, 1]. The engine uses reversed Z.
-[[nodiscard]] inline auto XM_CALLCONV perspective_fov_rh(f32 fov_y, f32 aspect_ratio, f32 near_z, f32 far_z) noexcept
-    -> mat
+[[nodiscard]] inline auto XM_CALLCONV
+perspective_fov_rh(const f32 fov_y, const f32 aspect_ratio, const f32 near_z, const f32 far_z) noexcept -> mat
 {
     return DirectX::XMMatrixPerspectiveFovRH(fov_y, aspect_ratio, near_z, far_z);
 }
 
-[[nodiscard]] inline auto XM_CALLCONV orthographic_rh(f32 view_width, f32 view_height, f32 near_z, f32 far_z) noexcept
-    -> mat
+[[nodiscard]] inline auto XM_CALLCONV
+orthographic_rh(const f32 view_width, const f32 view_height, const f32 near_z, const f32 far_z) noexcept -> mat
 {
     return DirectX::XMMatrixOrthographicRH(view_width, view_height, near_z, far_z);
 }
@@ -454,7 +455,7 @@ struct Frustum
     return DirectX::XMScalarACos(value);
 }
 
-[[nodiscard]] inline auto near_equal(f32 a, f32 b, f32 epsilon) noexcept -> bool
+[[nodiscard]] inline auto near_equal(const f32 a, const f32 b, const f32 epsilon) noexcept -> bool
 {
     return DirectX::XMScalarNearEqual(a, b, epsilon);
 }

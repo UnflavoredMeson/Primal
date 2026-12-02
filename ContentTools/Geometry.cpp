@@ -91,7 +91,7 @@ void calculate_mikk_tspace(mesh &m)
     genTangSpaceDefault(&mikk_context);
 }
 
-void calculate_tangents(mesh &m)
+auto calculate_tangents(mesh &m) -> void
 {
     // Don't use any imported tangents
     m.tangents.clear();
@@ -133,10 +133,8 @@ void calculate_tangents(mesh &m)
         }
 
         const f32 inv_det{1.f / det};
-        const math::vec t{math::scale(
-            math::subtract(math::scale(dp1, duv2.y), math::scale(dp2, duv1.y)), inv_det)};
-        const math::vec b{math::scale(
-            math::subtract(math::scale(dp2, duv1.x), math::scale(dp1, duv2.x)), inv_det)};
+        const math::vec t{math::scale(math::subtract(math::scale(dp1, duv2.y), math::scale(dp2, duv1.y)), inv_det)};
+        const math::vec b{math::scale(math::subtract(math::scale(dp2, duv1.x), math::scale(dp1, duv2.x)), inv_det)};
 
         tangents[i0] = math::add(tangents[i0], t);
         tangents[i1] = math::add(tangents[i1], t);
@@ -164,7 +162,7 @@ void calculate_tangents(mesh &m)
     }
 }
 
-void recalculate_normals(mesh &m)
+auto recalculate_normals(mesh &m) -> void
 {
     const u32 num_indices{static_cast<u32>(m.raw_indices.size())};
     m.normals.resize(num_indices);
@@ -189,7 +187,7 @@ void recalculate_normals(mesh &m)
     }
 }
 
-void process_normals(mesh &m, f32 smoothing_angle)
+auto process_normals(mesh &m, const f32 smoothing_angle) -> void
 {
     const f32 cos_alpha{math::cos(math::pi - smoothing_angle * math::pi / 180.f)};
     const bool is_hard_edge{math::near_equal(smoothing_angle, 180.f, math::epsilon)};
@@ -249,7 +247,7 @@ void process_normals(mesh &m, f32 smoothing_angle)
     }
 }
 
-void process_uvs(mesh &m)
+auto process_uvs(mesh &m) -> void
 {
     utl::vector<vertex> old_vertices;
     old_vertices.swap(m.vertices);
@@ -280,8 +278,7 @@ void process_uvs(mesh &m)
             for (u32 k{j + 1}; k < num_refs; ++k)
             {
                 math::v2 &uv1{m.uv_sets[0][refs[k]]};
-                if (math::near_equal(v.uv.x, uv1.x, math::epsilon) &&
-                    math::near_equal(v.uv.y, uv1.y, math::epsilon))
+                if (math::near_equal(v.uv.x, uv1.x, math::epsilon) && math::near_equal(v.uv.y, uv1.y, math::epsilon))
                 {
                     m.indices[refs[k]] = m.indices[refs[j]];
                     refs.erase(refs.begin() + k);
@@ -293,7 +290,7 @@ void process_uvs(mesh &m)
     }
 }
 
-void process_tangents(mesh &m)
+auto process_tangents(mesh &m) -> void
 {
     if (m.tangents.size() != m.raw_indices.size())
     {

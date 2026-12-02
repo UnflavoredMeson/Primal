@@ -5,6 +5,8 @@
 #include "Geometry.h"
 #include "Utilities/MathSimd.h"
 
+#include <utility>
+
 namespace primal::tools
 {
 namespace
@@ -12,12 +14,12 @@ namespace
 
 using primitive_mesh_creator = void (*)(scene &, const primitive_init_info &info);
 
-void create_plane(scene &scene, const primitive_init_info &info);
-void create_cube(scene &scene, const primitive_init_info &info);
-void create_uv_sphere(scene &scene, const primitive_init_info &info);
-void create_ico_sphere(scene &scene, const primitive_init_info &info);
-void create_cylinder(scene &scene, const primitive_init_info &info);
-void create_capsule(scene &scene, const primitive_init_info &info);
+auto create_plane(scene &scene, const primitive_init_info &info) -> void;
+auto create_cube(scene &scene, const primitive_init_info &info) -> void;
+auto create_uv_sphere(scene &scene, const primitive_init_info &info) -> void;
+auto create_ico_sphere(scene &scene, const primitive_init_info &info) -> void;
+auto create_cylinder(scene &scene, const primitive_init_info &info) -> void;
+auto create_capsule(scene &scene, const primitive_init_info &info) -> void;
 
 primitive_mesh_creator creators[]{
     create_plane,
@@ -28,26 +30,23 @@ primitive_mesh_creator creators[]{
     create_capsule,
 };
 
-static_assert(_countof(creators) == primitive_mesh_type::count);
+static_assert(_countof(creators) == std::to_underlying(primitive_mesh_type::count));
 
-struct axis
+enum class Axis : u32
 {
-    enum : u32
-    {
-        x = 0,
-        y = 1,
-        z = 2
-    };
+    x = 0,
+    y = 1,
+    z = 2
 };
 
-mesh create_plane(
+auto create_plane(
     const primitive_init_info &info,
-    u32 horizontal_index = axis::x,
-    u32 vertical_index = axis::z,
-    bool flip_winding = false,
-    math::v3 offset = {-0.5f, 0.f, -0.5f},
-    math::v2 u_range = {0.f, 1.f},
-    math::v2 v_range = {0.f, 1.f})
+    const u32 horizontal_index = std::to_underlying(Axis::x),
+    const u32 vertical_index = std::to_underlying(Axis::z),
+    const bool flip_winding = false,
+    const math::v3 offset = {-0.5f, 0.f, -0.5f},
+    const math::v2 u_range = {0.f, 1.f},
+    const math::v2 v_range = {0.f, 1.f}) -> mesh
 {
     assert(horizontal_index < 3 && vertical_index < 3);
     assert(horizontal_index != vertical_index);
@@ -112,7 +111,7 @@ mesh create_plane(
     return m;
 }
 
-constexpr math::v3 get_face_vertex(u32 face, f32 x, f32 y)
+constexpr auto get_face_vertex(const u32 face, const f32 x, const f32 y) -> math::v3
 {
     math::v3 face_vertex[6] = {
         {-1.f, -y, x},  // X- Right
@@ -126,10 +125,14 @@ constexpr math::v3 get_face_vertex(u32 face, f32 x, f32 y)
     return face_vertex[face];
 }
 
-mesh create_cube(const primitive_init_info &info)
+auto create_cube(const primitive_init_info &info) -> mesh
 {
     const u32 *const segments{&info.segments[0]};
-    constexpr math::u32v2 axes[3]{{axis::z, axis::y}, {axis::x, axis::z}, {axis::x, axis::y}};
+    constexpr math::u32v2 axes[3]{
+        {std::to_underlying(Axis::z), std::to_underlying(Axis::y)},
+        {std::to_underlying(Axis::x), std::to_underlying(Axis::z)},
+        {std::to_underlying(Axis::x), std::to_underlying(Axis::y)},
+    };
     constexpr f32 u_range[6]{0.f, 0.5f, 0.25f, 0.25f, 0.25f, 0.75f};
     constexpr f32 v_range[6]{0.375f, 0.375f, 0.125f, 0.625f, 0.375f, 0.375f};
     mesh m{};
@@ -199,10 +202,10 @@ mesh create_cube(const primitive_init_info &info)
     return m;
 }
 
-mesh create_uv_sphere(const primitive_init_info &info)
+auto create_uv_sphere(const primitive_init_info &info) -> mesh
 {
-    const u32 phi_count{math::clamp(info.segments[axis::x], 3u, 64u)};
-    const u32 theta_count{math::clamp(info.segments[axis::y], 2u, 64u)};
+    const u32 phi_count{math::clamp(info.segments[std::to_underlying(Axis::x)], 3u, 64u)};
+    const u32 theta_count{math::clamp(info.segments[std::to_underlying(Axis::y)], 2u, 64u)};
     const f32 theta_step{math::pi / theta_count};
     const f32 phi_step{math::two_pi / phi_count};
     const u32 num_indices{2 * 3 * phi_count + 2 * 3 * phi_count * (theta_count - 2)};
@@ -327,7 +330,7 @@ mesh create_uv_sphere(const primitive_init_info &info)
     return m;
 }
 
-void create_plane(scene &scene, const primitive_init_info &info)
+auto create_plane(scene &scene, const primitive_init_info &info) -> void
 {
     lod_group lod{};
     lod.name = "plane";
@@ -335,7 +338,7 @@ void create_plane(scene &scene, const primitive_init_info &info)
     scene.lod_groups.emplace_back(lod);
 }
 
-void create_cube(scene &scene, const primitive_init_info &info)
+auto create_cube(scene &scene, const primitive_init_info &info) -> void
 {
     mesh cube{};
     cube.name = "cube";
@@ -347,7 +350,7 @@ void create_cube(scene &scene, const primitive_init_info &info)
     scene.lod_groups.emplace_back(lod);
 }
 
-void create_uv_sphere(scene &scene, const primitive_init_info &info)
+auto create_uv_sphere(scene &scene, const primitive_init_info &info) -> void
 {
     lod_group lod{};
     lod.name = "uv_sphere";
@@ -355,15 +358,15 @@ void create_uv_sphere(scene &scene, const primitive_init_info &info)
     scene.lod_groups.emplace_back(lod);
 }
 
-void create_ico_sphere(scene &, const primitive_init_info &)
+auto create_ico_sphere(scene &, const primitive_init_info &) -> void
 {
 }
 
-void create_cylinder(scene &, const primitive_init_info &)
+auto create_cylinder(scene &, const primitive_init_info &) -> void
 {
 }
 
-void create_capsule(scene &, const primitive_init_info &)
+auto create_capsule(scene &, const primitive_init_info &) -> void
 {
 }
 
@@ -374,7 +377,7 @@ EDITOR_INTERFACE void CreatePrimitiveMesh(scene_data *data, primitive_init_info 
     assert(data && info);
     assert(info->type < primitive_mesh_type::count);
     scene scene{};
-    creators[info->type](scene, *info);
+    creators[std::to_underlying(info->type)](scene, *info);
 
     progression progression{};
     process_scene(scene, data->settings, &progression);

@@ -1,6 +1,7 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Transform.h"
+
 #include "Utilities/MathSimd.h"
 
 #include <utility>
@@ -33,7 +34,7 @@ utl::vector<u8> has_transform;
 utl::vector<u8> changes_from_previous_frame;
 u8 read_write_flag;
 
-void calculate_transform_matrices(id::id_type index)
+auto calculate_transform_matrices(const id::id_type index) -> void
 {
     assert(rotations.size() > index);
     assert(positions.size() > index);
@@ -54,7 +55,7 @@ void calculate_transform_matrices(id::id_type index)
     has_transform[index] = 1;
 }
 
-void calculate_local_frame(const math::v4 &rotation, LocalFrame &result)
+auto calculate_local_frame(const math::v4 &rotation, LocalFrame &result) -> void
 {
     const LocalFrame frame{};
 
@@ -68,34 +69,34 @@ void calculate_local_frame(const math::v4 &rotation, LocalFrame &result)
     math::store(result.front, front);
 }
 
-void set_rotation(TransformId id, const math::v4 &rotation_quaternion)
+auto set_rotation(const TransformId id, const math::v4 &rotation_quaternion) -> void
 {
     const u32 index{id::index(id)};
     rotations[index] = rotation_quaternion;
     calculate_local_frame(rotation_quaternion, local_frames[index]);
     has_transform[index] = 0;
-    changes_from_previous_frame[index] |= ComponentFlags::rotation;
+    changes_from_previous_frame[index] |= std::to_underlying(ComponentFlag::rotation);
 }
 
-void set_position(TransformId id, const math::v3 &position)
+auto set_position(const TransformId id, const math::v3 &position) -> void
 {
     const u32 index{id::index(id)};
     positions[index] = position;
     has_transform[index] = 0;
-    changes_from_previous_frame[index] |= ComponentFlags::position;
+    changes_from_previous_frame[index] |= std::to_underlying(ComponentFlag::position);
 }
 
-void set_scale(TransformId id, const math::v3 &scale)
+auto set_scale(const TransformId id, const math::v3 &scale) -> void
 {
     const u32 index{id::index(id)};
     scales[index] = scale;
     has_transform[index] = 0;
-    changes_from_previous_frame[index] |= ComponentFlags::scale;
+    changes_from_previous_frame[index] |= std::to_underlying(ComponentFlag::scale);
 }
 
 }
 
-auto create(InitInfo info, game_entity::Entity entity) -> Component
+auto create(const InitInfo info, const game_entity::Entity entity) -> Component
 {
     assert(entity.is_valid());
     const id::id_type entity_index{id::index(entity.get_id())};
@@ -110,7 +111,7 @@ auto create(InitInfo info, game_entity::Entity entity) -> Component
         positions[entity_index] = position;
         scales[entity_index] = scale;
         has_transform[entity_index] = 0;
-        changes_from_previous_frame[entity_index] = static_cast<u8>(std::to_underlying(ComponentFlags::all));
+        changes_from_previous_frame[entity_index] = static_cast<u8>(std::to_underlying(ComponentFlag::all));
     }
     else
     {
@@ -123,7 +124,7 @@ auto create(InitInfo info, game_entity::Entity entity) -> Component
         positions.emplace_back(position);
         scales.emplace_back(scale);
         has_transform.emplace_back(static_cast<u8>(0));
-        changes_from_previous_frame.emplace_back(static_cast<u8>(std::to_underlying(ComponentFlags::all)));
+        changes_from_previous_frame.emplace_back(static_cast<u8>(std::to_underlying(ComponentFlag::all)));
     }
 
     // NOTE: each entity has a transform component. Therefor, id's for transform components
@@ -131,12 +132,12 @@ auto create(InitInfo info, game_entity::Entity entity) -> Component
     return Component{TransformId{entity.get_id()}};
 }
 
-void remove([[maybe_unused]] Component c)
+auto remove([[maybe_unused]] const Component c) -> void
 {
     assert(c.is_valid());
 }
 
-void get_transform_matrices(const game_entity::EntityId id, math::m4x4 &world, math::m4x4 &inverse_world)
+auto get_transform_matrices(const game_entity::EntityId id, math::m4x4 &world, math::m4x4 &inverse_world) -> void
 {
     assert(game_entity::Entity{id}.is_valid());
 
@@ -150,7 +151,7 @@ void get_transform_matrices(const game_entity::EntityId id, math::m4x4 &world, m
     inverse_world = inv_world[entity_index];
 }
 
-void get_updated_components_flags(const game_entity::EntityId *const ids, u32 count, u8 *const flags)
+auto get_updated_components_flags(const game_entity::EntityId *const ids, const u32 count, u8 *const flags) -> void
 {
     assert(ids && count && flags);
     read_write_flag = 1;
@@ -162,7 +163,7 @@ void get_updated_components_flags(const game_entity::EntityId *const ids, u32 co
     }
 }
 
-void update(const ComponentCache *const cache, u32 count)
+auto update(const ComponentCache *const cache, const u32 count) -> void
 {
     assert(cache && count);
 
@@ -180,17 +181,17 @@ void update(const ComponentCache *const cache, u32 count)
         const ComponentCache &c{cache[i]};
         assert(Component{c.id}.is_valid());
 
-        if (c.flags & ComponentFlags::rotation)
+        if (c.flags & std::to_underlying(ComponentFlag::rotation))
         {
             set_rotation(c.id, c.rotation);
         }
 
-        if (c.flags & ComponentFlags::position)
+        if (c.flags & std::to_underlying(ComponentFlag::position))
         {
             set_position(c.id, c.position);
         }
 
-        if (c.flags & ComponentFlags::scale)
+        if (c.flags & std::to_underlying(ComponentFlag::scale))
         {
             set_scale(c.id, c.scale);
         }
@@ -239,7 +240,7 @@ auto Component::local_frame() const -> math::m3x3
     return local_frames[id::index(_id)].matrix();
 }
 
-auto Component::calculate_local_position(math::v3 delta) const -> math::v3
+auto Component::calculate_local_position(const math::v3 delta) const -> math::v3
 {
     assert(is_valid());
     const id::id_type index{id::index(_id)};
@@ -250,13 +251,13 @@ auto Component::calculate_local_position(math::v3 delta) const -> math::v3
     return math::to_v3(math::add(world_position, local_position));
 }
 
-auto Component::calculate_absolute_rotation(math::v3 rotation) const -> math::v4
+auto Component::calculate_absolute_rotation(const math::v3 rotation) const -> math::v4
 {
     assert(is_valid());
     return math::to_v4(math::quat_from_euler(math::load(rotation)));
 }
 
-auto Component::calculate_local_rotation(math::v3 delta) const -> math::v4
+auto Component::calculate_local_rotation(const math::v3 delta) const -> math::v4
 {
     assert(is_valid());
     const id::id_type index{id::index(_id)};
@@ -266,7 +267,7 @@ auto Component::calculate_local_rotation(math::v3 delta) const -> math::v4
     return math::to_v4(math::quat_mul(d, q));
 }
 
-auto Component::calculate_world_rotation(math::v3 delta) const -> math::v4
+auto Component::calculate_world_rotation(const math::v3 delta) const -> math::v4
 {
     assert(is_valid());
     math::v3 axis{1.f, 0.f, 0.f};

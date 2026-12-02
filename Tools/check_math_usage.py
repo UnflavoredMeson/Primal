@@ -25,10 +25,11 @@ EXCLUDED_DIRECTORIES = {
     "vendor",
 }
 
-DIRECTXMATH_NAMES = re.compile(r"\b(?!XML\b)XM(?:[A-Z]|_[A-Z])\w*|\bDirectXMath\w*\.h\b")
+DIRECTXMATH_NAMES = re.compile(r"\b(?:[FCGH]XM(?:VECTOR|MATRIX)|XM(?:[A-Z]|_[A-Z])\w*|DirectXMath\w*\.h)\b")
 DIRECTX_NAMESPACE = re.compile(r"\bDirectX\s*::|\busing\s+namespace\s+DirectX\b")
 DIRECTXTEX_INCLUDE = re.compile(r'#\s*include\s*[<"]DirectXTex\.h[>"]')
 MATH_LIBRARY_HEADER = re.compile(r"^Engine/Utilities/Math[^/]*\.h$")
+INTERNAL_MATH_INCLUDE = re.compile(r'#\s*include\s*[<"][^">]*MathSimd\.h[>"]')
 
 
 def find_math_usages(source_path: str, source: str) -> list[tuple[int, str]]:
@@ -37,6 +38,7 @@ def find_math_usages(source_path: str, source: str) -> list[tuple[int, str]]:
         return []
 
     directxtex = any(DIRECTXTEX_INCLUDE.search(line) for line in source.splitlines())
+    game_facing = path.startswith(("Engine/EngineAPI/", "EngineTest/"))
     findings = []
     for number, line in enumerate(source.splitlines(), 1):
         match = DIRECTXMATH_NAMES.search(line)
@@ -44,6 +46,8 @@ def find_math_usages(source_path: str, source: str) -> list[tuple[int, str]]:
             match = DIRECTX_NAMESPACE.search(line)
         if match:
             findings.append((number, match.group(0)))
+        elif game_facing and INTERNAL_MATH_INCLUDE.search(line):
+            findings.append((number, "MathSimd.h include in game-facing source"))
     return findings
 
 
@@ -81,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     for source_path, line, name in findings:
-        print(f"{source_path}:{line}: DirectXMath use outside Engine/Utilities/Math*.h: {name}")
+        print(f"{source_path}:{line}: math boundary violation: {name}")
     if findings:
         print(f"\n{len(findings)} DirectXMath use(s) found; use the primal::math abstraction instead.")
         return 1

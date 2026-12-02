@@ -101,9 +101,10 @@ class EntityScript : public game_entity::Entity
         set_scale(this, scale);
     }
 
-    PRIMAL_API static void set_rotation(const game_entity::Entity *const entity, math::v4 rotation_quaternion);
-    PRIMAL_API static void set_position(const game_entity::Entity *const entity, math::v3 position);
-    PRIMAL_API static void set_scale(const game_entity::Entity *const entity, math::v3 scale);
+    PRIMAL_API static auto set_rotation(const game_entity::Entity *const entity, const math::v4 rotation_quaternion)
+        -> void;
+    PRIMAL_API static auto set_position(const game_entity::Entity *const entity, const math::v3 position) -> void;
+    PRIMAL_API static auto set_scale(const game_entity::Entity *const entity, const math::v3 scale) -> void;
 };
 
 namespace detail
