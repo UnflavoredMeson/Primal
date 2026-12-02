@@ -454,6 +454,11 @@ struct Frustum
     return DirectX::XMScalarACos(value);
 }
 
+[[nodiscard]] inline auto near_equal(f32 a, f32 b, f32 epsilon) noexcept -> bool
+{
+    return DirectX::XMScalarNearEqual(a, b, epsilon);
+}
+
 // IEEE half floats (RGBA16F pixels).
 [[nodiscard]] inline auto half_to_float(const u16 value) noexcept -> f32
 {

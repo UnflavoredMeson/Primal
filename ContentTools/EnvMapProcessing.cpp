@@ -2,6 +2,8 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "ToolsCommon.h"
 
+#include "Utilities/MathSimd.h"
+
 #include <DirectXTex.h>
 #include <dxgi1_6.h>
 
@@ -48,10 +50,9 @@ math::v3 get_sample_direction_equirectangular(u32 face, f32 u, f32 v)
         {-1.f, -u, -v}, // Z- Back
     };
 
-    XMVECTOR dir{XMLoadFloat3(&directions[face])};
-    dir = XMVector3Normalize(dir);
+    const math::vec dir{math::normalize3(math::load(directions[face]))};
     math::v3 normalized_dir;
-    XMStoreFloat3(&normalized_dir, dir);
+    math::store(normalized_dir, dir);
 
     return normalized_dir;
 }
@@ -59,7 +60,7 @@ math::v3 get_sample_direction_equirectangular(u32 face, f32 u, f32 v)
 math::v2 direction_to_equirectangular(const math::v3 &dir)
 {
     const f32 phi{atan2f(dir.y, dir.x)};
-    const f32 theta{XMScalarACos(dir.z)};
+    const f32 theta{math::acos(dir.z)};
     const f32 s{phi * math::inv_two_pi + 0.5f};
     const f32 t{theta * math::inv_pi};
 

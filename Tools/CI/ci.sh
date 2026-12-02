@@ -33,8 +33,10 @@ checks() {
 
     python3 Tools/check_include_cycles.py
     python3 Tools/check_log_usage.py
+    python3 Tools/check_math_usage.py
     python3 Tools/test_check_include_cycles.py
     python3 Tools/test_check_log_usage.py
+    python3 Tools/test_check_math_usage.py
 }
 
 build() {

@@ -3,13 +3,13 @@
 #include "PrimitiveMesh.h"
 
 #include "Geometry.h"
+#include "Utilities/MathSimd.h"
 
 namespace primal::tools
 {
 namespace
 {
 
-using namespace DirectX;
 using primitive_mesh_creator = void (*)(scene &, const primitive_init_info &info);
 
 void create_plane(scene &scene, const primitive_init_info &info);
@@ -223,9 +223,9 @@ mesh create_uv_sphere(const primitive_init_info &info)
         {
             const f32 phi{i * phi_step};
             m.positions[c++] = {
-                info.size.x * XMScalarSin(theta) * XMScalarCos(phi),
-                info.size.y * XMScalarCos(theta),
-                -info.size.z * XMScalarSin(theta) * XMScalarSin(phi)};
+                info.size.x * math::sin(theta) * math::cos(phi),
+                info.size.y * math::cos(theta),
+                -info.size.z * math::sin(theta) * math::sin(phi)};
         }
     }
 

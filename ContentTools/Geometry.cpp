@@ -4,14 +4,14 @@
 
 #include "MikkTSpace/mikktspace.h"
 #include "Utilities/IOStream.h"
+#include "Utilities/MathSimd.h"
+
+#include <cmath>
 
 namespace primal::tools
 {
 namespace
 {
-
-// using namespace math;
-using namespace DirectX;
 
 s32 mikk_get_num_faces(const SMikkTSpaceContext *context)
 {
@@ -97,13 +97,13 @@ void calculate_tangents(mesh &m)
     m.tangents.clear();
 
     const u32 num_indices{static_cast<u32>(m.raw_indices.size())};
-    utl::vector<XMVECTOR> tangents(num_indices, XMVectorZero());
-    utl::vector<XMVECTOR> bitangents(num_indices, XMVectorZero());
-    utl::vector<XMVECTOR> positions(num_indices);
+    utl::vector<math::vec> tangents(num_indices, math::vec_zero());
+    utl::vector<math::vec> bitangents(num_indices, math::vec_zero());
+    utl::vector<math::vec> positions(num_indices);
 
     for (u32 i{0}; i < num_indices; ++i)
     {
-        positions[i] = XMLoadFloat3(&m.vertices[m.indices[i]].position);
+        positions[i] = math::load(m.vertices[m.indices[i]].position);
     }
 
     for (u32 i{0}; i < num_indices; i += 3)
@@ -112,9 +112,9 @@ void calculate_tangents(mesh &m)
         const u32 i1{i + 1};
         const u32 i2{i + 2};
 
-        const XMVECTOR &p0{positions[i0]};
-        const XMVECTOR &p1{positions[i1]};
-        const XMVECTOR &p2{positions[i2]};
+        const math::vec &p0{positions[i0]};
+        const math::vec &p1{positions[i1]};
+        const math::vec &p2{positions[i2]};
 
         const math::v2 &uv0{m.vertices[m.indices[i0]].uv};
         const math::v2 &uv1{m.vertices[m.indices[i1]].uv};
@@ -123,38 +123,40 @@ void calculate_tangents(mesh &m)
         const math::v2 duv1{uv1.x - uv0.x, uv1.y - uv0.y};
         const math::v2 duv2{uv2.x - uv0.x, uv2.y - uv0.y};
 
-        const XMVECTOR dp1{p1 - p0};
-        const XMVECTOR dp2{p2 - p0};
+        const math::vec dp1{math::subtract(p1, p0)};
+        const math::vec dp2{math::subtract(p2, p0)};
 
         f32 det{duv1.x * duv2.y - duv1.y * duv2.x};
-        if (abs(det) < math::epsilon)
+        if (std::abs(det) < math::epsilon)
         {
             det = math::epsilon;
         }
 
         const f32 inv_det{1.f / det};
-        const XMVECTOR t{(dp1 * duv2.y - dp2 * duv1.y) * inv_det};
-        const XMVECTOR b{(dp2 * duv1.x - dp1 * duv2.x) * inv_det};
+        const math::vec t{math::scale(
+            math::subtract(math::scale(dp1, duv2.y), math::scale(dp2, duv1.y)), inv_det)};
+        const math::vec b{math::scale(
+            math::subtract(math::scale(dp2, duv1.x), math::scale(dp1, duv2.x)), inv_det)};
 
-        tangents[i0] += t;
-        tangents[i1] += t;
-        tangents[i2] += t;
-        bitangents[i0] += b;
-        bitangents[i1] += b;
-        bitangents[i2] += b;
+        tangents[i0] = math::add(tangents[i0], t);
+        tangents[i1] = math::add(tangents[i1], t);
+        tangents[i2] = math::add(tangents[i2], t);
+        bitangents[i0] = math::add(bitangents[i0], b);
+        bitangents[i1] = math::add(bitangents[i1], b);
+        bitangents[i2] = math::add(bitangents[i2], b);
     }
 
     // Orthonormalize and calculate handedness
     for (u32 i{0}; i < num_indices; ++i)
     {
-        const XMVECTOR &t{tangents[i]};
-        const XMVECTOR &b{bitangents[i]};
-        const XMVECTOR &n{XMLoadFloat3(&m.vertices[m.indices[i]].normal)};
+        const math::vec &t{tangents[i]};
+        const math::vec &b{bitangents[i]};
+        const math::vec n{math::load(m.vertices[m.indices[i]].normal)};
 
         math::v3 tangent;
-        XMStoreFloat3(&tangent, XMVector3Normalize(t - n * XMVector3Dot(n, t)));
-        f32 handedness;
-        XMStoreFloat(&handedness, XMVector3Dot(XMVector3Cross(t, b), n));
+        const math::vec projected_tangent{math::scale(n, math::get_x(math::dot3(n, t)))};
+        math::store(tangent, math::normalize3(math::subtract(t, projected_tangent)));
+        f32 handedness{math::get_x(math::dot3(math::cross3(t, b), n))};
 
         handedness = handedness > 0.f ? 1.f : -1.f;
 
@@ -173,15 +175,15 @@ void recalculate_normals(mesh &m)
         const u32 i1{m.raw_indices[++i]};
         const u32 i2{m.raw_indices[++i]};
 
-        XMVECTOR v0{XMLoadFloat3(&m.positions[i0])};
-        XMVECTOR v1{XMLoadFloat3(&m.positions[i1])};
-        XMVECTOR v2{XMLoadFloat3(&m.positions[i2])};
+        const math::vec v0{math::load(m.positions[i0])};
+        const math::vec v1{math::load(m.positions[i1])};
+        const math::vec v2{math::load(m.positions[i2])};
 
-        XMVECTOR e0{v1 - v0};
-        XMVECTOR e1{v2 - v0};
-        XMVECTOR n{XMVector3Normalize(XMVector3Cross(e0, e1))};
+        const math::vec e0{math::subtract(v1, v0)};
+        const math::vec e1{math::subtract(v2, v0)};
+        const math::vec n{math::normalize3(math::cross3(e0, e1))};
 
-        XMStoreFloat3(&m.normals[i], n);
+        math::store(m.normals[i], n);
         m.normals[i - 1] = m.normals[i];
         m.normals[i - 2] = m.normals[i];
     }
@@ -189,9 +191,9 @@ void recalculate_normals(mesh &m)
 
 void process_normals(mesh &m, f32 smoothing_angle)
 {
-    const f32 cos_alpha{XMScalarCos(math::pi - smoothing_angle * math::pi / 180.f)};
-    const bool is_hard_edge{XMScalarNearEqual(smoothing_angle, 180.f, math::epsilon)};
-    const bool is_soft_edge{XMScalarNearEqual(smoothing_angle, 0.f, math::epsilon)};
+    const f32 cos_alpha{math::cos(math::pi - smoothing_angle * math::pi / 180.f)};
+    const bool is_hard_edge{math::near_equal(smoothing_angle, 180.f, math::epsilon)};
+    const bool is_soft_edge{math::near_equal(smoothing_angle, 0.f, math::epsilon)};
     const u32 num_indices{static_cast<u32>(m.raw_indices.size())};
     const u32 num_vertices{static_cast<u32>(m.positions.size())};
     assert(num_indices && num_vertices);
@@ -214,26 +216,26 @@ void process_normals(mesh &m, f32 smoothing_angle)
             vertex &v{m.vertices.emplace_back()};
             v.position = m.positions[m.raw_indices[refs[j]]];
 
-            XMVECTOR n1{XMLoadFloat3(&m.normals[refs[j]])};
+            math::vec n1{math::load(m.normals[refs[j]])};
             if (!is_hard_edge)
             {
                 for (u32 k{j + 1}; k < num_refs; ++k)
                 {
                     // this value represents the cosine of the angle between normals.
                     f32 cos_theta{0.f};
-                    XMVECTOR n2{XMLoadFloat3(&m.normals[refs[k]])};
+                    const math::vec n2{math::load(m.normals[refs[k]])};
                     if (!is_soft_edge)
                     {
                         // NOTE: we're accounting for the length of n1 in this calculation because
                         //       it can possibly change in this loop iteration. We assume unit length
                         //       for n2.
                         //       cos(angle) = dot(n1, n2) / (||n1||*||n2||)
-                        XMStoreFloat(&cos_theta, XMVector3Dot(n1, n2) * XMVector3ReciprocalLength(n1));
+                        cos_theta = math::get_x(math::dot3(n1, n2)) * math::get_x(math::reciprocal_length3(n1));
                     }
 
                     if (is_soft_edge || cos_theta >= cos_alpha)
                     {
-                        n1 += n2;
+                        n1 = math::add(n1, n2);
 
                         m.indices[refs[k]] = m.indices[refs[j]];
                         refs.erase(refs.begin() + k);
@@ -242,7 +244,7 @@ void process_normals(mesh &m, f32 smoothing_angle)
                     }
                 }
             }
-            XMStoreFloat3(&v.normal, XMVector3Normalize(n1));
+            math::store(v.normal, math::normalize3(n1));
         }
     }
 }
@@ -278,7 +280,8 @@ void process_uvs(mesh &m)
             for (u32 k{j + 1}; k < num_refs; ++k)
             {
                 math::v2 &uv1{m.uv_sets[0][refs[k]]};
-                if (XMScalarNearEqual(v.uv.x, uv1.x, math::epsilon) && XMScalarNearEqual(v.uv.y, uv1.y, math::epsilon))
+                if (math::near_equal(v.uv.x, uv1.x, math::epsilon) &&
+                    math::near_equal(v.uv.y, uv1.y, math::epsilon))
                 {
                     m.indices[refs[k]] = m.indices[refs[j]];
                     refs.erase(refs.begin() + k);
@@ -325,12 +328,12 @@ void process_tangents(mesh &m)
             m.indices[refs[j]] = static_cast<u32>(m.vertices.size());
             m.vertices.emplace_back(v);
 
-            XMVECTOR xm_tj{XMLoadFloat4(&tj)};
-            XMVECTOR xm_epsilon{XMVectorReplicate(math::epsilon)};
+            const math::vec xm_tj{math::load(tj)};
+            const math::vec xm_epsilon{math::vec_replicate(math::epsilon)};
             for (u32 k{j + 1}; k < num_refs; ++k)
             {
-                XMVECTOR xm_tangent{XMLoadFloat4(&m.tangents[refs[k]])};
-                if (XMVector4NearEqual(xm_tj, xm_tangent, xm_epsilon))
+                const math::vec xm_tangent{math::load(m.tangents[refs[k]])};
+                if (math::near_equal4(xm_tj, xm_tangent, xm_epsilon))
                 {
                     m.indices[refs[k]] = m.indices[refs[j]];
                     refs.erase(refs.begin() + k);

@@ -217,7 +217,6 @@ EDITOR_INTERFACE void GetRotation(id::id_type *ids, f32 *x, f32 *y, f32 *z, u32 
 {
     assert(ids && count);
     std::lock_guard lock{mutex};
-    using namespace DirectX;
 
     for (u32 i{0}; i < count; ++i)
     {
