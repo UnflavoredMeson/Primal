@@ -88,15 +88,15 @@ class EntityScript : public game_entity::Entity
     {
     }
 
-    void set_rotation(math::v4 rotation_quaternion) const
+    auto set_rotation(const math::v4 rotation_quaternion) const -> void
     {
         set_rotation(this, rotation_quaternion);
     }
-    void set_position(math::v3 position) const
+    auto set_position(const math::v3 position) const -> void
     {
         set_position(this, position);
     }
-    void set_scale(math::v3 scale) const
+    auto set_scale(const math::v3 scale) const -> void
     {
         set_scale(this, scale);
     }

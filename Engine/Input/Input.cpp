@@ -2,6 +2,8 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Input.h"
 
+#include <utility>
+
 namespace primal::input
 {
 namespace
@@ -19,34 +21,34 @@ std::unordered_map<u64, InputBinding> input_bindings;
 std::unordered_map<u64, u64> source_binding_map;
 utl::vector<detail::InputSystemBase *> input_callbacks;
 
-constexpr auto get_key(InputSource::Type type, u32 code) -> u64
+constexpr auto get_key(const InputSource::Type type, const InputCode code) -> u64
 {
-    return (static_cast<u64>(type) << 32) | static_cast<u64>(code);
+    return (static_cast<u64>(std::to_underlying(type)) << 32) | static_cast<u64>(std::to_underlying(code));
 }
 
 }
 
-void bind(InputSource source)
+auto bind(const InputSource source) -> void
 {
     assert(source.source_type < InputSource::count);
     const u64 key{get_key(source.source_type, source.code)};
-    unbind(source.source_type, static_cast<InputCode::Code>(source.code));
+    unbind(source.source_type, source.code);
 
     input_bindings[source.binding].sources.emplace_back(source);
     source_binding_map[key] = source.binding;
 }
 
-void unbind(InputSource::Type type, InputCode::Code code)
+auto unbind(const InputSource::Type type, const InputCode code) -> void
 {
     assert(type < InputSource::count);
     const u64 key{get_key(type, code)};
-    if (!source_binding_map.count(key))
+    if (!source_binding_map.contains(key))
     {
         return;
     }
 
     const u64 binding_key{source_binding_map[key]};
-    assert(input_bindings.count(binding_key));
+    assert(input_bindings.contains(binding_key));
     InputBinding &binding{input_bindings[binding_key]};
     utl::vector<InputSource> &sources{binding.sources};
     for (u32 i{0}; i < sources.size(); ++i)
@@ -62,14 +64,14 @@ void unbind(InputSource::Type type, InputCode::Code code)
 
     if (sources.empty())
     {
-        assert(!source_binding_map.count(key));
+        assert(!source_binding_map.contains(key));
         input_bindings.erase(binding_key);
     }
 }
 
-void unbind(u64 binding)
+auto unbind(const u64 binding) -> void
 {
-    if (!input_bindings.count(binding))
+    if (!input_bindings.contains(binding))
     {
         return;
     }
@@ -79,14 +81,14 @@ void unbind(u64 binding)
     {
         assert(source.binding == binding);
         const u64 key{get_key(source.source_type, source.code)};
-        assert(source_binding_map.count(key) && source_binding_map[key] == binding);
+        assert(source_binding_map.contains(key) && source_binding_map[key] == binding);
         source_binding_map.erase(key);
     }
 
     input_bindings.erase(binding);
 }
 
-void set(InputSource::Type type, InputCode::Code code, math::v3 value)
+auto set(const InputSource::Type type, const InputCode code, const math::v3 value) -> void
 {
     assert(type < InputSource::count);
     const u64 key{get_key(type, code)};
@@ -94,10 +96,10 @@ void set(InputSource::Type type, InputCode::Code code, math::v3 value)
     input.previous = input.current;
     input.current = value;
 
-    if (source_binding_map.count(key))
+    if (source_binding_map.contains(key))
     {
         const u64 binding_key{source_binding_map[key]};
-        assert(input_bindings.count(binding_key));
+        assert(input_bindings.contains(binding_key));
         InputBinding &binding{input_bindings[binding_key]};
         binding.is_dirty = true;
 
@@ -118,16 +120,16 @@ void set(InputSource::Type type, InputCode::Code code, math::v3 value)
     }
 }
 
-void get(InputSource::Type type, InputCode::Code code, InputValue &value)
+auto get(const InputSource::Type type, const InputCode code, InputValue &value) -> void
 {
     assert(type < InputSource::count);
     const u64 key{get_key(type, code)};
     value = input_values[key];
 }
 
-void get(u64 binding, InputValue &value)
+auto get(const u64 binding, InputValue &value) -> void
 {
-    if (!input_bindings.count(binding))
+    if (!input_bindings.contains(binding))
     {
         return;
     }
@@ -147,18 +149,20 @@ void get(u64 binding, InputValue &value)
     for (const auto &source : sources)
     {
         assert(source.binding == binding);
-        get(source.source_type, static_cast<InputCode::Code>(source.code), sub_value);
+        get(source.source_type, source.code, sub_value);
         assert(source.axis <= Axis::z);
         if (source.source_type == InputSource::mouse)
         {
-            const f32 current{(&sub_value.current.x)[source.source_axis]};
-            const f32 previous{(&sub_value.previous.x)[source.source_axis]};
-            (&result.current.x)[source.axis] += (current - previous) * source.multiplier;
+            const f32 current{(&sub_value.current.x)[std::to_underlying(source.source_axis)]};
+            const f32 previous{(&sub_value.previous.x)[std::to_underlying(source.source_axis)]};
+            (&result.current.x)[std::to_underlying(source.axis)] += (current - previous) * source.multiplier;
         }
         else
         {
-            (&result.previous.x)[source.axis] += (&sub_value.previous.x)[source.source_axis] * source.multiplier;
-            (&result.current.x)[source.axis] += (&sub_value.current.x)[source.source_axis] * source.multiplier;
+            (&result.previous.x)[std::to_underlying(source.axis)] +=
+                (&sub_value.previous.x)[std::to_underlying(source.source_axis)] * source.multiplier;
+            (&result.current.x)[std::to_underlying(source.axis)] +=
+                (&sub_value.current.x)[std::to_underlying(source.source_axis)] * source.multiplier;
         }
     }
 

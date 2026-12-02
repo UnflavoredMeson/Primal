@@ -12,15 +12,15 @@ REGISTER_SCRIPT(rotator_script);
 class rotator_script : public script::EntityScript
 {
   public:
-    constexpr explicit rotator_script(game_entity::Entity entity)
+    constexpr explicit rotator_script(const game_entity::Entity entity)
         : script::EntityScript{entity}
     {
     }
 
-    void begin_play() override
+    auto begin_play() -> void override
     {
     }
-    void update(f32 dt) override
+    auto update(const f32 dt) -> void override
     {
         _angle += 0.1f * dt * math::two_pi;
         if (_angle > math::two_pi)
@@ -43,15 +43,15 @@ REGISTER_SCRIPT(fan_script);
 class fan_script : public script::EntityScript
 {
   public:
-    constexpr explicit fan_script(game_entity::Entity entity)
+    constexpr explicit fan_script(const game_entity::Entity entity)
         : script::EntityScript{entity}
     {
     }
 
-    void begin_play() override
+    auto begin_play() -> void override
     {
     }
-    void update(f32 dt) override
+    auto update(const f32 dt) -> void override
     {
         _angle -= 1.f * dt * math::two_pi;
         if (_angle > math::two_pi)
@@ -74,15 +74,15 @@ REGISTER_SCRIPT(wibbly_wobbly_script);
 class wibbly_wobbly_script : public script::EntityScript
 {
   public:
-    constexpr explicit wibbly_wobbly_script(game_entity::Entity entity)
+    constexpr explicit wibbly_wobbly_script(const game_entity::Entity entity)
         : script::EntityScript{entity}
     {
     }
 
-    void begin_play() override
+    auto begin_play() -> void override
     {
     }
-    void update(f32 dt) override
+    auto update(const f32 dt) -> void override
     {
         _angle -= 0.01f * dt * math::two_pi;
         if (_angle > math::two_pi)
@@ -113,7 +113,7 @@ REGISTER_SCRIPT(camera_script);
 class camera_script : public script::EntityScript
 {
   public:
-    explicit camera_script(game_entity::Entity entity)
+    explicit camera_script(const game_entity::Entity entity)
         : script::EntityScript{entity}
     {
         _input_system.add_handler(input::InputSource::mouse, this, &camera_script::mouse_move);
@@ -131,10 +131,10 @@ class camera_script : public script::EntityScript
         _desired_spherical = _spherical = DirectX::XMLoadFloat3(&rot);
     }
 
-    void begin_play() override
+    auto begin_play() -> void override
     {
     }
-    void update(f32 dt) override
+    auto update(const f32 dt) -> void override
     {
         using namespace DirectX;
 
@@ -162,7 +162,7 @@ class camera_script : public script::EntityScript
     }
 
   private:
-    void on_move(u64, const input::InputValue &value)
+    auto on_move(const u64, const input::InputValue &value) -> void
     {
         using namespace DirectX;
 
@@ -170,7 +170,8 @@ class camera_script : public script::EntityScript
         _move_magnitude = XMVectorGetX(XMVector3LengthSq(_move));
     }
 
-    void mouse_move(input::InputSource::Type, input::InputCode::Code code, const input::InputValue &mouse_pos)
+    auto mouse_move(const input::InputSource::Type, const input::InputCode code, const input::InputValue &mouse_pos)
+        -> void
     {
         using namespace DirectX;
 
@@ -198,7 +199,7 @@ class camera_script : public script::EntityScript
         }
     }
 
-    void camera_seek(f32 dt)
+    auto camera_seek(const f32 dt) -> void
     {
         using namespace DirectX;
         XMVECTOR p{_desired_position - _position};

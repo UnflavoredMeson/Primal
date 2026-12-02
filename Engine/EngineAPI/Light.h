@@ -40,12 +40,12 @@ class Light
         return id::is_valid(_id);
     }
 
-    void is_enabled(bool is_enabled) const;
-    void intensity(f32 intensity) const;
-    void color(math::v3 color) const;
-    void attenuation(math::v3 attenuation) const;
-    void range(f32 range) const;
-    void cone_angles(f32 umbra, f32 penumbra) const;
+    auto is_enabled(bool is_enabled) const -> void;
+    auto intensity(f32 intensity) const -> void;
+    auto color(math::v3 color) const -> void;
+    auto attenuation(math::v3 attenuation) const -> void;
+    auto range(f32 range) const -> void;
+    auto cone_angles(f32 umbra, f32 penumbra) const -> void;
 
     auto is_enabled() const -> bool;
     auto intensity() const -> f32;

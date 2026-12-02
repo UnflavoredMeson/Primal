@@ -13,7 +13,8 @@
 #error One of the tests need to be enabled
 #endif
 
-#include <filesystem>
+#include "Platform/Platform.h"
+#include "Platform/PlatformTypes.h"
 
 namespace
 {
@@ -33,94 +34,56 @@ auto shutdown_logging() -> void
     primal::log::close_file();
 }
 
+auto run_test(const bool working_directory_set) -> int
+{
+    initialize_logging();
+    if (!working_directory_set)
+    {
+        primal::log::warning(
+            primal::log::Category::test, "Failed to set the working directory to the executable path.");
+    }
+    EngineTest test{};
+    const bool initialized{test.initialize()};
+    if (initialized)
+    {
+#if TEST_ENTITY_COMPONENTS
+        test.run();
+#else
+        while (primal::platform::pump_events())
+        {
+            test.run();
+        }
+#endif
+    }
+    test.shutdown();
+    shutdown_logging();
+    return initialized ? 0 : 1;
+}
+
 }
 
 #if PRIMAL_PLATFORM_WINDOWS
 #include <Windows.h>
+#include <crtdbg.h>
 
-// TODO: duplicate!
-std::filesystem::path set_current_directory_to_executable_path()
-{
-    // set the working directory to the executable path
-    wchar_t path[MAX_PATH];
-    const uint32_t length{GetModuleFileName(0, &path[0], MAX_PATH)};
-    if (!length || GetLastError() == ERROR_INSUFFICIENT_BUFFER)
-    {
-        return {};
-    }
-    std::filesystem::path p{path};
-    std::filesystem::current_path(p.parent_path());
-    return std::filesystem::current_path();
-}
-
+// NOLINTNEXTLINE(modernize-use-trailing-return-type): WinMain has a platform-defined signature.
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int)
 {
-#if _DEBUG
-    _CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF | _CRTDBG_LEAK_CHECK_DF);
+#if defined(_DEBUG)
+    ::_CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF | _CRTDBG_LEAK_CHECK_DF);
     // When a leak is detected, call _CrtSetBreakAlloc(N) with leak number N to
     // break at leak site.
 #endif
 
-    set_current_directory_to_executable_path();
-    initialize_logging();
-    engine_test test{};
-    if (test.initialize())
-    {
-        MSG msg{};
-        bool is_running{true};
-        while (is_running)
-        {
-            while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE))
-            {
-                TranslateMessage(&msg);
-                DispatchMessage(&msg);
-                is_running &= (msg.message != WM_QUIT);
-            }
-
-            test.run();
-        }
-    }
-    test.shutdown();
-    shutdown_logging();
-    return 0;
+    return run_test(primal::platform::set_current_directory_to_executable_path());
 }
 
 #elif PRIMAL_PLATFORM_LINUX
-
-// TODO: duplicate!
-auto set_current_directory_to_executable_path() -> std::filesystem::path
-{
-    // set the working directory to the executable path
-    std::error_code ec;
-    const std::filesystem::path p{std::filesystem::read_symlink("/proc/self/exe", ec)};
-    if (ec)
-    {
-        return {};
-    }
-    std::filesystem::current_path(p.parent_path(), ec);
-    if (ec)
-    {
-        return {};
-    }
-    return std::filesystem::current_path();
-}
 
 // NOTE: there is no _CrtSetDbgFlag on Linux. For leak checking, configure with
 //       -DPRIMAL_ENABLE_SANITIZERS=ON (AddressSanitizer includes LeakSanitizer).
 auto main() -> int
 {
-    set_current_directory_to_executable_path();
-    initialize_logging();
-    EngineTest test{};
-
-    if (test.initialize())
-    {
-        // TODO: replace with the platform event pump once the platform layer is ported
-        test.run();
-    }
-
-    test.shutdown();
-    shutdown_logging();
-    return 0;
+    return run_test(primal::platform::set_current_directory_to_executable_path());
 }
 #endif

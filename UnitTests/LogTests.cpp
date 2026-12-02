@@ -310,8 +310,8 @@ TEST_CASE("with the logger thread: flush() and error() wait for the sinks")
 
 TEST_CASE("file sink rotates an existing log and writes full uncolored lines")
 {
-    TemporaryDirectory directory;
-    LogTest test{true};
+    const TemporaryDirectory directory;
+    const LogTest test{true};
 
     const std::filesystem::path file_path{directory.path() / "EngineTest.log"};
     {

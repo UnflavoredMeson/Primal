@@ -1,50 +1,50 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
-#ifdef _WIN64
-
-#include "InputWin32.h"
+#include "CommonHeaders.h"
+#if PRIMAL_PLATFORM_WINDOWS
 
 #include "Input.h"
+#include "InputWin32.h"
 
 namespace primal::input
 {
 namespace
 {
 
-constexpr u32 vk_mapping[256]{
-    /* 0x00 */ u32_invalid_id,
+constexpr InputCode vk_mapping[256]{
+    /* 0x00 */ InputCode::invalid,
     /* 0x01 */ InputCode::mouse_left,
     /* 0x02 */ InputCode::mouse_right,
-    /* 0x03 */ u32_invalid_id,
+    /* 0x03 */ InputCode::invalid,
     /* 0x04 */ InputCode::mouse_middle,
-    /* 0x05 */ u32_invalid_id,
-    /* 0x06 */ u32_invalid_id,
-    /* 0x07 */ u32_invalid_id,
+    /* 0x05 */ InputCode::invalid,
+    /* 0x06 */ InputCode::invalid,
+    /* 0x07 */ InputCode::invalid,
     /* 0x08 */ InputCode::key_backspace,
     /* 0x09 */ InputCode::key_tab,
-    /* 0x0A */ u32_invalid_id,
-    /* 0x0B */ u32_invalid_id,
-    /* 0x0C */ u32_invalid_id,
+    /* 0x0A */ InputCode::invalid,
+    /* 0x0B */ InputCode::invalid,
+    /* 0x0C */ InputCode::invalid,
     /* 0x0D */ InputCode::key_return,
-    /* 0x0E */ u32_invalid_id,
-    /* 0x0F */ u32_invalid_id,
+    /* 0x0E */ InputCode::invalid,
+    /* 0x0F */ InputCode::invalid,
 
     /* 0x10 */ InputCode::key_shift,
     /* 0x11 */ InputCode::key_control,
     /* 0x12 */ InputCode::key_alt,
     /* 0x13 */ InputCode::key_pause,
     /* 0x14 */ InputCode::key_capslock,
-    /* 0x15 */ u32_invalid_id,
-    /* 0x16 */ u32_invalid_id,
-    /* 0x17 */ u32_invalid_id,
-    /* 0x18 */ u32_invalid_id,
-    /* 0x19 */ u32_invalid_id,
-    /* 0x1A */ u32_invalid_id,
+    /* 0x15 */ InputCode::invalid,
+    /* 0x16 */ InputCode::invalid,
+    /* 0x17 */ InputCode::invalid,
+    /* 0x18 */ InputCode::invalid,
+    /* 0x19 */ InputCode::invalid,
+    /* 0x1A */ InputCode::invalid,
     /* 0x1B */ InputCode::key_escape,
-    /* 0x1C */ u32_invalid_id,
-    /* 0x1D */ u32_invalid_id,
-    /* 0x1E */ u32_invalid_id,
-    /* 0x1F */ u32_invalid_id,
+    /* 0x1C */ InputCode::invalid,
+    /* 0x1D */ InputCode::invalid,
+    /* 0x1E */ InputCode::invalid,
+    /* 0x1F */ InputCode::invalid,
 
     /* 0x20 */ InputCode::key_space,
     /* 0x21 */ InputCode::key_page_up,
@@ -55,13 +55,13 @@ constexpr u32 vk_mapping[256]{
     /* 0x26 */ InputCode::key_up,
     /* 0x27 */ InputCode::key_right,
     /* 0x28 */ InputCode::key_down,
-    /* 0x29 */ u32_invalid_id,
-    /* 0x2A */ u32_invalid_id,
-    /* 0x2B */ u32_invalid_id,
+    /* 0x29 */ InputCode::invalid,
+    /* 0x2A */ InputCode::invalid,
+    /* 0x2B */ InputCode::invalid,
     /* 0x2C */ InputCode::key_print_screen,
     /* 0x2D */ InputCode::key_insert,
     /* 0x2E */ InputCode::key_delete,
-    /* 0x2F */ u32_invalid_id,
+    /* 0x2F */ InputCode::invalid,
 
     /* 0x30 */ InputCode::key_0,
     /* 0x31 */ InputCode::key_1,
@@ -73,14 +73,14 @@ constexpr u32 vk_mapping[256]{
     /* 0x37 */ InputCode::key_7,
     /* 0x38 */ InputCode::key_8,
     /* 0x39 */ InputCode::key_9,
-    /* 0x3A */ u32_invalid_id,
-    /* 0x3B */ u32_invalid_id,
-    /* 0x3C */ u32_invalid_id,
-    /* 0x3D */ u32_invalid_id,
-    /* 0x3E */ u32_invalid_id,
-    /* 0x3F */ u32_invalid_id,
+    /* 0x3A */ InputCode::invalid,
+    /* 0x3B */ InputCode::invalid,
+    /* 0x3C */ InputCode::invalid,
+    /* 0x3D */ InputCode::invalid,
+    /* 0x3E */ InputCode::invalid,
+    /* 0x3F */ InputCode::invalid,
 
-    /* 0x40 */ u32_invalid_id,
+    /* 0x40 */ InputCode::invalid,
     /* 0x41 */ InputCode::key_a,
     /* 0x42 */ InputCode::key_b,
     /* 0x43 */ InputCode::key_c,
@@ -108,11 +108,11 @@ constexpr u32 vk_mapping[256]{
     /* 0x58 */ InputCode::key_x,
     /* 0x59 */ InputCode::key_y,
     /* 0x5A */ InputCode::key_z,
-    /* 0x5B */ u32_invalid_id,
-    /* 0x5C */ u32_invalid_id,
-    /* 0x5D */ u32_invalid_id,
-    /* 0x5E */ u32_invalid_id,
-    /* 0x5F */ u32_invalid_id,
+    /* 0x5B */ InputCode::invalid,
+    /* 0x5C */ InputCode::invalid,
+    /* 0x5D */ InputCode::invalid,
+    /* 0x5E */ InputCode::invalid,
+    /* 0x5F */ InputCode::invalid,
 
     /* 0x60 */ InputCode::key_numpad_0,
     /* 0x61 */ InputCode::key_numpad_1,
@@ -126,7 +126,7 @@ constexpr u32 vk_mapping[256]{
     /* 0x69 */ InputCode::key_numpad_9,
     /* 0x6A */ InputCode::key_multiply,
     /* 0x6B */ InputCode::key_add,
-    /* 0x6C */ u32_invalid_id,
+    /* 0x6C */ InputCode::invalid,
     /* 0x6D */ InputCode::key_subtract,
     /* 0x6E */ InputCode::key_decimal,
     /* 0x6F */ InputCode::key_divide,
@@ -143,72 +143,72 @@ constexpr u32 vk_mapping[256]{
     /* 0x79 */ InputCode::key_f10,
     /* 0x7A */ InputCode::key_f11,
     /* 0x7B */ InputCode::key_f12,
-    /* 0x7C */ u32_invalid_id,
-    /* 0x7D */ u32_invalid_id,
-    /* 0x7E */ u32_invalid_id,
-    /* 0x7F */ u32_invalid_id,
+    /* 0x7C */ InputCode::invalid,
+    /* 0x7D */ InputCode::invalid,
+    /* 0x7E */ InputCode::invalid,
+    /* 0x7F */ InputCode::invalid,
 
-    /* 0x80 */ u32_invalid_id,
-    /* 0x81 */ u32_invalid_id,
-    /* 0x82 */ u32_invalid_id,
-    /* 0x83 */ u32_invalid_id,
-    /* 0x84 */ u32_invalid_id,
-    /* 0x85 */ u32_invalid_id,
-    /* 0x86 */ u32_invalid_id,
-    /* 0x87 */ u32_invalid_id,
-    /* 0x88 */ u32_invalid_id,
-    /* 0x89 */ u32_invalid_id,
-    /* 0x8A */ u32_invalid_id,
-    /* 0x8B */ u32_invalid_id,
-    /* 0x8C */ u32_invalid_id,
-    /* 0x8D */ u32_invalid_id,
-    /* 0x8E */ u32_invalid_id,
-    /* 0x8F */ u32_invalid_id,
+    /* 0x80 */ InputCode::invalid,
+    /* 0x81 */ InputCode::invalid,
+    /* 0x82 */ InputCode::invalid,
+    /* 0x83 */ InputCode::invalid,
+    /* 0x84 */ InputCode::invalid,
+    /* 0x85 */ InputCode::invalid,
+    /* 0x86 */ InputCode::invalid,
+    /* 0x87 */ InputCode::invalid,
+    /* 0x88 */ InputCode::invalid,
+    /* 0x89 */ InputCode::invalid,
+    /* 0x8A */ InputCode::invalid,
+    /* 0x8B */ InputCode::invalid,
+    /* 0x8C */ InputCode::invalid,
+    /* 0x8D */ InputCode::invalid,
+    /* 0x8E */ InputCode::invalid,
+    /* 0x8F */ InputCode::invalid,
 
     /* 0x90 */ InputCode::key_numlock,
     /* 0x91 */ InputCode::key_scrollock,
-    /* 0x92 */ u32_invalid_id,
-    /* 0x93 */ u32_invalid_id,
-    /* 0x94 */ u32_invalid_id,
-    /* 0x95 */ u32_invalid_id,
-    /* 0x96 */ u32_invalid_id,
-    /* 0x97 */ u32_invalid_id,
-    /* 0x98 */ u32_invalid_id,
-    /* 0x99 */ u32_invalid_id,
-    /* 0x9A */ u32_invalid_id,
-    /* 0x9B */ u32_invalid_id,
-    /* 0x9C */ u32_invalid_id,
-    /* 0x9D */ u32_invalid_id,
-    /* 0x9E */ u32_invalid_id,
-    /* 0x9F */ u32_invalid_id,
+    /* 0x92 */ InputCode::invalid,
+    /* 0x93 */ InputCode::invalid,
+    /* 0x94 */ InputCode::invalid,
+    /* 0x95 */ InputCode::invalid,
+    /* 0x96 */ InputCode::invalid,
+    /* 0x97 */ InputCode::invalid,
+    /* 0x98 */ InputCode::invalid,
+    /* 0x99 */ InputCode::invalid,
+    /* 0x9A */ InputCode::invalid,
+    /* 0x9B */ InputCode::invalid,
+    /* 0x9C */ InputCode::invalid,
+    /* 0x9D */ InputCode::invalid,
+    /* 0x9E */ InputCode::invalid,
+    /* 0x9F */ InputCode::invalid,
 
-    /* 0xA0 */ u32_invalid_id,
-    /* 0xA1 */ u32_invalid_id,
-    /* 0xA2 */ u32_invalid_id,
-    /* 0xA3 */ u32_invalid_id,
-    /* 0xA4 */ u32_invalid_id,
-    /* 0xA5 */ u32_invalid_id,
-    /* 0xA6 */ u32_invalid_id,
-    /* 0xA7 */ u32_invalid_id,
-    /* 0xA8 */ u32_invalid_id,
-    /* 0xA9 */ u32_invalid_id,
-    /* 0xAA */ u32_invalid_id,
-    /* 0xAB */ u32_invalid_id,
-    /* 0xAC */ u32_invalid_id,
-    /* 0xAD */ u32_invalid_id,
-    /* 0xAE */ u32_invalid_id,
-    /* 0xAF */ u32_invalid_id,
+    /* 0xA0 */ InputCode::invalid,
+    /* 0xA1 */ InputCode::invalid,
+    /* 0xA2 */ InputCode::invalid,
+    /* 0xA3 */ InputCode::invalid,
+    /* 0xA4 */ InputCode::invalid,
+    /* 0xA5 */ InputCode::invalid,
+    /* 0xA6 */ InputCode::invalid,
+    /* 0xA7 */ InputCode::invalid,
+    /* 0xA8 */ InputCode::invalid,
+    /* 0xA9 */ InputCode::invalid,
+    /* 0xAA */ InputCode::invalid,
+    /* 0xAB */ InputCode::invalid,
+    /* 0xAC */ InputCode::invalid,
+    /* 0xAD */ InputCode::invalid,
+    /* 0xAE */ InputCode::invalid,
+    /* 0xAF */ InputCode::invalid,
 
-    /* 0xB0 */ u32_invalid_id,
-    /* 0xB1 */ u32_invalid_id,
-    /* 0xB2 */ u32_invalid_id,
-    /* 0xB3 */ u32_invalid_id,
-    /* 0xB4 */ u32_invalid_id,
-    /* 0xB5 */ u32_invalid_id,
-    /* 0xB6 */ u32_invalid_id,
-    /* 0xB7 */ u32_invalid_id,
-    /* 0xB8 */ u32_invalid_id,
-    /* 0xB9 */ u32_invalid_id,
+    /* 0xB0 */ InputCode::invalid,
+    /* 0xB1 */ InputCode::invalid,
+    /* 0xB2 */ InputCode::invalid,
+    /* 0xB3 */ InputCode::invalid,
+    /* 0xB4 */ InputCode::invalid,
+    /* 0xB5 */ InputCode::invalid,
+    /* 0xB6 */ InputCode::invalid,
+    /* 0xB7 */ InputCode::invalid,
+    /* 0xB8 */ InputCode::invalid,
+    /* 0xB9 */ InputCode::invalid,
     /* 0xBA */ InputCode::key_colon,
     /* 0xBB */ InputCode::key_plus,
     /* 0xBC */ InputCode::key_comma,
@@ -217,77 +217,77 @@ constexpr u32 vk_mapping[256]{
     /* 0xBF */ InputCode::key_question,
 
     /* 0xC0 */ InputCode::key_tilde,
-    /* 0xC1 */ u32_invalid_id,
-    /* 0xC2 */ u32_invalid_id,
-    /* 0xC3 */ u32_invalid_id,
-    /* 0xC4 */ u32_invalid_id,
-    /* 0xC5 */ u32_invalid_id,
-    /* 0xC6 */ u32_invalid_id,
-    /* 0xC7 */ u32_invalid_id,
-    /* 0xC8 */ u32_invalid_id,
-    /* 0xC9 */ u32_invalid_id,
-    /* 0xCA */ u32_invalid_id,
-    /* 0xCB */ u32_invalid_id,
-    /* 0xCC */ u32_invalid_id,
-    /* 0xCD */ u32_invalid_id,
-    /* 0xCE */ u32_invalid_id,
-    /* 0xCF */ u32_invalid_id,
+    /* 0xC1 */ InputCode::invalid,
+    /* 0xC2 */ InputCode::invalid,
+    /* 0xC3 */ InputCode::invalid,
+    /* 0xC4 */ InputCode::invalid,
+    /* 0xC5 */ InputCode::invalid,
+    /* 0xC6 */ InputCode::invalid,
+    /* 0xC7 */ InputCode::invalid,
+    /* 0xC8 */ InputCode::invalid,
+    /* 0xC9 */ InputCode::invalid,
+    /* 0xCA */ InputCode::invalid,
+    /* 0xCB */ InputCode::invalid,
+    /* 0xCC */ InputCode::invalid,
+    /* 0xCD */ InputCode::invalid,
+    /* 0xCE */ InputCode::invalid,
+    /* 0xCF */ InputCode::invalid,
 
-    /* 0xD0 */ u32_invalid_id,
-    /* 0xD1 */ u32_invalid_id,
-    /* 0xD2 */ u32_invalid_id,
-    /* 0xD3 */ u32_invalid_id,
-    /* 0xD4 */ u32_invalid_id,
-    /* 0xD5 */ u32_invalid_id,
-    /* 0xD6 */ u32_invalid_id,
-    /* 0xD7 */ u32_invalid_id,
-    /* 0xD8 */ u32_invalid_id,
-    /* 0xD9 */ u32_invalid_id,
-    /* 0xDA */ u32_invalid_id,
+    /* 0xD0 */ InputCode::invalid,
+    /* 0xD1 */ InputCode::invalid,
+    /* 0xD2 */ InputCode::invalid,
+    /* 0xD3 */ InputCode::invalid,
+    /* 0xD4 */ InputCode::invalid,
+    /* 0xD5 */ InputCode::invalid,
+    /* 0xD6 */ InputCode::invalid,
+    /* 0xD7 */ InputCode::invalid,
+    /* 0xD8 */ InputCode::invalid,
+    /* 0xD9 */ InputCode::invalid,
+    /* 0xDA */ InputCode::invalid,
     /* 0xDB */ InputCode::key_bracket_open,
     /* 0xDC */ InputCode::key_pipe,
     /* 0xDD */ InputCode::key_bracket_close,
     /* 0xDE */ InputCode::key_quote,
-    /* 0xDF */ u32_invalid_id,
+    /* 0xDF */ InputCode::invalid,
 
-    /* 0xE0 */ u32_invalid_id,
-    /* 0xE1 */ u32_invalid_id,
-    /* 0xE2 */ u32_invalid_id,
-    /* 0xE3 */ u32_invalid_id,
-    /* 0xE4 */ u32_invalid_id,
-    /* 0xE5 */ u32_invalid_id,
-    /* 0xE6 */ u32_invalid_id,
-    /* 0xE7 */ u32_invalid_id,
-    /* 0xE8 */ u32_invalid_id,
-    /* 0xE9 */ u32_invalid_id,
-    /* 0xEA */ u32_invalid_id,
-    /* 0xEB */ u32_invalid_id,
-    /* 0xEC */ u32_invalid_id,
-    /* 0xED */ u32_invalid_id,
-    /* 0xEE */ u32_invalid_id,
-    /* 0xEF */ u32_invalid_id,
+    /* 0xE0 */ InputCode::invalid,
+    /* 0xE1 */ InputCode::invalid,
+    /* 0xE2 */ InputCode::invalid,
+    /* 0xE3 */ InputCode::invalid,
+    /* 0xE4 */ InputCode::invalid,
+    /* 0xE5 */ InputCode::invalid,
+    /* 0xE6 */ InputCode::invalid,
+    /* 0xE7 */ InputCode::invalid,
+    /* 0xE8 */ InputCode::invalid,
+    /* 0xE9 */ InputCode::invalid,
+    /* 0xEA */ InputCode::invalid,
+    /* 0xEB */ InputCode::invalid,
+    /* 0xEC */ InputCode::invalid,
+    /* 0xED */ InputCode::invalid,
+    /* 0xEE */ InputCode::invalid,
+    /* 0xEF */ InputCode::invalid,
 
-    /* 0xF0 */ u32_invalid_id,
-    /* 0xF1 */ u32_invalid_id,
-    /* 0xF2 */ u32_invalid_id,
-    /* 0xF3 */ u32_invalid_id,
-    /* 0xF4 */ u32_invalid_id,
-    /* 0xF5 */ u32_invalid_id,
-    /* 0xF6 */ u32_invalid_id,
-    /* 0xF7 */ u32_invalid_id,
-    /* 0xF8 */ u32_invalid_id,
-    /* 0xF9 */ u32_invalid_id,
-    /* 0xFA */ u32_invalid_id,
-    /* 0xFB */ u32_invalid_id,
-    /* 0xFC */ u32_invalid_id,
-    /* 0xFD */ u32_invalid_id,
-    /* 0xFE */ u32_invalid_id,
-    /* 0xFF */ u32_invalid_id,
+    /* 0xF0 */ InputCode::invalid,
+    /* 0xF1 */ InputCode::invalid,
+    /* 0xF2 */ InputCode::invalid,
+    /* 0xF3 */ InputCode::invalid,
+    /* 0xF4 */ InputCode::invalid,
+    /* 0xF5 */ InputCode::invalid,
+    /* 0xF6 */ InputCode::invalid,
+    /* 0xF7 */ InputCode::invalid,
+    /* 0xF8 */ InputCode::invalid,
+    /* 0xF9 */ InputCode::invalid,
+    /* 0xFA */ InputCode::invalid,
+    /* 0xFB */ InputCode::invalid,
+    /* 0xFC */ InputCode::invalid,
+    /* 0xFD */ InputCode::invalid,
+    /* 0xFE */ InputCode::invalid,
+    /* 0xFF */ InputCode::invalid,
 };
 
-struct modifier_flags
+struct ModifierFlags
 {
-    enum flags : u8
+    enum Flags : u8
     {
         left_shift = 0x10,
         left_control = 0x20,
@@ -301,9 +301,9 @@ struct modifier_flags
 
 u8 modifier_keys_state{0};
 
-void set_modifier_input(u8 virtual_key, InputCode::Code code, modifier_flags::flags flags)
+auto set_modifier_input(const u8 virtual_key, const InputCode code, const ModifierFlags::Flags flags) -> void
 {
-    if (GetKeyState(virtual_key) < 0)
+    if (::GetKeyState(virtual_key) < 0)
     {
         set(InputSource::keyboard, code, {1.f, 0.f, 0.f});
         modifier_keys_state |= flags;
@@ -315,34 +315,68 @@ void set_modifier_input(u8 virtual_key, InputCode::Code code, modifier_flags::fl
     }
 }
 
-void set_modifier_inputs(InputCode::Code code)
+auto set_modifier_inputs(const InputCode code) -> void
 {
     if (code == InputCode::key_shift)
     {
-        set_modifier_input(VK_LSHIFT, InputCode::key_left_shift, modifier_flags::left_shift);
-        set_modifier_input(VK_RSHIFT, InputCode::key_right_shift, modifier_flags::right_shift);
+        set_modifier_input(VK_LSHIFT, InputCode::key_left_shift, ModifierFlags::left_shift);
+        set_modifier_input(VK_RSHIFT, InputCode::key_right_shift, ModifierFlags::right_shift);
     }
     else if (code == InputCode::key_control)
     {
-        set_modifier_input(VK_LCONTROL, InputCode::key_left_control, modifier_flags::left_control);
-        set_modifier_input(VK_RCONTROL, InputCode::key_right_control, modifier_flags::right_control);
+        set_modifier_input(VK_LCONTROL, InputCode::key_left_control, ModifierFlags::left_control);
+        set_modifier_input(VK_RCONTROL, InputCode::key_right_control, ModifierFlags::right_control);
     }
     else if (code == InputCode::key_alt)
     {
-        set_modifier_input(VK_LMENU, InputCode::key_left_alt, modifier_flags::left_alt);
-        set_modifier_input(VK_RMENU, InputCode::key_right_alt, modifier_flags::right_alt);
+        set_modifier_input(VK_LMENU, InputCode::key_left_alt, ModifierFlags::left_alt);
+        set_modifier_input(VK_RMENU, InputCode::key_right_alt, ModifierFlags::right_alt);
     }
 }
 
-constexpr math::v2 get_mouse_position(LPARAM lparam)
+constexpr auto get_mouse_position(const LPARAM lparam) -> math::v2
 {
     return {static_cast<f32>(static_cast<s16>(lparam & 0x0000ffff)), static_cast<f32>(static_cast<s16>(lparam >> 16))};
 }
 
 }
 
-HRESULT
-process_input_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
+auto map_virtual_key(const u32 virtual_key) -> InputCode
+{
+    return virtual_key <= 0xff ? vk_mapping[virtual_key] : InputCode::invalid;
+}
+
+auto modifier_keys() -> u32
+{
+    u32 keys{ModifierKey::none};
+    if (::GetKeyState(VK_LSHIFT) < 0)
+    {
+        keys |= ModifierKey::left_shift;
+    }
+    if (::GetKeyState(VK_RSHIFT) < 0)
+    {
+        keys |= ModifierKey::right_shift;
+    }
+    if (::GetKeyState(VK_LCONTROL) < 0)
+    {
+        keys |= ModifierKey::left_ctrl;
+    }
+    if (::GetKeyState(VK_RCONTROL) < 0)
+    {
+        keys |= ModifierKey::right_ctrl;
+    }
+    if (::GetKeyState(VK_LMENU) < 0)
+    {
+        keys |= ModifierKey::left_alt;
+    }
+    if (::GetKeyState(VK_RMENU) < 0)
+    {
+        keys |= ModifierKey::right_alt;
+    }
+    return keys;
+}
+
+auto process_input_message(const HWND hwnd, const UINT msg, const WPARAM wparam, const LPARAM lparam) -> void
 {
     switch (msg)
     {
@@ -350,8 +384,8 @@ process_input_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
         case WM_SYSKEYDOWN:
         {
             assert(wparam <= 0xff);
-            const InputCode::Code code{vk_mapping[wparam & 0xff]};
-            if (code != u32_invalid_id)
+            const InputCode code{vk_mapping[wparam & 0xff]};
+            if (code != InputCode::invalid)
             {
                 set(InputSource::keyboard, code, {1.f, 0.f, 0.f});
                 set_modifier_inputs(code);
@@ -362,8 +396,8 @@ process_input_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
         case WM_SYSKEYUP:
         {
             assert(wparam <= 0xff);
-            const InputCode::Code code{vk_mapping[wparam & 0xff]};
-            if (code != u32_invalid_id)
+            const InputCode code{vk_mapping[wparam & 0xff]};
+            if (code != InputCode::invalid)
             {
                 set(InputSource::keyboard, code, {0.f, 0.f, 0.f});
                 set_modifier_inputs(code);
@@ -382,8 +416,8 @@ process_input_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
         case WM_RBUTTONDOWN:
         case WM_MBUTTONDOWN:
         {
-            SetCapture(hwnd);
-            const InputCode::Code code{
+            ::SetCapture(hwnd);
+            const InputCode code{
                 msg == WM_LBUTTONDOWN   ? InputCode::mouse_left
                 : msg == WM_RBUTTONDOWN ? InputCode::mouse_right
                                         : InputCode::mouse_middle};
@@ -395,8 +429,8 @@ process_input_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
         case WM_RBUTTONUP:
         case WM_MBUTTONUP:
         {
-            ReleaseCapture();
-            const InputCode::Code code{
+            ::ReleaseCapture();
+            const InputCode code{
                 msg == WM_LBUTTONUP   ? InputCode::mouse_left
                 : msg == WM_RBUTTONUP ? InputCode::mouse_right
                                       : InputCode::mouse_middle};
@@ -411,9 +445,8 @@ process_input_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
                 {static_cast<f32>(GET_WHEEL_DELTA_WPARAM(wparam)), 0.f, 0.f});
         }
         break;
+        default: break;
     }
-
-    return S_OK;
 }
 }
 

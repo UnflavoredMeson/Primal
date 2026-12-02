@@ -76,7 +76,6 @@ struct CameraSurface
 CameraSurface _surfaces[4]{};
 TimeIt timer{};
 
-bool resized{false};
 bool is_restarting{false};
 bool is_graphics_initialized{false};
 
@@ -98,90 +97,75 @@ auto remove_lights() -> void;
 
 auto test_lights(const f32) -> void;
 
-// NOLINTNEXTLINE(modernize-use-trailing-return-type): Windows window procedure callback.
-LRESULT win_proc(const HWND hwnd, const UINT msg, const WPARAM wparam, const LPARAM lparam)
+auto window_event_handler(const platform::WindowEvent &event) -> void
 {
-    bool toggle_fullscreen{false};
-
-    switch (msg)
+    for (CameraSurface &surface : _surfaces)
     {
-        case WM_DESTROY:
+        const platform::Window window{surface.surface.window};
+        if (!window.is_valid() || window.get_id() != event.window)
         {
-            bool all_closed{true};
-            for (u32 i{0}; i < _countof(_surfaces); ++i)
+            continue;
+        }
+
+        switch (event.type)
+        {
+            case platform::WindowEvent::Type::closed:
             {
-                if (_surfaces[i].surface.window.is_valid())
+                destroy_camera_surface(surface);
+                bool all_closed{true};
+                for (const CameraSurface &other : _surfaces)
                 {
-                    if (_surfaces[i].surface.window.is_closed())
-                    {
-                        destroy_camera_surface(_surfaces[i]);
-                    }
-                    else
+                    if (other.surface.window.is_valid() && !other.surface.window.is_closed())
                     {
                         all_closed = false;
+                        break;
                     }
                 }
-            }
-            if (all_closed && !is_restarting)
-            {
-                ::PostQuitMessage(0);
-                return 0;
-            }
-        }
-        break;
-        case WM_SIZE: resized = (wparam != SIZE_MINIMIZED); break;
-        case WM_SYSCHAR: toggle_fullscreen = (wparam == VK_RETURN && (HIWORD(lparam) & KF_ALTDOWN)); break;
-        case WM_KEYDOWN:
-            if (wparam == VK_ESCAPE)
-            {
-                ::PostMessage(hwnd, WM_CLOSE, 0, 0);
-                return 0;
-            }
-            else if (wparam == VK_SPACE)
-            {
-                bool vsync{false};
-                graphics::get_option(graphics::RendererOption::vsync, &vsync, sizeof(bool));
-                vsync = !vsync;
-                graphics::set_option(graphics::RendererOption::vsync, &vsync, sizeof(bool));
-            }
-            else if (wparam == VK_F11)
-            {
-                is_restarting = true;
-                test_shutdown();
-                test_initialize();
-            }
-    }
-
-    if ((resized && ::GetKeyState(VK_LBUTTON) >= 0) || toggle_fullscreen)
-    {
-        const platform::Window win{
-            platform::WindowId{static_cast<id::id_type>(::GetWindowLongPtr(hwnd, GWLP_USERDATA))}};
-        for (u32 i{0}; i < _countof(_surfaces); ++i)
-        {
-            if (win.get_id() == _surfaces[i].surface.window.get_id())
-            {
-                if (toggle_fullscreen)
+                if (all_closed && !is_restarting)
                 {
-                    win.set_fullscreen(!win.is_fullscreen());
-                    // The default window procedure will play a system notification sound
-                    // when pressing the Alt+Enter keyboard combination if WM_SYSCHAR is
-                    // not handled. By returning 0 we can tell the system that we handled
-                    // this message.
-                    return 0;
+                    platform::post_quit();
                 }
-                else
-                {
-                    _surfaces[i].surface.surface.resize(win.width(), win.height());
-                    _surfaces[i].camera.aspect_ratio(static_cast<f32>(win.width()) / win.height());
-
-                    resized = false;
-                }
-                break;
+                return;
             }
+            case platform::WindowEvent::Type::resized:
+            {
+                const u32 width{window.width()};
+                const u32 height{window.height()};
+                if (width && height && surface.surface.surface.is_valid())
+                {
+                    surface.surface.surface.resize(width, height);
+                    surface.camera.aspect_ratio(static_cast<f32>(width) / height);
+                }
+                return;
+            }
+            case platform::WindowEvent::Type::key_down:
+            {
+                if (event.key == input::InputCode::key_return && (event.modifiers & input::ModifierKey::alt))
+                {
+                    window.set_fullscreen(!window.is_fullscreen());
+                }
+                else if (event.key == input::InputCode::key_escape)
+                {
+                    window.close();
+                }
+                else if (event.key == input::InputCode::key_space)
+                {
+                    bool vsync{false};
+                    graphics::get_option(graphics::RendererOption::vsync, &vsync, sizeof(bool));
+                    vsync = !vsync;
+                    graphics::set_option(graphics::RendererOption::vsync, &vsync, sizeof(bool));
+                }
+                else if (event.key == input::InputCode::key_f11)
+                {
+                    is_restarting = true;
+                    test_shutdown();
+                    test_initialize();
+                }
+                return;
+            }
+            default: return;
         }
     }
-
-    return ::DefWindowProc(hwnd, msg, wparam, lparam);
 }
 
 auto create_one_game_entity(
@@ -218,7 +202,7 @@ auto remove_game_entity(const game_entity::EntityId id) -> void
     game_entity::remove(id);
 }
 
-auto read_file(const std::filesystem::path path, std::unique_ptr<u8[]> &data, u64 &size) -> bool
+auto read_file(const std::filesystem::path &path, std::unique_ptr<u8[]> &data, u64 &size) -> bool
 {
     if (!std::filesystem::exists(path))
     {
@@ -301,26 +285,26 @@ auto test_initialize() -> bool
     is_graphics_initialized = true;
 
     const platform::WindowInitInfo info[]{
-        {.callback = &win_proc,
-         .caption = L"Render window 1",
+        {.callback = &window_event_handler,
+         .caption = "Render window 1",
          .left = 100 - 3000,
          .top = 100 - 700,
          .width = 400,
          .height = 800},
-        {.callback = &win_proc,
-         .caption = L"Render window 2",
+        {.callback = &window_event_handler,
+         .caption = "Render window 2",
          .left = 150 - 3000,
          .top = 150 - 700,
          .width = 800,
          .height = 400},
-        {.callback = &win_proc,
-         .caption = L"Render window 3",
+        {.callback = &window_event_handler,
+         .caption = "Render window 3",
          .left = 200 - 3000,
          .top = 200 - 700,
          .width = 400,
          .height = 400},
-        {.callback = &win_proc,
-         .caption = L"Render window 4",
+        {.callback = &window_event_handler,
+         .caption = "Render window 4",
          .left = 250 - 3000,
          .top = 250 - 700,
          .width = 800,
@@ -397,12 +381,12 @@ auto test_shutdown() -> void
     graphics::shutdown();
 }
 
-auto engine_test::initialize() -> bool
+auto EngineTest::initialize() -> bool
 {
     return test_initialize();
 }
 
-auto engine_test::run() -> void
+auto EngineTest::run() -> void
 {
     static u32 counter{0};
     static const u32 light_set_key{0};
@@ -434,7 +418,7 @@ auto engine_test::run() -> void
     timer.end();
 }
 
-auto engine_test::shutdown() -> void
+auto EngineTest::shutdown() -> void
 {
     test_shutdown();
 }

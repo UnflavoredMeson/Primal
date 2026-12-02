@@ -6,58 +6,69 @@
 namespace primal::platform
 {
 
-void Window::set_fullscreen(bool is_fullscreen) const
+auto Window::set_fullscreen(const bool is_fullscreen) const -> void
 {
     assert(is_valid());
     set_window_fullscreen(_id, is_fullscreen);
 }
 
-bool Window::is_fullscreen() const
+auto Window::is_fullscreen() const -> bool
 {
     assert(is_valid());
     return is_window_fullscreen(_id);
 }
 
-void *Window::handle() const
+auto Window::handle() const -> const NativeWindowHandle *
 {
     assert(is_valid());
     return get_window_handle(_id);
 }
 
-void Window::set_caption(const wchar_t *caption) const
+auto Window::set_caption(const char *const caption) const -> void
 {
     assert(is_valid());
     set_window_caption(_id, caption);
 }
 
-math::u32v4 Window::size() const
+auto Window::size() const -> math::u32v4
 {
     assert(is_valid());
     return get_window_size(_id);
 }
 
-void Window::resize(u32 width, u32 height) const
+auto Window::resize(const u32 width, const u32 height) const -> void
 {
     assert(is_valid());
     resize_window(_id, width, height);
 }
 
-u32 Window::width() const
+auto Window::width() const -> u32
 {
-    math::u32v4 s{size()};
+    const math::u32v4 s{size()};
     return s.z - s.x;
 }
 
-u32 Window::height() const
+auto Window::height() const -> u32
 {
-    math::u32v4 s{size()};
+    const math::u32v4 s{size()};
     return s.w - s.y;
 }
 
-bool Window::is_closed() const
+auto Window::is_closed() const -> bool
 {
     assert(is_valid());
     return is_window_closed(_id);
+}
+auto Window::close() const -> void
+{
+    assert(is_valid());
+    close_window(_id);
+}
+
+auto Window::set_has_graphics_surface(const bool has_surface) const -> void
+{
+    assert(is_valid());
+    set_window_has_graphics_surface(_id, has_surface);
 }
 }
 #endif

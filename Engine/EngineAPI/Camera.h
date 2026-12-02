@@ -31,12 +31,12 @@ class Camera
         return id::is_valid(_id);
     }
 
-    void up(math::v3 up) const;
-    void field_of_view(f32 fov) const;
-    void aspect_ratio(f32 aspect_ratio) const;
-    void view_width(f32 width) const;
-    void view_height(f32 height) const;
-    void range(f32 near_z, f32 far_z) const;
+    auto up(math::v3 up) const -> void;
+    auto field_of_view(f32 fov) const -> void;
+    auto aspect_ratio(f32 aspect_ratio) const -> void;
+    auto view_width(f32 width) const -> void;
+    auto view_height(f32 height) const -> void;
+    auto range(f32 near_z, f32 far_z) const -> void;
 
     auto view() const -> math::m4x4;
     auto projection() const -> math::m4x4;

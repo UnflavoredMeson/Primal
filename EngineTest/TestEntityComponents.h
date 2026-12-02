@@ -6,8 +6,29 @@
 #include "../Engine/Components/Transform.h"
 #include "Test.h"
 
+#include <cstdio>
 #include <cstdlib>
 #include <random>
+
+#if PRIMAL_PLATFORM_WINDOWS
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
+
+namespace
+{
+
+auto has_interactive_input() -> bool
+{
+#if PRIMAL_PLATFORM_WINDOWS
+    return ::_isatty(::_fileno(stdin)) != 0;
+#else
+    return ::isatty(STDIN_FILENO) != 0;
+#endif
+}
+
+}
 
 using namespace primal;
 
@@ -31,7 +52,16 @@ class EngineTest : public Test
                 _num_entities = static_cast<u32>(_entities.size());
             }
             print_results();
-        } while (std::getchar() != 'q');
+            if (!has_interactive_input())
+            {
+                break;
+            }
+            const int key{std::getchar()};
+            if (key == EOF || key == 'q')
+            {
+                break;
+            }
+        } while (true);
     }
 
     auto shutdown() -> void override

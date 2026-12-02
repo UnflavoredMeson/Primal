@@ -6,7 +6,7 @@
 #include "ContentLoader.h"
 #include "Graphics/Renderer.h"
 
-#if !defined(SHIPPING) && defined(_WIN64)
+#if !defined(SHIPPING) && PRIMAL_PLATFORM_WINDOWS
 
 #include <Windows.h>
 
@@ -22,7 +22,7 @@ utl::vector<game_entity::Entity> entities;
 transform::InitInfo transform_info{};
 script::InitInfo script_info{};
 
-bool read_transform(const u8 *&data, game_entity::EntityInfo &info)
+auto read_transform(const u8 *&data, game_entity::EntityInfo &info) -> bool
 {
     using namespace DirectX;
     f32 rotation[3];
@@ -46,7 +46,7 @@ bool read_transform(const u8 *&data, game_entity::EntityInfo &info)
     return true;
 }
 
-bool read_script(const u8 *&data, game_entity::EntityInfo &info)
+auto read_script(const u8 *&data, game_entity::EntityInfo &info) -> bool
 {
     assert(!info.script);
     const u32 name_length{*data};
@@ -68,7 +68,7 @@ bool read_script(const u8 *&data, game_entity::EntityInfo &info)
     return script_info.script_creator != nullptr;
 }
 
-bool read_geometry(const u8 *&, game_entity::EntityInfo &)
+auto read_geometry(const u8 *&, game_entity::EntityInfo &) -> bool
 {
     return false;
 }
@@ -81,7 +81,7 @@ component_reader component_readers[]{
 };
 static_assert(_countof(component_readers) == ComponentType::count);
 
-bool read_file(std::filesystem::path path, std::unique_ptr<u8[]> &data, u64 &size)
+auto read_file(std::filesystem::path path, std::unique_ptr<u8[]> &data, u64 &size) -> bool
 {
     if (!std::filesystem::exists(path))
     {
@@ -108,7 +108,7 @@ bool read_file(std::filesystem::path path, std::unique_ptr<u8[]> &data, u64 &siz
 
 }
 
-bool load_game()
+auto load_game() -> bool
 {
     // read game.bin and create the entities.
     std::unique_ptr<u8[]> game_data{};
@@ -164,7 +164,7 @@ bool load_game()
     return true;
 }
 
-void unload_game()
+auto unload_game() -> void
 {
     for (auto entity : entities)
     {
@@ -174,7 +174,7 @@ void unload_game()
     entities.clear();
 }
 
-bool load_engine_shaders(std::unique_ptr<u8[]> &shaders, u64 &size)
+auto load_engine_shaders(std::unique_ptr<u8[]> &shaders, u64 &size) -> bool
 {
     auto path = graphics::get_engine_shaders_path();
     return read_file(path, shaders, size);
