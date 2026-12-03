@@ -543,8 +543,8 @@ EDITOR_INTERFACE auto UpdateEditorCamera(
     transform::ComponentCache cache{};
     cache.position = {pos_x, pos_y, pos_z};
     cache.rotation = to_quat({rot_x, rot_y, rot_z}, false);
-    cache.flags = std::to_underlying(transform::ComponentFlag::position) |
-                  std::to_underlying(transform::ComponentFlag::rotation);
+    cache.flags =
+        std::to_underlying(transform::ComponentFlag::position) | std::to_underlying(transform::ComponentFlag::rotation);
     cache.id = transform::TransformId{entity_id};
 
     transform::update(&cache, 1);
