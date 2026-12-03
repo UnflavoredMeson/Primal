@@ -7,81 +7,81 @@
 namespace primal::graphics::d3d12::camera
 {
 
-class d3d12_camera
+class D3D12Camera
 {
   public:
-    explicit d3d12_camera(CameraInitInfo info);
+    explicit D3D12Camera(CameraInitInfo info);
 
-    void update();
-    void up(math::v3 up);
-    constexpr void field_of_view(f32 fov);
-    constexpr void aspect_ratio(f32 aspect_ratio);
-    constexpr void view_width(f32 width);
-    constexpr void view_height(f32 height);
-    constexpr void near_z(f32 near_z);
-    constexpr void far_z(f32 far_z);
+    auto update() -> void;
+    auto up(math::v3 up) -> void;
+    constexpr auto field_of_view(f32 fov) -> void;
+    constexpr auto aspect_ratio(f32 aspect_ratio) -> void;
+    constexpr auto view_width(f32 width) -> void;
+    constexpr auto view_height(f32 height) -> void;
+    constexpr auto near_z(f32 near_z) -> void;
+    constexpr auto far_z(f32 far_z) -> void;
 
-    [[nodiscard]] constexpr math::mat view() const
+    [[nodiscard]] constexpr auto view() const -> math::mat
     {
         return _view;
     }
-    [[nodiscard]] constexpr math::mat projection() const
+    [[nodiscard]] constexpr auto projection() const -> math::mat
     {
         return _projection;
     }
-    [[nodiscard]] constexpr math::mat inverse_projection() const
+    [[nodiscard]] constexpr auto inverse_projection() const -> math::mat
     {
         return _inverse_projection;
     }
-    [[nodiscard]] constexpr math::mat view_projection() const
+    [[nodiscard]] constexpr auto view_projection() const -> math::mat
     {
         return _view_projection;
     }
-    [[nodiscard]] constexpr math::mat inverse_view_projection() const
+    [[nodiscard]] constexpr auto inverse_view_projection() const -> math::mat
     {
         return _inverse_view_projection;
     }
-    [[nodiscard]] constexpr math::vec position() const
+    [[nodiscard]] constexpr auto position() const -> math::vec
     {
         return _position;
     }
-    [[nodiscard]] constexpr math::vec direction() const
+    [[nodiscard]] constexpr auto direction() const -> math::vec
     {
         return _direction;
     }
-    [[nodiscard]] constexpr math::vec up() const
+    [[nodiscard]] constexpr auto up() const -> math::vec
     {
         return _up;
     }
-    [[nodiscard]] constexpr f32 near_z() const
+    [[nodiscard]] constexpr auto near_z() const -> f32
     {
         return _near_z;
     }
-    [[nodiscard]] constexpr f32 far_z() const
+    [[nodiscard]] constexpr auto far_z() const -> f32
     {
         return _far_z;
     }
-    [[nodiscard]] constexpr f32 field_of_view() const
+    [[nodiscard]] constexpr auto field_of_view() const -> f32
     {
         return _field_of_view;
     }
-    [[nodiscard]] constexpr f32 aspect_ratio() const
+    [[nodiscard]] constexpr auto aspect_ratio() const -> f32
     {
         return _aspect_ratio;
     }
-    [[nodiscard]] constexpr f32 view_width() const
+    [[nodiscard]] constexpr auto view_width() const -> f32
     {
         return _view_width;
     }
-    [[nodiscard]] constexpr f32 view_height() const
+    [[nodiscard]] constexpr auto view_height() const -> f32
     {
         return _view_height;
     }
-    [[nodiscard]] constexpr graphics::Camera::Type projection_type() const
+    [[nodiscard]] constexpr auto projection_type() const -> graphics::Camera::Type
     {
         return _projection_type;
     }
-    [[nodiscard]] constexpr id::id_type entity_id() const
+    [[nodiscard]] constexpr auto entity_id() const -> id::id_type
     {
         return _entity_id;
     }
@@ -107,14 +107,14 @@ class d3d12_camera
         f32 _aspect_ratio; // Width/height aspect ratio for perspective camera
         f32 _view_height;  // View height in pixels for orthographic camera
     };
-    graphics::Camera::Type _projection_type;
-    id::id_type _entity_id;
+    const graphics::Camera::Type _projection_type;
+    const id::id_type _entity_id;
     bool _is_dirty;
 };
 
-graphics::Camera create(CameraInitInfo info);
-void remove(CameraId id);
-void set_parameter(CameraId id, CameraParameter::Parameter parameter, const void *const data, u32 data_size);
-void get_parameter(CameraId id, CameraParameter::Parameter parameter, void *const data, u32 data_size);
-[[nodiscard]] d3d12_camera &get(CameraId id);
+auto create(CameraInitInfo info) -> graphics::Camera;
+auto remove(CameraId id) -> void;
+auto set_parameter(CameraId id, CameraParameter::Parameter parameter, const void *const data, u32 data_size) -> void;
+auto get_parameter(CameraId id, CameraParameter::Parameter parameter, void *const data, u32 data_size) -> void;
+[[nodiscard]] auto get(CameraId id) -> D3D12Camera &;
 }

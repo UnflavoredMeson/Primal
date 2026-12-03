@@ -1,7 +1,10 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
-#include "CommonHeaders.h"
+#include "../Common/CommonDefinitions.h"
+#include "../Common/Id.h"
+#include "../Common/PrimitiveTypes.h"
+#include "../Utilities/MathTypes.h"
 
 namespace primal::graphics
 {
@@ -11,7 +14,7 @@ DEFINE_TYPED_ID(LightId);
 class Light
 {
   public:
-    enum Type : u32
+    enum class Type : u32
     {
         directional,
         point,

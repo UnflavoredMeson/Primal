@@ -19,8 +19,8 @@ struct engine_shader
     };
 };
 
-bool initialize();
-void shutdown();
+auto initialize() -> bool;
+auto shutdown() -> void;
 
-D3D12_SHADER_BYTECODE get_engine_shader(engine_shader::id id);
+auto get_engine_shader(engine_shader::id id) -> D3D12_SHADER_BYTECODE;
 }

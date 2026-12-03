@@ -13,6 +13,8 @@
 #include "Input/Input.h"
 #include "Platform/Platform.h"
 #include "Platform/PlatformTypes.h"
+#include "Utilities/Math.h"
+#include "Utilities/Utilities.h"
 
 #include <cstring>
 #include <filesystem>

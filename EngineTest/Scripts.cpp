@@ -4,6 +4,7 @@
 #include "Components/Script.h"
 #include "Components/Transform.h"
 #include "EngineAPI/Input.h"
+#include "Utilities/Math.h"
 
 #include <cmath>
 
@@ -14,17 +15,17 @@ namespace
 
 constexpr auto add(const math::v3 a, const math::v3 b) -> math::v3
 {
-    return {a.x + b.x, a.y + b.y, a.z + b.z};
+    return {.x = a.x + b.x, .y = a.y + b.y, .z = a.z + b.z};
 }
 
 constexpr auto subtract(const math::v3 a, const math::v3 b) -> math::v3
 {
-    return {a.x - b.x, a.y - b.y, a.z - b.z};
+    return {.x = a.x - b.x, .y = a.y - b.y, .z = a.z - b.z};
 }
 
 constexpr auto scale_vector(const math::v3 vector, const f32 value) -> math::v3
 {
-    return {vector.x * value, vector.y * value, vector.z * value};
+    return {.x = vector.x * value, .y = vector.y * value, .z = vector.z * value};
 }
 
 constexpr auto length_sq(const math::v3 vector) -> f32
@@ -54,7 +55,7 @@ class rotator_script : public script::EntityScript
         {
             _angle -= math::two_pi;
         }
-        const math::v3 rot{0.f, _angle, 0.f};
+        const math::v3 rot{.x = 0.f, .y = _angle, .z = 0.f};
         const math::v4 rot_quat{math::quat_from_euler(rot)};
         set_rotation(rot_quat);
     }
@@ -83,7 +84,7 @@ class fan_script : public script::EntityScript
         {
             _angle += math::two_pi;
         }
-        const math::v3 rot{_angle, 0.f, 0.f};
+        const math::v3 rot{.x = _angle, .y = 0.f, .z = 0.f};
         const math::v4 rot_quat{math::quat_from_euler(rot)};
         set_rotation(rot_quat);
     }
@@ -117,7 +118,7 @@ class wibbly_wobbly_script : public script::EntityScript
         x = _angle;
         const f32 s2{0.05f * std::sin(x) * std::sin(std::sin(x / 1.62f) + std::sin(1.62f * x) + std::sin(3.24f * x))};
 
-        const math::v3 rot{s1, 0.f, s2};
+        const math::v3 rot{.x = s1, .y = 0.f, .z = s2};
         const math::v4 rot_quat{math::quat_from_euler(rot)};
         set_rotation(rot_quat);
         math::v3 pos{position()};
@@ -139,16 +140,16 @@ class camera_script : public script::EntityScript
     {
         _input_system.add_handler(input::InputSource::mouse, this, &camera_script::mouse_move);
 
-        const u64 binding{std::hash<std::string>()("move")};
+        const u64 binding{std::hash<std::string>{}("move")};
         _input_system.add_handler(binding, this, &camera_script::on_move);
 
         _position = position();
         _desired_position = _position;
 
-        math::v3 dir{front()};
-        f32 theta{std::acos(dir.y)};
-        f32 phi{std::atan2(-dir.z, dir.x)};
-        _spherical = {theta - math::half_pi, phi + math::half_pi, 0.f};
+        const math::v3 dir{front()};
+        const f32 theta{std::acos(dir.y)};
+        const f32 phi{std::atan2(-dir.z, dir.x)};
+        _spherical = {.x = theta - math::half_pi, .y = phi + math::half_pi, .z = 0.f};
         _desired_spherical = _spherical;
     }
 

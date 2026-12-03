@@ -5,6 +5,7 @@
 #include "Input/InputWin32.h"
 #include "Platform.h"
 #include "PlatformTypes.h"
+#include "Utilities/FreeList.h"
 
 #include <filesystem>
 #include <string>

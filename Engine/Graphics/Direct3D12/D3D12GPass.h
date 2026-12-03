@@ -48,23 +48,23 @@ struct draw_indexed_indirect_command
     D3D12_DRAW_INDEXED_ARGUMENTS draw_indexed_args;
 };
 
-bool initialize();
-void shutdown();
+auto initialize() -> bool;
+auto shutdown() -> void;
 
-[[nodiscard]] const d3d12_render_texture &main_buffer();
-[[nodiscard]] const d3d12_depth_buffer &depth_buffer();
+[[nodiscard]] auto main_buffer() -> const d3d12_render_texture &;
+[[nodiscard]] auto depth_buffer() -> const d3d12_depth_buffer &;
 
 // NOTE: call this every frame before rendering anything in gpass.
-void set_size(math::u32v2 size);
-void depth_prepass(id3d12_graphics_command_list *cmd_list, const d3d12_frame_info &d3d12_info);
-void render(id3d12_graphics_command_list *cmd_list, const d3d12_frame_info &d3d12_info);
-void depth_prepass_indirect(id3d12_graphics_command_list *cmd_list, const d3d12_frame_info &d3d12_info);
-void render_indirect(id3d12_graphics_command_list *cmd_list, const d3d12_frame_info &d3d12_info);
+auto set_size(const math::u32v2 size) -> void;
+auto depth_prepass(id3d12_graphics_command_list *const cmd_list, const d3d12_frame_info &d3d12_info) -> void;
+auto render(id3d12_graphics_command_list *const cmd_list, const d3d12_frame_info &d3d12_info) -> void;
+auto depth_prepass_indirect(id3d12_graphics_command_list *const cmd_list, const d3d12_frame_info &d3d12_info) -> void;
+auto render_indirect(id3d12_graphics_command_list *const cmd_list, const d3d12_frame_info &d3d12_info) -> void;
 
-void add_transitions_for_depth_prepass(d3dx::d3d12_resource_barrier &barriers);
-void add_transitions_for_gpass(d3dx::d3d12_resource_barrier &barriers);
-void add_transitions_for_post_process(d3dx::d3d12_resource_barrier &barriers);
+auto add_transitions_for_depth_prepass(d3dx::d3d12_resource_barrier &barriers) -> void;
+auto add_transitions_for_gpass(d3dx::d3d12_resource_barrier &barriers) -> void;
+auto add_transitions_for_post_process(d3dx::d3d12_resource_barrier &barriers) -> void;
 
-void set_render_targets_for_depth_prepass(id3d12_graphics_command_list *cmd_list);
-void set_render_targets_for_gpass(id3d12_graphics_command_list *cmd_list);
+auto set_render_targets_for_depth_prepass(id3d12_graphics_command_list *const cmd_list) -> void;
+auto set_render_targets_for_gpass(id3d12_graphics_command_list *const cmd_list) -> void;
 }

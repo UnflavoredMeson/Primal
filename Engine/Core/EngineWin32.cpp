@@ -4,6 +4,7 @@
 #if !defined(SHIPPING) && PRIMAL_PLATFORM_WINDOWS
 #include "Components/Script.h"
 #include "Content/ContentLoader.h"
+#include "Core/Log.h"
 #include "Graphics/Renderer.h"
 #include "Platform/Platform.h"
 #include "Platform/PlatformTypes.h"
@@ -39,8 +40,10 @@ auto window_event_handler(const platform::WindowEvent &event) -> void
 
 PRIMAL_API auto engine_initialize() -> bool
 {
-    if (!content::load_game())
+    if (const auto load_result{content::load_game()}; !load_result)
     {
+        log::error(
+            log::Category::content, "Game initialization failed: {}", content::load_error_message(load_result.error()));
         return false;
     }
 

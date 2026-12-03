@@ -14,13 +14,22 @@ namespace
 // The three axes are kept as separate vectors; the matrix is built when it's needed.
 struct LocalFrame
 {
-    math::v3 right{1.f, 0.f, 0.f};
-    math::v3 up{0.f, 1.f, 0.f};
-    math::v3 front{0.f, 0.f, 1.f};
+    math::v3 right{.x = 1.f, .y = 0.f, .z = 0.f};
+    math::v3 up{.x = 0.f, .y = 1.f, .z = 0.f};
+    math::v3 front{.x = 0.f, .y = 0.f, .z = 1.f};
 
     [[nodiscard]] constexpr auto matrix() const -> math::m3x3
     {
-        return math::m3x3{right.x, right.y, right.z, up.x, up.y, up.z, front.x, front.y, front.z};
+        return math::m3x3{
+            ._11 = right.x,
+            ._12 = right.y,
+            ._13 = right.z,
+            ._21 = up.x,
+            ._22 = up.y,
+            ._23 = up.z,
+            ._31 = front.x,
+            ._32 = front.y,
+            ._33 = front.z};
     }
 };
 
@@ -100,9 +109,9 @@ auto create(const InitInfo info, const game_entity::Entity entity) -> Component
 {
     assert(entity.is_valid());
     const id::id_type entity_index{id::index(entity.get_id())};
-    const math::v4 rotation{info.rotation[0], info.rotation[1], info.rotation[2], info.rotation[3]};
-    const math::v3 position{info.position[0], info.position[1], info.position[2]};
-    const math::v3 scale{info.scale[0], info.scale[1], info.scale[2]};
+    const math::v4 rotation{.x = info.rotation[0], .y = info.rotation[1], .z = info.rotation[2], .w = info.rotation[3]};
+    const math::v3 position{.x = info.position[0], .y = info.position[1], .z = info.position[2]};
+    const math::v3 scale{.x = info.scale[0], .y = info.scale[1], .z = info.scale[2]};
 
     if (positions.size() > entity_index)
     {
@@ -270,19 +279,19 @@ auto Component::calculate_local_rotation(const math::v3 delta) const -> math::v4
 auto Component::calculate_world_rotation(const math::v3 delta) const -> math::v4
 {
     assert(is_valid());
-    math::v3 axis{1.f, 0.f, 0.f};
+    math::v3 axis{.x = 1.f, .y = 0.f, .z = 0.f};
     f32 angle{delta.x};
 
     if (abs(delta.x) < math::epsilon)
     {
         if (abs(delta.z) < math::epsilon)
         {
-            axis = {0.f, 1.f, 0.f};
+            axis = {.x = 0.f, .y = 1.f, .z = 0.f};
             angle = delta.y;
         }
         else if (abs(delta.y) < math::epsilon)
         {
-            axis = {0.f, 0.f, 1.f};
+            axis = {.x = 0.f, .y = 0.f, .z = 1.f};
             angle = delta.z;
         }
     }

@@ -9,13 +9,13 @@ namespace primal::graphics::d3d12
 
 namespace camera
 {
-class d3d12_camera;
+class D3D12Camera;
 }
 
 struct d3d12_frame_info
 {
     const FrameInfo *info{nullptr};
-    camera::d3d12_camera *camera{nullptr};
+    camera::D3D12Camera *camera{nullptr};
     D3D12_GPU_VIRTUAL_ADDRESS global_shader_data{0};
     u32 surface_width{0};
     u32 surface_height{0};
@@ -27,11 +27,11 @@ struct d3d12_frame_info
 namespace primal::graphics::d3d12::core
 {
 
-bool initialize();
-void shutdown();
+auto initialize() -> bool;
+auto shutdown() -> void;
 
 template <typename T>
-constexpr void release(T *&resource)
+constexpr auto release(T *&resource) -> void
 {
     if (resource)
     {
@@ -42,11 +42,11 @@ constexpr void release(T *&resource)
 
 namespace detail
 {
-void deferred_release(IUnknown *resource);
+auto deferred_release(IUnknown *const resource) -> void;
 }
 
 template <typename T>
-constexpr void deferred_release(T *&resource)
+constexpr auto deferred_release(T *&resource) -> void
 {
     if (resource)
     {
@@ -54,24 +54,24 @@ constexpr void deferred_release(T *&resource)
         resource = nullptr;
     }
 }
-void set_option(RendererOption::Option option, const void *const parameter, u32 parameter_size);
-void get_option(RendererOption::Option option, void *const parameter, u32 parameter_size);
+auto set_option(const RendererOption option, const void *const parameter, const u32 parameter_size) -> void;
+auto get_option(const RendererOption option, void *const parameter, const u32 parameter_size) -> void;
 
-[[nodiscard]] id3d12_device *device();
-[[nodiscard]] descriptor_heap &rtv_heap();
-[[nodiscard]] descriptor_heap &dsv_heap();
-[[nodiscard]] descriptor_heap &srv_heap();
-[[nodiscard]] descriptor_heap &uav_heap();
-[[nodiscard]] constant_buffer &cbuffer();
-[[nodiscard]] u32 current_frame_index();
-void set_deferred_releases_flag(u32 frame_idx);
+[[nodiscard]] auto device() -> id3d12_device *;
+[[nodiscard]] auto rtv_heap() -> descriptor_heap &;
+[[nodiscard]] auto dsv_heap() -> descriptor_heap &;
+[[nodiscard]] auto srv_heap() -> descriptor_heap &;
+[[nodiscard]] auto uav_heap() -> descriptor_heap &;
+[[nodiscard]] auto cbuffer() -> constant_buffer &;
+[[nodiscard]] auto current_frame_index() -> u32;
+auto set_deferred_releases_flag(const u32 frame_idx) -> void;
 
-[[nodiscard]] bool allow_tearing();
-[[nodiscard]] bool vsync_enabled();
-[[nodiscard]] Surface create_surface(platform::Window window);
-void remove_surface(SurfaceId id);
-void resize_surface(SurfaceId id, u32, u32);
-[[nodiscard]] u32 surface_width(SurfaceId id);
-[[nodiscard]] u32 surface_height(SurfaceId id);
-void render_surface(SurfaceId id, FrameInfo info);
+[[nodiscard]] auto allow_tearing() -> bool;
+[[nodiscard]] auto vsync_enabled() -> bool;
+[[nodiscard]] auto create_surface(const platform::Window window) -> Surface;
+auto remove_surface(const SurfaceId id) -> void;
+auto resize_surface(const SurfaceId id, const u32 width, const u32 height) -> void;
+[[nodiscard]] auto surface_width(const SurfaceId id) -> u32;
+[[nodiscard]] auto surface_height(const SurfaceId id) -> u32;
+auto render_surface(const SurfaceId id, const FrameInfo info) -> void;
 }

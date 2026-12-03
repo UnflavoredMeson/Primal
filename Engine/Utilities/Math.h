@@ -128,12 +128,12 @@ template <u64 alignment>
 
 constexpr auto to_radians(const math::v3 degrees) -> math::v3
 {
-    return {degrees.x * to_rad, degrees.y * to_rad, degrees.z * to_rad};
+    return {.x = degrees.x * to_rad, .y = degrees.y * to_rad, .z = degrees.z * to_rad};
 }
 
 constexpr auto to_degrees(const math::v3 radians) -> math::v3
 {
-    return {radians.x * to_deg, radians.y * to_deg, radians.z * to_deg};
+    return {.x = radians.x * to_deg, .y = radians.y * to_deg, .z = radians.z * to_deg};
 }
 
 // From Euler angles in radians: x is pitch, y is yaw, z is roll; roll is applied first, then pitch, then yaw.

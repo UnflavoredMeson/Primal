@@ -1,6 +1,7 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "ToolsCommon.h"
+#include "Utilities/Math.h"
 #include "Utilities/MathSimd.h"
 
 #include <DirectXTex.h>
@@ -66,7 +67,7 @@ auto direction_to_equirectangular(const math::v3 &dir) -> math::v2
     return {s, t};
 }
 
-auto sample_cube_face(const Image &env_map, Image &cube_face, const u32 face_index, const bool mirror) -> void
+auto sample_cube_face(const Image &env_map, const Image &cube_face, const u32 face_index, const bool mirror) -> void
 {
     assert(cube_face.width == cube_face.height);
     const f32 inv_width{1.f / static_cast<f32>(cube_face.width)};

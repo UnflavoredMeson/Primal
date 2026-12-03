@@ -16,7 +16,7 @@ std::mutex fbx_mutex{};
 
 }
 
-bool fbx_context::initialize_fbx()
+auto FbxContext::initialize_fbx() -> bool
 {
     assert(!is_valid());
 
@@ -33,7 +33,7 @@ bool fbx_context::initialize_fbx()
     return true;
 }
 
-void fbx_context::load_fbx_file(const char *file)
+auto FbxContext::load_fbx_file(const char *const file) -> void
 {
     assert(_fbx_manager && !_fbx_scene);
     _fbx_scene = FbxScene::Create(_fbx_manager, "Importer Scene");
@@ -55,7 +55,7 @@ void fbx_context::load_fbx_file(const char *file)
         static_cast<f32>(_fbx_scene->GetGlobalSettings().GetSystemUnit().GetConversionFactorTo(FbxSystemUnit::m));
 }
 
-void fbx_context::get_scene(FbxNode *root /*= nullptr*/)
+auto FbxContext::get_scene(FbxNode *root) -> void
 {
     assert(is_valid());
 
@@ -72,7 +72,7 @@ void fbx_context::get_scene(FbxNode *root /*= nullptr*/)
 
     if (_scene_data->settings.coalesce_meshes)
     {
-        lod_group lod{};
+        LodGroup lod{};
         for (s32 i{0}; i < num_nodes; ++i)
         {
             FbxNode *node{root->GetChild(i)};
@@ -84,11 +84,11 @@ void fbx_context::get_scene(FbxNode *root /*= nullptr*/)
             get_meshes(node, lod.meshes, 0, -1.f);
         }
 
-        if (lod.meshes.size())
+        if (!lod.meshes.empty())
         {
             lod.name = lod.meshes[0].name;
 #if 0
-            mesh combined_mesh{};
+            Mesh combined_mesh{};
             if (coalesce_meshes(lod, combined_mesh, _progression))
             {
                 lod.meshes.clear();
@@ -108,9 +108,9 @@ void fbx_context::get_scene(FbxNode *root /*= nullptr*/)
                 continue;
             }
 
-            lod_group lod{};
+            LodGroup lod{};
             get_meshes(node, lod.meshes, 0, -1.f);
-            if (lod.meshes.size())
+            if (!lod.meshes.empty())
             {
                 lod.name = lod.meshes[0].name;
                 _scene->lod_groups.emplace_back(lod);
@@ -119,7 +119,8 @@ void fbx_context::get_scene(FbxNode *root /*= nullptr*/)
     }
 }
 
-void fbx_context::get_meshes(FbxNode *node, utl::vector<mesh> &meshes, u32 lod_id, f32 lod_threshold)
+auto FbxContext::get_meshes(FbxNode *const node, utl::vector<Mesh> &meshes, const u32 lod_id, const f32 lod_threshold)
+    -> void
 {
     assert(node && lod_id != u32_invalid_id);
     bool is_lod_group{false};
@@ -154,7 +155,11 @@ void fbx_context::get_meshes(FbxNode *node, utl::vector<mesh> &meshes, u32 lod_i
     }
 }
 
-void fbx_context::get_mesh(FbxNodeAttribute *attribute, utl::vector<mesh> &meshes, u32 lod_id, f32 lod_threshold)
+auto FbxContext::get_mesh(
+    FbxNodeAttribute *const attribute,
+    utl::vector<Mesh> &meshes,
+    const u32 lod_id,
+    const f32 lod_threshold) -> void
 {
     assert(attribute);
 
@@ -174,7 +179,7 @@ void fbx_context::get_mesh(FbxNodeAttribute *attribute, utl::vector<mesh> &meshe
 
     FbxNode *const node{fbx_mesh->GetNode()};
 
-    mesh m;
+    Mesh m;
     m.lod_id = lod_id;
     m.lod_threshold = lod_threshold;
     m.name = (node->GetName()[0] != '\0') ? node->GetName() : fbx_mesh->GetName();
@@ -186,13 +191,13 @@ void fbx_context::get_mesh(FbxNodeAttribute *attribute, utl::vector<mesh> &meshe
     }
 }
 
-void fbx_context::get_lod_group(FbxNodeAttribute *attribute)
+auto FbxContext::get_lod_group(FbxNodeAttribute *const attribute) -> void
 {
     assert(attribute);
 
     FbxLODGroup *lod_grp{static_cast<FbxLODGroup *>(attribute)};
     FbxNode *const node{lod_grp->GetNode()};
-    lod_group lod{};
+    LodGroup lod{};
     lod.name = (node->GetName()[0] != '\0') ? node->GetName() : lod_grp->GetName();
     // NOTE: number of LODs is exclusive the base mesh (LOD 0)
     const s32 num_nodes{node->GetChildCount()};
@@ -211,13 +216,13 @@ void fbx_context::get_lod_group(FbxNodeAttribute *attribute)
         get_meshes(node->GetChild(i), lod.meshes, static_cast<u32>(lod.meshes.size()), lod_threshold);
     }
 
-    if (lod.meshes.size())
+    if (!lod.meshes.empty())
     {
         _scene->lod_groups.emplace_back(lod);
     }
 }
 
-bool fbx_context::get_mesh_data(FbxMesh *fbx_mesh, mesh &m)
+auto FbxContext::get_mesh_data(FbxMesh *const fbx_mesh, Mesh &m) -> bool
 {
     assert(fbx_mesh);
 
@@ -375,15 +380,18 @@ bool fbx_context::get_mesh_data(FbxMesh *fbx_mesh, mesh &m)
     return true;
 }
 
-EDITOR_INTERFACE void ImportFbx(const char *file, scene_data *data, progression::progress_callback callback)
+EDITOR_INTERFACE auto ImportFbx(
+    const char *const file,
+    SceneData *const data,
+    const Progression::progress_callback callback) -> void
 {
     assert(file && data);
-    scene scene{};
-    progression progression{callback};
+    Scene scene{};
+    Progression progression{callback};
     // NOTE: anything that involves using the FBX SDK should be single-threaded
     {
-        std::lock_guard lock{fbx_mutex};
-        fbx_context fbx_context{file, &scene, data, &progression};
+        const std::scoped_lock lock{fbx_mutex};
+        FbxContext fbx_context{file, &scene, data, &progression};
         if (fbx_context.is_valid())
         {
             fbx_context.get_scene();

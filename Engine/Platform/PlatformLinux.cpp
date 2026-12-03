@@ -6,6 +6,7 @@
 #include "Input/InputSDL.h"
 #include "Platform.h"
 #include "PlatformTypes.h"
+#include "Utilities/FreeList.h"
 
 #include <SDL3/SDL.h>
 
@@ -249,7 +250,7 @@ auto get_window_size(const WindowId id) -> math::u32v4
     // Client area in pixels as { left, top, right, bottom }, like GetClientRect() on Win32.
     int width{0}, height{0};
     ::SDL_GetWindowSizeInPixels(get_from_id(id).sdl_window, &width, &height);
-    return {0, 0, static_cast<u32>(width), static_cast<u32>(height)};
+    return {.x = 0, .y = 0, .z = static_cast<u32>(width), .w = static_cast<u32>(height)};
 }
 
 auto is_window_closed(const WindowId id) -> bool

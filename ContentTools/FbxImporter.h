@@ -8,18 +8,16 @@
 namespace primal::tools
 {
 
-struct scene_data;
-struct scene;
-struct mesh;
-struct geometry_import_settings;
-
-class fbx_context
+struct SceneData;
+struct Scene;
+struct Mesh;
+class FbxContext
 {
   public:
-    fbx_context(const char *file, scene *scene, scene_data *data, progression *const progression)
+    FbxContext(const char *const file, Scene *const scene, SceneData *const data, Progression *const progress)
         : _scene{scene}
         , _scene_data{data}
-        , _progression{progression}
+        , _progression{progress}
     {
         assert(file && _scene && _scene_data && _progression);
         if (initialize_fbx())
@@ -29,41 +27,45 @@ class fbx_context
         }
     }
 
-    ~fbx_context()
+    ~FbxContext()
     {
         _fbx_scene->Destroy();
         _fbx_manager->Destroy();
-        ZeroMemory(this, sizeof(fbx_context));
+        ZeroMemory(this, sizeof(FbxContext));
     }
 
-    void get_scene(FbxNode *root = nullptr);
+    auto get_scene(FbxNode *root = nullptr) -> void;
 
-    constexpr bool is_valid() const
+    [[nodiscard]] constexpr auto is_valid() const -> bool
     {
         return _fbx_manager && _fbx_scene;
     }
-    constexpr f32 scene_scale() const
+    [[nodiscard]] constexpr auto scene_scale() const -> f32
     {
         return _scene_scale;
     }
-    constexpr progression *get_progression() const
+    [[nodiscard]] constexpr auto get_progression() const -> Progression *
     {
         return _progression;
     }
 
   private:
-    bool initialize_fbx();
-    void load_fbx_file(const char *file);
-    void get_meshes(FbxNode *node, utl::vector<mesh> &meshes, u32 lod_id, f32 lod_threshold);
-    void get_mesh(FbxNodeAttribute *attribute, utl::vector<mesh> &meshes, u32 lod_id, f32 lod_threshold);
-    void get_lod_group(FbxNodeAttribute *attribute);
-    bool get_mesh_data(FbxMesh *fbx_mesh, mesh &m);
+    auto initialize_fbx() -> bool;
+    auto load_fbx_file(const char *const file) -> void;
+    auto get_meshes(FbxNode *const node, utl::vector<Mesh> &meshes, const u32 lod_id, const f32 lod_threshold) -> void;
+    auto get_mesh(
+        FbxNodeAttribute *const attribute,
+        utl::vector<Mesh> &meshes,
+        const u32 lod_id,
+        const f32 lod_threshold) -> void;
+    auto get_lod_group(FbxNodeAttribute *const attribute) -> void;
+    auto get_mesh_data(FbxMesh *const fbx_mesh, Mesh &m) -> bool;
 
-    scene *_scene{nullptr};
-    scene_data *_scene_data{nullptr};
+    Scene *_scene{nullptr};
+    SceneData *_scene_data{nullptr};
     FbxManager *_fbx_manager{nullptr};
     FbxScene *_fbx_scene{nullptr};
-    progression *_progression{nullptr};
+    Progression *_progression{nullptr};
     f32 _scene_scale{1.0f};
 };
 

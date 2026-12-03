@@ -2,6 +2,8 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Renderer.h"
 
+#include "Components/Geometry.h"
+#include "Content/ContentToEngine.h"
 #include "GraphicsPlatformInterface.h"
 #if PRIMAL_GRAPHICS_D3D12
 #include "Direct3D12/D3D12Interface.h"
@@ -21,6 +23,12 @@ constexpr const char *engine_shader_paths[]{
 };
 
 PlatformInterface gfx{};
+
+auto add_content_material(const void *const data) -> id::id_type
+{
+    assert(data);
+    return add_material(*static_cast<const MaterialInitInfo *>(data));
+}
 
 #ifndef PRIMAL_PLUS
 // D3D12 fills this interface on Windows; that code is compiled out in the Linux CMake build.
@@ -47,7 +55,24 @@ extern auto set_platform_interface(GraphicsPlatform platform, PlatformInterface 
 
 auto initialize(const GraphicsPlatform platform) -> bool
 {
-    return set_platform_interface(platform, gfx) && gfx.initialize();
+    if (!set_platform_interface(platform, gfx) || !gfx.initialize())
+    {
+        return false;
+    }
+
+    primal::content::set_resource_backend({
+        .add_mesh = add_mesh,
+        .remove_mesh = remove_mesh,
+        .add_material = add_content_material,
+        .remove_material = remove_material,
+        .add_texture = add_texture,
+        .remove_texture = remove_texture,
+    });
+    primal::geometry::set_render_item_backend({
+        .create = add_render_item,
+        .remove = remove_render_item,
+    });
+    return true;
 }
 
 auto shutdown() -> void
@@ -58,12 +83,12 @@ auto shutdown() -> void
     }
 }
 
-auto set_option(const RendererOption::Option option, const void *const parameter, const u32 parameter_size) -> void
+auto set_option(const RendererOption option, const void *const parameter, const u32 parameter_size) -> void
 {
     gfx.set_option(option, parameter, parameter_size);
 }
 
-auto get_option(const RendererOption::Option option, void *const parameter, const u32 parameter_size) -> void
+auto get_option(const RendererOption option, void *const parameter, const u32 parameter_size) -> void
 {
     gfx.get_option(option, parameter, parameter_size);
 }

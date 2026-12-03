@@ -2,10 +2,11 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "ToolsCommon.h"
+#include "Utilities/MathTypes.h"
 
 namespace primal::tools
 {
-enum class primitive_mesh_type : u32
+enum class PrimitiveMeshType : u32
 {
     plane,
     cube,
@@ -17,9 +18,9 @@ enum class primitive_mesh_type : u32
     count
 };
 
-struct primitive_init_info
+struct PrimitiveInitInfo
 {
-    primitive_mesh_type type;
+    PrimitiveMeshType type;
     u32 segments[3]{1, 1, 1};
     math::v3 size{1, 1, 1};
     u32 lod{0};

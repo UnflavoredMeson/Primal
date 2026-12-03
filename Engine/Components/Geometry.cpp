@@ -3,7 +3,8 @@
 #include "Geometry.h"
 
 #include "Entity.h"
-#include "Graphics/Renderer.h"
+
+#include <cstring>
 
 namespace primal::geometry
 {
@@ -17,9 +18,10 @@ utl::vector<id::id_type> id_mapping;
 
 utl::vector<id::generation_type> generations;
 utl::deque<GeometryId> free_ids;
+RenderItemBackend render_item_backend{};
 
 #if _DEBUG
-auto exists(GeometryId id) -> bool
+auto exists(const GeometryId id) -> bool
 {
     assert(id::is_valid(id));
     const id::id_type index{id::index(id)};
@@ -32,7 +34,13 @@ auto exists(GeometryId id) -> bool
 #endif
 }
 
-auto create(InitInfo info, game_entity::Entity entity) -> Component
+auto set_render_item_backend(const RenderItemBackend backend) -> void
+{
+    assert(backend.create && backend.remove);
+    render_item_backend = backend;
+}
+
+auto create(const InitInfo info, const game_entity::Entity entity) -> Component
 {
     assert(entity.is_valid());
     assert(id::is_valid(info.geometry_content_id) && info.material_count && info.material_ids);
@@ -55,21 +63,23 @@ auto create(InitInfo info, game_entity::Entity entity) -> Component
 
     assert(id::is_valid(id));
     const id::id_type index{static_cast<id::id_type>(render_item_ids.size())};
+    assert(render_item_backend.create);
     render_item_ids.emplace_back(
-        graphics::add_render_item(entity.get_id(), info.geometry_content_id, info.material_count, info.material_ids));
+        render_item_backend.create(entity.get_id(), info.geometry_content_id, info.material_count, info.material_ids));
     owner_ids.emplace_back(id::index(id));
     owning_entity_ids.emplace_back(entity.get_id());
     id_mapping[id::index(id)] = index;
     return Component{id};
 }
 
-void remove(Component c)
+auto remove(const Component c) -> void
 {
     assert(c.is_valid() && exists(c.get_id()));
     const GeometryId id{c.get_id()};
     const id::id_type index{id_mapping[id::index(id)]};
     const GeometryId last_id{owner_ids.back()};
-    graphics::remove_render_item(render_item_ids[index]);
+    assert(render_item_backend.remove);
+    render_item_backend.remove(render_item_ids[index]);
     utl::erase_unordered(render_item_ids, index);
     utl::erase_unordered(owning_entity_ids, index);
     utl::erase_unordered(owner_ids, index);
@@ -82,13 +92,13 @@ void remove(Component c)
     }
 }
 
-void get_render_item_ids(id::id_type *const item_ids, u32 count)
+auto get_render_item_ids(id::id_type *const item_ids, const u32 count) -> void
 {
     assert(item_ids && render_item_ids.size() >= count);
-    memcpy(item_ids, render_item_ids.data(), count * sizeof(id::id_type));
+    std::memcpy(item_ids, render_item_ids.data(), count * sizeof(id::id_type));
 }
 
-void get_render_item_ids(const id::id_type *const geometry_ids, id::id_type *const item_ids, u32 count)
+auto get_render_item_ids(const id::id_type *const geometry_ids, id::id_type *const item_ids, const u32 count) -> void
 {
     assert(geometry_ids && item_ids && count);
     assert(render_item_ids.size() >= count);
@@ -102,7 +112,8 @@ void get_render_item_ids(const id::id_type *const geometry_ids, id::id_type *con
     }
 }
 
-void get_entity_ids(const id::id_type *const geometry_ids, game_entity::EntityId *const entity_ids, u32 count)
+auto get_entity_ids(const id::id_type *const geometry_ids, game_entity::EntityId *const entity_ids, const u32 count)
+    -> void
 {
     assert(geometry_ids && entity_ids && count);
     for (u32 i{0}; i < count; ++i)
