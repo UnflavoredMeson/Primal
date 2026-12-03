@@ -30,11 +30,7 @@ auto mikk_get_num_vertices_of_face(
     return 3;
 }
 
-auto mikk_get_position(
-    const SMikkTSpaceContext *context,
-    f32 position[3],
-    const s32 face_index,
-    const s32 vert_index)
+auto mikk_get_position(const SMikkTSpaceContext *context, f32 position[3], const s32 face_index, const s32 vert_index)
     -> void
 {
     const Mesh &m{*static_cast<const Mesh *>(context->m_pUserData)};
@@ -45,11 +41,7 @@ auto mikk_get_position(
     position[2] = p.z;
 }
 
-auto mikk_get_normal(
-    const SMikkTSpaceContext *context,
-    f32 normal[3],
-    const s32 face_index,
-    const s32 vert_index)
+auto mikk_get_normal(const SMikkTSpaceContext *context, f32 normal[3], const s32 face_index, const s32 vert_index)
     -> void
 {
     const Mesh &m{*static_cast<const Mesh *>(context->m_pUserData)};
@@ -60,11 +52,7 @@ auto mikk_get_normal(
     normal[2] = z;
 }
 
-auto mikk_get_tex_coord(
-    const SMikkTSpaceContext *context,
-    f32 texture[2],
-    const s32 face_index,
-    const s32 vert_index)
+auto mikk_get_tex_coord(const SMikkTSpaceContext *context, f32 texture[2], const s32 face_index, const s32 vert_index)
     -> void
 {
     const Mesh &m{*static_cast<const Mesh *>(context->m_pUserData)};
@@ -218,7 +206,7 @@ auto process_normals(Mesh &m, const f32 smoothing_angle) -> void
 
     m.indices.resize(num_indices);
 
-    utl::vector<utl::vector<u32> > idx_ref(num_vertices);
+    utl::vector<utl::vector<u32>> idx_ref(num_vertices);
     for (u32 i{0}; i < num_indices; ++i)
     {
         idx_ref[m.raw_indices[i]].emplace_back(i);
@@ -278,7 +266,7 @@ auto process_uvs(Mesh &m) -> void
     const u32 num_indices{static_cast<u32>(old_indices.size())};
     assert(num_vertices && num_indices);
 
-    utl::vector<utl::vector<u32> > idx_ref(num_vertices);
+    utl::vector<utl::vector<u32>> idx_ref(num_vertices);
     for (u32 i{0}; i < num_indices; ++i)
     {
         idx_ref[old_indices[i]].emplace_back(i);
@@ -326,7 +314,7 @@ auto process_tangents(Mesh &m) -> void
     const u32 num_indices{static_cast<u32>(old_indices.size())};
     assert(num_vertices && num_indices);
 
-    utl::vector<utl::vector<u32> > idx_ref(num_vertices);
+    utl::vector<utl::vector<u32>> idx_ref(num_vertices);
     for (u32 i{0}; i < num_indices; ++i)
     {
         idx_ref[old_indices[i]].emplace_back(i);
@@ -470,8 +458,8 @@ auto pack_vertices(Mesh &m) -> void
             for (u32 i{0}; i < num_vertices; ++i)
             {
                 Vertex &v{m.vertices[i]};
-                element_buffer[i] = {.color = {v.red, v.green, v.blue}, .t_sign = t_signs[i],
-                                     .normal = {normals[i].x, normals[i].y}};
+                element_buffer[i] = {
+                    .color = {v.red, v.green, v.blue}, .t_sign = t_signs[i], .normal = {normals[i].x, normals[i].y}};
             }
         }
         break;

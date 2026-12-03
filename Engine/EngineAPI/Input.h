@@ -242,7 +242,8 @@ class InputSystem final : public detail::InputSystemBase
             }
         }
 
-        _binding_callbacks.emplace_back(BindingCallback{.binding = binding, .instance = instance, .callback = callback});
+        _binding_callbacks.emplace_back(
+            BindingCallback{.binding = binding, .instance = instance, .callback = callback});
     }
 
     auto on_event(InputSource::Type type, InputCode code, const InputValue &value) -> void override

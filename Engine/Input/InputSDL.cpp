@@ -37,8 +37,8 @@ auto set_modifier_key(
     const bool is_down) -> void
 {
     set_modifier(side_flag, is_down);
-    set(InputSource::keyboard, side_code, {is_down ? 1.f : 0.f, 0.f, 0.f});
-    set(InputSource::keyboard, generic_code, {(held_modifiers & generic_flags) ? 1.f : 0.f, 0.f, 0.f});
+    set(InputSource::keyboard, side_code, {.x = is_down ? 1.f : 0.f, .y = 0.f, .z = 0.f});
+    set(InputSource::keyboard, generic_code, {.x = (held_modifiers & generic_flags) ? 1.f : 0.f, .y = 0.f, .z = 0.f});
 }
 
 auto process_modifier(const SDL_Scancode scancode, const bool is_down) -> bool
@@ -233,7 +233,7 @@ auto process_input_event(const SDL_Event &event) -> void
             const InputCode code{map_scancode(event.key.scancode)};
             if (code != InputCode::invalid)
             {
-                set(InputSource::keyboard, code, {is_down ? 1.f : 0.f, 0.f, 0.f});
+                set(InputSource::keyboard, code, {.x = is_down ? 1.f : 0.f, .y = 0.f, .z = 0.f});
             }
         }
         break;
@@ -241,9 +241,9 @@ auto process_input_event(const SDL_Event &event) -> void
         {
             const f32 x{event.motion.x};
             const f32 y{event.motion.y};
-            set(InputSource::mouse, InputCode::mouse_position_x, {x, 0.f, 0.f});
-            set(InputSource::mouse, InputCode::mouse_position_y, {y, 0.f, 0.f});
-            set(InputSource::mouse, InputCode::mouse_position, {x, y, 0.f});
+            set(InputSource::mouse, InputCode::mouse_position_x, {.x = x, .y = 0.f, .z = 0.f});
+            set(InputSource::mouse, InputCode::mouse_position_y, {.x = y, .y = 0.f, .z = 0.f});
+            set(InputSource::mouse, InputCode::mouse_position, {.x = x, .y = y, .z = 0.f});
         }
         break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -255,7 +255,7 @@ auto process_input_event(const SDL_Event &event) -> void
             if (code != InputCode::invalid)
             {
                 const f32 pressed{event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? 1.f : 0.f};
-                set(InputSource::mouse, code, {event.button.x, event.button.y, pressed});
+                set(InputSource::mouse, code, {.x = event.button.x, .y = event.button.y, .z = pressed});
             }
         }
         break;
@@ -266,7 +266,7 @@ auto process_input_event(const SDL_Event &event) -> void
             {
                 notches = -notches;
             }
-            set(InputSource::mouse, InputCode::mouse_wheel, {notches * wheel_delta, 0.f, 0.f});
+            set(InputSource::mouse, InputCode::mouse_wheel, {.x = notches * wheel_delta, .y = 0.f, .z = 0.f});
         }
         break;
         default: break;
