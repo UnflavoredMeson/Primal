@@ -65,6 +65,7 @@
     <ClInclude Include="Utilities\FreeList.h" />
     <ClInclude Include="Utilities\IOStream.h" />
     <ClInclude Include="Utilities\Math.h" />
+    <ClInclude Include="Utilities\MathSimd.h" />
     <ClInclude Include="Core\Log.h" />
     <ClInclude Include="Utilities\MathTypes.h" />
     <ClInclude Include="Utilities\Threading.h" />
@@ -80,6 +81,7 @@
     <ClCompile Include="Content\ContentToEngine.cpp" />
     <ClCompile Include="Core\EngineWin32.cpp" />
     <ClCompile Include="Core\Log.cpp" />
+    <ClCompile Include="Utilities\Math.cpp" />
     <ClCompile Include="Graphics\Direct3D12\D3D12Camera.cpp" />
     <ClCompile Include="Graphics\Direct3D12\D3D12Content.cpp" />
     <ClCompile Include="Graphics\Direct3D12\D3D12Core.cpp" />

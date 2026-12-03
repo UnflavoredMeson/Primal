@@ -2,10 +2,10 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 
+#include "../Common/CommonDefinitions.h"
 #include "../Common/PrimitiveTypes.h"
 #include "MathTypes.h"
 
-#include <DirectXMath.h>
 #include <immintrin.h> // _mm_crc32_u64 (SSE4.2)
 
 #include <bit>
@@ -15,7 +15,7 @@
 namespace primal::math
 {
 
-[[nodiscard]] constexpr auto is_equal(f32 a, f32 b, f32 eps = epsilon) -> bool
+[[nodiscard]] constexpr auto is_equal(const f32 a, const f32 b, const f32 eps = epsilon) -> bool
 {
     f32 diff{a - b};
     if (diff < 0.f)
@@ -26,14 +26,14 @@ namespace primal::math
 }
 
 template <typename T>
-[[nodiscard]] constexpr auto clamp(T value, T min, T max) -> T
+[[nodiscard]] constexpr auto clamp(const T value, const T min, const T max) -> T
 {
     assert(min <= max);
     return (value < min) ? min : (value > max) ? max : value;
 }
 
 template <u32 bits>
-[[nodiscard]] constexpr auto pack_unit_float(f32 f) -> u32
+[[nodiscard]] constexpr auto pack_unit_float(const f32 f) -> u32
 {
     static_assert(bits && bits <= sizeof(u32) * 8);
     assert(f >= 0.f && f <= 1.f);
@@ -42,7 +42,7 @@ template <u32 bits>
 }
 
 template <u32 bits>
-[[nodiscard]] constexpr auto unpack_to_unit_float(u32 i) -> f32
+[[nodiscard]] constexpr auto unpack_to_unit_float(const u32 i) -> f32
 {
     static_assert(bits && bits <= sizeof(u32) * 8);
     assert(i < (u32{1} << bits));
@@ -51,7 +51,7 @@ template <u32 bits>
 }
 
 template <u32 bits>
-[[nodiscard]] constexpr auto pack_float(f32 f, f32 min, f32 max) -> u32
+[[nodiscard]] constexpr auto pack_float(const f32 f, const f32 min, const f32 max) -> u32
 {
     assert(min < max);
     assert(f <= max && f >= min);
@@ -60,7 +60,7 @@ template <u32 bits>
 }
 
 template <u32 bits>
-[[nodiscard]] constexpr auto unpack_to_float(u32 i, f32 min, f32 max) -> f32
+[[nodiscard]] constexpr auto unpack_to_float(const u32 i, const f32 min, const f32 max) -> f32
 {
     assert(min < max);
     return unpack_to_unit_float<bits>(i) * (max - min) + min;
@@ -68,7 +68,7 @@ template <u32 bits>
 
 // Align by rounding up. Will result in a multiple of 'alignment' that is greater than or equal to 'size'.
 template <u64 alignment>
-[[nodiscard]] constexpr auto align_size_up(u64 size) -> u64
+[[nodiscard]] constexpr auto align_size_up(const u64 size) -> u64
 {
     static_assert(alignment, "Alignment must be non-zero.");
     constexpr u64 mask{alignment - 1};
@@ -78,7 +78,7 @@ template <u64 alignment>
 
 // Align by rounding down. Will result in a multiple of 'alignment' that is less than or equal to 'size'.
 template <u64 alignment>
-[[nodiscard]] constexpr auto align_size_down(u64 size) -> u64
+[[nodiscard]] constexpr auto align_size_down(const u64 size) -> u64
 {
     static_assert(alignment, "Alignment must be non-zero.");
     constexpr u64 mask{alignment - 1};
@@ -87,7 +87,7 @@ template <u64 alignment>
 }
 
 // Align by rounding up. Will result in a multiple of 'alignment' that is greater than or equal to 'size'.
-[[nodiscard]] constexpr auto align_size_up(u64 size, u64 alignment) -> u64
+[[nodiscard]] constexpr auto align_size_up(const u64 size, const u64 alignment) -> u64
 {
     assert(alignment && "Alignment must be non-zero.");
     const u64 mask{alignment - 1};
@@ -96,7 +96,7 @@ template <u64 alignment>
 }
 
 // Align by rounding down. Will result in a multiple of 'alignment' that is less than or equal to 'size'.
-[[nodiscard]] constexpr auto align_size_down(u64 size, u64 alignment) -> u64
+[[nodiscard]] constexpr auto align_size_down(const u64 size, const u64 alignment) -> u64
 {
     assert(alignment && "Alignment must be non-zero.");
     const u64 mask{alignment - 1};
@@ -104,7 +104,7 @@ template <u64 alignment>
     return (size & ~mask);
 }
 
-[[nodiscard]] constexpr auto calc_crc32_u64(const u8 *const data, u64 size) -> u64
+[[nodiscard]] constexpr auto calc_crc32_u64(const u8 *const data, const u64 size) -> u64
 {
     assert(size >= sizeof(u64));
     u64 crc{0};
@@ -121,19 +121,24 @@ template <u64 alignment>
 
 // Returns ceil(log2(value)): the exact log for powers of two, otherwise rounded up.
 // Returns 0 for value 0 and 1.
-[[nodiscard]] constexpr auto log2(u64 value) -> u8
+[[nodiscard]] constexpr auto log2(const u64 value) -> u8
 {
     return value ? static_cast<u8>(std::bit_width(value - 1)) : static_cast<u8>(0);
 }
 
-constexpr auto to_radians(math::v3 degrees) -> math::v3
+constexpr auto to_radians(const math::v3 degrees) -> math::v3
 {
     return {degrees.x * to_rad, degrees.y * to_rad, degrees.z * to_rad};
 }
 
-constexpr auto to_degrees(math::v3 radians) -> math::v3
+constexpr auto to_degrees(const math::v3 radians) -> math::v3
 {
     return {radians.x * to_deg, radians.y * to_deg, radians.z * to_deg};
 }
 
+// From Euler angles in radians: x is pitch, y is yaw, z is roll; roll is applied first, then pitch, then yaw.
+[[nodiscard]] PRIMAL_API auto quat_from_euler(v3 angles) -> v4;
+
+// Rotates a vector by a unit quaternion.
+[[nodiscard]] PRIMAL_API auto rotate(v3 vector, v4 quaternion) -> v3;
 }

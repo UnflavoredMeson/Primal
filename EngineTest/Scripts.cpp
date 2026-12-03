@@ -5,7 +5,34 @@
 #include "Components/Transform.h"
 #include "EngineAPI/Input.h"
 
+#include <cmath>
+
 using namespace primal;
+
+namespace
+{
+
+constexpr auto add(const math::v3 a, const math::v3 b) -> math::v3
+{
+    return {a.x + b.x, a.y + b.y, a.z + b.z};
+}
+
+constexpr auto subtract(const math::v3 a, const math::v3 b) -> math::v3
+{
+    return {a.x - b.x, a.y - b.y, a.z - b.z};
+}
+
+constexpr auto scale_vector(const math::v3 vector, const f32 value) -> math::v3
+{
+    return {vector.x * value, vector.y * value, vector.z * value};
+}
+
+constexpr auto length_sq(const math::v3 vector) -> f32
+{
+    return vector.x * vector.x + vector.y * vector.y + vector.z * vector.z;
+}
+
+}
 
 class rotator_script;
 REGISTER_SCRIPT(rotator_script);
@@ -27,10 +54,8 @@ class rotator_script : public script::EntityScript
         {
             _angle -= math::two_pi;
         }
-        math::v3a rot{0.f, _angle, 0.f};
-        DirectX::XMVECTOR quat{DirectX::XMQuaternionRotationRollPitchYawFromVector(DirectX::XMLoadFloat3A(&rot))};
-        math::v4 rot_quat{};
-        DirectX::XMStoreFloat4(&rot_quat, quat);
+        const math::v3 rot{0.f, _angle, 0.f};
+        const math::v4 rot_quat{math::quat_from_euler(rot)};
         set_rotation(rot_quat);
     }
 
@@ -58,10 +83,8 @@ class fan_script : public script::EntityScript
         {
             _angle += math::two_pi;
         }
-        math::v3a rot{_angle, 0.f, 0.f};
-        DirectX::XMVECTOR quat{DirectX::XMQuaternionRotationRollPitchYawFromVector(DirectX::XMLoadFloat3A(&rot))};
-        math::v4 rot_quat{};
-        DirectX::XMStoreFloat4(&rot_quat, quat);
+        const math::v3 rot{_angle, 0.f, 0.f};
+        const math::v4 rot_quat{math::quat_from_euler(rot)};
         set_rotation(rot_quat);
     }
 
@@ -94,10 +117,8 @@ class wibbly_wobbly_script : public script::EntityScript
         x = _angle;
         const f32 s2{0.05f * std::sin(x) * std::sin(std::sin(x / 1.62f) + std::sin(1.62f * x) + std::sin(3.24f * x))};
 
-        math::v3a rot{s1, 0.f, s2};
-        DirectX::XMVECTOR quat{DirectX::XMQuaternionRotationRollPitchYawFromVector(DirectX::XMLoadFloat3A(&rot))};
-        math::v4 rot_quat{};
-        DirectX::XMStoreFloat4(&rot_quat, quat);
+        const math::v3 rot{s1, 0.f, s2};
+        const math::v4 rot_quat{math::quat_from_euler(rot)};
         set_rotation(rot_quat);
         math::v3 pos{position()};
         pos.y = 1.3f + 0.2f * std::sin(x) * std::sin(std::sin(x / 1.62f) + std::sin(1.62f * x) + std::sin(3.24f * x));
@@ -121,14 +142,14 @@ class camera_script : public script::EntityScript
         const u64 binding{std::hash<std::string>()("move")};
         _input_system.add_handler(binding, this, &camera_script::on_move);
 
-        math::v3 pos{position()};
-        _desired_position = _position = DirectX::XMLoadFloat3(&pos);
+        _position = position();
+        _desired_position = _position;
 
         math::v3 dir{front()};
-        f32 theta{DirectX::XMScalarACos(dir.y)};
+        f32 theta{std::acos(dir.y)};
         f32 phi{std::atan2(-dir.z, dir.x)};
-        math::v3 rot{theta - math::half_pi, phi + math::half_pi, 0.f};
-        _desired_spherical = _spherical = DirectX::XMLoadFloat3(&rot);
+        _spherical = {theta - math::half_pi, phi + math::half_pi, 0.f};
+        _desired_spherical = _spherical;
     }
 
     auto begin_play() -> void override
@@ -136,18 +157,15 @@ class camera_script : public script::EntityScript
     }
     auto update(const f32 dt) -> void override
     {
-        using namespace DirectX;
-
         if (_move_magnitude > math::epsilon)
         {
             const f32 fps_scale{dt / 0.016667f};
-            math::v4 rot{rotation()};
-            XMVECTOR d{XMVector3Rotate(_move * 0.05f * fps_scale, XMLoadFloat4(&rot))};
+            const math::v3 d{math::rotate(scale_vector(_move, 0.05f * fps_scale), rotation())};
             if (_position_acceleration < 1.f)
             {
                 _position_acceleration += (0.02f * fps_scale);
             }
-            _desired_position += (d * _position_acceleration);
+            _desired_position = add(_desired_position, scale_vector(d, _position_acceleration));
             _move_position = true;
         }
         else if (_move_position)
@@ -164,17 +182,13 @@ class camera_script : public script::EntityScript
   private:
     auto on_move(const u64, const input::InputValue &value) -> void
     {
-        using namespace DirectX;
-
-        _move = XMLoadFloat3(&value.current);
-        _move_magnitude = XMVectorGetX(XMVector3LengthSq(_move));
+        _move = value.current;
+        _move_magnitude = length_sq(_move);
     }
 
     auto mouse_move(const input::InputSource::Type, const input::InputCode code, const input::InputValue &mouse_pos)
         -> void
     {
-        using namespace DirectX;
-
         if (code == input::InputCode::mouse_position)
         {
             input::InputValue value;
@@ -188,58 +202,45 @@ class camera_script : public script::EntityScript
             const f32 dx{(mouse_pos.current.x - mouse_pos.previous.x) * scale};
             const f32 dy{(mouse_pos.current.y - mouse_pos.previous.y) * scale};
 
-            math::v3 spherical;
-            DirectX::XMStoreFloat3(&spherical, _desired_spherical);
-            spherical.x += dy;
-            spherical.y -= dx;
-            spherical.x = math::clamp(spherical.x, 0.0001f - math::half_pi, math::half_pi - 0.0001f);
+            _desired_spherical.x += dy;
+            _desired_spherical.y -= dx;
+            _desired_spherical.x = math::clamp(_desired_spherical.x, 0.0001f - math::half_pi, math::half_pi - 0.0001f);
 
-            _desired_spherical = DirectX::XMLoadFloat3(&spherical);
             _move_rotation = true;
         }
     }
 
     auto camera_seek(const f32 dt) -> void
     {
-        using namespace DirectX;
-        XMVECTOR p{_desired_position - _position};
-        XMVECTOR o{_desired_spherical - _spherical};
+        const math::v3 p{subtract(_desired_position, _position)};
+        const math::v3 o{subtract(_desired_spherical, _spherical)};
 
-        _move_position = (XMVectorGetX(XMVector3LengthSq(p)) > math::epsilon);
-        _move_rotation = (XMVectorGetX(XMVector3LengthSq(o)) > math::epsilon);
+        _move_position = length_sq(p) > math::epsilon;
+        _move_rotation = length_sq(o) > math::epsilon;
 
         const f32 scale{0.2f * dt / 0.016667f};
 
         if (_move_position)
         {
-            _position += (p * scale);
-            math::v3 new_pos;
-            XMStoreFloat3(&new_pos, _position);
-            set_position(new_pos);
+            _position = add(_position, scale_vector(p, scale));
+            set_position(_position);
         }
 
         if (_move_rotation)
         {
-            _spherical += (o * scale);
-            math::v3 new_rot;
-            XMStoreFloat3(&new_rot, _spherical);
-            new_rot.x = math::clamp(new_rot.x, 0.0001f - math::half_pi, math::half_pi - 0.0001f);
-            _spherical = DirectX::XMLoadFloat3(&new_rot);
-
-            DirectX::XMVECTOR quat{DirectX::XMQuaternionRotationRollPitchYawFromVector(_spherical)};
-            math::v4 rot_quat;
-            DirectX::XMStoreFloat4(&rot_quat, quat);
-            set_rotation(rot_quat);
+            _spherical = add(_spherical, scale_vector(o, scale));
+            _spherical.x = math::clamp(_spherical.x, 0.0001f - math::half_pi, math::half_pi - 0.0001f);
+            set_rotation(math::quat_from_euler(_spherical));
         }
     }
 
     input::InputSystem<camera_script> _input_system{};
 
-    DirectX::XMVECTOR _desired_position;
-    DirectX::XMVECTOR _desired_spherical;
-    DirectX::XMVECTOR _position;
-    DirectX::XMVECTOR _spherical;
-    DirectX::XMVECTOR _move{};
+    math::v3 _desired_position{};
+    math::v3 _desired_spherical{};
+    math::v3 _position{};
+    math::v3 _spherical{};
+    math::v3 _move{};
     f32 _move_magnitude{0.f};
     f32 _position_acceleration{0.f};
     bool _move_position{false};

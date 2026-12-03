@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "D3D12CommonHeaders.h"
+#include "Utilities/MathSimd.h"
 
 namespace primal::graphics::d3d12::camera
 {
@@ -20,35 +21,35 @@ class d3d12_camera
     constexpr void near_z(f32 near_z);
     constexpr void far_z(f32 far_z);
 
-    [[nodiscard]] constexpr DirectX::XMMATRIX view() const
+    [[nodiscard]] constexpr math::mat view() const
     {
         return _view;
     }
-    [[nodiscard]] constexpr DirectX::XMMATRIX projection() const
+    [[nodiscard]] constexpr math::mat projection() const
     {
         return _projection;
     }
-    [[nodiscard]] constexpr DirectX::XMMATRIX inverse_projection() const
+    [[nodiscard]] constexpr math::mat inverse_projection() const
     {
         return _inverse_projection;
     }
-    [[nodiscard]] constexpr DirectX::XMMATRIX view_projection() const
+    [[nodiscard]] constexpr math::mat view_projection() const
     {
         return _view_projection;
     }
-    [[nodiscard]] constexpr DirectX::XMMATRIX inverse_view_projection() const
+    [[nodiscard]] constexpr math::mat inverse_view_projection() const
     {
         return _inverse_view_projection;
     }
-    [[nodiscard]] constexpr DirectX::XMVECTOR position() const
+    [[nodiscard]] constexpr math::vec position() const
     {
         return _position;
     }
-    [[nodiscard]] constexpr DirectX::XMVECTOR direction() const
+    [[nodiscard]] constexpr math::vec direction() const
     {
         return _direction;
     }
-    [[nodiscard]] constexpr DirectX::XMVECTOR up() const
+    [[nodiscard]] constexpr math::vec up() const
     {
         return _up;
     }
@@ -86,14 +87,14 @@ class d3d12_camera
     }
 
   private:
-    DirectX::XMMATRIX _view;
-    DirectX::XMMATRIX _projection;
-    DirectX::XMMATRIX _inverse_projection;
-    DirectX::XMMATRIX _view_projection;
-    DirectX::XMMATRIX _inverse_view_projection;
-    DirectX::XMVECTOR _position{};
-    DirectX::XMVECTOR _direction{};
-    DirectX::XMVECTOR _up;
+    math::mat _view;
+    math::mat _projection;
+    math::mat _inverse_projection;
+    math::mat _view_projection;
+    math::mat _inverse_view_projection;
+    math::vec _position{};
+    math::vec _direction{};
+    math::vec _up;
     f32 _near_z;
     f32 _far_z;
     union

@@ -1,6 +1,7 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "ToolsCommon.h"
+#include "Utilities/MathSimd.h"
 
 #include <DirectXTex.h>
 #include <dxgi1_6.h>
@@ -37,7 +38,7 @@ struct ShaderConstants
     //    u32 _pad[1];
 };
 
-math::v3 get_sample_direction_equirectangular(u32 face, f32 u, f32 v)
+auto get_sample_direction_equirectangular(const u32 face, const f32 u, const f32 v) -> math::v3
 {
     math::v3 directions[6]{
         {-u, 1.f, -v},  // X+ Left
@@ -48,25 +49,24 @@ math::v3 get_sample_direction_equirectangular(u32 face, f32 u, f32 v)
         {-1.f, -u, -v}, // Z- Back
     };
 
-    XMVECTOR dir{XMLoadFloat3(&directions[face])};
-    dir = XMVector3Normalize(dir);
+    const math::vec dir{math::normalize3(math::load(directions[face]))};
     math::v3 normalized_dir;
-    XMStoreFloat3(&normalized_dir, dir);
+    math::store(normalized_dir, dir);
 
     return normalized_dir;
 }
 
-math::v2 direction_to_equirectangular(const math::v3 &dir)
+auto direction_to_equirectangular(const math::v3 &dir) -> math::v2
 {
     const f32 phi{atan2f(dir.y, dir.x)};
-    const f32 theta{XMScalarACos(dir.z)};
+    const f32 theta{math::acos(dir.z)};
     const f32 s{phi * math::inv_two_pi + 0.5f};
     const f32 t{theta * math::inv_pi};
 
     return {s, t};
 }
 
-void sample_cube_face(const Image &env_map, const Image &cube_face, u32 face_index, bool mirror)
+auto sample_cube_face(const Image &env_map, Image &cube_face, const u32 face_index, const bool mirror) -> void
 {
     assert(cube_face.width == cube_face.height);
     const f32 inv_width{1.f / static_cast<f32>(cube_face.width)};

@@ -13,16 +13,13 @@ struct InitInfo
     f32 scale[3]{1.f, 1.f, 1.f};
 };
 
-struct ComponentFlags
+enum class ComponentFlag : u32
 {
-    enum Flags : u32
-    {
-        rotation = 0x01,
-        position = 0x02,
-        scale = 0x04,
+    rotation = 0x01,
+    position = 0x02,
+    scale = 0x04,
 
-        all = rotation | position | scale
-    };
+    all = 0x07
 };
 
 struct ComponentCache
@@ -34,10 +31,12 @@ struct ComponentCache
     u32 flags;
 };
 
-PRIMAL_API auto create(InitInfo info, game_entity::Entity entity) -> Component;
-PRIMAL_API void remove(Component c);
+PRIMAL_API auto create(const InitInfo info, const game_entity::Entity entity) -> Component;
+PRIMAL_API auto remove([[maybe_unused]] const Component c) -> void;
 
-PRIMAL_API void get_transform_matrices(const game_entity::EntityId id, math::m4x4 &world, math::m4x4 &inverse_world);
-PRIMAL_API void get_updated_components_flags(const game_entity::EntityId *const ids, u32 count, u8 *const flags);
-PRIMAL_API void update(const ComponentCache *const cache, u32 count);
+PRIMAL_API auto get_transform_matrices(const game_entity::EntityId id, math::m4x4 &world, math::m4x4 &inverse_world)
+    -> void;
+PRIMAL_API auto get_updated_components_flags(const game_entity::EntityId *const ids, const u32 count, u8 *const flags)
+    -> void;
+PRIMAL_API auto update(const ComponentCache *const cache, const u32 count) -> void;
 }

@@ -6,6 +6,8 @@
 #include "EngineAPI/TransformComponent.h"
 #include "Graphics/Renderer.h"
 
+#include <cmath>
+
 #define RANDOM_LIGHTS 1
 
 using namespace primal;
@@ -188,7 +190,7 @@ auto test_lights(const f32) -> void
     t += 0.05f;
     for (u32 i{ 0 }; i < static_cast<u32>(lights.size()); ++i)
     {
-        f32 sine{ DirectX::XMScalarSin(t + lights[i].get_id()) };
+        f32 sine{std::sin(t + lights[i].get_id())};
         sine *= sine;
         lights[i].intensity(2.f * sine);
     }

@@ -5,6 +5,8 @@
 #include "Entity.h"
 #include "Transform.h"
 
+#include <utility>
+
 #define USE_TRANSFORM_CACHE_MAP 0
 
 namespace primal::script
@@ -132,7 +134,7 @@ u8 add_script_name(const char *name)
 
 }
 
-auto create(InitInfo info, game_entity::Entity entity) -> Component
+auto create(const InitInfo info, const game_entity::Entity entity) -> Component
 {
     assert(entity.is_valid());
     assert(info.script_creator);
@@ -161,7 +163,7 @@ auto create(InitInfo info, game_entity::Entity entity) -> Component
     return Component{id};
 }
 
-void remove(Component c)
+auto remove(const Component c) -> void
 {
     assert(c.is_valid() && exists(c.get_id()));
     const ScriptId id{c.get_id()};
@@ -177,7 +179,7 @@ void remove(Component c)
     }
 }
 
-void update(f32 dt)
+auto update(const f32 dt) -> void
 {
     for (const auto &ptr : entity_scripts)
     {
@@ -195,24 +197,24 @@ void update(f32 dt)
     }
 }
 
-void EntityScript::set_rotation(const game_entity::Entity *const entity, math::v4 rotation_quaternion)
+auto EntityScript::set_rotation(const game_entity::Entity *const entity, const math::v4 rotation_quaternion) -> void
 {
     transform::ComponentCache &cache{*get_cache_ptr(entity)};
-    cache.flags |= transform::ComponentFlags::rotation;
+    cache.flags |= std::to_underlying(transform::ComponentFlag::rotation);
     cache.rotation = rotation_quaternion;
 }
 
-void EntityScript::set_position(const game_entity::Entity *const entity, math::v3 position)
+auto EntityScript::set_position(const game_entity::Entity *const entity, const math::v3 position) -> void
 {
     transform::ComponentCache &cache{*get_cache_ptr(entity)};
-    cache.flags |= transform::ComponentFlags::position;
+    cache.flags |= std::to_underlying(transform::ComponentFlag::position);
     cache.position = position;
 }
 
-void EntityScript::set_scale(const game_entity::Entity *const entity, math::v3 scale)
+auto EntityScript::set_scale(const game_entity::Entity *const entity, const math::v3 scale) -> void
 {
     transform::ComponentCache &cache{*get_cache_ptr(entity)};
-    cache.flags |= transform::ComponentFlags::scale;
+    cache.flags |= std::to_underlying(transform::ComponentFlag::scale);
     cache.scale = scale;
 }
 

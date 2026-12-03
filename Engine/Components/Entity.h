@@ -8,7 +8,7 @@ namespace primal
 
 struct ComponentType
 {
-    enum Type : u32
+    enum class Type : u32
     {
         transform,
         script,
@@ -39,9 +39,9 @@ struct EntityInfo
     geometry::InitInfo *geometry{nullptr};
 };
 
-PRIMAL_API auto create(EntityInfo info) -> Entity;
-PRIMAL_API void remove(EntityId id);
-PRIMAL_API auto update_component(EntityId id, EntityInfo info, ComponentType::Type type) -> bool;
-PRIMAL_API auto is_alive(EntityId id) -> bool;
+PRIMAL_API auto create(const EntityInfo info) -> Entity;
+PRIMAL_API auto remove(const EntityId id) -> void;
+PRIMAL_API auto update_component(const EntityId id, const EntityInfo info, const ComponentType::Type type) -> bool;
+PRIMAL_API auto is_alive(const EntityId id) -> bool;
 }
 }

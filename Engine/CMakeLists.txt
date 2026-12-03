@@ -13,6 +13,7 @@ target_sources(Engine PRIVATE
         Content/ContentToEngine.cpp
         Graphics/Renderer.cpp
         Input/Input.cpp
+        Utilities/Math.cpp
 )
 
 # Linux platform layer (SDL3). Window.cpp is compiled through PlatformLinux.cpp (IncludeWindowCpp.h).

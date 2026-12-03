@@ -20,7 +20,7 @@ utl::deque<EntityId> free_ids;
 
 }
 
-auto create(EntityInfo info) -> Entity
+auto create(const EntityInfo info) -> Entity
 {
     assert(info.transform); // All game entities must have a transform component
     if (!info.transform)
@@ -81,7 +81,7 @@ auto create(EntityInfo info) -> Entity
     return new_entity;
 }
 
-void remove(EntityId id)
+auto remove(const EntityId id) -> void
 {
     const id::id_type index{id::index(id)};
     assert(is_alive(id));
@@ -107,17 +107,17 @@ void remove(EntityId id)
     }
 }
 
-auto update_component(EntityId id, EntityInfo info, ComponentType::Type type) -> bool
+auto update_component(const EntityId id, const EntityInfo info, const ComponentType::Type type) -> bool
 {
-    assert(is_alive(id) && type != ComponentType::transform);
-    if (type == ComponentType::transform)
+    assert(is_alive(id) && type != ComponentType::Type::transform);
+    if (type == ComponentType::Type::transform)
     {
         return false;
     }
     const Entity entity{id};
     const id::id_type index{id::index(id)};
 
-    if (type == ComponentType::script)
+    if (type == ComponentType::Type::script)
     {
         if (scripts[index].is_valid())
         {
@@ -137,7 +137,7 @@ auto update_component(EntityId id, EntityInfo info, ComponentType::Type type) ->
             }
         }
     }
-    else if (type == ComponentType::geometry)
+    else if (type == ComponentType::Type::geometry)
     {
         if (geometries[index].is_valid())
         {
@@ -161,7 +161,7 @@ auto update_component(EntityId id, EntityInfo info, ComponentType::Type type) ->
     return false;
 }
 
-auto is_alive(EntityId id) -> bool
+auto is_alive(const EntityId id) -> bool
 {
     assert(id::is_valid(id));
     const id::id_type index{id::index(id)};

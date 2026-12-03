@@ -2,6 +2,8 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Transform.h"
 
+#include "Utilities/MathSimd.h"
+
 #include <utility>
 
 namespace primal::transform
@@ -9,8 +11,7 @@ namespace primal::transform
 namespace
 {
 
-// The three axes are kept as separate vectors; GCC rejects an anonymous struct of XMFLOAT3s (they
-// have constructors) in a union with the matrix, so the matrix is built when it's needed.
+// The three axes are kept as separate vectors; the matrix is built when it's needed.
 struct LocalFrame
 {
     math::v3 right{1.f, 0.f, 0.f};
@@ -33,101 +34,97 @@ utl::vector<u8> has_transform;
 utl::vector<u8> changes_from_previous_frame;
 u8 read_write_flag;
 
-void calculate_transform_matrices(id::id_type index)
+auto calculate_transform_matrices(const id::id_type index) -> void
 {
     assert(rotations.size() > index);
     assert(positions.size() > index);
     assert(scales.size() > index);
 
-    using namespace DirectX;
-    const XMVECTOR r{XMLoadFloat4(&rotations[index])};
-    const XMVECTOR t{XMLoadFloat3(&positions[index])};
-    const XMVECTOR s{XMLoadFloat3(&scales[index])};
+    const math::vec r{math::load(rotations[index])};
+    const math::vec t{math::load(positions[index])};
+    const math::vec s{math::load(scales[index])};
 
-    XMMATRIX world{XMMatrixAffineTransformation(s, XMQuaternionIdentity(), r, t)};
-    XMStoreFloat4x4(&to_world[index], world);
+    math::mat world{math::affine_transform(s, math::vec_zero(), r, t)};
+    math::store(to_world[index], world);
 
     // NOTE: (F. Luna) Intro to DirectX 12, section 8.2.2
-    world.r[3] = XMVectorSet(0.f, 0.f, 0.f, 1.f);
-    const XMMATRIX inverse_world{XMMatrixInverse(nullptr, world)};
-    XMStoreFloat4x4(&inv_world[index], inverse_world);
+    math::set_row(world, 3, math::vec_set(0.f, 0.f, 0.f, 1.f));
+    const math::mat inverse_world{math::inverse(world)};
+    math::store(inv_world[index], inverse_world);
 
     has_transform[index] = 1;
 }
 
-void calculate_local_frame(const math::v4 &rotation, LocalFrame &result)
+auto calculate_local_frame(const math::v4 &rotation, LocalFrame &result) -> void
 {
-    using namespace DirectX;
-
     const LocalFrame frame{};
 
-    XMVECTOR right{XMLoadFloat3(&frame.right)};
-    XMVECTOR up{XMLoadFloat3(&frame.up)};
-    const XMVECTOR rotation_quat{XMLoadFloat4(&rotation)};
+    const math::vec rotation_quat{math::load(rotation)};
+    const math::vec right{math::normalize3(math::rotate3(math::load(frame.right), rotation_quat))};
+    const math::vec up{math::normalize3(math::rotate3(math::load(frame.up), rotation_quat))};
+    const math::vec front{math::normalize3(math::cross3(right, up))};
 
-    right = XMVector3Normalize(XMVector3Rotate(right, rotation_quat));
-    up = XMVector3Normalize(XMVector3Rotate(up, rotation_quat));
-    const XMVECTOR front{XMVector3Normalize(XMVector3Cross(right, up))};
-
-    XMStoreFloat3(&result.right, right);
-    XMStoreFloat3(&result.up, up);
-    XMStoreFloat3(&result.front, front);
+    math::store(result.right, right);
+    math::store(result.up, up);
+    math::store(result.front, front);
 }
 
-void set_rotation(TransformId id, const math::v4 &rotation_quaternion)
+auto set_rotation(const TransformId id, const math::v4 &rotation_quaternion) -> void
 {
     const u32 index{id::index(id)};
     rotations[index] = rotation_quaternion;
     calculate_local_frame(rotation_quaternion, local_frames[index]);
     has_transform[index] = 0;
-    changes_from_previous_frame[index] |= ComponentFlags::rotation;
+    changes_from_previous_frame[index] |= std::to_underlying(ComponentFlag::rotation);
 }
 
-void set_position(TransformId id, const math::v3 &position)
+auto set_position(const TransformId id, const math::v3 &position) -> void
 {
     const u32 index{id::index(id)};
     positions[index] = position;
     has_transform[index] = 0;
-    changes_from_previous_frame[index] |= ComponentFlags::position;
+    changes_from_previous_frame[index] |= std::to_underlying(ComponentFlag::position);
 }
 
-void set_scale(TransformId id, const math::v3 &scale)
+auto set_scale(const TransformId id, const math::v3 &scale) -> void
 {
     const u32 index{id::index(id)};
     scales[index] = scale;
     has_transform[index] = 0;
-    changes_from_previous_frame[index] |= ComponentFlags::scale;
+    changes_from_previous_frame[index] |= std::to_underlying(ComponentFlag::scale);
 }
 
 }
 
-auto create(InitInfo info, game_entity::Entity entity) -> Component
+auto create(const InitInfo info, const game_entity::Entity entity) -> Component
 {
     assert(entity.is_valid());
     const id::id_type entity_index{id::index(entity.get_id())};
+    const math::v4 rotation{info.rotation[0], info.rotation[1], info.rotation[2], info.rotation[3]};
+    const math::v3 position{info.position[0], info.position[1], info.position[2]};
+    const math::v3 scale{info.scale[0], info.scale[1], info.scale[2]};
 
     if (positions.size() > entity_index)
     {
-        const math::v4 rotation{info.rotation};
         rotations[entity_index] = rotation;
         calculate_local_frame(rotation, local_frames[entity_index]);
-        positions[entity_index] = math::v3{info.position};
-        scales[entity_index] = math::v3{info.scale};
+        positions[entity_index] = position;
+        scales[entity_index] = scale;
         has_transform[entity_index] = 0;
-        changes_from_previous_frame[entity_index] = static_cast<u8>(std::to_underlying(ComponentFlags::all));
+        changes_from_previous_frame[entity_index] = static_cast<u8>(std::to_underlying(ComponentFlag::all));
     }
     else
     {
         assert(positions.size() == entity_index);
         to_world.emplace_back();
         inv_world.emplace_back();
-        rotations.emplace_back(info.rotation);
+        rotations.emplace_back(rotation);
         local_frames.emplace_back();
         calculate_local_frame(rotations.back(), local_frames.back());
-        positions.emplace_back(info.position);
-        scales.emplace_back(info.scale);
+        positions.emplace_back(position);
+        scales.emplace_back(scale);
         has_transform.emplace_back(static_cast<u8>(0));
-        changes_from_previous_frame.emplace_back(static_cast<u8>(std::to_underlying(ComponentFlags::all)));
+        changes_from_previous_frame.emplace_back(static_cast<u8>(std::to_underlying(ComponentFlag::all)));
     }
 
     // NOTE: each entity has a transform component. Therefor, id's for transform components
@@ -135,12 +132,12 @@ auto create(InitInfo info, game_entity::Entity entity) -> Component
     return Component{TransformId{entity.get_id()}};
 }
 
-void remove([[maybe_unused]] Component c)
+auto remove([[maybe_unused]] const Component c) -> void
 {
     assert(c.is_valid());
 }
 
-void get_transform_matrices(const game_entity::EntityId id, math::m4x4 &world, math::m4x4 &inverse_world)
+auto get_transform_matrices(const game_entity::EntityId id, math::m4x4 &world, math::m4x4 &inverse_world) -> void
 {
     assert(game_entity::Entity{id}.is_valid());
 
@@ -154,7 +151,7 @@ void get_transform_matrices(const game_entity::EntityId id, math::m4x4 &world, m
     inverse_world = inv_world[entity_index];
 }
 
-void get_updated_components_flags(const game_entity::EntityId *const ids, u32 count, u8 *const flags)
+auto get_updated_components_flags(const game_entity::EntityId *const ids, const u32 count, u8 *const flags) -> void
 {
     assert(ids && count && flags);
     read_write_flag = 1;
@@ -166,7 +163,7 @@ void get_updated_components_flags(const game_entity::EntityId *const ids, u32 co
     }
 }
 
-void update(const ComponentCache *const cache, u32 count)
+auto update(const ComponentCache *const cache, const u32 count) -> void
 {
     assert(cache && count);
 
@@ -184,17 +181,17 @@ void update(const ComponentCache *const cache, u32 count)
         const ComponentCache &c{cache[i]};
         assert(Component{c.id}.is_valid());
 
-        if (c.flags & ComponentFlags::rotation)
+        if (c.flags & std::to_underlying(ComponentFlag::rotation))
         {
             set_rotation(c.id, c.rotation);
         }
 
-        if (c.flags & ComponentFlags::position)
+        if (c.flags & std::to_underlying(ComponentFlag::position))
         {
             set_position(c.id, c.position);
         }
 
-        if (c.flags & ComponentFlags::scale)
+        if (c.flags & std::to_underlying(ComponentFlag::scale))
         {
             set_scale(c.id, c.scale);
         }
@@ -243,39 +240,34 @@ auto Component::local_frame() const -> math::m3x3
     return local_frames[id::index(_id)].matrix();
 }
 
-auto Component::calculate_local_position(math::v3 delta) const -> DirectX::XMVECTOR
+auto Component::calculate_local_position(const math::v3 delta) const -> math::v3
 {
     assert(is_valid());
     const id::id_type index{id::index(_id)};
-    using namespace DirectX;
     const math::m3x3 local_frame_matrix{local_frames[index].matrix()};
-    const XMMATRIX frame{XMLoadFloat3x3(&local_frame_matrix)};
-    XMVECTOR l_pos{XMLoadFloat3(&delta)};
-    l_pos = XMVector3Transform(l_pos, frame);
-    const XMVECTOR w_pos{XMLoadFloat3(&positions[index])};
-
-    return w_pos + l_pos;
+    const math::mat frame{math::load(local_frame_matrix)};
+    const math::vec local_position{math::transform3(math::load(delta), frame)};
+    const math::vec world_position{math::load(positions[index])};
+    return math::to_v3(math::add(world_position, local_position));
 }
 
-auto Component::calculate_absolute_rotation(math::v3 rotation) const -> DirectX::XMVECTOR
+auto Component::calculate_absolute_rotation(const math::v3 rotation) const -> math::v4
 {
     assert(is_valid());
-    return DirectX::XMQuaternionRotationRollPitchYawFromVector(XMLoadFloat3(&rotation));
+    return math::to_v4(math::quat_from_euler(math::load(rotation)));
 }
 
-auto Component::calculate_local_rotation(math::v3 delta) const -> DirectX::XMVECTOR
+auto Component::calculate_local_rotation(const math::v3 delta) const -> math::v4
 {
     assert(is_valid());
     const id::id_type index{id::index(_id)};
 
-    using namespace DirectX;
-    const XMVECTOR d{XMQuaternionRotationRollPitchYawFromVector(XMLoadFloat3(&delta))};
-    const XMVECTOR q{XMLoadFloat4(&rotations[index])};
-
-    return XMQuaternionMultiply(d, q);
+    const math::vec d{math::quat_from_euler(math::load(delta))};
+    const math::vec q{math::load(rotations[index])};
+    return math::to_v4(math::quat_mul(d, q));
 }
 
-auto Component::calculate_world_rotation(math::v3 delta) const -> DirectX::XMVECTOR
+auto Component::calculate_world_rotation(const math::v3 delta) const -> math::v4
 {
     assert(is_valid());
     math::v3 axis{1.f, 0.f, 0.f};
@@ -297,12 +289,11 @@ auto Component::calculate_world_rotation(math::v3 delta) const -> DirectX::XMVEC
 
     const id::id_type index{id::index(_id)};
 
-    using namespace DirectX;
-    const XMVECTOR a{XMLoadFloat3(&axis)};
-    const XMVECTOR d{XMQuaternionRotationNormal(a, angle)};
-    const XMVECTOR q{XMLoadFloat4(&rotations[index])};
+    const math::vec a{math::load(axis)};
+    const math::vec d{math::quat_from_axis_angle(a, angle)};
+    const math::vec q{math::load(rotations[index])};
 
-    return XMQuaternionMultiply(q, d);
+    return math::to_v4(math::quat_mul(q, d));
 }
 
 }
