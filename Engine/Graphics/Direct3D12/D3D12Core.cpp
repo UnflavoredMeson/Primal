@@ -103,7 +103,7 @@ class D3D12Command
     // Wait for the current frame to be signaled and reset the command list/allocator.
     auto begin_frame() -> void
     {
-        CommandFrame &frame{_cmd_frames[_frame_index]};
+        CommandFrame const &frame{_cmd_frames[_frame_index]};
         frame.wait(_fence);
         DXCall(frame.cmd_allocator->Reset());
         DXCall(_cmd_list->Reset(frame.cmd_allocator, nullptr));
@@ -289,7 +289,7 @@ auto get_max_feature_level(IDXGIAdapter4 *const adapter) -> D3D_FEATURE_LEVEL
 
 PRIMAL_NOINLINE auto process_deferred_releases(const u32 frame_idx, const bool force_release = false) -> void
 {
-    std::lock_guard lock{deferred_releases_mutex};
+    const std::scoped_lock lock{deferred_releases_mutex};
 
     // NOTE: The resources could still be in use in previous frames. So we wait
     //       another round before releasing the resources.
@@ -345,7 +345,7 @@ auto get_d3d12_frame_info(
     // TODO: handle the case when cbuffer is full.
     std::memcpy(shader_data, &data, sizeof(hlsl::GlobalShaderData));
 
-    d3d12_frame_info d3d12_info{
+    const d3d12_frame_info d3d12_info{
         .info = &info,
         .camera = &camera,
         .global_shader_data = cbuffer.gpu_address(shader_data),
@@ -364,7 +364,7 @@ namespace detail
 {
 auto deferred_release(IUnknown *const resource) -> void
 {
-    std::lock_guard lock{deferred_releases_mutex};
+    const std::scoped_lock lock{deferred_releases_mutex};
     const u32 frame_idx{current_frame_index()};
     deferred_releases[frame_idx].push_back(resource);
     deferred_releases_flag[frame_idx] = 1;
@@ -592,10 +592,8 @@ auto shutdown() -> void
     release(d3d12_sdk_config);
 }
 
-auto set_option(
-    const RendererOption::Option option,
-    const void *const parameter,
-    [[maybe_unused]] const u32 parameter_size) -> void
+auto set_option(const RendererOption option, const void *const parameter, [[maybe_unused]] const u32 parameter_size)
+    -> void
 {
     assert(option < RendererOption::count);
     assert(parameter && parameter_size);
@@ -630,8 +628,7 @@ auto set_option(
     }
 }
 
-auto get_option(const RendererOption::Option option, void *const parameter, [[maybe_unused]] const u32 parameter_size)
-    -> void
+auto get_option(const RendererOption option, void *const parameter, [[maybe_unused]] const u32 parameter_size) -> void
 {
     assert(option < RendererOption::count);
     assert(parameter && parameter_size);
@@ -696,7 +693,7 @@ auto current_frame_index() -> u32
 
 auto set_deferred_releases_flag(const u32 frame_idx) -> void
 {
-    std::lock_guard lock{deferred_releases_mutex};
+    const std::scoped_lock lock{deferred_releases_mutex};
     deferred_releases_flag[frame_idx] = 1;
 }
 
@@ -763,7 +760,7 @@ auto render_surface(const SurfaceId id, const FrameInfo info) -> void
 
     const d3d12_frame_info d3d12_info{get_d3d12_frame_info(info, cbuffer, surface, frame_idx)};
 
-    gpass::set_size({d3d12_info.surface_width, d3d12_info.surface_height});
+    gpass::set_size({.x = d3d12_info.surface_width, .y = d3d12_info.surface_height});
     d3dx::d3d12_resource_barrier &barriers{resource_barriers};
 
     // Record commands

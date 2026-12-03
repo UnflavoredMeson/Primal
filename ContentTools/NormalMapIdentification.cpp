@@ -5,6 +5,10 @@
 
 #include <DirectXTex.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+
 using namespace DirectX;
 
 namespace primal::tools
@@ -19,19 +23,24 @@ constexpr f32 min_avg_z_threshold{0.8f};
 constexpr f32 vector_length_sq_rejection_threshold{min_avg_length_threshold * min_avg_length_threshold};
 constexpr f32 rejection_ratio_threshold{0.33f};
 
-struct color
+struct Color
 {
     f32 r, g, b, a;
-    bool is_transparent() const
+    [[nodiscard]] auto is_transparent() const -> bool
     {
         return a < 0.001f;
     }
-    bool is_black() const
+    [[nodiscard]] auto is_black() const -> bool
     {
         return r < 0.001f && g < 0.001f && b < 0.001f;
     }
 
-    color operator+(color c)
+    [[nodiscard]] auto operator+(const Color &c) const -> Color
+    {
+        return {.r = r + c.r, .g = g + c.g, .b = b + c.b, .a = a + c.a};
+    }
+
+    auto operator+=(const Color &c) -> Color &
     {
         r += c.r;
         g += c.g;
@@ -40,12 +49,12 @@ struct color
         return *this;
     }
 
-    color operator+=(color c)
+    [[nodiscard]] auto operator*(const f32 s) const -> Color
     {
-        return (*this) + c;
+        return {.r = r * s, .g = g * s, .b = b * s, .a = a * s};
     }
 
-    color operator*(f32 s)
+    auto operator*=(const f32 s) -> Color &
     {
         r *= s;
         g *= s;
@@ -53,62 +62,63 @@ struct color
         a *= s;
         return *this;
     }
-
-    color operator*=(f32 s)
+    auto operator/=(const f32 s) -> Color &
     {
-        return (*this) * s;
-    }
-    color operator/=(f32 s)
-    {
-        return (*this) * (1.f / s);
+        return *this *= 1.f / s;
     }
 };
 
-using sampler = color (*)(const u8 *const);
+using pixel_sampler = Color (*)(const u8 *const);
 
-color sample_pixel_rgb(const u8 *const pixel)
+auto sample_pixel_rgb(const u8 *const pixel) -> Color
 {
-    color c{
-        static_cast<f32>(pixel[0]), static_cast<f32>(pixel[1]), static_cast<f32>(pixel[2]), static_cast<f32>(pixel[3])};
+    const Color c{
+        .r = static_cast<f32>(pixel[0]),
+        .g = static_cast<f32>(pixel[1]),
+        .b = static_cast<f32>(pixel[2]),
+        .a = static_cast<f32>(pixel[3])};
     return c * inv255;
 }
 
-color sample_pixel_bgr(const u8 *const pixel)
+auto sample_pixel_bgr(const u8 *const pixel) -> Color
 {
-    color c{
-        static_cast<f32>(pixel[2]), static_cast<f32>(pixel[1]), static_cast<f32>(pixel[0]), static_cast<f32>(pixel[3])};
+    const Color c{
+        .r = static_cast<f32>(pixel[2]),
+        .g = static_cast<f32>(pixel[1]),
+        .b = static_cast<f32>(pixel[0]),
+        .a = static_cast<f32>(pixel[3])};
     return c * inv255;
 }
 
-s32 evaluate_color(color c)
+auto evaluate_color(const Color &c) -> s32
 {
     if (c.is_black() || c.is_transparent())
     {
         return 0;
     }
 
-    math::v3 v{c.r * 2.f - 1.f, c.g * 2.f - 1.f, c.b * 2.f - 1.f};
+    const math::v3 v{.x = c.r * 2.f - 1.f, .y = c.g * 2.f - 1.f, .z = c.b * 2.f - 1.f};
     const f32 v_length_sq{v.x * v.x + v.y * v.y + v.z * v.z};
 
     return (v.z < 0.f || v_length_sq < vector_length_sq_rejection_threshold) ? -1 : 1;
 }
 
-bool evaluate_image(const Image *const image, sampler sample)
+auto evaluate_image(const Image *const image, const pixel_sampler sample) -> bool
 {
     constexpr u32 sample_count{4096};
-    const size_t image_size{image->slicePitch};
-    const size_t sample_interval{std::max(image_size / sample_count, size_t{4})};
+    const std::size_t image_size{image->slicePitch};
+    const std::size_t sample_interval{std::max(image_size / sample_count, std::size_t{4})};
     const u32 min_sample_count{std::max(static_cast<u32>(image_size / sample_interval) >> 2, u32{1})};
     const u8 *const pixels{image->pixels};
 
     u32 accepted_samples{0};
     u32 rejected_samples{0};
-    color average_color{};
+    Color average_color{};
 
-    size_t offset{sample_interval};
+    std::size_t offset{sample_interval};
     while (offset < image_size)
     {
-        const color c{sample(&pixels[offset])};
+        const Color c{sample(&pixels[offset])};
         const s32 result{evaluate_color(c)};
         if (result < 0)
         {
@@ -132,8 +142,9 @@ bool evaluate_image(const Image *const image, sampler sample)
         }
 
         average_color /= static_cast<f32>(accepted_samples);
-        math::v3 v{average_color.r * 2.f - 1.f, average_color.g * 2.f - 1.f, average_color.b * 2.f - 1.f};
-        const f32 avg_length{sqrt(v.x * v.x + v.y * v.y + v.z * v.z)};
+        const math::v3 v{
+            .x = average_color.r * 2.f - 1.f, .y = average_color.g * 2.f - 1.f, .z = average_color.b * 2.f - 1.f};
+        const f32 avg_length{std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z)};
         const f32 avg_normalized_z{v.z / avg_length};
 
         return avg_length >= min_avg_length_threshold && avg_length <= max_avg_length_threshold &&
@@ -145,7 +156,7 @@ bool evaluate_image(const Image *const image, sampler sample)
 
 }
 
-bool is_normal_map(const Image *const image)
+auto is_normal_map(const Image *const image) -> bool
 {
     const DXGI_FORMAT image_format{image->format};
     if (BitsPerPixel(image_format) != 32 || BitsPerColor(image_format) != 8)

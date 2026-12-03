@@ -83,12 +83,12 @@ auto shutdown() -> void
     }
 }
 
-auto set_option(const RendererOption::Option option, const void *const parameter, const u32 parameter_size) -> void
+auto set_option(const RendererOption option, const void *const parameter, const u32 parameter_size) -> void
 {
     gfx.set_option(option, parameter, parameter_size);
 }
 
-auto get_option(const RendererOption::Option option, void *const parameter, const u32 parameter_size) -> void
+auto get_option(const RendererOption option, void *const parameter, const u32 parameter_size) -> void
 {
     gfx.get_option(option, parameter, parameter_size);
 }

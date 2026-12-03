@@ -100,13 +100,13 @@ auto load_shaders() -> void
     info.function = "TestShaderVS";
     info.type = graphics::ShaderType::vertex;
 
-    const char *const shader_path{"..\\..\\enginetest\\"};
+    const char *const shader_path{R"(..\..\enginetest\)"};
 
     std::wstring defines[]{L"ELEMENTS_TYPE=0", L"ELEMENTS_TYPE=1", L"ELEMENTS_TYPE=3"};
     utl::vector<u32> keys;
-    keys.emplace_back(std::to_underlying(tools::elements::ElementsType::position_only));
-    keys.emplace_back(std::to_underlying(tools::elements::ElementsType::static_normal));
-    keys.emplace_back(std::to_underlying(tools::elements::ElementsType::static_normal_texture));
+    keys.emplace_back(std::to_underlying(tools::elements::ElementType::position_only));
+    keys.emplace_back(std::to_underlying(tools::elements::ElementType::static_normal));
+    keys.emplace_back(std::to_underlying(tools::elements::ElementType::static_normal_texture));
 
     utl::vector<std::wstring> extra_args{};
     utl::vector<std::unique_ptr<u8[]>> vertex_shaders;
@@ -156,19 +156,19 @@ auto create_material() -> void
     default_mtl_id = content::create_resource(&info, content::AssetType::material);
 
     std::memset(pbr_mtl_ids, 0xff, sizeof(pbr_mtl_ids));
-    const math::v2 metal_rough[_countof(pbr_mtl_ids)]{
-        {0.f, 0.0f},
-        {0.f, 0.2f},
-        {0.f, 0.4f},
-        {0.f, 0.6f},
-        {0.f, 0.8f},
-        {0.f, 1.f},
-        {1.f, 0.0f},
-        {1.f, 0.2f},
-        {1.f, 0.4f},
-        {1.f, 0.6f},
-        {1.f, 0.8f},
-        {1.f, 1.f},
+    constexpr math::v2 metal_rough[_countof(pbr_mtl_ids)]{
+        {.x = 0.f, .y = 0.0f},
+        {.x = 0.f, .y = 0.2f},
+        {.x = 0.f, .y = 0.4f},
+        {.x = 0.f, .y = 0.6f},
+        {.x = 0.f, .y = 0.8f},
+        {.x = 0.f, .y = 1.f},
+        {.x = 1.f, .y = 0.0f},
+        {.x = 1.f, .y = 0.2f},
+        {.x = 1.f, .y = 0.4f},
+        {.x = 1.f, .y = 0.6f},
+        {.x = 1.f, .y = 0.8f},
+        {.x = 1.f, .y = 1.f},
     };
     graphics::MaterialSurface &s{info.surface};
     s.base_color[0] = s.base_color[1] = s.base_color[2] = 172;
@@ -230,37 +230,37 @@ auto create_render_items() -> void
         std::thread{[]
                     {
                         texture_ids[std::to_underlying(TextureUsage::ambient_occlusion)] =
-                            load_texture("..\\..\\x64\\ambient_occlusion.texture");
+                            load_texture(R"(..\..\x64\ambient_occlusion.texture)");
                     }},
         std::thread{[]
                     {
                         texture_ids[std::to_underlying(TextureUsage::base_color)] =
-                            load_texture("..\\..\\x64\\base_color.texture");
+                            load_texture(R"(..\..\x64\base_color.texture)");
                     }},
         std::thread{[]
                     {
                         texture_ids[std::to_underlying(TextureUsage::emissive)] =
-                            load_texture("..\\..\\x64\\emissive.texture");
+                            load_texture(R"(..\..\x64\emissive.texture)");
                     }},
         std::thread{[]
                     {
                         texture_ids[std::to_underlying(TextureUsage::metal_rough)] =
-                            load_texture("..\\..\\x64\\metal_rough.texture");
+                            load_texture(R"(..\..\x64\metal_rough.texture)");
                     }},
         std::thread{
             []
-            { texture_ids[std::to_underlying(TextureUsage::normal)] = load_texture("..\\..\\x64\\normal.texture"); }},
+            { texture_ids[std::to_underlying(TextureUsage::normal)] = load_texture(R"(..\..\x64\normal.texture)"); }},
 
-        std::thread{[] { ibl_brdf_lut_id = load_texture("..\\..\\x64\\ibl\\brdf_lut.texture"); }},
+        std::thread{[] { ibl_brdf_lut_id = load_texture(R"(..\..\x64\ibl\brdf_lut.texture)"); }},
 
-        std::thread{[] { ibl_diffuse_id = load_texture("..\\..\\x64\\ibl\\set4\\diffuse.texture"); }},
-        std::thread{[] { ibl_specular_id = load_texture("..\\..\\x64\\ibl\\set4\\specular.texture"); }},
+        std::thread{[] { ibl_diffuse_id = load_texture(R"(..\..\x64\ibl\set4\diffuse.texture)"); }},
+        std::thread{[] { ibl_specular_id = load_texture(R"(..\..\x64\ibl\set4\specular.texture)"); }},
 
-        std::thread{[] { lab_model_id = load_model("..\\..\\x64\\lab_model.model"); }},
-        std::thread{[] { fan_model_id = load_model("..\\..\\x64\\fan_model.model"); }},
-        std::thread{[] { int_model_id = load_model("..\\..\\x64\\int_model.model"); }},
-        std::thread{[] { fembot_model_id = load_model("..\\..\\x64\\fembot_model.model"); }},
-        std::thread{[] { sphere_model_id = load_model("..\\..\\x64\\sphere_model.model"); }},
+        std::thread{[] { lab_model_id = load_model(R"(..\..\x64\lab_model.model)"); }},
+        std::thread{[] { fan_model_id = load_model(R"(..\..\x64\fan_model.model)"); }},
+        std::thread{[] { int_model_id = load_model(R"(..\..\x64\int_model.model)"); }},
+        std::thread{[] { fembot_model_id = load_model(R"(..\..\x64\fembot_model.model)"); }},
+        std::thread{[] { sphere_model_id = load_model(R"(..\..\x64\sphere_model.model)"); }},
         std::thread{[] { load_shaders(); }},
     };
 
@@ -284,16 +284,16 @@ auto create_render_items() -> void
     lab_entity_id = create_one_game_entity({}, {}, &geometry_info, nullptr).get_id();
 
     geometry_info.geometry_content_id = fan_model_id;
-    fan_entity_id = create_one_game_entity({-10.47f, 5.93f, -6.7f}, {}, &geometry_info, "fan_script").get_id();
+    fan_entity_id = create_one_game_entity({.x = -10.47f, .y = 5.93f, .z = -6.7f}, {}, &geometry_info, "fan_script").get_id();
 
     geometry_info.geometry_content_id = int_model_id;
-    int_entity_id = create_one_game_entity({0.f, 1.3f, -6.6f}, {}, &geometry_info, "wibbly_wobbly_script").get_id();
+    int_entity_id = create_one_game_entity({.x = 0.f, .y = 1.3f, .z = -6.6f}, {}, &geometry_info, "wibbly_wobbly_script").get_id();
 
     geometry_info.geometry_content_id = fembot_model_id;
     geometry_info.material_count = _countof(fembot_materials);
     geometry_info.material_ids = &fembot_materials[0];
     fembot_entity_id =
-        create_one_game_entity({-6.f, 0.f, 10.f}, {0.f, math::pi, 0.f}, &geometry_info, "rotator_script").get_id();
+        create_one_game_entity({.x = -6.f, .y = 0.f, .z = 10.f}, {.x = 0.f, .y = math::pi, .z = 0.f}, &geometry_info, "rotator_script").get_id();
 
     geometry_info.geometry_content_id = sphere_model_id;
     geometry_info.material_count = 1;
@@ -305,7 +305,7 @@ auto create_render_items() -> void
         const f32 x{-6.f + i % 6};
         const f32 y{(i < 6) ? 7.f : 5.5f};
         const f32 z{x};
-        sphere_entity_ids[i] = create_one_game_entity({x, y, z}, {}, &geometry_info, nullptr).get_id();
+        sphere_entity_ids[i] = create_one_game_entity({.x = x, .y = y, .z = z}, {}, &geometry_info, nullptr).get_id();
     }
 }
 

@@ -11,8 +11,8 @@ struct PlatformInterface
     auto (*initialize)() -> bool;
     auto (*shutdown)() -> void;
 
-    auto (*set_option)(RendererOption::Option, const void *const, u32) -> void;
-    auto (*get_option)(RendererOption::Option, void *const, u32) -> void;
+    auto (*set_option)(RendererOption, const void *const, u32) -> void;
+    auto (*get_option)(RendererOption, void *const, u32) -> void;
 
     struct
     {

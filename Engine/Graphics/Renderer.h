@@ -10,16 +10,13 @@
 namespace primal::graphics
 {
 
-struct RendererOption
+enum class RendererOption : u64
 {
-    enum Option : u64
-    {
-        vsync,
-        raytracing,
-        msaa,
+    vsync,
+    raytracing,
+    msaa,
 
-        count
-    };
+    count
 };
 
 struct FrameInfo
@@ -298,8 +295,8 @@ enum class GraphicsPlatform : u32
 PRIMAL_API auto initialize(GraphicsPlatform platform) -> bool;
 PRIMAL_API auto shutdown() -> void;
 
-PRIMAL_API auto set_option(RendererOption::Option option, const void *const parameter, u32 parameter_size) -> void;
-PRIMAL_API auto get_option(RendererOption::Option option, void *const parameter, u32 parameter_size) -> void;
+PRIMAL_API auto set_option(RendererOption option, const void *const parameter, u32 parameter_size) -> void;
+PRIMAL_API auto get_option(RendererOption option, void *const parameter, u32 parameter_size) -> void;
 
 // Get the location of compiled engine shaders relative to the executable's path.
 // The path is for the graphics API that's currently in use.

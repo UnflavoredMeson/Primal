@@ -5,6 +5,7 @@
 #include "Core/Log.h"
 #include "Graphics/Renderer.h"
 #include "Platform/Window.h"
+#include "Utilities/FreeList.h"
 #include "Utilities/Math.h"
 #include "Utilities/Utilities.h"
 

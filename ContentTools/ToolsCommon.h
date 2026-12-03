@@ -14,20 +14,20 @@
 #define EDITOR_INTERFACE extern "C" __declspec(dllexport)
 #endif
 
-class progression
+class Progression
 {
   public:
     using progress_callback = void (*)(s32, s32);
 
-    progression() = default;
-    explicit progression(progress_callback callback)
+    Progression() = default;
+    explicit Progression(const progress_callback callback)
         : _callback{callback}
     {
     }
 
-    DISABLE_COPY(progression);
+    DISABLE_COPY(Progression);
 
-    void callback(u32 value, u32 max_value)
+    auto callback(const u32 value, const u32 max_value) -> void
     {
         _value = value;
         _max_value = max_value;
@@ -37,11 +37,11 @@ class progression
         }
     }
 
-    [[nodiscard]] constexpr u32 max_value() const
+    [[nodiscard]] constexpr auto max_value() const -> u32
     {
         return _max_value;
     }
-    [[nodiscard]] constexpr u32 value() const
+    [[nodiscard]] constexpr auto value() const -> u32
     {
         return _value;
     }
@@ -52,22 +52,22 @@ class progression
     u32 _max_value{0};
 };
 
-inline bool file_exists(const char *file)
+inline auto file_exists(const char *const file) -> bool
 {
-    const DWORD attr{GetFileAttributesA(file)};
+    const DWORD attr{::GetFileAttributesA(file)};
     return attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY);
 }
 
-inline std::wstring to_wstring(const char *cstr)
+inline auto to_wstring(const char *const cstr) -> std::wstring
 {
     std::string s{cstr};
     return {s.begin(), s.end()};
 }
 
-inline primal::utl::vector<std::string> split(std::string s, char delimiter)
+inline auto split(const std::string &s, const char delimiter) -> primal::utl::vector<std::string>
 {
-    size_t start{0};
-    size_t end{0};
+    std::size_t start{0};
+    std::size_t end{0};
     std::string substring;
     primal::utl::vector<std::string> strings;
 

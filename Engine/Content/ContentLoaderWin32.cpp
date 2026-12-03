@@ -34,8 +34,8 @@ auto read_transform(const u8 *&data, game_entity::EntityInfo &info) -> bool
     memcpy(&transform_info.scale[0], data, sizeof(transform_info.scale));
     data += sizeof(transform_info.scale);
 
-    const math::v3 euler{rotation[0], rotation[1], rotation[2]};
-    const math::v4 rot_quat{math::quat_from_euler(math::load(euler))};
+    const math::v3 euler{.x = rotation[0], .y = rotation[1], .z = rotation[2]};
+    const math::v4 rot_quat{math::to_v4(math::quat_from_euler(math::load(euler)))};
     memcpy(&transform_info.rotation[0], &rot_quat.x, sizeof(transform_info.rotation));
 
     info.transform = &transform_info;
@@ -76,9 +76,9 @@ component_reader component_readers[]{
     read_script,
     read_geometry,
 };
-static_assert(_countof(component_readers) == ComponentType::count);
+static_assert(_countof(component_readers) == std::to_underlying(ComponentType::Type::count));
 
-auto read_file(std::filesystem::path path, std::unique_ptr<u8[]> &data, u64 &size) -> bool
+auto read_file(const std::filesystem::path &path, std::unique_ptr<u8[]> &data, u64 &size) -> bool
 {
     if (!std::filesystem::exists(path))
     {
@@ -141,7 +141,7 @@ auto load_game() -> bool
         {
             const u32 component_type{*at};
             at += su32;
-            assert(component_type < ComponentType::count);
+            assert(component_type < std::to_underlying(ComponentType::Type::count));
             if (!component_readers[component_type](at, info))
             {
                 return false;
@@ -149,7 +149,7 @@ auto load_game() -> bool
         }
 
         assert(info.transform);
-        game_entity::Entity entity{game_entity::create(info)};
+        game_entity::Entity const entity{game_entity::create(info)};
         if (!entity.is_valid())
         {
             return false;
@@ -163,7 +163,7 @@ auto load_game() -> bool
 
 auto unload_game() -> void
 {
-    for (auto entity : entities)
+    for (auto const entity : entities)
     {
         game_entity::remove(entity.get_id());
     }

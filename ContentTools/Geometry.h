@@ -4,14 +4,16 @@
 #include "ToolsCommon.h"
 #include "Utilities/MathTypes.h"
 
+#include <utility>
+
 namespace primal::tools
 {
 
-struct vertex
+struct Vertex
 {
     math::v4 tangent{};
     math::v4 joint_weights{};
-    math::u32v4 joint_indices{u32_invalid_id, u32_invalid_id, u32_invalid_id, u32_invalid_id};
+    math::u32v4 joint_indices{.x = u32_invalid_id, .y = u32_invalid_id, .z = u32_invalid_id, .w = u32_invalid_id};
     math::v3 position{};
     math::v3 normal{};
     math::v2 uv{};
@@ -22,23 +24,25 @@ struct vertex
 namespace elements
 {
 
-struct ElementsType
+enum class ElementType : u32
 {
     // Values encode bit combinations and are serialized as a u32.
-    enum Type : u32
-    {
-        position_only = 0x00,
-        static_normal = 0x01,
-        static_normal_texture = 0x03,
-        static_color = 0x04,
-        skeletal = 0x08,
-        skeletal_color = skeletal | static_color,
-        skeletal_normal = skeletal | static_normal,
-        skeletal_normal_color = skeletal_normal | static_color,
-        skeletal_normal_texture = skeletal | static_normal_texture,
-        skeletal_normal_texture_color = skeletal_normal_texture | static_color,
-    };
+    position_only = 0x00,
+    static_normal = 0x01,
+    static_normal_texture = 0x03,
+    static_color = 0x04,
+    skeletal = 0x08,
+    skeletal_color = 0x0C,
+    skeletal_normal = 0x09,
+    skeletal_normal_color = 0x0D,
+    skeletal_normal_texture = 0x0B,
+    skeletal_normal_texture_color = 0x0F,
 };
+
+[[nodiscard]] constexpr auto has_any_flag(const ElementType value, const ElementType flags) -> bool
+{
+    return (std::to_underlying(value) & std::to_underlying(flags)) != 0;
+}
 
 struct StaticColor
 {
@@ -120,26 +124,26 @@ struct SkeletalNormalTextureColor
 
 }
 
-struct mesh
+struct Mesh
 {
     // Initial data
     utl::vector<math::v3> positions;
     utl::vector<math::v3> normals;
     utl::vector<math::v4> tangents;
     utl::vector<math::v3> colors;
-    utl::vector<utl::vector<math::v2>> uv_sets;
+    utl::vector<utl::vector<math::v2> > uv_sets;
     utl::vector<u32> material_indices;
     utl::vector<u32> material_used;
 
     utl::vector<u32> raw_indices;
 
     // Intermediate data
-    utl::vector<vertex> vertices;
+    utl::vector<Vertex> vertices;
     utl::vector<u32> indices;
 
     // Output data
     std::string name;
-    elements::ElementsType::Type elements_type;
+    elements::ElementType elements_type;
     utl::vector<u8> position_buffer;
     utl::vector<u8> element_buffer;
 
@@ -147,19 +151,19 @@ struct mesh
     u32 lod_id{u32_invalid_id};
 };
 
-struct lod_group
+struct LodGroup
 {
     std::string name;
-    utl::vector<mesh> meshes;
+    utl::vector<Mesh> meshes;
 };
 
-struct scene
+struct Scene
 {
     std::string name;
-    utl::vector<lod_group> lod_groups;
+    utl::vector<LodGroup> lod_groups;
 };
 
-struct geometry_import_settings
+struct GeometryImportSettings
 {
     f32 smoothing_angle;
     u8 calculate_normals;
@@ -170,14 +174,16 @@ struct geometry_import_settings
     u8 coalesce_meshes;
 };
 
-struct scene_data
+struct SceneData
 {
     u8 *buffer;
     u32 buffer_size;
-    geometry_import_settings settings;
+    GeometryImportSettings settings;
 };
 
-auto process_scene(scene &scene, const geometry_import_settings &settings, progression *const progression) -> void;
-auto pack_data(const scene &scene, scene_data &data) -> void;
-auto coalesce_meshes(const lod_group &lod, mesh &combined_mesh, progression *const progression) -> bool;
+auto process_scene(Scene &scene, const GeometryImportSettings &settings, Progression *const progress) -> void;
+
+auto pack_data(const Scene &scene, SceneData &data) -> void;
+
+auto coalesce_meshes(const LodGroup &lod, Mesh &combined_mesh, Progression *const progress) -> bool;
 }

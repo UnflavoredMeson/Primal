@@ -8,6 +8,7 @@
 #include "Utilities/MathSimd.h"
 
 #include <cmath>
+#include <cstring>
 #include <utility>
 
 namespace primal::tools
@@ -15,21 +16,28 @@ namespace primal::tools
 namespace
 {
 
-s32 mikk_get_num_faces(const SMikkTSpaceContext *context)
+auto mikk_get_num_faces(const SMikkTSpaceContext *context) -> s32
 {
-    const mesh &m{*static_cast<const mesh *>(context->m_pUserData)};
+    const Mesh &m{*static_cast<const Mesh *>(context->m_pUserData)};
     return static_cast<s32>(m.indices.size()) / 3;
 }
 
-s32 mikk_get_num_vertices_of_face([[maybe_unused]] const SMikkTSpaceContext *context, [[maybe_unused]] s32 face_index)
+auto mikk_get_num_vertices_of_face(
+    [[maybe_unused]] const SMikkTSpaceContext *context,
+    [[maybe_unused]] const s32 face_index) -> s32
 {
     // We only use triangle meshes.
     return 3;
 }
 
-void mikk_get_position(const SMikkTSpaceContext *context, f32 position[3], s32 face_index, s32 vert_index)
+auto mikk_get_position(
+    const SMikkTSpaceContext *context,
+    f32 position[3],
+    const s32 face_index,
+    const s32 vert_index)
+    -> void
 {
-    const mesh &m{*static_cast<const mesh *>(context->m_pUserData)};
+    const Mesh &m{*static_cast<const Mesh *>(context->m_pUserData)};
     const u32 index{m.indices[face_index * 3 + vert_index]};
     const math::v3 &p{m.vertices[index].position};
     position[0] = p.x;
@@ -37,42 +45,52 @@ void mikk_get_position(const SMikkTSpaceContext *context, f32 position[3], s32 f
     position[2] = p.z;
 }
 
-void mikk_get_normal(const SMikkTSpaceContext *context, f32 normal[3], s32 face_index, s32 vert_index)
+auto mikk_get_normal(
+    const SMikkTSpaceContext *context,
+    f32 normal[3],
+    const s32 face_index,
+    const s32 vert_index)
+    -> void
 {
-    const mesh &m{*static_cast<const mesh *>(context->m_pUserData)};
+    const Mesh &m{*static_cast<const Mesh *>(context->m_pUserData)};
     const u32 index{m.indices[face_index * 3 + vert_index]};
-    const math::v3 &n{m.vertices[index].normal};
-    normal[0] = n.x;
-    normal[1] = n.y;
-    normal[2] = n.z;
+    const auto &[x, y, z]{m.vertices[index].normal};
+    normal[0] = x;
+    normal[1] = y;
+    normal[2] = z;
 }
 
-void mikk_get_tex_coord(const SMikkTSpaceContext *context, f32 texture[2], s32 face_index, s32 vert_index)
+auto mikk_get_tex_coord(
+    const SMikkTSpaceContext *context,
+    f32 texture[2],
+    const s32 face_index,
+    const s32 vert_index)
+    -> void
 {
-    const mesh &m{*static_cast<const mesh *>(context->m_pUserData)};
+    const Mesh &m{*static_cast<const Mesh *>(context->m_pUserData)};
     const u32 index{m.indices[face_index * 3 + vert_index]};
     const math::v2 &uv{m.vertices[index].uv};
     texture[0] = uv.x;
     texture[1] = uv.y;
 }
 
-void mikk_set_tspace_basic(
+auto mikk_set_tspace_basic(
     const SMikkTSpaceContext *context,
     const f32 tangent[3],
-    f32 sign,
-    s32 face_index,
-    s32 vert_index)
+    const f32 sign,
+    const s32 face_index,
+    const s32 vert_index) -> void
 {
-    mesh &m{*static_cast<mesh *>(context->m_pUserData)};
+    Mesh &m{*static_cast<Mesh *>(context->m_pUserData)};
     const u32 index{m.indices[face_index * 3 + vert_index]};
-    math::v4 &t{m.vertices[index].tangent};
-    t.x = tangent[0];
-    t.y = tangent[1];
-    t.z = tangent[2];
-    t.w = sign;
+    auto &[x, y, z, w]{m.vertices[index].tangent};
+    x = tangent[0];
+    y = tangent[1];
+    z = tangent[2];
+    w = sign;
 }
 
-void calculate_mikk_tspace(mesh &m)
+auto calculate_mikk_tspace(Mesh &m) -> void
 {
     // Don't use any imported tangents
     m.tangents.clear();
@@ -93,7 +111,7 @@ void calculate_mikk_tspace(mesh &m)
     genTangSpaceDefault(&mikk_context);
 }
 
-auto calculate_tangents(mesh &m) -> void
+auto calculate_tangents(Mesh &m) -> void
 {
     // Don't use any imported tangents
     m.tangents.clear();
@@ -122,8 +140,8 @@ auto calculate_tangents(mesh &m) -> void
         const math::v2 &uv1{m.vertices[m.indices[i1]].uv};
         const math::v2 &uv2{m.vertices[m.indices[i2]].uv};
 
-        const math::v2 duv1{uv1.x - uv0.x, uv1.y - uv0.y};
-        const math::v2 duv2{uv2.x - uv0.x, uv2.y - uv0.y};
+        const math::v2 duv1{.x = uv1.x - uv0.x, .y = uv1.y - uv0.y};
+        const math::v2 duv2{.x = uv2.x - uv0.x, .y = uv2.y - uv0.y};
 
         const math::vec dp1{math::subtract(p1, p0)};
         const math::vec dp2{math::subtract(p2, p0)};
@@ -160,11 +178,11 @@ auto calculate_tangents(mesh &m) -> void
 
         handedness = handedness > 0.f ? 1.f : -1.f;
 
-        m.vertices[m.indices[i]].tangent = {tangent.x, tangent.y, tangent.z, handedness};
+        m.vertices[m.indices[i]].tangent = {.x = tangent.x, .y = tangent.y, .z = tangent.z, .w = handedness};
     }
 }
 
-auto recalculate_normals(mesh &m) -> void
+auto recalculate_normals(Mesh &m) -> void
 {
     const u32 num_indices{static_cast<u32>(m.raw_indices.size())};
     m.normals.resize(num_indices);
@@ -189,7 +207,7 @@ auto recalculate_normals(mesh &m) -> void
     }
 }
 
-auto process_normals(mesh &m, const f32 smoothing_angle) -> void
+auto process_normals(Mesh &m, const f32 smoothing_angle) -> void
 {
     const f32 cos_alpha{math::cos(math::pi - smoothing_angle * math::pi / 180.f)};
     const bool is_hard_edge{math::near_equal(smoothing_angle, 180.f, math::epsilon)};
@@ -200,7 +218,7 @@ auto process_normals(mesh &m, const f32 smoothing_angle) -> void
 
     m.indices.resize(num_indices);
 
-    utl::vector<utl::vector<u32>> idx_ref(num_vertices);
+    utl::vector<utl::vector<u32> > idx_ref(num_vertices);
     for (u32 i{0}; i < num_indices; ++i)
     {
         idx_ref[m.raw_indices[i]].emplace_back(i);
@@ -213,7 +231,7 @@ auto process_normals(mesh &m, const f32 smoothing_angle) -> void
         for (u32 j{0}; j < num_refs; ++j)
         {
             m.indices[refs[j]] = static_cast<u32>(m.vertices.size());
-            vertex &v{m.vertices.emplace_back()};
+            Vertex &v{m.vertices.emplace_back()};
             v.position = m.positions[m.raw_indices[refs[j]]];
 
             math::vec n1{math::load(m.normals[refs[j]])};
@@ -249,9 +267,9 @@ auto process_normals(mesh &m, const f32 smoothing_angle) -> void
     }
 }
 
-auto process_uvs(mesh &m) -> void
+auto process_uvs(Mesh &m) -> void
 {
-    utl::vector<vertex> old_vertices;
+    utl::vector<Vertex> old_vertices;
     old_vertices.swap(m.vertices);
     utl::vector<u32> old_indices(m.indices.size());
     old_indices.swap(m.indices);
@@ -260,7 +278,7 @@ auto process_uvs(mesh &m) -> void
     const u32 num_indices{static_cast<u32>(old_indices.size())};
     assert(num_vertices && num_indices);
 
-    utl::vector<utl::vector<u32>> idx_ref(num_vertices);
+    utl::vector<utl::vector<u32> > idx_ref(num_vertices);
     for (u32 i{0}; i < num_indices; ++i)
     {
         idx_ref[old_indices[i]].emplace_back(i);
@@ -273,14 +291,14 @@ auto process_uvs(mesh &m) -> void
         for (u32 j{0}; j < num_refs; ++j)
         {
             m.indices[refs[j]] = static_cast<u32>(m.vertices.size());
-            vertex &v{old_vertices[old_indices[refs[j]]]};
+            Vertex &v{old_vertices[old_indices[refs[j]]]};
             v.uv = m.uv_sets[0][refs[j]];
             m.vertices.emplace_back(v);
 
             for (u32 k{j + 1}; k < num_refs; ++k)
             {
-                math::v2 &uv1{m.uv_sets[0][refs[k]]};
-                if (math::near_equal(v.uv.x, uv1.x, math::epsilon) && math::near_equal(v.uv.y, uv1.y, math::epsilon))
+                const auto &[x, y]{m.uv_sets[0][refs[k]]};
+                if (math::near_equal(v.uv.x, x, math::epsilon) && math::near_equal(v.uv.y, y, math::epsilon))
                 {
                     m.indices[refs[k]] = m.indices[refs[j]];
                     refs.erase(refs.begin() + k);
@@ -292,14 +310,14 @@ auto process_uvs(mesh &m) -> void
     }
 }
 
-auto process_tangents(mesh &m) -> void
+auto process_tangents(Mesh &m) -> void
 {
     if (m.tangents.size() != m.raw_indices.size())
     {
         return;
     }
 
-    utl::vector<vertex> old_vertices;
+    utl::vector<Vertex> old_vertices;
     old_vertices.swap(m.vertices);
     utl::vector<u32> old_indices(m.indices.size());
     old_indices.swap(m.indices);
@@ -308,7 +326,7 @@ auto process_tangents(mesh &m) -> void
     const u32 num_indices{static_cast<u32>(old_indices.size())};
     assert(num_vertices && num_indices);
 
-    utl::vector<utl::vector<u32>> idx_ref(num_vertices);
+    utl::vector<utl::vector<u32> > idx_ref(num_vertices);
     for (u32 i{0}; i < num_indices; ++i)
     {
         idx_ref[old_indices[i]].emplace_back(i);
@@ -322,7 +340,7 @@ auto process_tangents(mesh &m) -> void
         {
 
             const math::v4 &tj{m.tangents[refs[j]]};
-            vertex &v{old_vertices[old_indices[refs[j]]]};
+            Vertex &v{old_vertices[old_indices[refs[j]]]};
             v.tangent = tj;
             m.indices[refs[j]] = static_cast<u32>(m.vertices.size());
             m.vertices.emplace_back(v);
@@ -344,26 +362,26 @@ auto process_tangents(mesh &m) -> void
     }
 }
 
-auto get_vertex_elements_size(const elements::ElementsType::Type elements_type) -> u64
+auto get_vertex_elements_size(const elements::ElementType elements_type) -> u64
 {
     using namespace elements;
     switch (elements_type)
     {
-        case ElementsType::static_normal: return sizeof(StaticNormal);
-        case ElementsType::static_normal_texture: return sizeof(StaticNormalTexture);
-        case ElementsType::static_color: return sizeof(StaticColor);
-        case ElementsType::skeletal: return sizeof(Skeletal);
-        case ElementsType::skeletal_color: return sizeof(SkeletalColor);
-        case ElementsType::skeletal_normal: return sizeof(SkeletalNormal);
-        case ElementsType::skeletal_normal_color: return sizeof(SkeletalNormalColor);
-        case ElementsType::skeletal_normal_texture: return sizeof(SkeletalNormalTexture);
-        case ElementsType::skeletal_normal_texture_color: return sizeof(SkeletalNormalTextureColor);
+        case ElementType::static_normal: return sizeof(StaticNormal);
+        case ElementType::static_normal_texture: return sizeof(StaticNormalTexture);
+        case ElementType::static_color: return sizeof(StaticColor);
+        case ElementType::skeletal: return sizeof(Skeletal);
+        case ElementType::skeletal_color: return sizeof(SkeletalColor);
+        case ElementType::skeletal_normal: return sizeof(SkeletalNormal);
+        case ElementType::skeletal_normal_color: return sizeof(SkeletalNormalColor);
+        case ElementType::skeletal_normal_texture: return sizeof(SkeletalNormalTexture);
+        case ElementType::skeletal_normal_texture_color: return sizeof(SkeletalNormalTextureColor);
     }
 
     return 0;
 }
 
-void pack_vertices(mesh &m)
+auto pack_vertices(Mesh &m) -> void
 {
     const u32 num_vertices{static_cast<u32>(m.vertices.size())};
     assert(num_vertices);
@@ -390,42 +408,42 @@ void pack_vertices(mesh &m)
     utl::vector<u16v2> tangents(num_vertices);
     utl::vector<u8v3> joint_weights(num_vertices);
 
-    if (m.elements_type & elements::ElementsType::static_normal)
+    if (elements::has_any_flag(m.elements_type, elements::ElementType::static_normal))
     {
         // normals only
         for (u32 i{0}; i < num_vertices; ++i)
         {
-            vertex &v{m.vertices[i]};
+            Vertex const &v{m.vertices[i]};
             t_signs[i] = static_cast<u8>((v.normal.z > 0.f) << 2);
             normals[i] = {
-                static_cast<u16>(math::pack_float<16>(v.normal.x, -1.f, 1.f)),
-                static_cast<u16>(math::pack_float<16>(v.normal.y, -1.f, 1.f))};
+                .x = static_cast<u16>(math::pack_float<16>(v.normal.x, -1.f, 1.f)),
+                .y = static_cast<u16>(math::pack_float<16>(v.normal.y, -1.f, 1.f))};
         }
 
-        if (m.elements_type & elements::ElementsType::static_normal_texture)
+        if (elements::has_any_flag(m.elements_type, elements::ElementType::static_normal_texture))
         {
             // full T-space
             for (u32 i{0}; i < num_vertices; ++i)
             {
-                vertex &v{m.vertices[i]};
+                Vertex const &v{m.vertices[i]};
                 t_signs[i] |= static_cast<u8>((v.tangent.w > 0.f) | ((v.tangent.z > 0.f) << 1));
                 tangents[i] = {
-                    static_cast<u16>(math::pack_float<16>(v.tangent.x, -1.f, 1.f)),
-                    static_cast<u16>(math::pack_float<16>(v.tangent.y, -1.f, 1.f))};
+                    .x = static_cast<u16>(math::pack_float<16>(v.tangent.x, -1.f, 1.f)),
+                    .y = static_cast<u16>(math::pack_float<16>(v.tangent.y, -1.f, 1.f))};
             }
         }
     }
 
-    if (m.elements_type & elements::ElementsType::skeletal)
+    if (elements::has_any_flag(m.elements_type, elements::ElementType::skeletal))
     {
         for (u32 i{0}; i < num_vertices; ++i)
         {
-            vertex &v{m.vertices[i]};
+            Vertex const &v{m.vertices[i]};
             // pack joint weights (from [0.0, 1.0] to [0..255])
             joint_weights[i] = {
-                static_cast<u8>(math::pack_unit_float<8>(v.joint_weights.x)),
-                static_cast<u8>(math::pack_unit_float<8>(v.joint_weights.y)),
-                static_cast<u8>(math::pack_unit_float<8>(v.joint_weights.z))};
+                .x = static_cast<u8>(math::pack_unit_float<8>(v.joint_weights.x)),
+                .y = static_cast<u8>(math::pack_unit_float<8>(v.joint_weights.y)),
+                .z = static_cast<u8>(math::pack_unit_float<8>(v.joint_weights.z))};
 
             // NOTE: w3 will be calculated in shader since joint weights sum to one(1).
         }
@@ -436,194 +454,195 @@ void pack_vertices(mesh &m)
 
     switch (m.elements_type)
     {
-        case ElementsType::static_color:
+        case ElementType::static_color:
         {
             StaticColor *const element_buffer{reinterpret_cast<StaticColor *>(m.element_buffer.data())};
             for (u32 i{0}; i < num_vertices; ++i)
             {
-                vertex &v{m.vertices[i]};
-                element_buffer[i] = {{v.red, v.green, v.blue}, {}};
+                const Vertex &v{m.vertices[i]};
+                element_buffer[i] = {.color = {v.red, v.green, v.blue}, .pad = {}};
             }
         }
         break;
-        case ElementsType::static_normal:
+        case ElementType::static_normal:
         {
             StaticNormal *const element_buffer{reinterpret_cast<StaticNormal *>(m.element_buffer.data())};
             for (u32 i{0}; i < num_vertices; ++i)
             {
-                vertex &v{m.vertices[i]};
-                element_buffer[i] = {{v.red, v.green, v.blue}, t_signs[i], {normals[i].x, normals[i].y}};
+                Vertex &v{m.vertices[i]};
+                element_buffer[i] = {.color = {v.red, v.green, v.blue}, .t_sign = t_signs[i],
+                                     .normal = {normals[i].x, normals[i].y}};
             }
         }
         break;
-        case ElementsType::static_normal_texture:
+        case ElementType::static_normal_texture:
         {
             StaticNormalTexture *const element_buffer{reinterpret_cast<StaticNormalTexture *>(m.element_buffer.data())};
             for (u32 i{0}; i < num_vertices; ++i)
             {
-                vertex &v{m.vertices[i]};
+                Vertex &v{m.vertices[i]};
                 element_buffer[i] = {
-                    {v.red, v.green, v.blue},
-                    t_signs[i],
-                    {normals[i].x, normals[i].y},
-                    {tangents[i].x, tangents[i].y},
-                    v.uv};
+                    .color = {v.red, v.green, v.blue},
+                    .t_sign = t_signs[i],
+                    .normal = {normals[i].x, normals[i].y},
+                    .tangent = {tangents[i].x, tangents[i].y},
+                    .uv = v.uv};
             }
         }
         break;
-        case ElementsType::skeletal:
+        case ElementType::skeletal:
         {
             Skeletal *const element_buffer{reinterpret_cast<Skeletal *>(m.element_buffer.data())};
             for (u32 i{0}; i < num_vertices; ++i)
             {
-                vertex &v{m.vertices[i]};
+                Vertex const &v{m.vertices[i]};
                 const u16 indices[4]{
                     static_cast<u16>(v.joint_indices.x),
                     static_cast<u16>(v.joint_indices.y),
                     static_cast<u16>(v.joint_indices.z),
                     static_cast<u16>(v.joint_indices.w)};
                 element_buffer[i] = {
-                    {joint_weights[i].x, joint_weights[i].y, joint_weights[i].z},
-                    {},
-                    {indices[0], indices[1], indices[2], indices[3]}};
+                    .joint_weights = {joint_weights[i].x, joint_weights[i].y, joint_weights[i].z},
+                    .pad = {},
+                    .joint_indices = {indices[0], indices[1], indices[2], indices[3]}};
             }
         }
         break;
-        case ElementsType::skeletal_color:
+        case ElementType::skeletal_color:
         {
             SkeletalColor *const element_buffer{reinterpret_cast<SkeletalColor *>(m.element_buffer.data())};
             for (u32 i{0}; i < num_vertices; ++i)
             {
-                vertex &v{m.vertices[i]};
+                Vertex &v{m.vertices[i]};
                 const u16 indices[4]{
                     static_cast<u16>(v.joint_indices.x),
                     static_cast<u16>(v.joint_indices.y),
                     static_cast<u16>(v.joint_indices.z),
                     static_cast<u16>(v.joint_indices.w)};
                 element_buffer[i] = {
-                    {joint_weights[i].x, joint_weights[i].y, joint_weights[i].z},
-                    {},
-                    {indices[0], indices[1], indices[2], indices[3]},
-                    {v.red, v.green, v.blue},
-                    {}};
+                    .joint_weights = {joint_weights[i].x, joint_weights[i].y, joint_weights[i].z},
+                    .pad = {},
+                    .joint_indices = {indices[0], indices[1], indices[2], indices[3]},
+                    .color = {v.red, v.green, v.blue},
+                    .pad2 = {}};
             }
         }
         break;
-        case ElementsType::skeletal_normal:
+        case ElementType::skeletal_normal:
         {
             SkeletalNormal *const element_buffer{reinterpret_cast<SkeletalNormal *>(m.element_buffer.data())};
             for (u32 i{0}; i < num_vertices; ++i)
             {
-                vertex &v{m.vertices[i]};
+                Vertex const &v{m.vertices[i]};
                 const u16 indices[4]{
                     static_cast<u16>(v.joint_indices.x),
                     static_cast<u16>(v.joint_indices.y),
                     static_cast<u16>(v.joint_indices.z),
                     static_cast<u16>(v.joint_indices.w)};
                 element_buffer[i] = {
-                    {joint_weights[i].x, joint_weights[i].y, joint_weights[i].z},
-                    t_signs[i],
-                    {indices[0], indices[1], indices[2], indices[3]},
-                    {normals[i].x, normals[i].y}};
+                    .joint_weights = {joint_weights[i].x, joint_weights[i].y, joint_weights[i].z},
+                    .t_sign = t_signs[i],
+                    .joint_indices = {indices[0], indices[1], indices[2], indices[3]},
+                    .normal = {normals[i].x, normals[i].y}};
             }
         }
         break;
-        case ElementsType::skeletal_normal_color:
+        case ElementType::skeletal_normal_color:
         {
             SkeletalNormalColor *const element_buffer{reinterpret_cast<SkeletalNormalColor *>(m.element_buffer.data())};
             for (u32 i{0}; i < num_vertices; ++i)
             {
-                vertex &v{m.vertices[i]};
+                Vertex &v{m.vertices[i]};
                 const u16 indices[4]{
                     static_cast<u16>(v.joint_indices.x),
                     static_cast<u16>(v.joint_indices.y),
                     static_cast<u16>(v.joint_indices.z),
                     static_cast<u16>(v.joint_indices.w)};
                 element_buffer[i] = {
-                    {joint_weights[i].x, joint_weights[i].y, joint_weights[i].z},
-                    t_signs[i],
-                    {indices[0], indices[1], indices[2], indices[3]},
-                    {normals[i].x, normals[i].y},
-                    {v.red, v.green, v.blue},
-                    {}};
+                    .joint_weights = {joint_weights[i].x, joint_weights[i].y, joint_weights[i].z},
+                    .t_sign = t_signs[i],
+                    .joint_indices = {indices[0], indices[1], indices[2], indices[3]},
+                    .normal = {normals[i].x, normals[i].y},
+                    .color = {v.red, v.green, v.blue},
+                    .pad = {}};
             }
         }
         break;
-        case ElementsType::skeletal_normal_texture:
+        case ElementType::skeletal_normal_texture:
         {
             SkeletalNormalTexture *const element_buffer{
                 reinterpret_cast<SkeletalNormalTexture *>(m.element_buffer.data())};
             for (u32 i{0}; i < num_vertices; ++i)
             {
-                vertex &v{m.vertices[i]};
+                Vertex const &v{m.vertices[i]};
                 const u16 indices[4]{
                     static_cast<u16>(v.joint_indices.x),
                     static_cast<u16>(v.joint_indices.y),
                     static_cast<u16>(v.joint_indices.z),
                     static_cast<u16>(v.joint_indices.w)};
                 element_buffer[i] = {
-                    {joint_weights[i].x, joint_weights[i].y, joint_weights[i].z},
-                    t_signs[i],
-                    {indices[0], indices[1], indices[2], indices[3]},
-                    {normals[i].x, normals[i].y},
-                    {tangents[i].x, tangents[i].y},
-                    v.uv};
+                    .joint_weights = {joint_weights[i].x, joint_weights[i].y, joint_weights[i].z},
+                    .t_sign = t_signs[i],
+                    .joint_indices = {indices[0], indices[1], indices[2], indices[3]},
+                    .normal = {normals[i].x, normals[i].y},
+                    .tangent = {tangents[i].x, tangents[i].y},
+                    .uv = v.uv};
             }
         }
         break;
-        case ElementsType::skeletal_normal_texture_color:
+        case ElementType::skeletal_normal_texture_color:
         {
             SkeletalNormalTextureColor *const element_buffer{
                 reinterpret_cast<SkeletalNormalTextureColor *>(m.element_buffer.data())};
             for (u32 i{0}; i < num_vertices; ++i)
             {
-                vertex &v{m.vertices[i]};
+                Vertex &v{m.vertices[i]};
                 const u16 indices[4]{
                     static_cast<u16>(v.joint_indices.x),
                     static_cast<u16>(v.joint_indices.y),
                     static_cast<u16>(v.joint_indices.z),
                     static_cast<u16>(v.joint_indices.w)};
                 element_buffer[i] = {
-                    {joint_weights[i].x, joint_weights[i].y, joint_weights[i].z},
-                    t_signs[i],
-                    {indices[0], indices[1], indices[2], indices[3]},
-                    {normals[i].x, normals[i].y},
-                    {tangents[i].x, tangents[i].y},
-                    v.uv,
-                    {v.red, v.green, v.blue},
-                    {}};
+                    .joint_weights = {joint_weights[i].x, joint_weights[i].y, joint_weights[i].z},
+                    .t_sign = t_signs[i],
+                    .joint_indices = {indices[0], indices[1], indices[2], indices[3]},
+                    .normal = {normals[i].x, normals[i].y},
+                    .tangent = {tangents[i].x, tangents[i].y},
+                    .uv = v.uv,
+                    .color = {v.red, v.green, v.blue},
+                    .pad = {}};
             }
         }
         break;
     }
 }
 
-auto determine_elements_type(const mesh &m) -> elements::ElementsType::Type
+auto determine_elements_type(const Mesh &m) -> elements::ElementType
 {
     using namespace elements;
-    ElementsType::Type type{};
+    ElementType type{};
 
-    if (m.normals.size())
+    if (!m.normals.empty())
     {
-        if (m.uv_sets.size() && m.uv_sets[0].size())
+        if (!m.uv_sets.empty() && !m.uv_sets[0].empty())
         {
-            type = ElementsType::static_normal_texture;
+            type = ElementType::static_normal_texture;
         }
         else
         {
-            type = ElementsType::static_normal;
+            type = ElementType::static_normal;
         }
     }
-    else if (m.colors.size())
+    else if (!m.colors.empty())
     {
-        type = ElementsType::static_color;
+        type = ElementType::static_color;
     }
 
     // TODO: we lack data for skeletal meshes. Expand for skeletal meshes later.
     return type;
 }
 
-void process_vertices(mesh &m, const geometry_import_settings &settings)
+auto process_vertices(Mesh &m, const GeometryImportSettings &settings) -> void
 {
     assert((m.raw_indices.size() % 3) == 0);
     if (settings.calculate_normals || m.normals.empty())
@@ -656,7 +675,7 @@ void process_vertices(mesh &m, const geometry_import_settings &settings)
     pack_vertices(m);
 }
 
-u64 get_mesh_size(const mesh &m)
+auto get_mesh_size(const Mesh &m) -> u64
 {
     const u64 num_vertices{m.vertices.size()};
     const u64 position_buffer_size{m.position_buffer.size()};
@@ -683,7 +702,7 @@ u64 get_mesh_size(const mesh &m)
     return size;
 }
 
-u64 get_scene_size(const scene &scene)
+auto get_scene_size(const Scene &scene) -> u64
 {
     constexpr u64 su32{sizeof(u32)};
     u64 size{
@@ -710,7 +729,7 @@ u64 get_scene_size(const scene &scene)
     return size;
 }
 
-void pack_mesh_data(const mesh &m, utl::BlobStreamWriter &blob)
+auto pack_mesh_data(const Mesh &m, utl::BlobStreamWriter &blob) -> void
 {
     // mesh name
     blob.write(static_cast<u32>(m.name.size()));
@@ -756,7 +775,7 @@ void pack_mesh_data(const mesh &m, utl::BlobStreamWriter &blob)
     blob.write(data, index_buffer_size);
 }
 
-bool split_meshes_by_material(u32 material_idx, const mesh &m, mesh &submesh)
+auto split_meshes_by_material(const u32 material_idx, const Mesh &m, Mesh &submesh) -> bool
 {
     submesh.name = m.name;
     submesh.lod_threshold = m.lod_threshold;
@@ -790,19 +809,19 @@ bool split_meshes_by_material(u32 material_idx, const mesh &m, mesh &submesh)
                 submesh.positions.emplace_back(m.positions[v_idx]);
             }
 
-            if (m.normals.size())
+            if (!m.normals.empty())
             {
                 submesh.normals.emplace_back(m.normals[j]);
             }
 
-            if (m.tangents.size())
+            if (!m.tangents.empty())
             {
                 submesh.tangents.emplace_back(m.tangents[j]);
             }
 
             for (u32 k{0}; k < m.uv_sets.size(); ++k)
             {
-                if (m.uv_sets[k].size())
+                if (!m.uv_sets[k].empty())
                 {
                     submesh.uv_sets[k].emplace_back(m.uv_sets[k][j]);
                 }
@@ -814,14 +833,14 @@ bool split_meshes_by_material(u32 material_idx, const mesh &m, mesh &submesh)
     return !submesh.raw_indices.empty();
 }
 
-void split_meshes_by_material(scene &scene, progression *const progression)
+auto split_meshes_by_material(Scene &scene, Progression *const progress) -> void
 {
-    assert(progression);
-    progression->callback(0, 0);
+    assert(progress);
+    progress->callback(0, 0);
 
     for (auto &lod : scene.lod_groups)
     {
-        utl::vector<mesh> new_meshes;
+        utl::vector<Mesh> new_meshes;
 
         for (const auto &m : lod.meshes)
         {
@@ -832,7 +851,7 @@ void split_meshes_by_material(scene &scene, progression *const progression)
             {
                 for (u32 i{0}; i < num_materials; ++i)
                 {
-                    mesh submesh{};
+                    Mesh submesh{};
                     if (split_meshes_by_material(m.material_used[i], m, submesh))
                     {
                         new_meshes.emplace_back(submesh);
@@ -845,13 +864,13 @@ void split_meshes_by_material(scene &scene, progression *const progression)
             }
         }
 
-        progression->callback(progression->value(), progression->max_value() + static_cast<u32>(new_meshes.size()));
+        progress->callback(progress->value(), progress->max_value() + static_cast<u32>(new_meshes.size()));
         new_meshes.swap(lod.meshes);
     }
 }
 
 template <typename T>
-void append_to_vector_pod(utl::vector<T> &dst, const utl::vector<T> &src)
+auto append_to_vector_pod(utl::vector<T> &dst, const utl::vector<T> &src) -> void
 {
     if (src.empty())
     {
@@ -859,27 +878,27 @@ void append_to_vector_pod(utl::vector<T> &dst, const utl::vector<T> &src)
     }
     const u32 num_elements{static_cast<u32>(dst.size())};
     dst.resize(dst.size() + src.size());
-    memcpy(&dst[num_elements], src.data(), src.size() * sizeof(T));
+    std::memcpy(&dst[num_elements], src.data(), src.size() * sizeof(T));
 }
 
 }
 
-auto process_scene(scene &scene, const geometry_import_settings &settings, progression *const progression) -> void
+auto process_scene(Scene &scene, const GeometryImportSettings &settings, Progression *const progress) -> void
 {
-    assert(progression);
-    split_meshes_by_material(scene, progression);
+    assert(progress);
+    split_meshes_by_material(scene, progress);
 
     for (auto &lod : scene.lod_groups)
     {
         for (auto &m : lod.meshes)
         {
             process_vertices(m, settings);
-            progression->callback(progression->value() + 1, progression->max_value());
+            progress->callback(progress->value() + 1, progress->max_value());
         }
     }
 }
 
-auto pack_data(const scene &scene, scene_data &data) -> void
+auto pack_data(const Scene &scene, SceneData &data) -> void
 {
     const u64 scene_size{get_scene_size(scene)};
     data.buffer_size = static_cast<u32>(scene_size);
@@ -911,10 +930,10 @@ auto pack_data(const scene &scene, scene_data &data) -> void
     assert(scene_size == blob.offset());
 }
 
-auto coalesce_meshes(const lod_group &lod, mesh &combined_mesh, progression *const progression) -> bool
+auto coalesce_meshes(const LodGroup &lod, Mesh &combined_mesh, Progression *const progress) -> bool
 {
-    assert(lod.meshes.size());
-    const mesh &first_mesh{lod.meshes[0]};
+    assert(!lod.meshes.empty());
+    const Mesh &first_mesh{lod.meshes[0]};
     combined_mesh.name = first_mesh.name;
     combined_mesh.elements_type = determine_elements_type(first_mesh);
     combined_mesh.lod_threshold = first_mesh.lod_threshold;
@@ -923,7 +942,7 @@ auto coalesce_meshes(const lod_group &lod, mesh &combined_mesh, progression *con
 
     for (u32 mesh_idx{0}; mesh_idx < lod.meshes.size(); ++mesh_idx)
     {
-        const mesh &m{lod.meshes[mesh_idx]};
+        const Mesh &m{lod.meshes[mesh_idx]};
 
         if (combined_mesh.elements_type != determine_elements_type(m) ||
             combined_mesh.uv_sets.size() != m.uv_sets.size() || combined_mesh.lod_id != m.lod_id ||
@@ -936,7 +955,7 @@ auto coalesce_meshes(const lod_group &lod, mesh &combined_mesh, progression *con
 
     for (u32 mesh_idx{0}; mesh_idx < lod.meshes.size(); ++mesh_idx)
     {
-        const mesh &m{lod.meshes[mesh_idx]};
+        const Mesh &m{lod.meshes[mesh_idx]};
 
         const u32 position_count{static_cast<u32>(combined_mesh.positions.size())};
         const u32 raw_index_base{static_cast<u32>(combined_mesh.raw_indices.size())};
@@ -959,7 +978,7 @@ auto coalesce_meshes(const lod_group &lod, mesh &combined_mesh, progression *con
             combined_mesh.raw_indices[i] += position_count;
         }
 
-        progression->callback(progression->value(), progression->max_value() > 1 ? progression->max_value() - 1 : 1);
+        progress->callback(progress->value(), progress->max_value() > 1 ? progress->max_value() - 1 : 1);
     }
 
     for (const u32 mtl_idx : combined_mesh.material_indices)
