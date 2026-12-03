@@ -1,10 +1,19 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
-#include "../Common/CommonHeaders.h"
+#include "../Common/CommonDefinitions.h"
+#include "../Common/Id.h"
+#include "../Common/PrimitiveTypes.h"
+#include "../Utilities/MathTypes.h"
 #include "GeometryComponent.h"
 #include "ScriptComponent.h"
 #include "TransformComponent.h"
+
+#include <cassert>
+#include <cstddef>
+#include <functional>
+#include <memory>
+#include <string>
 
 namespace primal::game_entity
 {

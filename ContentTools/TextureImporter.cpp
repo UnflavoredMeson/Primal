@@ -3,6 +3,7 @@
 #include "Content/ContentToEngine.h"
 #include "ToolsCommon.h"
 #include "Utilities/IOStream.h"
+#include "Utilities/Math.h"
 
 #include <DirectXTex.h>
 #include <dxgi1_6.h>

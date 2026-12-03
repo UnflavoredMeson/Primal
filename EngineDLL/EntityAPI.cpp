@@ -7,8 +7,10 @@
 #include "Components/Script.h"
 #include "Components/Transform.h"
 #include "Id.h"
+#include "Utilities/Math.h"
 #include "Utilities/MathSimd.h"
 #include "Utilities/Threading.h"
+#include "Utilities/Vector.h"
 
 #include <utility>
 

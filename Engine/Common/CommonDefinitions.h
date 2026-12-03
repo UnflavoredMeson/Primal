@@ -3,8 +3,8 @@
 // The macros and the Version struct were moved here from Arash Khatami's CommonHeaders.h.
 #pragma once
 
-// What every engine header may rely on: the engine-wide macros and the engine version. The low-level headers
-// (Id.h, Vector.h, FreeList.h, Math.h) include this file instead of CommonHeaders.h, which includes them.
+// What every engine header may rely on: the engine-wide macros and the engine version. Low-level headers include this
+// file directly instead of the CommonHeaders.h convenience umbrella.
 
 #ifdef _MSC_VER
 #pragma warning(disable : 4530) // disable exception warning

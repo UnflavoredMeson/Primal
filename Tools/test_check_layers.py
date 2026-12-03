@@ -1,0 +1,139 @@
+import contextlib
+import io
+import tempfile
+import unittest
+from pathlib import Path
+
+import check_layers
+
+
+class LayerCheckTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.repo_root = Path(self.temporary_directory.name)
+
+    def tearDown(self):
+        self.temporary_directory.cleanup()
+
+    def write(self, relative_path, contents=""):
+        path = self.repo_root / relative_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(contents, encoding="utf-8")
+        return path
+
+    def test_application_glue_including_engine_win32_is_the_top_layer(self):
+        self.write("Engine/Core/EngineWin32.cpp", '#include "Graphics/Renderer.h"\n')
+        self.write("Engine/Core/MainLinux.cpp", '#include "Graphics/Renderer.h"\n')
+        self.write("Engine/Graphics/Renderer.h")
+
+        graph = check_layers.build_graph(self.repo_root)
+
+        self.assertEqual(check_layers.layer_for("Engine/Core/EngineWin32.cpp"), "App")
+        self.assertEqual(check_layers.layer_for("Engine/Core/MainLinux.cpp"), "App")
+        self.assertEqual(check_layers.find_layer_violations(graph), [])
+
+    def test_unreviewed_dependency_fails(self):
+        self.write("Engine/Utilities/Source.h", '#include "Graphics/Renderer.h"\n')
+        self.write("Engine/Graphics/Renderer.h")
+
+        violations = check_layers.find_layer_violations(check_layers.build_graph(self.repo_root))
+
+        self.assertEqual(len(violations), 1)
+        self.assertEqual(violations[0][:2], ("Utilities", "Graphics"))
+
+    def test_dependency_from_a_new_engine_folder_is_not_ignored(self):
+        self.write("Engine/Experimental/Source.h", '#include "Core/Log.h"\n')
+        self.write("Engine/Core/Log.h")
+
+        violations = check_layers.find_layer_violations(check_layers.build_graph(self.repo_root))
+
+        self.assertEqual(len(violations), 1)
+        self.assertEqual(violations[0][:2], ("Experimental", "Core"))
+
+    def test_recommended_cycles_and_components_graphics_edge_are_disallowed(self):
+        self.write("Engine/Common/CommonHeaders.h", '#include "Utilities/Math.h"\n')
+        self.write("Engine/Components/Geometry.cpp", '#include "Graphics/Renderer.h"\n')
+        self.write("Engine/Content/ContentLoader.cpp", '#include "Graphics/Renderer.h"\n')
+        self.write("Engine/Utilities/Math.h")
+        self.write("Engine/Graphics/Renderer.h")
+
+        violations = check_layers.find_layer_violations(check_layers.build_graph(self.repo_root))
+
+        self.assertEqual(
+            [(source_layer, target_layer) for source_layer, target_layer, _ in violations],
+            [("Common", "Utilities"), ("Components", "Graphics"), ("Content", "Graphics")],
+        )
+
+    def test_existing_documented_dependency_is_allowed(self):
+        self.write("Engine/Components/Geometry.cpp", '#include "Utilities/MathSimd.h"\n')
+        self.write("Engine/Utilities/MathSimd.h")
+
+        graph = check_layers.build_graph(self.repo_root)
+
+        self.assertEqual(check_layers.find_layer_violations(graph), [])
+        self.assertEqual(
+            check_layers.find_layer_dependencies(graph)[("Components", "Utilities")],
+            [("Engine/Components/Geometry.cpp", "Engine/Utilities/MathSimd.h")],
+        )
+
+    def test_platform_can_use_its_window_id_free_list(self):
+        self.write("Engine/Platform/PlatformLinux.cpp", '#include "Utilities/FreeList.h"\n')
+        self.write("Engine/Utilities/FreeList.h")
+
+        graph = check_layers.build_graph(self.repo_root)
+
+        self.assertEqual(check_layers.find_layer_violations(graph), [])
+
+    def test_game_api_accepts_public_headers_and_sibling_api_headers(self):
+        self.write(
+            "Engine/EngineAPI/Component.h",
+            '#include "../Common/Id.h"\n#include "../Utilities/MathTypes.h"\n#include "Entity.h"\n#include <string>\n',
+        )
+        self.write("Engine/EngineAPI/Entity.h", '#include "Component.h"\n')
+        self.write("Engine/Common/Id.h")
+        self.write("Engine/Utilities/MathTypes.h")
+
+        violations = check_layers.find_api_include_violations(
+            self.repo_root, check_layers.build_graph(self.repo_root)
+        )
+
+        self.assertEqual(violations, [])
+
+    def test_game_api_rejects_internal_and_unresolved_project_includes(self):
+        self.write(
+            "Engine/EngineAPI/Component.h",
+            '#include "Graphics/Renderer.h"\n#include "Missing/EngineHeader.h"\n',
+        )
+        self.write("Engine/Graphics/Renderer.h")
+
+        violations = check_layers.find_api_include_violations(
+            self.repo_root, check_layers.build_graph(self.repo_root)
+        )
+
+        self.assertEqual(
+            violations,
+            [
+                (
+                    "Engine/EngineAPI/Component.h",
+                    1,
+                    "Graphics/Renderer.h",
+                    "Engine/Graphics/Renderer.h",
+                ),
+                ("Engine/EngineAPI/Component.h", 2, "Missing/EngineHeader.h", "unresolved project include"),
+            ],
+        )
+
+    def test_graph_flag_prints_layer_edges(self):
+        self.write("Engine/Components/Geometry.cpp", '#include "EngineAPI/GameEntity.h"\n')
+        self.write("Engine/EngineAPI/GameEntity.h")
+
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            result = check_layers.main([str(self.repo_root), "--graph"])
+
+        self.assertEqual(result, 0)
+        self.assertIn("Components -> EngineAPI", output.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

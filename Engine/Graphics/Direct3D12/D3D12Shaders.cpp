@@ -18,11 +18,11 @@ content::compiled_shader_ptr engine_shaders[engine_shader::count]{};
 // an array of bytes.
 std::unique_ptr<u8[]> engine_shaders_blob{};
 
-bool load_engine_shaders()
+auto load_engine_shaders() -> bool
 {
     assert(!engine_shaders_blob);
     u64 size{0};
-    bool result{content::load_engine_shaders(engine_shaders_blob, size)};
+    bool result{content::load_engine_shaders(get_engine_shaders_path(), engine_shaders_blob, size)};
     assert(engine_shaders_blob && size);
 
     u64 offset{0};
@@ -48,12 +48,12 @@ bool load_engine_shaders()
 
 }
 
-bool initialize()
+auto initialize() -> bool
 {
     return load_engine_shaders();
 }
 
-void shutdown()
+auto shutdown() -> void
 {
     for (u32 i{0}; i < engine_shader::count; ++i)
     {
@@ -62,8 +62,7 @@ void shutdown()
     engine_shaders_blob.reset();
 }
 
-D3D12_SHADER_BYTECODE
-get_engine_shader(engine_shader::id id)
+auto get_engine_shader(const engine_shader::id id) -> D3D12_SHADER_BYTECODE
 {
     assert(id < engine_shader::count);
     const content::compiled_shader_ptr shader{engine_shaders[id]};

@@ -1,29 +1,30 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
-#include "CommonHeaders.h"
+#include "Common/CommonDefinitions.h"
+#include "Common/Id.h"
+#include "Common/PrimitiveTypes.h"
+#include "Utilities/Utilities.h"
 
 namespace primal::content
 {
 
-struct AssetType
+enum class AssetType : u32
 {
-    enum Type : u32
-    {
-        unknown = 0,
-        animation,
-        audio,
-        material,
-        mesh,
-        skeleton,
-        texture,
+    unknown = 0,
+    animation,
+    audio,
+    material,
+    mesh,
+    skeleton,
+    texture,
 
-        count
-    };
+    count
 };
 
 struct TextureFlags
 {
+    // Kept unscoped so the flags can be combined directly as a u32 bitmask.
     enum Flags : u32
     {
         is_hdr = 0x01,
@@ -73,17 +74,29 @@ struct LodOffset
     u16 count;
 };
 
-PRIMAL_API auto create_resource(const void *const data, AssetType::Type type) -> id::id_type;
-PRIMAL_API void destroy_resource(id::id_type id, AssetType::Type type);
+struct ResourceBackend
+{
+    auto (*add_mesh)(const u8 *, id::id_type *, u32) -> void;
+    auto (*remove_mesh)(const id::id_type *, u32) -> void;
+    auto (*add_material)(const void *) -> id::id_type;
+    auto (*remove_material)(id::id_type) -> void;
+    auto (*add_texture)(const u8 *) -> id::id_type;
+    auto (*remove_texture)(id::id_type) -> void;
+};
+
+auto set_resource_backend(ResourceBackend backend) -> void;
+
+PRIMAL_API auto create_resource(const void *const data, AssetType type) -> id::id_type;
+PRIMAL_API auto destroy_resource(id::id_type id, AssetType type) -> void;
 
 PRIMAL_API auto add_shader_group(const u8 *const *shaders, u32 num_shaders, const u32 *const keys) -> id::id_type;
-PRIMAL_API void remove_shader_group(id::id_type id);
+PRIMAL_API auto remove_shader_group(id::id_type id) -> void;
 PRIMAL_API auto get_shader(id::id_type id, u32 shader_key) -> compiled_shader_ptr;
 
-PRIMAL_API void get_submesh_gpu_ids(id::id_type geometry_content_id, u32 id_count, id::id_type *const gpu_ids);
-PRIMAL_API void get_lod_offsets(
+PRIMAL_API auto get_submesh_gpu_ids(id::id_type geometry_content_id, u32 id_count, id::id_type *const gpu_ids) -> void;
+PRIMAL_API auto get_lod_offsets(
     const id::id_type *const geometry_ids,
     const f32 *const thresholds,
     u32 id_count,
-    utl::vector<LodOffset> &offsets);
+    utl::vector<LodOffset> &offsets) -> void;
 }

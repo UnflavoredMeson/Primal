@@ -4,6 +4,7 @@
 
 #include "../Engine/Components/Entity.h"
 #include "../Engine/Components/Transform.h"
+#include "../Engine/Utilities/Vector.h"
 #include "Test.h"
 
 #include <cstdio>

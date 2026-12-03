@@ -4,9 +4,11 @@
 
 #include "MikkTSpace/mikktspace.h"
 #include "Utilities/IOStream.h"
+#include "Utilities/Math.h"
 #include "Utilities/MathSimd.h"
 
 #include <cmath>
+#include <utility>
 
 namespace primal::tools
 {
@@ -342,20 +344,20 @@ auto process_tangents(mesh &m) -> void
     }
 }
 
-u64 get_vertex_elements_size(elements::elements_type::type elements_type)
+auto get_vertex_elements_size(const elements::ElementsType::Type elements_type) -> u64
 {
     using namespace elements;
     switch (elements_type)
     {
-        case elements_type::static_normal: return sizeof(static_normal);
-        case elements_type::static_normal_texture: return sizeof(static_normal_texture);
-        case elements_type::static_color: return sizeof(static_color);
-        case elements_type::skeletal: return sizeof(skeletal);
-        case elements_type::skeletal_color: return sizeof(skeletal_color);
-        case elements_type::skeletal_normal: return sizeof(skeletal_normal);
-        case elements_type::skeletal_normal_color: return sizeof(skeletal_normal_color);
-        case elements_type::skeletal_normal_texture: return sizeof(skeletal_normal_texture);
-        case elements_type::skeletal_normal_texture_color: return sizeof(skeletal_normal_texture_color);
+        case ElementsType::static_normal: return sizeof(StaticNormal);
+        case ElementsType::static_normal_texture: return sizeof(StaticNormalTexture);
+        case ElementsType::static_color: return sizeof(StaticColor);
+        case ElementsType::skeletal: return sizeof(Skeletal);
+        case ElementsType::skeletal_color: return sizeof(SkeletalColor);
+        case ElementsType::skeletal_normal: return sizeof(SkeletalNormal);
+        case ElementsType::skeletal_normal_color: return sizeof(SkeletalNormalColor);
+        case ElementsType::skeletal_normal_texture: return sizeof(SkeletalNormalTexture);
+        case ElementsType::skeletal_normal_texture_color: return sizeof(SkeletalNormalTextureColor);
     }
 
     return 0;
@@ -388,7 +390,7 @@ void pack_vertices(mesh &m)
     utl::vector<u16v2> tangents(num_vertices);
     utl::vector<u8v3> joint_weights(num_vertices);
 
-    if (m.elements_type & elements::elements_type::static_normal)
+    if (m.elements_type & elements::ElementsType::static_normal)
     {
         // normals only
         for (u32 i{0}; i < num_vertices; ++i)
@@ -400,7 +402,7 @@ void pack_vertices(mesh &m)
                 static_cast<u16>(math::pack_float<16>(v.normal.y, -1.f, 1.f))};
         }
 
-        if (m.elements_type & elements::elements_type::static_normal_texture)
+        if (m.elements_type & elements::ElementsType::static_normal_texture)
         {
             // full T-space
             for (u32 i{0}; i < num_vertices; ++i)
@@ -414,7 +416,7 @@ void pack_vertices(mesh &m)
         }
     }
 
-    if (m.elements_type & elements::elements_type::skeletal)
+    if (m.elements_type & elements::ElementsType::skeletal)
     {
         for (u32 i{0}; i < num_vertices; ++i)
         {
@@ -434,9 +436,9 @@ void pack_vertices(mesh &m)
 
     switch (m.elements_type)
     {
-        case elements_type::static_color:
+        case ElementsType::static_color:
         {
-            static_color *const element_buffer{reinterpret_cast<static_color *>(m.element_buffer.data())};
+            StaticColor *const element_buffer{reinterpret_cast<StaticColor *>(m.element_buffer.data())};
             for (u32 i{0}; i < num_vertices; ++i)
             {
                 vertex &v{m.vertices[i]};
@@ -444,9 +446,9 @@ void pack_vertices(mesh &m)
             }
         }
         break;
-        case elements_type::static_normal:
+        case ElementsType::static_normal:
         {
-            static_normal *const element_buffer{reinterpret_cast<static_normal *>(m.element_buffer.data())};
+            StaticNormal *const element_buffer{reinterpret_cast<StaticNormal *>(m.element_buffer.data())};
             for (u32 i{0}; i < num_vertices; ++i)
             {
                 vertex &v{m.vertices[i]};
@@ -454,10 +456,9 @@ void pack_vertices(mesh &m)
             }
         }
         break;
-        case elements_type::static_normal_texture:
+        case ElementsType::static_normal_texture:
         {
-            static_normal_texture *const element_buffer{
-                reinterpret_cast<static_normal_texture *>(m.element_buffer.data())};
+            StaticNormalTexture *const element_buffer{reinterpret_cast<StaticNormalTexture *>(m.element_buffer.data())};
             for (u32 i{0}; i < num_vertices; ++i)
             {
                 vertex &v{m.vertices[i]};
@@ -470,9 +471,9 @@ void pack_vertices(mesh &m)
             }
         }
         break;
-        case elements_type::skeletal:
+        case ElementsType::skeletal:
         {
-            skeletal *const element_buffer{reinterpret_cast<skeletal *>(m.element_buffer.data())};
+            Skeletal *const element_buffer{reinterpret_cast<Skeletal *>(m.element_buffer.data())};
             for (u32 i{0}; i < num_vertices; ++i)
             {
                 vertex &v{m.vertices[i]};
@@ -488,9 +489,9 @@ void pack_vertices(mesh &m)
             }
         }
         break;
-        case elements_type::skeletal_color:
+        case ElementsType::skeletal_color:
         {
-            skeletal_color *const element_buffer{reinterpret_cast<skeletal_color *>(m.element_buffer.data())};
+            SkeletalColor *const element_buffer{reinterpret_cast<SkeletalColor *>(m.element_buffer.data())};
             for (u32 i{0}; i < num_vertices; ++i)
             {
                 vertex &v{m.vertices[i]};
@@ -508,9 +509,9 @@ void pack_vertices(mesh &m)
             }
         }
         break;
-        case elements_type::skeletal_normal:
+        case ElementsType::skeletal_normal:
         {
-            skeletal_normal *const element_buffer{reinterpret_cast<skeletal_normal *>(m.element_buffer.data())};
+            SkeletalNormal *const element_buffer{reinterpret_cast<SkeletalNormal *>(m.element_buffer.data())};
             for (u32 i{0}; i < num_vertices; ++i)
             {
                 vertex &v{m.vertices[i]};
@@ -527,10 +528,9 @@ void pack_vertices(mesh &m)
             }
         }
         break;
-        case elements_type::skeletal_normal_color:
+        case ElementsType::skeletal_normal_color:
         {
-            skeletal_normal_color *const element_buffer{
-                reinterpret_cast<skeletal_normal_color *>(m.element_buffer.data())};
+            SkeletalNormalColor *const element_buffer{reinterpret_cast<SkeletalNormalColor *>(m.element_buffer.data())};
             for (u32 i{0}; i < num_vertices; ++i)
             {
                 vertex &v{m.vertices[i]};
@@ -549,10 +549,10 @@ void pack_vertices(mesh &m)
             }
         }
         break;
-        case elements_type::skeletal_normal_texture:
+        case ElementsType::skeletal_normal_texture:
         {
-            skeletal_normal_texture *const element_buffer{
-                reinterpret_cast<skeletal_normal_texture *>(m.element_buffer.data())};
+            SkeletalNormalTexture *const element_buffer{
+                reinterpret_cast<SkeletalNormalTexture *>(m.element_buffer.data())};
             for (u32 i{0}; i < num_vertices; ++i)
             {
                 vertex &v{m.vertices[i]};
@@ -571,10 +571,10 @@ void pack_vertices(mesh &m)
             }
         }
         break;
-        case elements_type::skeletal_normal_texture_color:
+        case ElementsType::skeletal_normal_texture_color:
         {
-            skeletal_normal_texture_color *const element_buffer{
-                reinterpret_cast<skeletal_normal_texture_color *>(m.element_buffer.data())};
+            SkeletalNormalTextureColor *const element_buffer{
+                reinterpret_cast<SkeletalNormalTextureColor *>(m.element_buffer.data())};
             for (u32 i{0}; i < num_vertices; ++i)
             {
                 vertex &v{m.vertices[i]};
@@ -598,25 +598,25 @@ void pack_vertices(mesh &m)
     }
 }
 
-elements::elements_type::type determine_elements_type(const mesh &m)
+auto determine_elements_type(const mesh &m) -> elements::ElementsType::Type
 {
     using namespace elements;
-    elements_type::type type{};
+    ElementsType::Type type{};
 
     if (m.normals.size())
     {
         if (m.uv_sets.size() && m.uv_sets[0].size())
         {
-            type = elements_type::static_normal_texture;
+            type = ElementsType::static_normal_texture;
         }
         else
         {
-            type = elements_type::static_normal;
+            type = ElementsType::static_normal;
         }
     }
     else if (m.colors.size())
     {
-        type = elements_type::static_color;
+        type = ElementsType::static_color;
     }
 
     // TODO: we lack data for skeletal meshes. Expand for skeletal meshes later.
@@ -721,7 +721,7 @@ void pack_mesh_data(const mesh &m, utl::BlobStreamWriter &blob)
     const u32 elements_size{static_cast<u32>(get_vertex_elements_size(m.elements_type))};
     blob.write(elements_size);
     // elements type enumeration
-    blob.write(static_cast<u32>(m.elements_type));
+    blob.write(std::to_underlying(m.elements_type));
     // number of vertices
     const u32 num_vertices{static_cast<u32>(m.vertices.size())};
     blob.write(num_vertices);
@@ -864,7 +864,7 @@ void append_to_vector_pod(utl::vector<T> &dst, const utl::vector<T> &src)
 
 }
 
-void process_scene(scene &scene, const geometry_import_settings &settings, progression *const progression)
+auto process_scene(scene &scene, const geometry_import_settings &settings, progression *const progression) -> void
 {
     assert(progression);
     split_meshes_by_material(scene, progression);
@@ -879,7 +879,7 @@ void process_scene(scene &scene, const geometry_import_settings &settings, progr
     }
 }
 
-void pack_data(const scene &scene, scene_data &data)
+auto pack_data(const scene &scene, scene_data &data) -> void
 {
     const u64 scene_size{get_scene_size(scene)};
     data.buffer_size = static_cast<u32>(scene_size);
@@ -911,7 +911,7 @@ void pack_data(const scene &scene, scene_data &data)
     assert(scene_size == blob.offset());
 }
 
-bool coalesce_meshes(const lod_group &lod, mesh &combined_mesh, progression *const progression)
+auto coalesce_meshes(const lod_group &lod, mesh &combined_mesh, progression *const progression) -> bool
 {
     assert(lod.meshes.size());
     const mesh &first_mesh{lod.meshes[0]};

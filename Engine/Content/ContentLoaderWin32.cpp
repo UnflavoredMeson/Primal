@@ -4,7 +4,6 @@
 #include "Components/Script.h"
 #include "Components/Transform.h"
 #include "ContentLoader.h"
-#include "Graphics/Renderer.h"
 #include "Utilities/MathSimd.h"
 
 #if !defined(SHIPPING) && PRIMAL_PLATFORM_WINDOWS
@@ -172,10 +171,10 @@ auto unload_game() -> void
     entities.clear();
 }
 
-auto load_engine_shaders(std::unique_ptr<u8[]> &shaders, u64 &size) -> bool
+auto load_engine_shaders(const char *const path, std::unique_ptr<u8[]> &shaders, u64 &size) -> bool
 {
-    auto path = graphics::get_engine_shaders_path();
-    return read_file(path, shaders, size);
+    assert(path);
+    return read_file(std::filesystem::path{path}, shaders, size);
 }
 
 }

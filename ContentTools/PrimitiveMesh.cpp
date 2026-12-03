@@ -3,6 +3,7 @@
 #include "PrimitiveMesh.h"
 
 #include "Geometry.h"
+#include "Utilities/Math.h"
 #include "Utilities/MathSimd.h"
 
 #include <utility>
@@ -12,14 +13,14 @@ namespace primal::tools
 namespace
 {
 
-using primitive_mesh_creator = void (*)(scene &, const primitive_init_info &info);
+using primitive_mesh_creator = void (*)(scene &, const PrimitiveInitInfo &info);
 
-auto create_plane(scene &scene, const primitive_init_info &info) -> void;
-auto create_cube(scene &scene, const primitive_init_info &info) -> void;
-auto create_uv_sphere(scene &scene, const primitive_init_info &info) -> void;
-auto create_ico_sphere(scene &scene, const primitive_init_info &info) -> void;
-auto create_cylinder(scene &scene, const primitive_init_info &info) -> void;
-auto create_capsule(scene &scene, const primitive_init_info &info) -> void;
+auto create_plane(scene &scene, const PrimitiveInitInfo &info) -> void;
+auto create_cube(scene &scene, const PrimitiveInitInfo &info) -> void;
+auto create_uv_sphere(scene &scene, const PrimitiveInitInfo &info) -> void;
+auto create_ico_sphere(scene &scene, const PrimitiveInitInfo &info) -> void;
+auto create_cylinder(scene &scene, const PrimitiveInitInfo &info) -> void;
+auto create_capsule(scene &scene, const PrimitiveInitInfo &info) -> void;
 
 primitive_mesh_creator creators[]{
     create_plane,
@@ -30,7 +31,7 @@ primitive_mesh_creator creators[]{
     create_capsule,
 };
 
-static_assert(_countof(creators) == std::to_underlying(primitive_mesh_type::count));
+static_assert(_countof(creators) == std::to_underlying(PrimitiveMeshType::count));
 
 enum class Axis : u32
 {
@@ -40,7 +41,7 @@ enum class Axis : u32
 };
 
 auto create_plane(
-    const primitive_init_info &info,
+    const PrimitiveInitInfo &info,
     const u32 horizontal_index = std::to_underlying(Axis::x),
     const u32 vertical_index = std::to_underlying(Axis::z),
     const bool flip_winding = false,
@@ -125,7 +126,7 @@ constexpr auto get_face_vertex(const u32 face, const f32 x, const f32 y) -> math
     return face_vertex[face];
 }
 
-auto create_cube(const primitive_init_info &info) -> mesh
+auto create_cube(const PrimitiveInitInfo &info) -> mesh
 {
     const u32 *const segments{&info.segments[0]};
     constexpr math::u32v2 axes[3]{
@@ -202,7 +203,7 @@ auto create_cube(const primitive_init_info &info) -> mesh
     return m;
 }
 
-auto create_uv_sphere(const primitive_init_info &info) -> mesh
+auto create_uv_sphere(const PrimitiveInitInfo &info) -> mesh
 {
     const u32 phi_count{math::clamp(info.segments[std::to_underlying(Axis::x)], 3u, 64u)};
     const u32 theta_count{math::clamp(info.segments[std::to_underlying(Axis::y)], 2u, 64u)};
@@ -330,7 +331,7 @@ auto create_uv_sphere(const primitive_init_info &info) -> mesh
     return m;
 }
 
-auto create_plane(scene &scene, const primitive_init_info &info) -> void
+auto create_plane(scene &scene, const PrimitiveInitInfo &info) -> void
 {
     lod_group lod{};
     lod.name = "plane";
@@ -338,7 +339,7 @@ auto create_plane(scene &scene, const primitive_init_info &info) -> void
     scene.lod_groups.emplace_back(lod);
 }
 
-auto create_cube(scene &scene, const primitive_init_info &info) -> void
+auto create_cube(scene &scene, const PrimitiveInitInfo &info) -> void
 {
     mesh cube{};
     cube.name = "cube";
@@ -350,7 +351,7 @@ auto create_cube(scene &scene, const primitive_init_info &info) -> void
     scene.lod_groups.emplace_back(lod);
 }
 
-auto create_uv_sphere(scene &scene, const primitive_init_info &info) -> void
+auto create_uv_sphere(scene &scene, const PrimitiveInitInfo &info) -> void
 {
     lod_group lod{};
     lod.name = "uv_sphere";
@@ -358,24 +359,24 @@ auto create_uv_sphere(scene &scene, const primitive_init_info &info) -> void
     scene.lod_groups.emplace_back(lod);
 }
 
-auto create_ico_sphere(scene &, const primitive_init_info &) -> void
+auto create_ico_sphere(scene &, const PrimitiveInitInfo &) -> void
 {
 }
 
-auto create_cylinder(scene &, const primitive_init_info &) -> void
+auto create_cylinder(scene &, const PrimitiveInitInfo &) -> void
 {
 }
 
-auto create_capsule(scene &, const primitive_init_info &) -> void
+auto create_capsule(scene &, const PrimitiveInitInfo &) -> void
 {
 }
 
 }
 
-EDITOR_INTERFACE void CreatePrimitiveMesh(scene_data *data, primitive_init_info *info)
+EDITOR_INTERFACE auto CreatePrimitiveMesh(scene_data *data, PrimitiveInitInfo *info) -> void
 {
     assert(data && info);
-    assert(info->type < primitive_mesh_type::count);
+    assert(info->type < PrimitiveMeshType::count);
     scene scene{};
     creators[std::to_underlying(info->type)](scene, *info);
 

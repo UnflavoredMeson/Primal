@@ -5,6 +5,8 @@
 #include "EngineAPI/Light.h"
 #include "EngineAPI/TransformComponent.h"
 #include "Graphics/Renderer.h"
+#include "Utilities/Math.h"
+#include "Utilities/Utilities.h"
 
 #include <cmath>
 

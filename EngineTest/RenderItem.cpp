@@ -8,6 +8,8 @@
 #include "Content/ContentToEngine.h"
 #include "Graphics/Renderer.h"
 #include "Test.h"
+#include "Utilities/Math.h"
+#include "Utilities/Utilities.h"
 
 #include <cstring>
 #include <filesystem>
@@ -67,7 +69,7 @@ id::id_type pbr_mtl_ids[12];
 
 graphics::Light ibl_light{};
 
-[[nodiscard]] auto load_asset(const char *const path, const content::AssetType::Type type) -> id::id_type
+[[nodiscard]] auto load_asset(const char *const path, const content::AssetType type) -> id::id_type
 {
     std::unique_ptr<u8[]> buffer;
     u64 size{0};
@@ -102,9 +104,9 @@ auto load_shaders() -> void
 
     std::wstring defines[]{L"ELEMENTS_TYPE=0", L"ELEMENTS_TYPE=1", L"ELEMENTS_TYPE=3"};
     utl::vector<u32> keys;
-    keys.emplace_back(tools::elements::elements_type::position_only);
-    keys.emplace_back(tools::elements::elements_type::static_normal);
-    keys.emplace_back(tools::elements::elements_type::static_normal_texture);
+    keys.emplace_back(std::to_underlying(tools::elements::ElementsType::position_only));
+    keys.emplace_back(std::to_underlying(tools::elements::ElementsType::static_normal));
+    keys.emplace_back(std::to_underlying(tools::elements::ElementsType::static_normal_texture));
 
     utl::vector<std::wstring> extra_args{};
     utl::vector<std::unique_ptr<u8[]>> vertex_shaders;

@@ -56,7 +56,7 @@ auto unbind(const InputSource::Type type, const InputCode code) -> void
         if (sources[i].source_type == type && sources[i].code == code)
         {
             assert(sources[i].binding == source_binding_map[key]);
-            utl::erase_unordered(sources, i);
+            sources.erase_unordered(i);
             source_binding_map.erase(key);
             break;
         }
@@ -182,7 +182,7 @@ detail::InputSystemBase::~InputSystemBase()
     {
         if (input_callbacks[i] == this)
         {
-            utl::erase_unordered(input_callbacks, i);
+            input_callbacks.erase_unordered(i);
             break;
         }
     }

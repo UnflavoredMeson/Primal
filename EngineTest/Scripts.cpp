@@ -4,6 +4,7 @@
 #include "Components/Script.h"
 #include "Components/Transform.h"
 #include "EngineAPI/Input.h"
+#include "Utilities/Math.h"
 
 #include <cmath>
 

@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "ToolsCommon.h"
+#include "Utilities/MathTypes.h"
 
 namespace primal::tools
 {
@@ -21,9 +22,10 @@ struct vertex
 namespace elements
 {
 
-struct elements_type
+struct ElementsType
 {
-    enum type : u32
+    // Values encode bit combinations and are serialized as a u32.
+    enum Type : u32
     {
         position_only = 0x00,
         static_normal = 0x01,
@@ -38,20 +40,20 @@ struct elements_type
     };
 };
 
-struct static_color
+struct StaticColor
 {
     u8 color[3];
     u8 pad;
 };
 
-struct static_normal
+struct StaticNormal
 {
     u8 color[3];
     u8 t_sign; // bit 0: tangent handedness, bit 1: tangent.z sign, bit 2: normal.z sign (0 means -1, 1 means +1).
     u16 normal[2];
 };
 
-struct static_normal_texture
+struct StaticNormalTexture
 {
     u8 color[3];
     u8 t_sign; // bit 0: tangent handedness, bit 1: tangent.z sign, bit 2: normal.z sign (0 means -1, 1 means +1).
@@ -60,14 +62,14 @@ struct static_normal_texture
     math::v2 uv;
 };
 
-struct skeletal
+struct Skeletal
 {
     u8 joint_weights[3]; // normalized joint weights for up to 4 joints.
     u8 pad;
     u16 joint_indices[4];
 };
 
-struct skeletal_color
+struct SkeletalColor
 {
     u8 joint_weights[3]; // normalized joint weights for up to 4 joints.
     u8 pad;
@@ -76,7 +78,7 @@ struct skeletal_color
     u8 pad2;
 };
 
-struct skeletal_normal
+struct SkeletalNormal
 {
     u8 joint_weights[3]; // normalized joint weights for up to 4 joints.
     u8 t_sign; // bit 0: tangent handedness, bit 1: tangent.z sign, bit 2: normal.z sign (0 means -1, 1 means +1).
@@ -84,7 +86,7 @@ struct skeletal_normal
     u16 normal[2];
 };
 
-struct skeletal_normal_color
+struct SkeletalNormalColor
 {
     u8 joint_weights[3]; // normalized joint weights for up to 4 joints.
     u8 t_sign; // bit 0: tangent handedness, bit 1: tangent.z sign, bit 2: normal.z sign (0 means -1, 1 means +1).
@@ -94,7 +96,7 @@ struct skeletal_normal_color
     u8 pad;
 };
 
-struct skeletal_normal_texture
+struct SkeletalNormalTexture
 {
     u8 joint_weights[3]; // normalized joint weights for up to 4 joints.
     u8 t_sign; // bit 0: tangent handedness, bit 1: tangent.z sign, bit 2: normal.z sign (0 means -1, 1 means +1).
@@ -104,7 +106,7 @@ struct skeletal_normal_texture
     math::v2 uv;
 };
 
-struct skeletal_normal_texture_color
+struct SkeletalNormalTextureColor
 {
     u8 joint_weights[3]; // normalized joint weights for up to 4 joints.
     u8 t_sign;           // bit 0: tangent handedness * (tangent.z sign), bit 1: normal.z sign (0 means -1, 1 means +1).
@@ -137,7 +139,7 @@ struct mesh
 
     // Output data
     std::string name;
-    elements::elements_type::type elements_type;
+    elements::ElementsType::Type elements_type;
     utl::vector<u8> position_buffer;
     utl::vector<u8> element_buffer;
 
@@ -175,7 +177,7 @@ struct scene_data
     geometry_import_settings settings;
 };
 
-void process_scene(scene &scene, const geometry_import_settings &settings, progression *const progression);
-void pack_data(const scene &scene, scene_data &data);
-bool coalesce_meshes(const lod_group &lod, mesh &combined_mesh, progression *const progression);
+auto process_scene(scene &scene, const geometry_import_settings &settings, progression *const progression) -> void;
+auto pack_data(const scene &scene, scene_data &data) -> void;
+auto coalesce_meshes(const lod_group &lod, mesh &combined_mesh, progression *const progression) -> bool;
 }

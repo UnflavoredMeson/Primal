@@ -5,6 +5,7 @@
 #include "EngineAPI/Camera.h"
 #include "EngineAPI/Light.h"
 #include "Platform/Window.h"
+#include "Utilities/MathTypes.h"
 
 namespace primal::graphics
 {
@@ -99,7 +100,7 @@ struct LightInitInfo
     id::id_type entity_id{id::invalid_id};
     Light::Type type{};
     f32 intensity{1.f};
-    math::v3 color{1.f, 1.f, 1.f};
+    math::v3 color{.x = 1.f, .y = 1.f, .z = 1.f};
     union
     {
         DirectionalLightParams directional_params;
@@ -177,7 +178,7 @@ struct PerspectiveCameraInitInfo : public CameraInitInfo
         assert(id::is_valid(id));
         entity_id = id;
         type = Camera::perspective;
-        up = {0.f, 1.f, 0.f};
+        up = {.x = 0.f, .y = 1.f, .z = 0.f};
         field_of_view = 0.25f;
         aspect_ratio = 16.f / 10.f;
         near_z = 0.1f;
@@ -192,7 +193,7 @@ struct OrthographicCameraInitInfo : public CameraInitInfo
         assert(id::is_valid(id));
         entity_id = id;
         type = Camera::orthographic;
-        up = {0.f, 1.f, 0.f};
+        up = {.x = 0.f, .y = 1.f, .z = 0.f};
         view_width = 1920;
         view_height = 1080;
         near_z = 0.01f;

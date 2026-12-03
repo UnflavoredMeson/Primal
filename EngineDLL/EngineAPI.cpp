@@ -370,7 +370,7 @@ EDITOR_INTERFACE auto GetWindowHandle(const u32 id) -> HWND
     return reinterpret_cast<HWND>(handle->window);
 }
 
-EDITOR_INTERFACE auto CreateResource(u8 *const data, const content::AssetType::Type type) -> id::id_type
+EDITOR_INTERFACE auto CreateResource(u8 *const data, const content::AssetType type) -> id::id_type
 {
     u8 *const resource_data{type == content::AssetType::material ? patch_material_data(data) : data};
 
@@ -378,7 +378,7 @@ EDITOR_INTERFACE auto CreateResource(u8 *const data, const content::AssetType::T
     return content::create_resource(resource_data, type);
 }
 
-EDITOR_INTERFACE auto DestroyResource(const id::id_type id, const content::AssetType::Type type) -> void
+EDITOR_INTERFACE auto DestroyResource(const id::id_type id, const content::AssetType type) -> void
 {
     assert(id::is_valid(id) && type < content::AssetType::count);
     content::destroy_resource(id, type);

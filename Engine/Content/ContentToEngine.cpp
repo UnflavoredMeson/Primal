@@ -2,8 +2,14 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "ContentToEngine.h"
 
-#include "Graphics/Renderer.h"
+#include "Utilities/FreeList.h"
 #include "Utilities/IOStream.h"
+
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <mutex>
+#include <unordered_map>
 
 namespace primal::content
 {
@@ -29,14 +35,14 @@ class GeometryHierarchyStream
         set_pointers(buffer, lods);
     }
 
-    constexpr void gpu_ids(u32 lod, id::id_type *&ids, u32 &id_count)
+    constexpr auto gpu_ids(const u32 lod, id::id_type *&ids, u32 &id_count) -> void
     {
         assert(lod < _lod_count);
         ids = &_gpu_ids[_lod_offsets[lod].offset];
         id_count = _lod_offsets[lod].count;
     }
 
-    [[nodiscard]] constexpr auto lod_from_threshold(f32 threshold) -> u32
+    [[nodiscard]] constexpr auto lod_from_threshold(const f32 threshold) -> u32
     {
         assert(threshold >= 0);
         if (_lod_count == 1)
@@ -73,7 +79,7 @@ class GeometryHierarchyStream
     }
 
   private:
-    void set_pointers(u8 *const buffer, const u32 lods)
+    auto set_pointers(u8 *const buffer, const u32 lods) -> void
     {
         _lod_count = lods;
         _thresholds = reinterpret_cast<f32 *>(&buffer[sizeof(u32)]);
@@ -102,6 +108,7 @@ std::mutex geometry_mutex{};
 
 utl::free_list<NoexceptMap> shader_groups;
 std::mutex shader_mutex{};
+ResourceBackend resource_backend{};
 
 // NOTE: expects the same data as create_geometry_resource()
 auto get_geometry_hierarchy_buffer_size(const void *const data) -> u32
@@ -158,7 +165,8 @@ auto create_mesh_hierarchy(const void *const data) -> id::id_type
     }
 
     id::id_type *const gpu_ids{stream.gpu_ids()};
-    graphics::add_mesh(blob.position(), gpu_ids, submesh_index);
+    assert(resource_backend.add_mesh);
+    resource_backend.add_mesh(blob.position(), gpu_ids, submesh_index);
 
     [[maybe_unused]] const bool thresholds_are_ascending{[&]
                                                          {
@@ -189,7 +197,8 @@ auto create_single_submesh(const void *const data) -> id::id_type
     // skip lod_count, lod_threshold, submesh_count
     blob.skip(sizeof(u32) + sizeof(f32) + sizeof(u32));
     id::id_type gpu_id{id::invalid_id};
-    graphics::add_mesh(blob.position(), &gpu_id, 1);
+    assert(resource_backend.add_mesh);
+    resource_backend.add_mesh(blob.position(), &gpu_id, 1);
     assert(id::is_valid(gpu_id));
 
     // create a fake pointer and put it in the geometry_hierarchies.
@@ -270,14 +279,15 @@ constexpr auto gpu_id_from_fake_pointer(u8 *const pointer) -> id::id_type
     return is_single_mesh(data) ? create_single_submesh(data) : create_mesh_hierarchy(data);
 }
 
-void destroy_geometry_resource(id::id_type id)
+auto destroy_geometry_resource(const id::id_type id) -> void
 {
     const std::scoped_lock lock{geometry_mutex};
     u8 *const pointer{geometry_hierarchies[id]};
     if (reinterpret_cast<uintptr_t>(pointer) & single_mesh_marker)
     {
         const id::id_type gpu_id{gpu_id_from_fake_pointer(pointer)};
-        graphics::remove_mesh(&gpu_id, 1);
+        assert(resource_backend.remove_mesh);
+        resource_backend.remove_mesh(&gpu_id, 1);
     }
     else
     {
@@ -285,9 +295,10 @@ void destroy_geometry_resource(id::id_type id)
         const u32 lod_count{stream.lod_count()};
         const LodOffset lod_offset{stream.lod_offsets()[lod_count - 1]};
         const u32 gpu_id_count{static_cast<u32>(lod_offset.offset) + static_cast<u32>(lod_offset.count)};
-        graphics::remove_mesh(stream.gpu_ids(), gpu_id_count);
+        assert(resource_backend.remove_mesh);
+        resource_backend.remove_mesh(stream.gpu_ids(), gpu_id_count);
 
-        free(pointer);
+        std::free(pointer);
     }
 
     geometry_hierarchies.remove(id);
@@ -304,12 +315,14 @@ void destroy_geometry_resource(id::id_type id)
 [[nodiscard]] auto create_material_resource(const void *const data) -> id::id_type
 {
     assert(data);
-    return graphics::add_material(*static_cast<const graphics::MaterialInitInfo *>(data));
+    assert(resource_backend.add_material);
+    return resource_backend.add_material(data);
 }
 
-void destroy_material_resource(id::id_type id)
+auto destroy_material_resource(const id::id_type id) -> void
 {
-    graphics::remove_material(id);
+    assert(resource_backend.remove_material);
+    resource_backend.remove_material(id);
 }
 
 // NOTE: expects data to contain
@@ -323,17 +336,27 @@ void destroy_material_resource(id::id_type id)
 [[nodiscard]] auto create_texture_resource(const void *const data) -> id::id_type
 {
     assert(data);
-    return graphics::add_texture(static_cast<const u8 *>(data));
+    assert(resource_backend.add_texture);
+    return resource_backend.add_texture(static_cast<const u8 *>(data));
 }
 
-void destroy_texture_resource(id::id_type id)
+auto destroy_texture_resource(const id::id_type id) -> void
 {
-    graphics::remove_texture(id);
+    assert(resource_backend.remove_texture);
+    resource_backend.remove_texture(id);
 }
 
 }
 
-auto create_resource(const void *const data, AssetType::Type type) -> id::id_type
+auto set_resource_backend(const ResourceBackend backend) -> void
+{
+    assert(backend.add_mesh && backend.remove_mesh);
+    assert(backend.add_material && backend.remove_material);
+    assert(backend.add_texture && backend.remove_texture);
+    resource_backend = backend;
+}
+
+auto create_resource(const void *const data, const AssetType type) -> id::id_type
 {
     assert(data);
     id::id_type id{id::invalid_id};
@@ -354,7 +377,7 @@ auto create_resource(const void *const data, AssetType::Type type) -> id::id_typ
     return id;
 }
 
-void destroy_resource(id::id_type id, AssetType::Type type)
+auto destroy_resource(const id::id_type id, const AssetType type) -> void
 {
     assert(id::is_valid(id));
     switch (type)
@@ -372,7 +395,7 @@ void destroy_resource(id::id_type id, AssetType::Type type)
 // NOTE: expect shaders to be an array of pointers to compiled_shaders
 // NOTE: the editor is responsible for making sure that there are no duplicate shaders. If there are, we'll happily add
 // them!
-auto add_shader_group(const u8 *const *shaders, u32 num_shaders, const u32 *const keys) -> id::id_type
+auto add_shader_group(const u8 *const *const shaders, const u32 num_shaders, const u32 *const keys) -> id::id_type
 {
     assert(shaders && num_shaders && keys);
     NoexceptMap group;
@@ -382,14 +405,14 @@ auto add_shader_group(const u8 *const *shaders, u32 num_shaders, const u32 *cons
         const compiled_shader_ptr shader_ptr{reinterpret_cast<compiled_shader_ptr>(shaders[i])};
         const u64 size{shader_ptr->buffer_size()};
         std::unique_ptr<u8[]> shader{std::make_unique<u8[]>(size)};
-        memcpy(shader.get(), shaders[i], size);
+        std::memcpy(shader.get(), shaders[i], size);
         (*group.map)[keys[i]] = std::move(shader);
     }
     const std::scoped_lock lock{shader_mutex};
     return shader_groups.add(std::move(group));
 }
 
-void remove_shader_group(id::id_type id)
+auto remove_shader_group(const id::id_type id) -> void
 {
     const std::scoped_lock lock{shader_mutex};
     assert(id::is_valid(id));
@@ -398,7 +421,7 @@ void remove_shader_group(id::id_type id)
     shader_groups.remove(id);
 }
 
-auto get_shader(id::id_type id, u32 shader_key) -> compiled_shader_ptr
+auto get_shader(const id::id_type id, const u32 shader_key) -> compiled_shader_ptr
 {
     const std::scoped_lock lock{shader_mutex};
     assert(id::is_valid(id));
@@ -415,7 +438,7 @@ auto get_shader(id::id_type id, u32 shader_key) -> compiled_shader_ptr
     return nullptr;
 }
 
-void get_submesh_gpu_ids(id::id_type geometry_content_id, u32 id_count, id::id_type *const gpu_ids)
+auto get_submesh_gpu_ids(const id::id_type geometry_content_id, const u32 id_count, id::id_type *const gpu_ids) -> void
 {
     const std::scoped_lock lock{geometry_mutex};
     u8 *const pointer{geometry_hierarchies[geometry_content_id]};
@@ -438,15 +461,15 @@ void get_submesh_gpu_ids(id::id_type geometry_content_id, u32 id_count, id::id_t
             }()};
         assert(has_expected_gpu_id_count);
 
-        memcpy(gpu_ids, stream.gpu_ids(), sizeof(id::id_type) * id_count);
+        std::memcpy(gpu_ids, stream.gpu_ids(), sizeof(id::id_type) * id_count);
     }
 }
 
-void get_lod_offsets(
+auto get_lod_offsets(
     const id::id_type *const geometry_ids,
     const f32 *const thresholds,
-    u32 id_count,
-    utl::vector<LodOffset> &offsets)
+    const u32 id_count,
+    utl::vector<LodOffset> &offsets) -> void
 {
     assert(geometry_ids && thresholds && id_count);
     assert(offsets.empty());

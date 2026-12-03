@@ -3,6 +3,7 @@
 #pragma once
 #include "CommonHeaders.h"
 #include "Graphics/Renderer.h"
+#include "Utilities/Vector.h"
 
 struct ShaderFileInfo
 {

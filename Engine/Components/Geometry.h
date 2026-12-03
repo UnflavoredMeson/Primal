@@ -13,12 +13,20 @@ struct InitInfo
     id::id_type *material_ids;
 };
 
+struct RenderItemBackend
+{
+    auto (*create)(id::id_type, id::id_type, u32, const id::id_type *) -> id::id_type;
+    auto (*remove)(id::id_type) -> void;
+};
+
+auto set_render_item_backend(RenderItemBackend backend) -> void;
 PRIMAL_API auto create(InitInfo info, game_entity::Entity entity) -> Component;
-PRIMAL_API void remove(Component c);
-PRIMAL_API void get_render_item_ids(id::id_type *const item_ids, u32 count);
-PRIMAL_API void get_render_item_ids(const id::id_type *const geometry_ids, id::id_type *const item_ids, u32 count);
-PRIMAL_API void get_entity_ids(
+PRIMAL_API auto remove(Component c) -> void;
+PRIMAL_API auto get_render_item_ids(id::id_type *const item_ids, u32 count) -> void;
+PRIMAL_API auto get_render_item_ids(const id::id_type *const geometry_ids, id::id_type *const item_ids, u32 count)
+    -> void;
+PRIMAL_API auto get_entity_ids(
     const id::id_type *const geometry_ids,
     game_entity::EntityId *const entity_ids,
-    u32 count);
+    u32 count) -> void;
 }
