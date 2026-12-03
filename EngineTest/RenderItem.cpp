@@ -195,7 +195,7 @@ auto create_ibl_light() -> void
 {
     graphics::LightInitInfo info{};
     info.entity_id = 0;
-    info.type = graphics::Light::ambient;
+    info.type = graphics::Light::Type::ambient;
     info.ambient_params.brdf_lut_texture_id = ibl_brdf_lut_id;
     info.ambient_params.diffuse_texture_id = ibl_diffuse_id;
     info.ambient_params.specular_texture_id = ibl_specular_id;
@@ -284,16 +284,20 @@ auto create_render_items() -> void
     lab_entity_id = create_one_game_entity({}, {}, &geometry_info, nullptr).get_id();
 
     geometry_info.geometry_content_id = fan_model_id;
-    fan_entity_id = create_one_game_entity({.x = -10.47f, .y = 5.93f, .z = -6.7f}, {}, &geometry_info, "fan_script").get_id();
+    fan_entity_id =
+        create_one_game_entity({.x = -10.47f, .y = 5.93f, .z = -6.7f}, {}, &geometry_info, "fan_script").get_id();
 
     geometry_info.geometry_content_id = int_model_id;
-    int_entity_id = create_one_game_entity({.x = 0.f, .y = 1.3f, .z = -6.6f}, {}, &geometry_info, "wibbly_wobbly_script").get_id();
+    int_entity_id =
+        create_one_game_entity({.x = 0.f, .y = 1.3f, .z = -6.6f}, {}, &geometry_info, "wibbly_wobbly_script").get_id();
 
     geometry_info.geometry_content_id = fembot_model_id;
     geometry_info.material_count = _countof(fembot_materials);
     geometry_info.material_ids = &fembot_materials[0];
     fembot_entity_id =
-        create_one_game_entity({.x = -6.f, .y = 0.f, .z = 10.f}, {.x = 0.f, .y = math::pi, .z = 0.f}, &geometry_info, "rotator_script").get_id();
+        create_one_game_entity(
+            {.x = -6.f, .y = 0.f, .z = 10.f}, {.x = 0.f, .y = math::pi, .z = 0.f}, &geometry_info, "rotator_script")
+            .get_id();
 
     geometry_info.geometry_content_id = sphere_model_id;
     geometry_info.material_count = 1;

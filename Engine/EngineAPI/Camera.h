@@ -14,7 +14,7 @@ DEFINE_TYPED_ID(CameraId);
 class Camera
 {
   public:
-    enum Type : u32
+    enum class Type : u32
     {
         perspective,
         orthographic

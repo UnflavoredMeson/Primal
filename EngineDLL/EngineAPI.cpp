@@ -36,12 +36,12 @@ namespace
 HMODULE game_code_dll{nullptr};
 using get_script_creator_function = primal::script::detail::script_creator (*)(size_t);
 get_script_creator_function get_script_creator{nullptr};
-using get_script_names_function = LPSAFEARRAY (*)(void);
+using get_script_names_function = LPSAFEARRAY (*)();
 get_script_names_function get_script_names{nullptr};
 
 struct ViewportSurface : public graphics::RenderSurface
 {
-    graphics::Camera camera{};
+    graphics::Camera camera;
     utl::vector<id::id_type> geometry_ids{};
 };
 
@@ -136,10 +136,10 @@ auto create_one_game_entity(
     const math::v3 rotation,
     geometry::InitInfo *const geometry_info,
     const char *const script_name,
-    const math::v3 scale = {1.f, 1.f, 1.f}) -> game_entity::Entity
+    const math::v3 scale = {.x = 1.f, .y = 1.f, .z = 1.f}) -> game_entity::Entity
 {
     transform::InitInfo transform_info{};
-    const math::v4 rot_quat{math::quat_from_euler(math::load(rotation))};
+    const math::v4 rot_quat{math::to_v4(math::quat_from_euler(math::load(rotation)))};
     std::memcpy(&transform_info.rotation[0], &rot_quat.x, sizeof(transform_info.rotation));
     std::memcpy(&transform_info.position[0], &position.x, sizeof(transform_info.position));
     std::memcpy(&transform_info.scale[0], &scale.x, sizeof(transform_info.scale));
@@ -162,7 +162,8 @@ auto create_one_game_entity(
 
 auto create_camera() -> graphics::Camera
 {
-    game_entity::Entity ntt{create_one_game_entity({0, 1, 10}, {0, -math::pi, 0}, nullptr, nullptr)};
+    game_entity::Entity const ntt{
+        create_one_game_entity({.x = 0, .y = 1, .z = 10}, {.x = 0, .y = -math::pi, .z = 0}, nullptr, nullptr)};
     return graphics::create_camera(graphics::PerspectiveCameraInitInfo{ntt.get_id()});
 }
 
@@ -252,8 +253,8 @@ EDITOR_INTERFACE auto DrainLog(u8 *const buffer, const u32 buffer_size, u64 *con
             .time_ns = message.time_ns,
             .line = message.line,
             .thread = message.thread,
-            .level = static_cast<u32>(message.level),
-            .category = static_cast<u32>(message.category),
+            .level = std::to_underlying(message.level),
+            .category = std::to_underlying(message.category),
             .text_size = static_cast<u32>(message.text.size()),
             .file_size = static_cast<u32>(file.size()),
         };
@@ -303,7 +304,7 @@ EDITOR_INTERFACE auto UnloadGameCodeDll() -> u32
         return FALSE;
     }
     assert(game_code_dll);
-    [[maybe_unused]] int result{::FreeLibrary(game_code_dll)};
+    [[maybe_unused]] int const result{::FreeLibrary(game_code_dll)};
     assert(result);
     game_code_dll = nullptr;
     return TRUE;
@@ -321,13 +322,13 @@ EDITOR_INTERFACE auto GetScriptNames() -> LPSAFEARRAY
 
 EDITOR_INTERFACE auto CreateRenderSurface(const HWND host, const s32 width, const s32 height) -> u32
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
 
     assert(host);
     const platform::NativeWindowHandle parent_handle{
-        platform::NativeWindowHandle::Kind::win32,
-        reinterpret_cast<void *>(::GetModuleHandleW(nullptr)),
-        reinterpret_cast<u64>(host)};
+        .kind = platform::NativeWindowHandle::Kind::win32,
+        .display = reinterpret_cast<void *>(::GetModuleHandleW(nullptr)),
+        .window = reinterpret_cast<u64>(host)};
     const platform::WindowInitInfo info{
         .parent = &parent_handle,
         .width = width,
@@ -344,7 +345,7 @@ EDITOR_INTERFACE auto CreateRenderSurface(const HWND host, const s32 width, cons
 
 EDITOR_INTERFACE auto RemoveRenderSurface(const u32 id) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(id < surfaces.size());
     remove_camera(surfaces[id].camera);
     graphics::remove_surface(surfaces[id].surface.get_id());
@@ -353,9 +354,9 @@ EDITOR_INTERFACE auto RemoveRenderSurface(const u32 id) -> void
 
 EDITOR_INTERFACE auto ResizeRenderSurface(const u32 id) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(id < surfaces.size());
-    platform::Window &window{surfaces[id].window};
+    platform::Window const &window{surfaces[id].window};
     window.resize(0, 0);
     surfaces[id].surface.resize(window.width(), window.height());
     surfaces[id].camera.aspect_ratio(static_cast<f32>(window.width()) / window.height());
@@ -363,7 +364,7 @@ EDITOR_INTERFACE auto ResizeRenderSurface(const u32 id) -> void
 
 EDITOR_INTERFACE auto GetWindowHandle(const u32 id) -> HWND
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(id < surfaces.size());
     const platform::NativeWindowHandle *const handle{surfaces[id].window.handle()};
     assert(handle->kind == platform::NativeWindowHandle::Kind::win32);
@@ -432,7 +433,7 @@ EDITOR_INTERFACE auto CompileShader(ShaderData *const data) -> u32
     info.function = data->function_name;
     info.type = static_cast<graphics::ShaderType::Type>(data->type);
 
-    utl::vector<std::string> extra_args{split(data->extra_args, ';')};
+    utl::vector<std::string> const extra_args{split(data->extra_args, ';')};
     utl::vector<std::wstring> w_extra_args{};
 
     for (const auto &str : extra_args)
@@ -479,7 +480,7 @@ EDITOR_INTERFACE auto CompileShader(ShaderData *const data) -> u32
 EDITOR_INTERFACE auto SetGeometryIds(const u32 surface_id, const id::id_type *const geometry_ids, const u32 count)
     -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(surface_id < surfaces.size());
 
     ViewportSurface &surface{surfaces[surface_id]};
@@ -493,7 +494,7 @@ EDITOR_INTERFACE auto SetGeometryIds(const u32 surface_id, const id::id_type *co
 
 EDITOR_INTERFACE auto RenderFrame(const u32 surface_id, const id::id_type camera_id, const u64 light_set) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(surface_id < surfaces.size());
 
     const ViewportSurface &surface{surfaces[surface_id]};
@@ -536,13 +537,13 @@ EDITOR_INTERFACE auto UpdateEditorCamera(
     const f32 rot_y,
     const f32 rot_z) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(surface_id < surfaces.size());
     const id::id_type entity_id{surfaces[surface_id].camera.entity_id()};
     assert(id::is_valid(entity_id));
     transform::ComponentCache cache{};
-    cache.position = {pos_x, pos_y, pos_z};
-    cache.rotation = to_quat({rot_x, rot_y, rot_z}, false);
+    cache.position = {.x = pos_x, .y = pos_y, .z = pos_z};
+    cache.rotation = to_quat({.x = rot_x, .y = rot_y, .z = rot_z}, false);
     cache.flags =
         std::to_underlying(transform::ComponentFlag::position) | std::to_underlying(transform::ComponentFlag::rotation);
     cache.id = transform::TransformId{entity_id};
@@ -552,7 +553,7 @@ EDITOR_INTERFACE auto UpdateEditorCamera(
 
 EDITOR_INTERFACE auto SetCameraRange(const u32 surface_id, const f32 near_z, const f32 far_z) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(near_z > 0 && far_z >= near_z);
     assert(surface_id < surfaces.size());
     surfaces[surface_id].camera.range(near_z, far_z);
@@ -560,7 +561,7 @@ EDITOR_INTERFACE auto SetCameraRange(const u32 surface_id, const f32 near_z, con
 
 EDITOR_INTERFACE auto SetCameraFoV(const u32 surface_id, const f32 fov) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(fov > 0);
     assert(surface_id < surfaces.size());
     const f32 field_of_view{fov * (1.f / 180.f)};
@@ -569,7 +570,7 @@ EDITOR_INTERFACE auto SetCameraFoV(const u32 surface_id, const f32 fov) -> void
 
 EDITOR_INTERFACE auto CreateLightSet(const char *const light_set_key) -> u64
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(light_set_key && light_set_key[0]);
     const u64 key{std::hash<std::string>()(light_set_key)};
     graphics::create_light_set(key);
@@ -578,7 +579,7 @@ EDITOR_INTERFACE auto CreateLightSet(const char *const light_set_key) -> u64
 
 EDITOR_INTERFACE auto RemoveLightSet(const u64 light_set_key) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     graphics::remove_light_set(light_set_key);
 }
 
@@ -600,7 +601,7 @@ EDITOR_INTERFACE auto CreateLight(
     const u8 *const data,
     [[maybe_unused]] const u32 data_size) -> id::id_type
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(id::is_valid(entity_id) && data && data_size);
     utl::BlobStreamReader blob{data};
     graphics::LightInitInfo info{};
@@ -608,24 +609,24 @@ EDITOR_INTERFACE auto CreateLight(
     info.entity_id = entity_id;
     info.type = static_cast<graphics::Light::Type>(blob.read<id::id_type>());
     info.intensity = blob.read<f32>();
-    info.color = {blob.read<f32>(), blob.read<f32>(), blob.read<f32>()};
+    info.color = {.x = blob.read<f32>(), .y = blob.read<f32>(), .z = blob.read<f32>()};
     info.is_enabled = blob.read<u32>() != 0;
 
-    if (info.type == graphics::Light::ambient)
+    if (info.type == graphics::Light::Type::ambient)
     {
         info.ambient_params.diffuse_texture_id = blob.read<id::id_type>();
         info.ambient_params.specular_texture_id = blob.read<id::id_type>();
         info.ambient_params.brdf_lut_texture_id = blob.read<id::id_type>();
     }
-    else if (info.type == graphics::Light::point)
+    else if (info.type == graphics::Light::Type::point)
     {
         info.point_params.range = blob.read<f32>();
-        info.point_params.attenuation = {blob.read<f32>(), blob.read<f32>(), blob.read<f32>()};
+        info.point_params.attenuation = {.x = blob.read<f32>(), .y = blob.read<f32>(), .z = blob.read<f32>()};
     }
-    else if (info.type == graphics::Light::spot)
+    else if (info.type == graphics::Light::Type::spot)
     {
         info.spot_params.range = blob.read<f32>();
-        info.spot_params.attenuation = {blob.read<f32>(), blob.read<f32>(), blob.read<f32>()};
+        info.spot_params.attenuation = {.x = blob.read<f32>(), .y = blob.read<f32>(), .z = blob.read<f32>()};
         info.spot_params.umbra = blob.read<f32>() * math::to_rad;
         info.spot_params.penumbra = blob.read<f32>() * math::to_rad;
     }
@@ -635,7 +636,7 @@ EDITOR_INTERFACE auto CreateLight(
 
 EDITOR_INTERFACE auto RemoveLight(const id::id_type light_id, const u64 light_set_key) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(id::is_valid(light_id));
     graphics::remove_light(graphics::LightId{light_id}, light_set_key);
 }
@@ -646,7 +647,7 @@ EDITOR_INTERFACE auto GetLightIsEnabled(
     u32 *const is_enabled,
     const u32 count) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && is_enabled && count);
 
     for (u32 i{0}; i < count; ++i)
@@ -663,7 +664,7 @@ EDITOR_INTERFACE auto GetLightIntensity(
     f32 *const intensities,
     const u32 count) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && intensities && count);
 
     for (u32 i{0}; i < count; ++i)
@@ -680,7 +681,7 @@ EDITOR_INTERFACE auto GetLightRange(
     f32 *const ranges,
     const u32 count) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && ranges && count);
 
     for (u32 i{0}; i < count; ++i)
@@ -698,7 +699,7 @@ EDITOR_INTERFACE auto GetLightConeAngles(
     f32 *const penumbras,
     const u32 count) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && umbras && penumbras && count);
 
     for (u32 i{0}; i < count; ++i)
@@ -718,7 +719,7 @@ EDITOR_INTERFACE auto GetLightColor(
     f32 *const b,
     const u32 count) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && r && g && b && count);
 
     for (u32 i{0}; i < count; ++i)
@@ -740,7 +741,7 @@ EDITOR_INTERFACE auto GetLightAttenuation(
     f32 *const c,
     const u32 count) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && a && b && c && count);
 
     for (u32 i{0}; i < count; ++i)
@@ -760,13 +761,13 @@ EDITOR_INTERFACE auto SetLightIsEnabled(
     const u32 *const is_enabled,
     const u32 count) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && is_enabled && count);
 
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
+        graphics::Light const light{graphics::LightId{ids[i]}, light_set_keys[i]};
         light.is_enabled(is_enabled[i] != 0);
     }
 }
@@ -777,13 +778,13 @@ EDITOR_INTERFACE auto SetLightIntensity(
     const f32 *const intensities,
     const u32 count) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && intensities && count);
 
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
+        graphics::Light const light{graphics::LightId{ids[i]}, light_set_keys[i]};
         light.intensity(intensities[i]);
     }
 }
@@ -794,7 +795,7 @@ EDITOR_INTERFACE auto SetLightRange(
     const f32 *const ranges,
     const u32 count) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && ranges && count);
 
     for (u32 i{0}; i < count; ++i)
@@ -812,7 +813,7 @@ EDITOR_INTERFACE auto SetLightConeAngles(
     const f32 *const penumbras,
     const u32 count) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && umbras && penumbras && count);
 
     for (u32 i{0}; i < count; ++i)
@@ -831,14 +832,14 @@ EDITOR_INTERFACE auto SetLightColor(
     const f32 *const b,
     const u32 count) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && r && g && b && count);
 
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
         graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
-        light.color({r[i], g[i], b[i]});
+        light.color({.x = r[i], .y = g[i], .z = b[i]});
     }
 }
 
@@ -850,13 +851,13 @@ EDITOR_INTERFACE auto SetLightAttenuation(
     const f32 *const c,
     const u32 count) -> void
 {
-    std::lock_guard lock{mutex};
+    const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && a && b && c && count);
 
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
         graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
-        light.attenuation({a[i], b[i], c[i]});
+        light.attenuation({.x = a[i], .y = b[i], .z = c[i]});
     }
 }

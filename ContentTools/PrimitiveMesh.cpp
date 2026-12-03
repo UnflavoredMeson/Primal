@@ -142,9 +142,9 @@ auto create_cube(const PrimitiveInitInfo &info) -> Mesh
     for (u32 face{0}; face < 6; ++face)
     {
         const u32 axes_index{face >> 1};
-        const auto &[x, y]{axes[axes_index]};
-        const u32 x_count{math::clamp(segments[x], u32{1}, u32{10})};
-        const u32 y_count{math::clamp(segments[y], u32{1}, u32{10})};
+        const auto &[x_axis, y_axis]{axes[axes_index]};
+        const u32 x_count{math::clamp(segments[x_axis], u32{1}, u32{10})};
+        const u32 y_count{math::clamp(segments[y_axis], u32{1}, u32{10})};
         const f32 x_step{1.f / x_count};
         const f32 y_step{1.f / y_count};
         const f32 u_step{0.25f / x_count};

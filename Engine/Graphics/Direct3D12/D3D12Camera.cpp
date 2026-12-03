@@ -9,169 +9,169 @@ namespace primal::graphics::d3d12::camera
 namespace
 {
 
-utl::free_list<d3d12_camera> cameras;
+utl::free_list<D3D12Camera> cameras;
 
-void set_up_vector(d3d12_camera &camera, const void *const data, [[maybe_unused]] u32 size)
+auto set_up_vector(D3D12Camera &camera, const void *const data, [[maybe_unused]] const u32 size) -> void
 {
     const math::v3 up_vector{*static_cast<const math::v3 *>(data)};
     assert(sizeof(up_vector) == size);
     camera.up(up_vector);
 }
 
-constexpr void set_field_of_view(d3d12_camera &camera, const void *const data, [[maybe_unused]] u32 size)
+constexpr auto set_field_of_view(D3D12Camera &camera, const void *const data, [[maybe_unused]] const u32 size) -> void
 {
-    assert(camera.projection_type() == graphics::Camera::perspective);
+    assert(camera.projection_type() == graphics::Camera::Type::perspective);
     const f32 fov{*static_cast<const f32 *>(data)};
     assert(sizeof(fov) == size);
     camera.field_of_view(fov);
 }
 
-constexpr void set_aspect_ratio(d3d12_camera &camera, const void *const data, [[maybe_unused]] u32 size)
+constexpr auto set_aspect_ratio(D3D12Camera &camera, const void *const data, [[maybe_unused]] const u32 size) -> void
 {
-    assert(camera.projection_type() == graphics::Camera::perspective);
+    assert(camera.projection_type() == graphics::Camera::Type::perspective);
     const f32 aspect_ratio{*static_cast<const f32 *>(data)};
     assert(sizeof(aspect_ratio) == size);
     camera.aspect_ratio(aspect_ratio);
 }
 
-constexpr void set_view_width(d3d12_camera &camera, const void *const data, [[maybe_unused]] u32 size)
+constexpr auto set_view_width(D3D12Camera &camera, const void *const data, [[maybe_unused]] const u32 size) -> void
 {
-    assert(camera.projection_type() == graphics::Camera::orthographic);
+    assert(camera.projection_type() == graphics::Camera::Type::orthographic);
     const f32 view_width{*static_cast<const f32 *>(data)};
     assert(sizeof(view_width) == size);
     camera.view_width(view_width);
 }
 
-constexpr void set_view_height(d3d12_camera &camera, const void *const data, [[maybe_unused]] u32 size)
+constexpr auto set_view_height(D3D12Camera &camera, const void *const data, [[maybe_unused]] const u32 size) -> void
 {
-    assert(camera.projection_type() == graphics::Camera::orthographic);
+    assert(camera.projection_type() == graphics::Camera::Type::orthographic);
     const f32 view_height{*static_cast<const f32 *>(data)};
     assert(sizeof(view_height) == size);
     camera.view_height(view_height);
 }
 
-constexpr void set_near_z(d3d12_camera &camera, const void *const data, [[maybe_unused]] u32 size)
+constexpr auto set_near_z(D3D12Camera &camera, const void *const data, [[maybe_unused]] const u32 size) -> void
 {
     const f32 near_z{*static_cast<const f32 *>(data)};
     assert(sizeof(near_z) == size);
     camera.near_z(near_z);
 }
 
-constexpr void set_far_z(d3d12_camera &camera, const void *const data, [[maybe_unused]] u32 size)
+constexpr auto set_far_z(D3D12Camera &camera, const void *const data, [[maybe_unused]] const u32 size) -> void
 {
     const f32 far_z{*static_cast<const f32 *>(data)};
     assert(sizeof(far_z) == size);
     camera.far_z(far_z);
 }
 
-void get_view(const d3d12_camera &camera, void *const data, [[maybe_unused]] u32 size)
+auto get_view(const D3D12Camera &camera, void *const data, [[maybe_unused]] const u32 size) -> void
 {
     math::m4x4 *const matrix{static_cast<math::m4x4 *>(data)};
     assert(sizeof(math::m4x4) == size);
     math::store(*matrix, camera.view());
 }
 
-void get_projection(const d3d12_camera &camera, void *const data, [[maybe_unused]] u32 size)
+auto get_projection(const D3D12Camera &camera, void *const data, [[maybe_unused]] const u32 size) -> void
 {
     math::m4x4 *const matrix{static_cast<math::m4x4 *>(data)};
     assert(sizeof(math::m4x4) == size);
     math::store(*matrix, camera.projection());
 }
 
-void get_inverse_projection(const d3d12_camera &camera, void *const data, [[maybe_unused]] u32 size)
+auto get_inverse_projection(const D3D12Camera &camera, void *const data, [[maybe_unused]] const u32 size) -> void
 {
     math::m4x4 *const matrix{static_cast<math::m4x4 *>(data)};
     assert(sizeof(math::m4x4) == size);
     math::store(*matrix, camera.inverse_projection());
 }
 
-void get_view_projection(const d3d12_camera &camera, void *const data, [[maybe_unused]] u32 size)
+auto get_view_projection(const D3D12Camera &camera, void *const data, [[maybe_unused]] const u32 size) -> void
 {
     math::m4x4 *const matrix{static_cast<math::m4x4 *>(data)};
     assert(sizeof(math::m4x4) == size);
     math::store(*matrix, camera.view_projection());
 }
 
-void get_inverse_view_projection(const d3d12_camera &camera, void *const data, [[maybe_unused]] u32 size)
+auto get_inverse_view_projection(const D3D12Camera &camera, void *const data, [[maybe_unused]] const u32 size) -> void
 {
     math::m4x4 *const matrix{static_cast<math::m4x4 *>(data)};
     assert(sizeof(math::m4x4) == size);
     math::store(*matrix, camera.inverse_view_projection());
 }
 
-void get_up_vector(const d3d12_camera &camera, void *const data, [[maybe_unused]] u32 size)
+auto get_up_vector(const D3D12Camera &camera, void *const data, [[maybe_unused]] const u32 size) -> void
 {
     math::v3 *const up_vector{static_cast<math::v3 *>(data)};
     assert(sizeof(math::v3) == size);
     math::store(*up_vector, camera.up());
 }
 
-constexpr void get_field_of_view(const d3d12_camera &camera, void *const data, [[maybe_unused]] u32 size)
+constexpr auto get_field_of_view(const D3D12Camera &camera, void *const data, [[maybe_unused]] const u32 size) -> void
 {
-    assert(camera.projection_type() == graphics::Camera::perspective);
+    assert(camera.projection_type() == graphics::Camera::Type::perspective);
     f32 *const fov{static_cast<f32 *>(data)};
     assert(sizeof(f32) == size);
     *fov = camera.field_of_view();
 }
 
-constexpr void get_aspect_ratio(const d3d12_camera &camera, void *const data, [[maybe_unused]] u32 size)
+constexpr auto get_aspect_ratio(const D3D12Camera &camera, void *const data, [[maybe_unused]] const u32 size) -> void
 {
-    assert(camera.projection_type() == graphics::Camera::perspective);
+    assert(camera.projection_type() == graphics::Camera::Type::perspective);
     f32 *const aspect_ratio{static_cast<f32 *>(data)};
     assert(sizeof(f32) == size);
     *aspect_ratio = camera.aspect_ratio();
 }
 
-constexpr void get_view_width(const d3d12_camera &camera, void *const data, [[maybe_unused]] u32 size)
+constexpr auto get_view_width(const D3D12Camera &camera, void *const data, [[maybe_unused]] const u32 size) -> void
 {
-    assert(camera.projection_type() == graphics::Camera::orthographic);
+    assert(camera.projection_type() == graphics::Camera::Type::orthographic);
     f32 *const view_width{static_cast<f32 *>(data)};
     assert(sizeof(f32) == size);
     *view_width = camera.view_width();
 }
 
-constexpr void get_view_height(const d3d12_camera &camera, void *const data, [[maybe_unused]] u32 size)
+constexpr auto get_view_height(const D3D12Camera &camera, void *const data, [[maybe_unused]] const u32 size) -> void
 {
-    assert(camera.projection_type() == graphics::Camera::orthographic);
+    assert(camera.projection_type() == graphics::Camera::Type::orthographic);
     f32 *const view_height{static_cast<f32 *>(data)};
     assert(sizeof(f32) == size);
     *view_height = camera.view_height();
 }
 
-constexpr void get_near_z(const d3d12_camera &camera, void *const data, [[maybe_unused]] u32 size)
+constexpr auto get_near_z(const D3D12Camera &camera, void *const data, [[maybe_unused]] const u32 size) -> void
 {
     f32 *const near_z{static_cast<f32 *>(data)};
     assert(sizeof(f32) == size);
     *near_z = camera.near_z();
 }
 
-constexpr void get_far_z(const d3d12_camera &camera, void *const data, [[maybe_unused]] u32 size)
+constexpr auto get_far_z(const D3D12Camera &camera, void *const data, [[maybe_unused]] const u32 size) -> void
 {
     f32 *const far_z{static_cast<f32 *>(data)};
     assert(sizeof(f32) == size);
     *far_z = camera.far_z();
 }
 
-constexpr void get_projection_type(const d3d12_camera &camera, void *const data, [[maybe_unused]] u32 size)
+constexpr auto get_projection_type(const D3D12Camera &camera, void *const data, [[maybe_unused]] const u32 size) -> void
 {
     graphics::Camera::Type *const type{static_cast<graphics::Camera::Type *>(data)};
     assert(sizeof(graphics::Camera::Type) == size);
     *type = camera.projection_type();
 }
 
-constexpr void get_entity_id(const d3d12_camera &camera, void *const data, [[maybe_unused]] u32 size)
+constexpr auto get_entity_id(const D3D12Camera &camera, void *const data, [[maybe_unused]] const u32 size) -> void
 {
     id::id_type *const entity_id{reinterpret_cast<id::id_type *>(data)};
     assert(sizeof(id::id_type) == size);
     *entity_id = camera.entity_id();
 }
 
-constexpr void dummy_set(d3d12_camera &, const void *const, u32)
+constexpr auto dummy_set(D3D12Camera &, const void *const, u32) -> void
 {
 }
 
-using set_function = void (*)(d3d12_camera &, const void *const, u32);
-using get_function = void (*)(const d3d12_camera &, void *const, u32);
+using set_function = void (*)(D3D12Camera &, const void *const, u32);
+using get_function = void (*)(const D3D12Camera &, void *const, u32);
 constexpr set_function set_functions[]{
     set_up_vector,
     set_field_of_view,
@@ -212,7 +212,7 @@ static_assert(_countof(get_functions) == CameraParameter::count);
 
 }
 
-d3d12_camera::d3d12_camera(CameraInitInfo info)
+D3D12Camera::D3D12Camera(const CameraInitInfo info)
     : _up{math::load(info.up)}
     , _near_z{info.near_z}
     , _far_z{info.far_z}
@@ -226,12 +226,12 @@ d3d12_camera::d3d12_camera(CameraInitInfo info)
     update();
 }
 
-void d3d12_camera::update()
+auto D3D12Camera::update() -> void
 {
-    game_entity::Entity entity{game_entity::EntityId{_entity_id}};
-    math::v3 pos{entity.position()};
-    math::v3 dir{entity.front()};
-    math::v3 up{entity.up()};
+    const game_entity::Entity entity{game_entity::EntityId{_entity_id}};
+    const math::v3 pos{entity.position()};
+    const math::v3 dir{entity.front()};
+    const math::v3 up{entity.up()};
     _position = math::load(pos);
     _direction = math::load(dir);
     _up = math::load(up);
@@ -240,7 +240,7 @@ void d3d12_camera::update()
     if (_is_dirty)
     {
         // NOTE: _near_z and _far_z are swapped because we use inverse depth in d3d12 renderer.
-        _projection = (_projection_type == graphics::Camera::perspective)
+        _projection = (_projection_type == graphics::Camera::Type::perspective)
                           ? math::perspective_fov_rh(_field_of_view * math::pi, _aspect_ratio, _far_z, _near_z)
                           : math::orthographic_rh(_view_width, _view_height, _far_z, _near_z);
         _inverse_projection = math::inverse(_projection);
@@ -251,81 +251,86 @@ void d3d12_camera::update()
     _inverse_view_projection = math::inverse(_view_projection);
 }
 
-void d3d12_camera::up(math::v3 up)
+auto D3D12Camera::up(const math::v3 up) -> void
 {
     _up = math::load(up);
 }
 
-constexpr void d3d12_camera::field_of_view(f32 fov)
+constexpr auto D3D12Camera::field_of_view(const f32 fov) -> void
 {
-    assert(_projection_type == graphics::Camera::perspective);
+    assert(_projection_type == graphics::Camera::Type::perspective);
     _field_of_view = fov;
     _is_dirty = true;
 }
 
-constexpr void d3d12_camera::aspect_ratio(f32 aspect_ratio)
+constexpr auto D3D12Camera::aspect_ratio(const f32 aspect_ratio) -> void
 {
-    assert(_projection_type == graphics::Camera::perspective);
+    assert(_projection_type == graphics::Camera::Type::perspective);
     _aspect_ratio = aspect_ratio;
     _is_dirty = true;
 }
 
-constexpr void d3d12_camera::view_width(f32 width)
+constexpr auto D3D12Camera::view_width(const f32 width) -> void
 {
     assert(width);
-    assert(_projection_type == graphics::Camera::orthographic);
+    assert(_projection_type == graphics::Camera::Type::orthographic);
     _view_width = width;
     _is_dirty = true;
 }
 
-constexpr void d3d12_camera::view_height(f32 height)
+constexpr auto D3D12Camera::view_height(const f32 height) -> void
 {
     assert(height);
-    assert(_projection_type == graphics::Camera::orthographic);
+    assert(_projection_type == graphics::Camera::Type::orthographic);
     _view_height = height;
     _is_dirty = true;
 }
 
-constexpr void d3d12_camera::near_z(f32 near_z)
+constexpr auto D3D12Camera::near_z(const f32 near_z) -> void
 {
     _near_z = near_z;
     _is_dirty = true;
 }
 
-constexpr void d3d12_camera::far_z(f32 far_z)
+constexpr auto D3D12Camera::far_z(const f32 far_z) -> void
 {
     _far_z = far_z;
     _is_dirty = true;
 }
 
-graphics::Camera create(CameraInitInfo info)
+auto create(const CameraInitInfo info) -> graphics::Camera
 {
     return graphics::Camera{CameraId{cameras.add(info)}};
 }
 
-void remove(CameraId id)
+auto remove(const CameraId id) -> void
 {
     assert(id::is_valid(id));
     cameras.remove(id);
 }
 
-void set_parameter(CameraId id, CameraParameter::Parameter parameter, const void *const data, u32 data_size)
+auto set_parameter(
+    const CameraId id,
+    const CameraParameter::Parameter parameter,
+    const void *const data,
+    const u32 data_size) -> void
 {
     assert(data && data_size);
     assert(parameter < CameraParameter::count && set_functions[parameter] != dummy_set);
-    d3d12_camera &camera{get(id)};
+    D3D12Camera &camera{get(id)};
     set_functions[parameter](camera, data, data_size);
 }
 
-void get_parameter(CameraId id, CameraParameter::Parameter parameter, void *const data, u32 data_size)
+auto get_parameter(const CameraId id, const CameraParameter::Parameter parameter, void *const data, const u32 data_size)
+    -> void
 {
     assert(data && data_size);
     assert(parameter < CameraParameter::count);
-    d3d12_camera &camera{get(id)};
+    D3D12Camera const &camera{get(id)};
     get_functions[parameter](camera, data, data_size);
 }
 
-d3d12_camera &get(CameraId id)
+auto get(const CameraId id) -> D3D12Camera &
 {
     assert(id::is_valid(id));
     return cameras[id];

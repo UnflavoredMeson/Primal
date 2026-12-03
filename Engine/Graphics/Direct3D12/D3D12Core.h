@@ -9,13 +9,13 @@ namespace primal::graphics::d3d12
 
 namespace camera
 {
-class d3d12_camera;
+class D3D12Camera;
 }
 
 struct d3d12_frame_info
 {
     const FrameInfo *info{nullptr};
-    camera::d3d12_camera *camera{nullptr};
+    camera::D3D12Camera *camera{nullptr};
     D3D12_GPU_VIRTUAL_ADDRESS global_shader_data{0};
     u32 surface_width{0};
     u32 surface_height{0};

@@ -174,7 +174,7 @@ struct PerspectiveCameraInitInfo : public CameraInitInfo
     {
         assert(id::is_valid(id));
         entity_id = id;
-        type = Camera::perspective;
+        type = Camera::Type::perspective;
         up = {.x = 0.f, .y = 1.f, .z = 0.f};
         field_of_view = 0.25f;
         aspect_ratio = 16.f / 10.f;
@@ -189,7 +189,7 @@ struct OrthographicCameraInitInfo : public CameraInitInfo
     {
         assert(id::is_valid(id));
         entity_id = id;
-        type = Camera::orthographic;
+        type = Camera::Type::orthographic;
         up = {.x = 0.f, .y = 1.f, .z = 0.f};
         view_width = 1920;
         view_height = 1080;

@@ -20,6 +20,7 @@ enum class Axis : u32
 
 struct ModifierKey
 {
+    // Bitmask values intentionally remain unscoped so they can be combined with bitwise operators.
     enum Key : u32
     {
         none = 0x00,
@@ -167,6 +168,7 @@ enum class InputCode : u32
 
 struct InputSource
 {
+    // Values intentionally remain unscoped because they index the per-source callback array directly.
     enum Type : u32
     {
         keyboard,
@@ -225,7 +227,7 @@ class InputSystem final : public detail::InputSystemBase
             }
         }
 
-        collection.emplace_back(InputCallback{instance, callback});
+        collection.emplace_back(InputCallback{.instance = instance, .callback = callback});
     }
 
     auto add_handler(u64 binding, T *instance, binding_callback_t callback) -> void
@@ -240,7 +242,7 @@ class InputSystem final : public detail::InputSystemBase
             }
         }
 
-        _binding_callbacks.emplace_back(BindingCallback{binding, instance, callback});
+        _binding_callbacks.emplace_back(BindingCallback{.binding = binding, .instance = instance, .callback = callback});
     }
 
     auto on_event(InputSource::Type type, InputCode code, const InputValue &value) -> void override

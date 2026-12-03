@@ -59,7 +59,8 @@ TEST_CASE("quaternion from Euler angles preserves the DirectXMath convention")
 
 TEST_CASE("storage API rotates vectors by a quaternion")
 {
-    const math::v3 rotated{math::rotate({1.f, 0.f, 0.f}, math::quat_from_euler({0.f, 0.f, math::half_pi}))};
+    const math::v3 rotated{
+        math::rotate(math::v3{.x = 1.f, .y = 0.f, .z = 0.f}, math::quat_from_euler(math::v3{.x = 0.f, .y = 0.f, .z = math::half_pi}))};
 
     CHECK(is_near(rotated.x, 0.f));
     CHECK(is_near(rotated.y, 1.f));

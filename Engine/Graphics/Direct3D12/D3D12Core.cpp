@@ -323,7 +323,7 @@ auto get_d3d12_frame_info(
     const d3d12_surface &surface,
     const u32 frame_idx) -> d3d12_frame_info
 {
-    camera::d3d12_camera &camera{camera::get(info.camera_id)};
+    camera::D3D12Camera &camera{camera::get(info.camera_id)};
     camera.update();
     hlsl::GlobalShaderData data{};
 

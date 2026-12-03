@@ -48,7 +48,7 @@ auto create_light(
     const graphics::Light::Type type,
     const u64 light_set_key) -> void
 {
-    const char *script_name{nullptr}; // { type == graphics::Light::spot ? "rotator_script" : nullptr };
+    const char *script_name{nullptr}; // { type == graphics::Light::Type::spot ? "rotator_script" : nullptr };
     const game_entity::EntityId entity_id{create_one_game_entity(position, rotation, nullptr, script_name).get_id()};
 
     graphics::LightInitInfo info{};
@@ -61,12 +61,12 @@ auto create_light(
 
     if constexpr (random_lights)
     {
-        if (type == graphics::Light::point)
+        if (type == graphics::Light::Type::point)
         {
             info.point_params.range = random_float(0.5f) * 2.f;
             info.point_params.attenuation = {.x = 1, .y = 1, .z = 1};
         }
-        else if (type == graphics::Light::spot)
+        else if (type == graphics::Light::Type::spot)
         {
             info.spot_params.range = random_float(0.5f) * 2.f;
             info.spot_params.umbra = (random_float(0.5f) - 0.4f) * math::pi;
@@ -76,12 +76,12 @@ auto create_light(
     }
     else
     {
-        if (type == graphics::Light::point)
+        if (type == graphics::Light::Type::point)
         {
             info.point_params.range = 1.f;
             info.point_params.attenuation = {.x = 1, .y = 1, .z = 1};
         }
-        else if (type == graphics::Light::spot)
+        else if (type == graphics::Light::Type::spot)
         {
             info.spot_params.range = 2.f;
             info.spot_params.umbra = 0.1f * math::pi;
@@ -105,7 +105,7 @@ auto generate_lights() -> void
     // LEFT_SET
     graphics::LightInitInfo info{};
     info.entity_id = create_one_game_entity({}, {.x = 0, .y = 0, .z = 0}, nullptr, nullptr).get_id();
-    info.type = graphics::Light::directional;
+    info.type = graphics::Light::Type::directional;
     info.light_set_key = left_set;
     info.intensity = 1.f;
     info.color = rgb_to_color(174, 174, 174);
@@ -136,10 +136,10 @@ auto generate_lights() -> void
 
     if constexpr (!random_lights)
     {
-        create_light({.x = 0, .y = -3, .z = 0}, {}, graphics::Light::point, left_set);
-        create_light({.x = 0, .y = 0.2f, .z = 1.f}, {}, graphics::Light::point, left_set);
-        create_light({.x = 0, .y = 3, .z = 2.5f}, {}, graphics::Light::point, left_set);
-        create_light({.x = 0, .y = 0.1f, .z = 7}, {.x = 0, .y = 3.14f, .z = 0}, graphics::Light::spot, left_set);
+        create_light({.x = 0, .y = -3, .z = 0}, {}, graphics::Light::Type::point, left_set);
+        create_light({.x = 0, .y = 0.2f, .z = 1.f}, {}, graphics::Light::Type::point, left_set);
+        create_light({.x = 0, .y = 3, .z = 2.5f}, {}, graphics::Light::Type::point, left_set);
+        create_light({.x = 0, .y = 0.1f, .z = 7}, {.x = 0, .y = 3.14f, .z = 0}, graphics::Light::Type::spot, left_set);
     }
     else
     {
@@ -159,14 +159,14 @@ auto generate_lights() -> void
                          .y = static_cast<f32>(y) * scale.y,
                          .z = static_cast<f32>(z) * scale.z},
                         {.x = random_float() * 3.14f, .y = random_float() * 3.14f, .z = random_float() * 3.14f},
-                        random_float() > 0.5f ? graphics::Light::spot : graphics::Light::point,
+                        random_float() > 0.5f ? graphics::Light::Type::spot : graphics::Light::Type::point,
                         left_set);
                     create_light(
                         {.x = static_cast<f32>(x) * scale.x,
                          .y = static_cast<f32>(y) * scale.y,
                          .z = static_cast<f32>(z) * scale.z},
                         {.x = random_float() * 3.14f, .y = random_float() * 3.14f, .z = random_float() * 3.14f},
-                        random_float() > 0.5f ? graphics::Light::spot : graphics::Light::point,
+                        random_float() > 0.5f ? graphics::Light::Type::spot : graphics::Light::Type::point,
                         right_set);
                 }
             }
@@ -284,12 +284,12 @@ auto test_lights(const f32) -> void
         create_light(
             p1,
             {.x = random_float() * 3.14f, .y = random_float() * 3.14f, .z = random_float() * 3.14f},
-            random_float() > 0.5f ? graphics::Light::spot : graphics::Light::point,
+            random_float() > 0.5f ? graphics::Light::Type::spot : graphics::Light::Type::point,
             left_set);
         create_light(
             p2,
             {.x = random_float() * 3.14f, .y = random_float() * 3.14f, .z = random_float() * 3.14f},
-            random_float() > 0.5f ? graphics::Light::spot : graphics::Light::point,
+            random_float() > 0.5f ? graphics::Light::Type::spot : graphics::Light::Type::point,
             right_set);
     }
 
