@@ -111,6 +111,22 @@ LRESULT CALLBACK internal_window_proc(const HWND hwnd, const UINT msg, const WPA
             return 0;
         }
         case WM_DESTROY: get_from_handle(hwnd).is_closed = true; break;
+        case WM_DPICHANGED:
+        {
+            const RECT &suggested_rect{*reinterpret_cast<const RECT *>(lparam)};
+            WindowInfo &info{get_from_handle(hwnd)};
+            info.top_left.x = suggested_rect.left;
+            info.top_left.y = suggested_rect.top;
+            ::SetWindowPos(
+                hwnd,
+                nullptr,
+                suggested_rect.left,
+                suggested_rect.top,
+                suggested_rect.right - suggested_rect.left,
+                suggested_rect.bottom - suggested_rect.top,
+                SWP_NOZORDER | SWP_NOACTIVATE);
+            return 0;
+        }
         case WM_SIZE: resized = (wparam != SIZE_MINIMIZED); break;
         case WM_MOUSEMOVE:
         {
@@ -183,7 +199,7 @@ auto resize_window(const WindowInfo &info, const RECT &area) -> void
 {
     // Adjust the window size for correct device size
     RECT window_rect{area};
-    ::AdjustWindowRect(&window_rect, info.style, FALSE);
+    ::AdjustWindowRectExForDpi(&window_rect, info.style, FALSE, 0, ::GetDpiForWindow(info.hwnd));
 
     const s32 width{window_rect.right - window_rect.left};
     const s32 height{window_rect.bottom - window_rect.top};
@@ -269,6 +285,11 @@ auto get_window_size(const WindowId id) -> math::u32v4
         static_cast<u32>(area.bottom)};
 }
 
+auto get_window_display_scale(const WindowId id) -> f32
+{
+    return static_cast<f32>(::GetDpiForWindow(get_from_id(id).hwnd)) / 96.0f;
+}
+
 auto is_window_closed(const WindowId id) -> bool
 {
     return get_from_id(id).is_closed;
@@ -310,30 +331,26 @@ auto create_window(const WindowInitInfo *const init_info /* = nullptr */) -> Win
     ::RegisterClassExW(&wc);
 
     WindowInfo info{};
-    info.callback = init_info ? init_info->callback : nullptr;
     info.client_area.right =
         (init_info && init_info->width) ? info.client_area.left + init_info->width : info.client_area.right;
     info.client_area.bottom =
         (init_info && init_info->height) ? info.client_area.top + init_info->height : info.client_area.bottom;
     info.style |= parent ? WS_CHILD : WS_OVERLAPPEDWINDOW;
 
-    RECT rect{info.client_area};
-
-    // adjust the window size for correct device size
-    ::AdjustWindowRect(&rect, info.style, FALSE);
-
     const std::wstring caption{to_wide((init_info && init_info->caption) ? init_info->caption : "Primal Game")};
     const s32 left{init_info ? init_info->left : info.top_left.x};
     const s32 top{init_info ? init_info->top : info.top_left.y};
-    const s32 width{rect.right - rect.left};
-    const s32 height{rect.bottom - rect.top};
+    info.top_left.x = left;
+    info.top_left.y = top;
+    const s32 width{info.client_area.right - info.client_area.left};
+    const s32 height{info.client_area.bottom - info.client_area.top};
 
     // Create an instance of the window class
     info.hwnd = ::CreateWindowExW(
-        0,                // extended style
-        wc.lpszClassName, // window class name
-        caption.c_str(),  // instance title
-        info.style,       // window style
+        0,                                            // extended style
+        wc.lpszClassName,                             // window class name
+        caption.c_str(),                              // instance title
+        info.style & ~static_cast<DWORD>(WS_VISIBLE), // window style; show after DPI-aware sizing
         left,
         top, // initial window position
         width,
@@ -350,11 +367,12 @@ auto create_window(const WindowInitInfo *const init_info /* = nullptr */) -> Win
             reinterpret_cast<void *>(::GetModuleHandleW(nullptr)),
             reinterpret_cast<u64>(info.hwnd)};
 
-        ::ShowWindow(info.hwnd, SW_SHOWNORMAL);
-        ::UpdateWindow(info.hwnd);
-
         const WindowId id{get_id_from_handle(info.hwnd)};
         windows[id] = info;
+        resize_window(windows[id], windows[id].client_area);
+        ::ShowWindow(info.hwnd, SW_SHOWNORMAL);
+        ::UpdateWindow(info.hwnd);
+        windows[id].callback = init_info ? init_info->callback : nullptr;
 
         return Window{id};
     }

@@ -72,6 +72,8 @@
     </Link>
     <Manifest>
       <EnableSegmentHeap>true</EnableSegmentHeap>
+      <DpiAwareness>None</DpiAwareness>
+      <AdditionalManifestFiles>$(ProjectDir)Primal.manifest</AdditionalManifestFiles>
     </Manifest>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -97,11 +99,16 @@
     </Link>
     <Manifest>
       <EnableSegmentHeap>true</EnableSegmentHeap>
+      <DpiAwareness>None</DpiAwareness>
+      <AdditionalManifestFiles>$(ProjectDir)Primal.manifest</AdditionalManifestFiles>
     </Manifest>
   </ItemDefinitionGroup>
   <Target Name="ValidateEngineTestSelection" BeforeTargets="PrepareForBuild">
     <Error Condition="'$(EngineTestDefinitions)' == ''" Text="PRIMAL_ENGINE_TEST must be ENTITY_COMPONENTS, WINDOW, or RENDERER." />
   </Target>
+  <ItemGroup>
+    <None Include="Primal.manifest" />
+  </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Main.cpp" />
     <ClCompile Include="Lights.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />

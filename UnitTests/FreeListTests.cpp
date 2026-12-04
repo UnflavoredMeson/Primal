@@ -3,6 +3,8 @@
 #include "Utilities/FreeList.h"
 
 #include <doctest.h>
+
+#include <array>
 #include <cstdint>
 #include <stdexcept>
 #include <utility>
@@ -69,6 +71,7 @@ struct alignas(64) OverAligned
     }
 
     u32 value;
+    std::array<u32, 15> _padding{};
 };
 
 template <typename List>
@@ -78,7 +81,10 @@ auto contains(const List &items, const u32 id) -> bool
     {
         return items.contains(id);
     }
-    return false;
+    else
+    {
+        return false;
+    }
 }
 
 template <typename List>
@@ -89,7 +95,10 @@ auto clear_if_supported(List &items) -> bool
         items.clear();
         return true;
     }
-    return false;
+    else
+    {
+        return false;
+    }
 }
 }
 
@@ -253,14 +262,14 @@ TEST_CASE("moves transfer live items and release replaced ownership")
     const u32 source_id{source.add()};
     utl::free_list<DestructionCounter> moved{std::move(source)};
 
-    CHECK(source.empty());
+    CHECK(source.empty()); // NOLINT(bugprone-use-after-move): free_list::take resets moved-from lists to empty.
     CHECK(moved.contains(source_id));
 
     utl::free_list<DestructionCounter> destination{};
     destination.add();
     destination = std::move(moved);
 
-    CHECK(moved.empty());
+    CHECK(moved.empty()); // NOLINT(bugprone-use-after-move): free_list::take resets moved-from lists to empty.
     CHECK(destination.contains(source_id));
     CHECK(DestructionCounter::destructions == 1);
 

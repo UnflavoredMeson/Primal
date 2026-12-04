@@ -3,6 +3,7 @@
 #pragma once
 #include "../Platform/Platform.h"
 #include "../Platform/PlatformTypes.h"
+#include "Core/Log.h"
 #include "Test.h"
 
 #include <array>
@@ -95,6 +96,24 @@ class EngineTest : public Test
             windows[index] = primal::platform::create_window(&info[index]);
             if (!windows[index].is_valid())
             {
+                return false;
+            }
+
+            const u32 width{windows[index].width()};
+            const u32 height{windows[index].height()};
+            primal::log::info(
+                primal::log::Category::test,
+                "{}: requested {}x{} pixels, got {}x{} pixels (display scale {:.2f})",
+                info[index].caption,
+                info[index].width,
+                info[index].height,
+                width,
+                height,
+                windows[index].display_scale());
+            if (width != static_cast<u32>(info[index].width) || height != static_cast<u32>(info[index].height))
+            {
+                primal::log::error(
+                    primal::log::Category::test, "EngineTest window size does not match the requested pixel size.");
                 return false;
             }
         }
