@@ -253,6 +253,11 @@ auto get_window_size(const WindowId id) -> math::u32v4
     return {.x = 0, .y = 0, .z = static_cast<u32>(width), .w = static_cast<u32>(height)};
 }
 
+auto get_window_display_scale(const WindowId id) -> f32
+{
+    return ::SDL_GetWindowDisplayScale(get_from_id(id).sdl_window);
+}
+
 auto is_window_closed(const WindowId id) -> bool
 {
     return get_from_id(id).is_closed;

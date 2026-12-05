@@ -36,6 +36,12 @@ auto Window::size() const -> math::u32v4
     return get_window_size(_id);
 }
 
+auto Window::display_scale() const -> f32
+{
+    assert(is_valid());
+    return get_window_display_scale(_id);
+}
+
 auto Window::resize(const u32 width, const u32 height) const -> void
 {
     assert(is_valid());

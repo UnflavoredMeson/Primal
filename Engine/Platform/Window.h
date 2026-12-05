@@ -32,6 +32,8 @@ class Window
     PRIMAL_API auto handle() const -> const NativeWindowHandle *;
     PRIMAL_API auto set_caption(const char *caption) const -> void; // UTF-8
     PRIMAL_API auto size() const -> math::u32v4;
+    // The client dimensions are pixels; this is the separate scale for content in the window.
+    PRIMAL_API auto display_scale() const -> f32;
     PRIMAL_API auto resize(u32 width, u32 height) const -> void;
     PRIMAL_API auto width() const -> u32;
     PRIMAL_API auto height() const -> u32;

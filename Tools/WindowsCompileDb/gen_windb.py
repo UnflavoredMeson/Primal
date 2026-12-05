@@ -250,6 +250,8 @@ def project_extra_includes(
 def expand_include(
     include: str, properties: dict[str, str], project_dir: Path, xwin: Path
 ) -> Path:
+    if re.fullmatch(r"\$\(FBXSDKDir\)[\\/]include", include, re.I):
+        return xwin / "contenttools-inc"
     expanded = expand_properties(include, properties).strip().replace("\\", "/")
     if re.match(r"^[A-Za-z]:/", expanded):
         if "autodesk/fbx" in expanded.casefold():

@@ -53,7 +53,7 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
             entries = [(database, json.loads(database.read_text(encoding="utf-8"))) for database in databases]
             self.assertEqual(
                 sum(len(items) for database, items in entries if database.parent.name != "headers"),
-                144,
+                148,
             )
 
             for _, items in entries:
@@ -107,7 +107,7 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
             unittests_debug = json.loads(
                 (output / "unittests-debug" / "compile_commands.json").read_text(encoding="utf-8")
             )
-            self.assertEqual(len(unittests_debug), 4)
+            self.assertEqual(len(unittests_debug), 8)
             for entry in unittests_debug:
                 self.assertIn("/D_DEBUG", entry["arguments"])
                 self.assertIn("/D_CONSOLE", entry["arguments"])
