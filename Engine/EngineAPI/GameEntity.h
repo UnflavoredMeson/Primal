@@ -42,11 +42,11 @@ class Entity
         return id::is_valid(_id);
     }
 
-    [[nodiscard]] auto transform() const -> transform::Component;
+    [[nodiscard]] PRIMAL_API auto transform() const -> transform::Component;
 
-    [[nodiscard]] auto script() const -> script::Component;
+    [[nodiscard]] PRIMAL_API auto script() const -> script::Component;
 
-    [[nodiscard]] auto geometry() const -> geometry::Component;
+    [[nodiscard]] PRIMAL_API auto geometry() const -> geometry::Component;
 
     [[nodiscard]] auto rotation() const -> math::v4
     {
@@ -207,14 +207,15 @@ using script_ptr = std::unique_ptr<EntityScript>;
 using script_creator = script_ptr (*)(game_entity::Entity entity);
 using string_hash = std::hash<std::string>;
 
-auto register_script(size_t, script_creator) -> u8;
+PRIMAL_API auto register_script(size_t, script_creator) -> u8;
 #ifdef USE_WITH_EDITOR
-extern "C" __declspec(dllexport)
+extern "C" PRIMAL_API auto get_script_creator(size_t tag) -> script_creator;
+#else
+PRIMAL_API auto get_script_creator(size_t tag) -> script_creator;
 #endif
-auto get_script_creator(size_t tag) -> script_creator;
 
 // The class names of the registered script types, by index (EntityScript::script_name()).
-auto add_script_type_name(const char *name) -> u32;
+PRIMAL_API auto add_script_type_name(const char *name) -> u32;
 
 [[nodiscard]] auto script_type_name(u32 index) -> const char *;
 

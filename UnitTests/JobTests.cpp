@@ -4,12 +4,18 @@
 #pragma warning(disable : 4530)
 #endif
 
+#if defined(_WIN32)
+#define NOMINMAX
+#include <Windows.h>
+#endif
+
 #include <doctest.h>
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <ctime>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -22,6 +28,29 @@ TEST_SUITE_BEGIN("jobs");
 
 namespace
 {
+
+auto process_cpu_seconds() -> double
+{
+#if defined(_WIN32)
+    FILETIME creation_time{};
+    FILETIME exit_time{};
+    FILETIME kernel_time{};
+    FILETIME user_time{};
+    if (!::GetProcessTimes(::GetCurrentProcess(), &creation_time, &exit_time, &kernel_time, &user_time))
+    {
+        return -1.0;
+    }
+    ULARGE_INTEGER kernel_ticks{};
+    kernel_ticks.LowPart = kernel_time.dwLowDateTime;
+    kernel_ticks.HighPart = kernel_time.dwHighDateTime;
+    ULARGE_INTEGER user_ticks{};
+    user_ticks.LowPart = user_time.dwLowDateTime;
+    user_ticks.HighPart = user_time.dwHighDateTime;
+    return static_cast<double>(kernel_ticks.QuadPart + user_ticks.QuadPart) / 10'000'000.0;
+#else
+    return static_cast<double>(std::clock()) / CLOCKS_PER_SEC;
+#endif
+}
 
 class ScopedJobsEnvironment
 {
@@ -129,6 +158,41 @@ TEST_CASE("submit and wait complete every queued job")
     primal::jobs::wait(counter);
     CHECK(completed.load(std::memory_order_relaxed) == 128);
     CHECK(counter.is_done());
+}
+
+TEST_CASE("an idle worker wakes to run submitted work")
+{
+    JobPool pool{"1"};
+    std::this_thread::sleep_for(std::chrono::milliseconds{10});
+
+    std::atomic<unsigned> worker{0};
+    primal::jobs::Counter counter;
+    primal::jobs::run(counter, [&worker] { worker.store(primal::jobs::worker_index(), std::memory_order_release); });
+
+    const auto deadline{std::chrono::steady_clock::now() + std::chrono::seconds{1}};
+    while (worker.load(std::memory_order_acquire) == 0 && std::chrono::steady_clock::now() < deadline)
+    {
+        std::this_thread::yield();
+    }
+    CHECK(worker.load(std::memory_order_acquire) == 1);
+    primal::jobs::wait(counter);
+}
+
+TEST_CASE("idle workers sleep after a bounded spin")
+{
+    JobPool pool{"2"};
+    const auto wall_start{std::chrono::steady_clock::now()};
+    const double cpu_start{process_cpu_seconds()};
+    std::this_thread::sleep_for(std::chrono::milliseconds{250});
+    const double cpu_end{process_cpu_seconds()};
+    const double wall_seconds{std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_start).count()};
+    REQUIRE(cpu_start >= 0.0);
+    REQUIRE(cpu_end >= cpu_start);
+    const double cpu_seconds{cpu_end - cpu_start};
+    const double cpu_percent{100.0 * cpu_seconds / wall_seconds};
+
+    INFO("idle job system used " << cpu_percent << "% of one CPU during the sample");
+    CHECK(cpu_percent < 10.0);
 }
 
 TEST_CASE("a job can submit and wait for nested work")
