@@ -30,6 +30,7 @@ INCLUDE_PATTERN = re.compile(r'^\s*#\s*include\s*([<"])([^">\n]+)[">]', re.MULTI
 ALLOWED_DEPENDENCIES = {
     "Components": {
         "Common": "Components use the engine's shared definitions, IDs, and primitive types.",
+        "Core": "Scripts report lifecycle and game messages through the thread-safe engine logger.",
         "EngineAPI": "Component implementations provide the game-facing entity and component handles.",
         "Utilities": "Components use engine containers and the internal math implementation.",
     },
@@ -43,6 +44,7 @@ ALLOWED_DEPENDENCIES = {
     },
     "EngineAPI": {
         "Common": "The game API uses the public ID and primitive-type headers.",
+        "Core": "The public script API routes game messages through the engine logger.",
         "Utilities": "The game API exposes the approved math and utl::vector headers.",
     },
     "Graphics": {

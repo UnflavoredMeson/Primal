@@ -22,7 +22,7 @@ class Test
 {
   public:
     virtual auto initialize() -> bool = 0;
-    virtual auto run() -> void = 0;
+    virtual auto run(float dt) -> void = 0;
     virtual auto shutdown() -> void = 0;
 };
 

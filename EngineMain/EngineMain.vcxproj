@@ -76,6 +76,7 @@
   <ItemGroup>
     <ClCompile Include="..\Engine\Core\MainWin32.cpp" />
   </ItemGroup>
+  <Import Project="..\Engine\Modules.props" />
   <Import Project="..\msbuild\PrimalBuildSettings.targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

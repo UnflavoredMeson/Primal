@@ -8,6 +8,7 @@
 #   Tools/CI/ci.sh build linux-debug
 #   Tools/CI/ci.sh tidy
 #   Tools/CI/ci.sh sanitizers
+#   Tools/CI/ci.sh tsan
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -15,7 +16,7 @@ cd "$(dirname "$0")/../.."
 readonly jobs=${PRIMAL_CI_JOBS:-$(nproc)}
 
 usage() {
-    printf 'Usage: %s {checks|build <preset>|tidy|sanitizers}\n' "$0" >&2
+    printf 'Usage: %s {checks|build <preset>|tidy|sanitizers|tsan}\n' "$0" >&2
     printf 'Build presets: linux-debug, linux-release, linux-gcc-debug, linux-gcc-release\n' >&2
 }
 
@@ -79,6 +80,15 @@ sanitizers() {
     printf 'q\n' | x64/Debug/EngineTest
 }
 
+tsan() {
+    local tsan_options="${TSAN_OPTIONS:+${TSAN_OPTIONS}:}halt_on_error=1"
+
+    cmake --preset linux-tsan
+    cmake --build --preset linux-tsan --parallel "$jobs"
+    TSAN_OPTIONS="$tsan_options" ctest --test-dir build/linux-tsan --output-on-failure
+    printf 'q\n' | TSAN_OPTIONS="$tsan_options" x64/Debug/EngineTest
+}
+
 if (($# == 0)); then
     usage
     exit 2
@@ -100,6 +110,10 @@ case "$1" in
     sanitizers)
         (($# == 1)) || { usage; exit 2; }
         sanitizers
+        ;;
+    tsan)
+        (($# == 1)) || { usage; exit 2; }
+        tsan
         ;;
     *)
         usage

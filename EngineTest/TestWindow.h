@@ -120,7 +120,7 @@ class EngineTest : public Test
         return true;
     }
 
-    auto run() -> void override
+    auto run([[maybe_unused]] const float dt) -> void override
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }

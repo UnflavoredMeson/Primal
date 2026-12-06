@@ -76,6 +76,17 @@ class LayerCheckTests(unittest.TestCase):
             [("Engine/Components/Geometry.cpp", "Engine/Utilities/MathSimd.h")],
         )
 
+    def test_components_and_game_api_can_use_the_public_logger(self):
+        self.write("Engine/Components/Script.cpp", '#include "../Core/Log.h"\n')
+        self.write("Engine/EngineAPI/GameEntity.h", '#include "../Common/Id.h"\n#include "../Core/Log.h"\n')
+        self.write("Engine/Common/Id.h")
+        self.write("Engine/Core/Log.h")
+
+        graph = check_layers.build_graph(self.repo_root)
+
+        self.assertEqual(check_layers.find_layer_violations(graph), [])
+        self.assertEqual(check_layers.find_api_include_violations(self.repo_root, graph), [])
+
     def test_platform_can_use_its_window_id_free_list(self):
         self.write("Engine/Platform/PlatformLinux.cpp", '#include "Utilities/FreeList.h"\n')
         self.write("Engine/Utilities/FreeList.h")

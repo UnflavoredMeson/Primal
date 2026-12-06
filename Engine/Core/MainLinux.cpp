@@ -6,6 +6,8 @@
 #include "Platform/Platform.h"
 #include "Platform/PlatformTypes.h"
 
+import primal.jobs;
+
 PRIMAL_API auto engine_initialize() -> bool;
 PRIMAL_API auto engine_update() -> void;
 PRIMAL_API auto engine_shutdown() -> void;
@@ -15,6 +17,8 @@ auto main() -> int
     const bool working_directory_set{primal::platform::set_current_directory_to_executable_path()};
     primal::log::initialize();
     primal::log::open_file("primal.log");
+    primal::jobs::initialize();
+
     if (!working_directory_set)
     {
         primal::log::warning(
@@ -35,6 +39,7 @@ auto main() -> int
         }
     }
     ::engine_shutdown();
+    primal::jobs::shutdown();
     primal::log::shutdown();
     primal::log::close_file();
     return 0;

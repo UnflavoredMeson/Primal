@@ -10,6 +10,8 @@ add_executable(UnitTests
         Main.cpp
         MathTests.cpp
         FreeListTests.cpp
+        FrameTests.cpp
+        JobTests.cpp
         VectorTests.cpp
         IOStreamTests.cpp
         IdTests.cpp

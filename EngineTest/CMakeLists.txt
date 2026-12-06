@@ -12,6 +12,11 @@ endif ()
 
 add_executable(EngineTest Main.cpp)
 
+# The entity stress test has its own frame-driven implementation.
+if (PRIMAL_ENGINE_TEST STREQUAL "ENTITY_COMPONENTS")
+    target_sources(EngineTest PRIVATE TestEntityComponents.cpp)
+endif ()
+
 # Lights.cpp and Scripts.cpp are only used by the renderer test
 if (PRIMAL_ENGINE_TEST STREQUAL "RENDERER")
     target_sources(EngineTest PRIVATE

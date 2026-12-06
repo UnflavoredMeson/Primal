@@ -68,7 +68,6 @@
     <ClInclude Include="Utilities\MathSimd.h" />
     <ClInclude Include="Core\Log.h" />
     <ClInclude Include="Utilities\MathTypes.h" />
-    <ClInclude Include="Utilities\Threading.h" />
     <ClInclude Include="Utilities\Utilities.h" />
     <ClInclude Include="Utilities\Vector.h" />
   </ItemGroup>
@@ -79,6 +78,10 @@
     <ClCompile Include="Components\Transform.cpp" />
     <ClCompile Include="Content\ContentLoaderWin32.cpp" />
     <ClCompile Include="Content\ContentToEngine.cpp" />
+    <ClCompile Include="Core\Frame.cpp" />
+	<ClCompile Include="Core\Frame.ixx" />
+	<ClCompile Include="Core\Jobs.cpp" />
+	<ClCompile Include="Core\Jobs.ixx" />
     <ClCompile Include="Core\EngineWin32.cpp" />
     <ClCompile Include="Core\Log.cpp" />
     <ClCompile Include="Utilities\Math.cpp" />
@@ -259,6 +262,7 @@
       <EnableSegmentHeap>true</EnableSegmentHeap>
     </Manifest>
   </ItemDefinitionGroup>
+  <Import Project="$(MSBuildProjectDirectory)\Modules.props" />
   <Import Project="$(MSBuildProjectDirectory)\..\msbuild\PrimalBuildSettings.targets" />
   <Import Project="$(MSBuildProjectDirectory)\..\msbuild\PrimalDependencies.targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

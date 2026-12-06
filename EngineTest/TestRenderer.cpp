@@ -76,7 +76,6 @@ struct CameraSurface
 };
 
 CameraSurface _surfaces[4]{};
-TimeIt timer{};
 
 bool is_restarting{false};
 bool is_graphics_initialized{false};
@@ -386,16 +385,13 @@ auto EngineTest::initialize() -> bool
     return test_initialize();
 }
 
-auto EngineTest::run() -> void
+auto EngineTest::run(const f32 dt) -> void
 {
     static u32 counter{0};
     static const u32 light_set_key{0};
     ++counter;
     // if ((counter % 90) == 0) light_set_key = (light_set_key + 1) % 2;
 
-    timer.begin();
-    const f32 dt{timer.dt_avg()};
-    script::update(dt);
     // test_lights(dt);
     for (u32 i{0}; i < _countof(_surfaces); ++i)
     {
@@ -415,7 +411,6 @@ auto EngineTest::run() -> void
             _surfaces[i].surface.surface.render(info);
         }
     }
-    timer.end();
 }
 
 auto EngineTest::shutdown() -> void

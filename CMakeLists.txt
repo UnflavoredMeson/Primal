@@ -25,6 +25,7 @@ set(PRIMAL_ENGINE_TEST "ENTITY_COMPONENTS" CACHE STRING "Which EngineTest test t
 set_property(CACHE PRIMAL_ENGINE_TEST PROPERTY STRINGS ENTITY_COMPONENTS WINDOW RENDERER)
 option(PRIMAL_WARNINGS_AS_ERRORS "Treat compiler warnings as errors (-Werror)" ON)
 option(PRIMAL_ENABLE_SANITIZERS "Build with AddressSanitizer + UndefinedBehaviorSanitizer" OFF)
+option(PRIMAL_ENABLE_TSAN "Build with ThreadSanitizer (not together with PRIMAL_ENABLE_SANITIZERS)" OFF)
 
 # Programs and shared libraries go to x64/<Config>/, like the MSBuild build. Static libraries stay in the build
 # folder: each preset links its own, so a clang build never picks up a GCC or sanitizer build's archive.
