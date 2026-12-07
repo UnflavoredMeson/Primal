@@ -31,6 +31,7 @@ ALLOWED_DEPENDENCIES = {
     "Components": {
         "Common": "Components use the engine's shared definitions, IDs, and primitive types.",
         "Core": "Scripts report lifecycle and game messages through the thread-safe engine logger.",
+        "ECS": "Game entities take their IDs and components from the game world.",
         "EngineAPI": "Component implementations provide the game-facing entity and component handles.",
         "Utilities": "Components use engine containers and the internal math implementation.",
     },
@@ -38,6 +39,10 @@ ALLOWED_DEPENDENCIES = {
         "Common": "Content uses shared engine definitions, IDs, and primitive types.",
         "Components": "Game loading creates entities and initializes their components.",
         "Utilities": "Content uses engine containers, streams, and internal math.",
+    },
+    "ECS": {
+        "Common": "The ECS uses shared definitions, IDs, and primitive types.",
+        "Utilities": "The ECS uses engine containers.",
     },
     "Core": {
         "Common": "The bottom-level core services use shared definitions and platform detection.",

@@ -52,6 +52,7 @@ auto run_update_phases(f32 dt) -> void
 
     enter(Phase::sync);
     game_entity::process_queued_commands();
+    game_entity::world().apply_commands();
     script::begin_play_new_scripts();
 
     enter(Phase::game_update);
@@ -67,6 +68,7 @@ auto run_update_phases(f32 dt) -> void
 auto end_frame() -> void
 {
     assert(current_phase.load() == Phase::render);
+    game_entity::world().end_frame();
     enter(Phase::between_frames);
     frame_index.fetch_add(1);
 }

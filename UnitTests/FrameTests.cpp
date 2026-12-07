@@ -3,6 +3,7 @@
 #include "../Engine/Components/Entity.h"
 #include "../Engine/Components/Script.h"
 #include "../Engine/Components/Transform.h"
+#include "EcsTestTypes.h"
 
 #include <doctest.h>
 
@@ -322,6 +323,80 @@ TEST_CASE("transform update prepares 100000 matrices for parallel render reads")
         primal::game_entity::queue_remove(entity_id);
     }
     primal::frame::run(0.f, [] {});
+}
+
+TEST_CASE("game entity ids are the game world's ids")
+{
+    primal::transform::InitInfo transform_info{};
+    transform_info.rotation[3] = 1.f;
+    const primal::game_entity::Entity entity{primal::game_entity::create({.transform = &transform_info})};
+    const primal::id::id_type id{static_cast<primal::id::id_type>(entity.get_id())};
+    primal::ecs::World &world{primal::game_entity::world()};
+
+    CHECK(world.is_alive(id));
+    world.add<ecs_tests::Health>(id, ecs_tests::Health{3});
+    CHECK(world.get<ecs_tests::Health>(id)->value == 3);
+
+    primal::game_entity::remove(entity.get_id());
+    CHECK_FALSE(world.is_alive(id));
+    CHECK_FALSE(primal::game_entity::is_alive(entity.get_id()));
+}
+
+TEST_CASE("component commands from a frame are applied at the next sync point")
+{
+    ScopedJobPool pool{};
+    primal::transform::InitInfo transform_info{};
+    transform_info.rotation[3] = 1.f;
+    const primal::game_entity::Entity entity{primal::game_entity::create({.transform = &transform_info})};
+    const primal::id::id_type id{static_cast<primal::id::id_type>(entity.get_id())};
+    primal::ecs::World &world{primal::game_entity::world()};
+
+    primal::frame::run(
+        0.f,
+        [&world, id]
+        {
+            primal::jobs::parallel_for(
+                1,
+                1,
+                [&world, id](const u32, const u32) { world.queue_add<ecs_tests::Health>(id, ecs_tests::Health{9}); });
+        });
+    CHECK_FALSE(world.has<ecs_tests::Health>(id));
+
+    primal::frame::run(0.f, [] {});
+    CHECK(world.get<ecs_tests::Health>(id)->value == 9);
+    primal::game_entity::remove(entity.get_id());
+}
+
+TEST_CASE("entity removal at sync skips queued component commands for that id")
+{
+    primal::transform::InitInfo transform_info{};
+    transform_info.rotation[3] = 1.f;
+    const primal::game_entity::Entity entity{primal::game_entity::create({.transform = &transform_info})};
+    const primal::id::id_type id{static_cast<primal::id::id_type>(entity.get_id())};
+    primal::ecs::World &world{primal::game_entity::world()};
+
+    primal::frame::run(
+        0.f,
+        [&world, id, entity]
+        {
+            primal::game_entity::queue_remove(entity.get_id());
+            world.queue_add<ecs_tests::Health>(id, ecs_tests::Health{1});
+        });
+    CHECK(world.is_alive(id));
+
+    primal::frame::run(0.f, [] {});
+    CHECK_FALSE(world.is_alive(id));
+    CHECK_FALSE(primal::game_entity::is_alive(entity.get_id()));
+}
+
+TEST_CASE("each frame advances the game world's frame version")
+{
+    primal::ecs::World &world{primal::game_entity::world()};
+    const u32 before{world.frame_version()};
+
+    primal::frame::run(0.f, [] {});
+
+    CHECK(world.frame_version() > before);
 }
 
 TEST_SUITE_END();

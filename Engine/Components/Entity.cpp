@@ -20,9 +20,6 @@ utl::vector<transform::Component> transforms;
 utl::vector<script::Component> scripts;
 utl::vector<geometry::Component> geometries;
 
-utl::vector<id::generation_type> generations;
-utl::deque<EntityId> free_ids;
-
 // A queued create or remove, with copies of everything the caller pointed to.
 struct Command
 {
@@ -70,6 +67,12 @@ auto run_command(Command &command) -> void
 
 }
 
+auto world() -> ecs::World &
+{
+    static ecs::World game_world{};
+    return game_world;
+}
+
 auto create(const EntityInfo info) -> Entity
 {
     assert(frame::structural_changes_allowed() && "Inside a frame, use game_entity::queue_create().");
@@ -79,30 +82,33 @@ auto create(const EntityInfo info) -> Entity
         return {};
     }
 
-    EntityId id{};
-
-    if (free_ids.size() > id::min_deleted_elements)
+    const EntityId id{world().create()};
+    if (!world().is_alive(id))
     {
-        id = free_ids.front();
-        assert(!is_alive(id));
-        free_ids.pop_front();
-        id = EntityId{id::new_generation(id)};
-        ++generations[id::index(id)];
+        return {};
     }
-    else
+    const id::id_type index{id::index(id)};
+    assert(index <= transforms.size());
+    if (index > transforms.size())
     {
-        id = EntityId{static_cast<id::id_type>(generations.size())};
-        generations.push_back(0);
-
-        // Resize components
+        world().destroy(id);
+        return {};
+    }
+    if (index == transforms.size())
+    {
         // NOTE: we don't call resize(), so the number of memory allocations stays low
         transforms.emplace_back();
         scripts.emplace_back();
         geometries.emplace_back();
     }
+    else
+    {
+        assert(!transforms[index].is_valid());
+        assert(!scripts[index].is_valid());
+        assert(!geometries[index].is_valid());
+    }
 
     const Entity new_entity{id};
-    const id::id_type index{id::index(id)};
 
     // Create transform component
     assert(!transforms[index].is_valid());
@@ -110,6 +116,7 @@ auto create(const EntityInfo info) -> Entity
     assert(transforms[index].get_id() == id);
     if (!transforms[index].is_valid())
     {
+        world().destroy(id);
         return {};
     }
 
@@ -137,6 +144,10 @@ auto remove(const EntityId id) -> void
     assert(frame::structural_changes_allowed() && "Inside a frame, use game_entity::queue_remove().");
     const id::id_type index{id::index(id)};
     assert(is_alive(id));
+    if (!is_alive(id))
+    {
+        return;
+    }
 
     if (geometries[index].is_valid())
     {
@@ -153,10 +164,7 @@ auto remove(const EntityId id) -> void
     transform::remove(transforms[index]);
     transforms[index] = {};
 
-    if (generations[index] < id::max_generation)
-    {
-        free_ids.push_back(id);
-    }
+    world().destroy(id);
 }
 
 auto update_component(const EntityId id, const EntityInfo info, const ComponentType::Type type) -> bool
@@ -269,8 +277,8 @@ auto is_alive(const EntityId id) -> bool
 {
     assert(id::is_valid(id));
     const id::id_type index{id::index(id)};
-    assert(index < generations.size());
-    return generations[index] == id::generation(id) && transforms[index].is_valid();
+    assert(index < transforms.size());
+    return index < transforms.size() && world().is_alive(id) && transforms[index].is_valid();
 }
 
 auto Entity::transform() const -> transform::Component

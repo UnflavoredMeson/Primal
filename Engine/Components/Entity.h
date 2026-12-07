@@ -1,6 +1,7 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
+#include "../ECS/Ecs.h"
 #include "ComponentsCommon.h"
 
 namespace primal
@@ -34,6 +35,11 @@ INIT_INFO(geometry);
 
 namespace game_entity
 {
+
+// ECS entities from this world are removed only through remove() or queue_remove(); direct World::destroy() leaves
+// the game entity's transform, script, and geometry arrays out of sync.
+[[nodiscard]] PRIMAL_API auto world() -> ecs::World &;
+
 struct EntityInfo
 {
     transform::InitInfo *transform{nullptr};
