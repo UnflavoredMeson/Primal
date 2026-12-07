@@ -53,7 +53,7 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
             entries = [(database, json.loads(database.read_text(encoding="utf-8"))) for database in databases]
             self.assertEqual(
                 sum(len(items) for database, items in entries if database.parent.name != "headers"),
-                148,
+                184,
             )
 
             for _, items in entries:
@@ -94,6 +94,9 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
             engine_release = json.loads(
                 (output / "engine-release" / "compile_commands.json").read_text(encoding="utf-8")
             )[0]["arguments"]
+            generated_include = f"-I{REPO / 'build' / 'linux-debug' / 'Engine' / 'reflection' / 'Engine'}"
+            self.assertIn(generated_include, engine_debug_editor)
+            self.assertIn(generated_include, engine_release)
             self.assertIn("/DUSE_WITH_EDITOR", engine_debug_editor)
             self.assertIn("/D_DEBUG", engine_debug_editor)
             self.assertIn("/DNDEBUG", engine_release)
@@ -107,11 +110,22 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
             unittests_debug = json.loads(
                 (output / "unittests-debug" / "compile_commands.json").read_text(encoding="utf-8")
             )
-            self.assertEqual(len(unittests_debug), 8)
+            self.assertEqual(len(unittests_debug), 18)
+            data_directory_define = f'/DPRIMAL_TEST_DATA_DIR="{REPO / "UnitTests" / "Data"}/"'
+            self.assertTrue(
+                any(entry["file"].endswith("/ReflectionTool/ReflectParser.cpp") for entry in unittests_debug)
+            )
             for entry in unittests_debug:
                 self.assertIn("/D_DEBUG", entry["arguments"])
                 self.assertIn("/D_CONSOLE", entry["arguments"])
                 self.assertIn(f"-I{REPO / 'build' / 'linux-debug' / '_deps' / 'doctest-src'}", entry["arguments"])
+                self.assertIn(generated_include, entry["arguments"])
+                self.assertIn(data_directory_define, entry["arguments"])
+
+            self.assertTrue(
+                all(generated_include in entry["arguments"] for entry in header_entries),
+                "the generated engine include directory must be available to standalone header checks",
+            )
 
 
 if __name__ == "__main__":

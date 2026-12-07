@@ -61,7 +61,8 @@
 	      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
 	      <SDLCheck>true</SDLCheck>
 	      <ConformanceMode>true</ConformanceMode>
-	      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\</AdditionalIncludeDirectories>
+       <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ReflectionTool\</AdditionalIncludeDirectories>
+       <PreprocessorDefinitions>PRIMAL_TEST_DATA_DIR="$(ProjectDir.Replace('\','/'))Data/";%(PreprocessorDefinitions)</PreprocessorDefinitions>
 	      <LanguageStandard>stdcpp23</LanguageStandard>
 	      <MultiProcessorCompilation>true</MultiProcessorCompilation>
 	      <FloatingPointModel>Fast</FloatingPointModel>
@@ -91,6 +92,7 @@
 	  </ItemDefinitionGroup>
    <ItemGroup>
     <ClInclude Include="EcsTestTypes.h" />
+    <ClInclude Include="TypeRegistryTests.h" />
   </ItemGroup>
   <ItemGroup>
      <ClCompile Include="Main.cpp" />
@@ -105,6 +107,12 @@
      <ClCompile Include="SharedStateTests.cpp" />
      <ClCompile Include="EcsTests.cpp" />
      <ClCompile Include="HierarchyTests.cpp" />
+     <ClCompile Include="ReflectionTests.cpp" />
+     <ClCompile Include="TypeRegistryTests.cpp" />
+     <ClCompile Include="TypeRegistryOtherFile.cpp" />
+     <ClCompile Include="ReflectionToolTests.cpp" />
+     <ClCompile Include="..\ReflectionTool\ReflectParser.cpp" />
+     <ClCompile Include="..\ReflectionTool\ReflectWriter.cpp" />
 	  </ItemGroup>
 	  <ItemGroup>
 	    <ProjectReference Include="..\Engine\Engine.vcxproj">
@@ -118,7 +126,8 @@
 	      <LinkLibraryDependencies>false</LinkLibraryDependencies>
 	    </ProjectReference>
 	  </ItemGroup>
-	  <Import Project="$(SolutionDir)Engine\Modules.props" />
+   <Import Project="$(SolutionDir)Engine\Modules.props" />
+   <Import Project="$(SolutionDir)Engine\Reflection.targets" />
 	  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 	  <ImportGroup Label="ExtensionTargets">
 	  </ImportGroup>

@@ -15,6 +15,9 @@
     <ClInclude Include="Utilities\Utilities.h" />
     <ClInclude Include="EngineAPI\GameEntity.h" />
     <ClInclude Include="EngineAPI\TransformComponent.h" />
+    <ClInclude Include="EngineAPI\Reflection.h">
+      <Filter>Reflection</Filter>
+    </ClInclude>
     <ClInclude Include="Utilities\MathTypes.h" />
     <ClInclude Include="EngineAPI\ScriptComponent.h" />
     <ClInclude Include="Components\Script.h" />
@@ -59,6 +62,9 @@
     <ClCompile Include="ECS\World.cpp">
       <Filter>ECS</Filter>
     </ClCompile>
+    <ClCompile Include="Reflection\Reflection.cpp">
+      <Filter>Reflection</Filter>
+    </ClCompile>
     <ClCompile Include="Components\Transform.cpp" />
     <ClCompile Include="Components\Script.cpp" />
     <ClCompile Include="Core\EngineWin32.cpp" />
@@ -95,6 +101,9 @@
   <ItemGroup>
     <Filter Include="ECS">
       <UniqueIdentifier>{8CB8BDA4-8914-4B12-A4B2-4F9B8A0B1E2D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Reflection">
+      <UniqueIdentifier>{A13D8DA2-2E40-4AE8-AC37-0E9839E6B93E}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
 </Project>

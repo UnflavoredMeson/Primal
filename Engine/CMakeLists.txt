@@ -7,6 +7,7 @@ add_library(Engine SHARED)
 target_sources(Engine PRIVATE
         Core/Log.cpp
         ECS/World.cpp
+        Reflection/Reflection.cpp
         Components/Entity.cpp
         Components/Geometry.cpp
         Components/Script.cpp
@@ -52,6 +53,8 @@ set_target_properties(Engine PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/x64/$<CONFIG>"
         ARCHIVE_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/x64/$<CONFIG>"
 )
+
+primal_reflect(Engine PUBLIC Components/Transform.h)
 
 add_library(EngineMain STATIC Core/MainLinux.cpp)
 target_link_libraries(EngineMain PUBLIC Engine)

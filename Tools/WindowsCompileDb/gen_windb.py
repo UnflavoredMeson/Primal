@@ -87,9 +87,9 @@ def normalized_path(value: str, base: Path) -> Path:
 def resolve_source(repo: Path, project_dir: Path, include: str) -> Path:
     relative = Path(include.replace("\\", "/"))
     if relative.is_absolute():
-        candidate = relative
+        candidate = Path(os.path.normpath(relative))
     else:
-        candidate = project_dir / relative
+        candidate = Path(os.path.normpath(project_dir / relative))
 
     parts = candidate.relative_to(repo).parts
     resolved = repo
@@ -233,6 +233,8 @@ def project_extra_includes(
     project_name: str, repo: Path, xwin: Path, packages: dict[str, Path]
 ) -> list[Path]:
     extras: list[Path] = []
+    if project_name in {"Engine", "EngineDLL", "EngineTest", "UnitTests"}:
+        extras.append(repo / "build" / "linux-debug" / "Engine" / "reflection" / "Engine")
     if project_name in {"Engine", "EngineDLL", "EngineTest"}:
         for package in ("D3D12", "DXC"):
             if package in packages:
@@ -258,6 +260,12 @@ def expand_include(
             return xwin / "contenttools-inc"
         raise GenerationError(f"Cannot map Windows include path into xwin: {expanded}")
     return normalized_path(expanded, project_dir)
+
+
+def expand_definition(definition: str, properties: dict[str, str]) -> str:
+    project_dir_expression = r"$(ProjectDir.Replace('\','/'))"
+    project_dir = properties["ProjectDir"].replace("\\", "/")
+    return definition.replace(project_dir_expression, project_dir)
 
 
 def per_file_values(
@@ -330,7 +338,7 @@ def build_database(
     project_dir = project_file.parent
     properties, shared_includes = shared_target_data(project_file, configuration, platform, repo)
     definitions, project_includes, project_options = definition_values(root, configuration, platform)
-    definitions = [value for value in definitions if not value.startswith("%(")]
+    definitions = [expand_definition(value, properties) for value in definitions if not value.startswith("%(")]
     includes = [
         expand_include(item, properties, project_dir, xwin)
         for item in [*shared_includes, *project_includes]

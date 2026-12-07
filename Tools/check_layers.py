@@ -42,6 +42,7 @@ ALLOWED_DEPENDENCIES = {
     },
     "ECS": {
         "Common": "The ECS uses shared definitions, IDs, and primitive types.",
+        "EngineAPI": "Reflected ECS components register and resolve through public reflection metadata.",
         "Utilities": "The ECS uses engine containers.",
     },
     "Core": {
@@ -71,6 +72,12 @@ ALLOWED_DEPENDENCIES = {
         "EngineAPI": "Platform events use the public input-code types.",
         "Input": "Platform backends dispatch events into the input system.",
         "Utilities": "Platform window handles use the reusable free-list utility.",
+    },
+    "Reflection": {
+        "Common": "Reflection type metadata uses the engine's common primitive types and definitions.",
+        "Core": "The reflection registry logs duplicate type registrations through the core logger.",
+        "EngineAPI": "Reflection implements the public type and field registry API.",
+        "Utilities": "Reflection field metadata describes the engine's public math value types.",
     },
     "Utilities": {
         "Common": "Low-level utilities use shared definitions and primitive types.",

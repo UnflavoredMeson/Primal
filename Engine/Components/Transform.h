@@ -2,47 +2,64 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "../ECS/Ecs.h"
+#include "../EngineAPI/Reflection.h"
 #include "ComponentsCommon.h"
 
 #include <span>
 
+#include "Transform.generated.h"
+
 namespace primal::transform
 {
 
+PRIMAL_COMPONENT(.name = "transform::Position")
 struct Position
 {
+    PRIMAL_GENERATED_BODY()
     math::v3 value{};
 };
 
+PRIMAL_COMPONENT(.name = "transform::Rotation")
 struct Rotation
 {
+    PRIMAL_GENERATED_BODY()
     math::v4 value{};
 };
 
+PRIMAL_COMPONENT(.name = "transform::Scale")
 struct Scale
 {
+    PRIMAL_GENERATED_BODY()
     math::v3 value{};
 };
 
+PRIMAL_COMPONENT(.name = "transform::LocalFrame", .saved = false)
 struct LocalFrame
 {
+    PRIMAL_GENERATED_BODY()
     math::v3 right{.x = 1.f, .y = 0.f, .z = 0.f};
     math::v3 up{.x = 0.f, .y = 1.f, .z = 0.f};
     math::v3 front{.x = 0.f, .y = 0.f, .z = 1.f};
 };
 
+PRIMAL_COMPONENT(.name = "transform::LocalToWorld", .saved = false)
 struct LocalToWorld
 {
+    PRIMAL_GENERATED_BODY()
     math::m4x4 value{};
 };
 
+PRIMAL_COMPONENT(.name = "transform::WorldToLocal", .saved = false)
 struct WorldToLocal
 {
+    PRIMAL_GENERATED_BODY()
     math::m4x4 value{};
 };
 
+PRIMAL_COMPONENT(.name = "transform::Parent", .saved = false)
 struct Parent
 {
+    PRIMAL_GENERATED_BODY()
     game_entity::Entity entity;
 };
 

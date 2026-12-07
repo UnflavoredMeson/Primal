@@ -40,6 +40,7 @@
     <ClInclude Include="EngineAPI\Light.h" />
     <ClInclude Include="EngineAPI\ScriptComponent.h" />
     <ClInclude Include="EngineAPI\TransformComponent.h" />
+    <ClInclude Include="EngineAPI\Reflection.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12Camera.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12CommonHeaders.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12Content.h" />
@@ -75,6 +76,7 @@
   <ItemGroup>
     <ClCompile Include="Components\Entity.cpp" />
     <ClCompile Include="ECS\World.cpp" />
+    <ClCompile Include="Reflection\Reflection.cpp" />
     <ClCompile Include="Components\Geometry.cpp" />
     <ClCompile Include="Components\Script.cpp" />
     <ClCompile Include="Components\Transform.cpp" />
@@ -146,6 +148,12 @@
 	<LinkIncremental>false</LinkIncremental>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <_PrimalEngineReflectConfig Condition="'$(Configuration)' == 'DebugEditor'">Debug</_PrimalEngineReflectConfig>
+    <_PrimalEngineReflectConfig Condition="'$(Configuration)' == 'ReleaseEditor'">Release</_PrimalEngineReflectConfig>
+    <_PrimalEngineReflectConfig Condition="'$(_PrimalEngineReflectConfig)' == ''">$(Configuration)</_PrimalEngineReflectConfig>
+    <PrimalReflectDir>$(SolutionDir)$(Platform)\$(_PrimalEngineReflectConfig)\reflection\Engine\</PrimalReflectDir>
+  </PropertyGroup>
   <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
@@ -267,6 +275,7 @@
   <Import Project="$(MSBuildProjectDirectory)\Modules.props" />
   <Import Project="$(MSBuildProjectDirectory)\..\msbuild\PrimalBuildSettings.targets" />
   <Import Project="$(MSBuildProjectDirectory)\..\msbuild\PrimalDependencies.targets" />
+  <Import Project="$(ProjectDir)Reflection.targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
     <Import Project="..\packages\Microsoft.Direct3D.D3D12.1.619.4\build\native\Microsoft.Direct3D.D3D12.targets" Condition="Exists('..\packages\Microsoft.Direct3D.D3D12.1.619.4\build\native\Microsoft.Direct3D.D3D12.targets')" />
