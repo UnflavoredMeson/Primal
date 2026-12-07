@@ -89,7 +89,10 @@
 	      <OptimizeReferences>true</OptimizeReferences>
 	    </Link>
 	  </ItemDefinitionGroup>
-	  <ItemGroup>
+   <ItemGroup>
+    <ClInclude Include="EcsTestTypes.h" />
+  </ItemGroup>
+  <ItemGroup>
      <ClCompile Include="Main.cpp" />
      <ClCompile Include="MathTests.cpp" />
      <ClCompile Include="FreeListTests.cpp" />
@@ -99,7 +102,8 @@
 	    <ClCompile Include="IOStreamTests.cpp" />
 	    <ClCompile Include="VectorTests.cpp" />
 	    <ClCompile Include="LogTests.cpp" />
-	    <ClCompile Include="SharedStateTests.cpp" />
+     <ClCompile Include="SharedStateTests.cpp" />
+     <ClCompile Include="EcsTests.cpp" />
 	  </ItemGroup>
 	  <ItemGroup>
 	    <ProjectReference Include="..\Engine\Engine.vcxproj">

@@ -18,6 +18,7 @@ add_executable(UnitTests
         LogTests.cpp
         InputSDLTests.cpp
         SharedStateTests.cpp
+        EcsTests.cpp
 )
 
 # doctest is downloaded at configure time (cmake/PrimalDependencies.cmake).

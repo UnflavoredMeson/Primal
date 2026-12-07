@@ -6,6 +6,7 @@ add_library(Engine SHARED)
 # Platform-neutral sources.
 target_sources(Engine PRIVATE
         Core/Log.cpp
+        ECS/World.cpp
         Components/Entity.cpp
         Components/Geometry.cpp
         Components/Script.cpp

@@ -355,10 +355,4 @@ extern "C" __declspec(dllexport) LPSAFEARRAY get_script_names()
     return names.Detach();
 }
 
-// The editor (EngineDLL) calls this in the game DLL it loads, so that the game's log messages reach the editor's log
-// (see log::detail::set_forward()).
-extern "C" __declspec(dllexport) auto set_log_forward(primal::log::detail::forward_function function) -> void
-{
-    primal::log::detail::set_forward(function);
-}
 #endif

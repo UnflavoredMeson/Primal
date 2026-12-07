@@ -2,6 +2,8 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Common/PlatformDetection.h"
 #include "Core/Log.h"
+#include "ECS/Ecs.h"
+#include "EcsTestTypes.h"
 
 #include <doctest.h>
 
@@ -92,4 +94,21 @@ TEST_CASE("a dynamically loaded library shares the engine log state")
     CHECK(primal::log::level() == primal::log::Level::warning);
     set_log_level(original_level);
     CHECK(primal::log::level() == original_level);
+}
+
+TEST_CASE("a dynamically loaded library gets the same component id for a type")
+{
+    using ecs_shared_component_id_function = auto (*)()->u32;
+
+#if PRIMAL_PLATFORM_WINDOWS
+    const DynamicLibrary library{"PrimalTestEngineState.dll"};
+#else
+    const DynamicLibrary library{PRIMAL_TEST_PLUGIN_PATH};
+#endif
+    REQUIRE(library.is_valid());
+
+    const auto ecs_shared_component_id{library.function<ecs_shared_component_id_function>("ecs_shared_component_id")};
+    REQUIRE(ecs_shared_component_id);
+    const u32 from_plugin{ecs_shared_component_id()};
+    CHECK(from_plugin == primal::ecs::component_id<ecs_tests::SharedComponent>());
 }

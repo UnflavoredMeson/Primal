@@ -5,6 +5,9 @@
     <ClInclude Include="Common\CommonHeaders.h" />
     <ClInclude Include="Common\PlatformDetection.h" />
     <ClInclude Include="Common\PrimitiveTypes.h" />
+    <ClInclude Include="ECS\Ecs.h">
+      <Filter>ECS</Filter>
+    </ClInclude>
     <ClInclude Include="Common\Id.h" />
     <ClInclude Include="Components\Entity.h" />
     <ClInclude Include="Components\ComponentsCommon.h" />
@@ -53,6 +56,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Components\Entity.cpp" />
+    <ClCompile Include="ECS\World.cpp">
+      <Filter>ECS</Filter>
+    </ClCompile>
     <ClCompile Include="Components\Transform.cpp" />
     <ClCompile Include="Components\Script.cpp" />
     <ClCompile Include="Core\EngineWin32.cpp" />
@@ -85,5 +91,10 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="ECS">
+      <UniqueIdentifier>{8CB8BDA4-8914-4B12-A4B2-4F9B8A0B1E2D}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
 </Project>
