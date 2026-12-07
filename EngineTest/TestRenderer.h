@@ -7,6 +7,6 @@ class EngineTest : public Test
 {
   public:
     auto initialize() -> bool override;
-    auto run() -> void override;
+    auto run(float dt) -> void override;
     auto shutdown() -> void override;
 };

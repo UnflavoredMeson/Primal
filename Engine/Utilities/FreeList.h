@@ -153,7 +153,7 @@ class free_list
     static constexpr u32 max_capacity{u32_invalid_id - (1u << first_block_bits) + 1};
     static constexpr size_t slot_size{(std::max)(sizeof(T), sizeof(u32))};
     static constexpr size_t allocation_alignment{
-        (std::max)({alignof(T), alignof(u32), __STDCPP_DEFAULT_NEW_ALIGNMENT__})};
+        (std::max)({alignof(T), alignof(u32), static_cast<size_t>(__STDCPP_DEFAULT_NEW_ALIGNMENT__)})};
     static constexpr auto slot_alignment{static_cast<std::align_val_t>(allocation_alignment)};
 
     struct Location
@@ -212,8 +212,8 @@ class free_list
                 static_cast<u32>(std::countr_zero(_capacity + (1u << first_block_bits))) - first_block_bits};
             assert(block < max_blocks && !_blocks[block]);
             const u32 slots{block_slots(block)};
-            const size_t max_size{
-                (std::numeric_limits<size_t>::max)()}; // NOLINT(readability-redundant-parentheses): Windows headers define max as a macro.
+            const size_t max_size{(std::numeric_limits<size_t>::max)()}; // NOLINT(readability-redundant-parentheses):
+                                                                         // Windows headers define max as a macro.
             if (size_t{slots} > max_size / slot_size)
             {
                 throw std::bad_array_new_length{};

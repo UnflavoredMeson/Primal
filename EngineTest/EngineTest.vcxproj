@@ -111,6 +111,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Main.cpp" />
+    <ClCompile Include="TestEntityComponents.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'ENTITY_COMPONENTS'" />
     <ClCompile Include="Lights.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
     <ClCompile Include="RenderItem.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
     <ClCompile Include="Scripts.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
@@ -129,6 +130,7 @@
       <LinkLibraryDependencies>true</LinkLibraryDependencies>
     </ProjectReference>
   </ItemGroup>
+  <Import Project="$(MSBuildProjectDirectory)\..\Engine\Modules.props" />
   <Import Project="$(MSBuildProjectDirectory)\..\msbuild\PrimalBuildSettings.targets" />
   <Import Project="$(MSBuildProjectDirectory)\..\msbuild\PrimalDependencies.targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

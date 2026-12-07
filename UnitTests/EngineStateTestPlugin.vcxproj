@@ -79,6 +79,7 @@
       <LinkLibraryDependencies>true</LinkLibraryDependencies>
     </ProjectReference>
   </ItemGroup>
+  <Import Project="$(SolutionDir)Engine\Modules.props" />
   <Import Project="$(SolutionDir)msbuild\PrimalBuildSettings.targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

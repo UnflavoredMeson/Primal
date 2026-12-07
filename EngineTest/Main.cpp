@@ -16,6 +16,14 @@
 #include "Platform/Platform.h"
 #include "Platform/PlatformTypes.h"
 
+#if PRIMAL_PLATFORM_WINDOWS
+#include <Windows.h>
+#include <crtdbg.h>
+#endif
+
+import primal.frame;
+import primal.jobs;
+
 namespace
 {
 
@@ -42,20 +50,29 @@ auto run_test(const bool working_directory_set) -> int
         primal::log::warning(
             primal::log::Category::test, "Failed to set the working directory to the executable path.");
     }
+    const bool jobs_initialized{primal::jobs::initialize()};
     EngineTest test{};
-    const bool initialized{test.initialize()};
+    const bool initialized{jobs_initialized && test.initialize()};
     if (initialized)
     {
 #if TEST_ENTITY_COMPONENTS
-        test.run();
+        test.run(0.f);
 #else
+        TimeIt timer{};
         while (primal::platform::pump_events())
         {
-            test.run();
+            timer.begin();
+            const float dt{timer.dt_avg()};
+            primal::frame::run(dt, [&test, dt] { test.run(dt); });
+            timer.end();
         }
 #endif
     }
     test.shutdown();
+    if (jobs_initialized)
+    {
+        primal::jobs::shutdown();
+    }
     shutdown_logging();
     return initialized ? 0 : 1;
 }
@@ -63,9 +80,6 @@ auto run_test(const bool working_directory_set) -> int
 }
 
 #if PRIMAL_PLATFORM_WINDOWS
-#include <Windows.h>
-#include <crtdbg.h>
-
 // NOLINTNEXTLINE(modernize-use-trailing-return-type): WinMain has a platform-defined signature.
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int)
 {

@@ -39,4 +39,5 @@ PRIMAL_API auto get_transform_matrices(const game_entity::EntityId id, math::m4x
 PRIMAL_API auto get_updated_components_flags(const game_entity::EntityId *const ids, const u32 count, u8 *const flags)
     -> void;
 PRIMAL_API auto update(const ComponentCache *const cache, const u32 count) -> void;
+PRIMAL_API auto update_matrices() -> void;
 }

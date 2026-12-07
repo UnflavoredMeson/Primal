@@ -6,6 +6,9 @@
 
 #include <utility>
 
+import primal.frame;
+import primal.jobs;
+
 namespace primal::transform
 {
 namespace
@@ -40,6 +43,8 @@ utl::vector<LocalFrame> local_frames;
 utl::vector<math::v3> positions;
 utl::vector<math::v3> scales;
 utl::vector<u8> has_transform;
+utl::vector<u8> matrix_update_queued;
+utl::vector<id::id_type> dirty_transform_indices;
 utl::vector<u8> changes_from_previous_frame;
 u8 read_write_flag;
 
@@ -64,6 +69,16 @@ auto calculate_transform_matrices(const id::id_type index) -> void
     has_transform[index] = 1;
 }
 
+auto mark_transform_dirty(const id::id_type index) -> void
+{
+    has_transform[index] = 0;
+    if (!matrix_update_queued[index])
+    {
+        matrix_update_queued[index] = 1;
+        dirty_transform_indices.push_back(index);
+    }
+}
+
 auto calculate_local_frame(const math::v4 &rotation, LocalFrame &result) -> void
 {
     const LocalFrame frame{};
@@ -83,7 +98,7 @@ auto set_rotation(const TransformId id, const math::v4 &rotation_quaternion) -> 
     const u32 index{id::index(id)};
     rotations[index] = rotation_quaternion;
     calculate_local_frame(rotation_quaternion, local_frames[index]);
-    has_transform[index] = 0;
+    mark_transform_dirty(index);
     changes_from_previous_frame[index] |= std::to_underlying(ComponentFlag::rotation);
 }
 
@@ -91,7 +106,7 @@ auto set_position(const TransformId id, const math::v3 &position) -> void
 {
     const u32 index{id::index(id)};
     positions[index] = position;
-    has_transform[index] = 0;
+    mark_transform_dirty(index);
     changes_from_previous_frame[index] |= std::to_underlying(ComponentFlag::position);
 }
 
@@ -99,7 +114,7 @@ auto set_scale(const TransformId id, const math::v3 &scale) -> void
 {
     const u32 index{id::index(id)};
     scales[index] = scale;
-    has_transform[index] = 0;
+    mark_transform_dirty(index);
     changes_from_previous_frame[index] |= std::to_underlying(ComponentFlag::scale);
 }
 
@@ -119,7 +134,6 @@ auto create(const InitInfo info, const game_entity::Entity entity) -> Component
         calculate_local_frame(rotation, local_frames[entity_index]);
         positions[entity_index] = position;
         scales[entity_index] = scale;
-        has_transform[entity_index] = 0;
         changes_from_previous_frame[entity_index] = static_cast<u8>(std::to_underlying(ComponentFlag::all));
     }
     else
@@ -133,8 +147,10 @@ auto create(const InitInfo info, const game_entity::Entity entity) -> Component
         positions.emplace_back(position);
         scales.emplace_back(scale);
         has_transform.emplace_back(static_cast<u8>(0));
+        matrix_update_queued.emplace_back(static_cast<u8>(0));
         changes_from_previous_frame.emplace_back(static_cast<u8>(std::to_underlying(ComponentFlag::all)));
     }
+    mark_transform_dirty(entity_index);
 
     // NOTE: each entity has a transform component. Therefor, id's for transform components
     //       are exactly the same as entity ids.
@@ -151,6 +167,9 @@ auto get_transform_matrices(const game_entity::EntityId id, math::m4x4 &world, m
     assert(game_entity::Entity{id}.is_valid());
 
     const id::id_type entity_index{id::index(id)};
+    assert(
+        (frame::phase() != frame::Phase::render || has_transform[entity_index]) &&
+        "Transform matrices must be updated before the render phase.");
     if (!has_transform[entity_index])
     {
         calculate_transform_matrices(entity_index);
@@ -158,6 +177,27 @@ auto get_transform_matrices(const game_entity::EntityId id, math::m4x4 &world, m
 
     world = to_world[entity_index];
     inverse_world = inv_world[entity_index];
+}
+
+auto update_matrices() -> void
+{
+    const u32 count{static_cast<u32>(dirty_transform_indices.size())};
+    jobs::parallel_for(
+        count,
+        128,
+        [](const u32 begin, const u32 end)
+        {
+            for (u32 i{begin}; i < end; ++i)
+            {
+                const id::id_type index{dirty_transform_indices[i]};
+                if (!has_transform[index])
+                {
+                    calculate_transform_matrices(index);
+                }
+                matrix_update_queued[index] = 0;
+            }
+        });
+    dirty_transform_indices.clear();
 }
 
 auto get_updated_components_flags(const game_entity::EntityId *const ids, const u32 count, u8 *const flags) -> void
