@@ -4,14 +4,8 @@
 
 #include "../Core/Log.h"
 #include "Entity.h"
-#include "Transform.h"
 
 #include <utility>
-
-#define USE_TRANSFORM_CACHE_MAP 0
-
-import primal.jobs;
-import primal.frame;
 
 namespace primal::script
 {
@@ -27,13 +21,6 @@ utl::deque<ScriptId> free_ids;
 utl::vector<u8> has_begun_play;
 // Scripts created since the last begin_play_new_scripts().
 utl::vector<ScriptId> new_scripts;
-
-// One cache per job system thread (jobs::worker_index()), so that scripts can later run in parallel without
-// locking. They run one after another for now.
-utl::vector<utl::vector<transform::ComponentCache>> transform_caches;
-#if USE_TRANSFORM_CACHE_MAP
-std::unordered_map<id::id_type, u32> cache_map;
-#endif
 
 using script_registry = std::unordered_map<size_t, detail::script_creator>;
 
@@ -90,70 +77,6 @@ auto exists(ScriptId id) -> bool
 }
 #endif
 
-// The cache of the calling thread. Only threads of the job system have one.
-auto this_thread_cache() -> utl::vector<transform::ComponentCache> &
-{
-    assert(
-        frame::phase() != frame::Phase::transform_update && frame::phase() != frame::Phase::render &&
-        "Scripts may only change transforms before the transform update.");
-    const u32 worker{jobs::worker_index()};
-    assert(worker != u32_invalid_id && "Scripts may only change transforms on a thread of the job system.");
-    if (worker >= transform_caches.size())
-    {
-        // NOTE: only the frame thread gets here (scripts run on it): script::update() sizes the caches for every
-        //       thread before scripts could run on others.
-        transform_caches.resize(worker + 1);
-    }
-    return transform_caches[worker];
-}
-
-#if USE_TRANSFORM_CACHE_MAP
-transform::ComponentCache *get_cache_ptr(const game_entity::Entity *const entity)
-{
-    assert(game_entity::is_alive((*entity).get_id()));
-    const transform::TransformId id{(*entity).transform().get_id()};
-    utl::vector<transform::ComponentCache> &transform_cache{this_thread_cache()};
-
-    u32 index{u32_invalid_id};
-    auto pair = cache_map.try_emplace(id, id::invalid_id);
-
-    // cache_map didn't have an entry for this id, new entry inserted
-    if (pair.second)
-    {
-        index = static_cast<u32>(transform_cache.size());
-        transform_cache.emplace_back();
-        transform_cache.back().id = id;
-        cache_map[id] = index;
-    }
-    else
-    {
-        index = cache_map[id];
-    }
-
-    assert(index < transform_cache.size());
-    return &transform_cache[index];
-}
-#else
-auto get_cache_ptr(const game_entity::Entity *const entity) -> transform::ComponentCache *
-{
-    assert(game_entity::is_alive((*entity).get_id()));
-    const transform::TransformId id{(*entity).transform().get_id()};
-    utl::vector<transform::ComponentCache> &transform_cache{this_thread_cache()};
-
-    for (auto &cache : transform_cache)
-    {
-        if (cache.id == id)
-        {
-            return &cache;
-        }
-    }
-
-    transform_cache.emplace_back();
-    transform_cache.back().id = id;
-
-    return &transform_cache.back();
-}
-#endif
 }
 
 namespace detail
@@ -268,58 +191,47 @@ auto begin_play_new_scripts() -> void
 
 auto update_scripts(f32 dt) -> void
 {
-    if (transform_caches.size() < jobs::worker_count())
-    {
-        transform_caches.resize(jobs::worker_count());
-    }
-
     for (const auto &ptr : entity_scripts)
     {
         ptr->update(dt);
     }
 }
 
-auto apply_transform_changes() -> void
-{
-    for (utl::vector<transform::ComponentCache> &transform_cache : transform_caches)
-    {
-        if (!transform_cache.empty())
-        {
-            transform::update(transform_cache.data(), static_cast<u32>(transform_cache.size()));
-            transform_cache.clear();
-        }
-    }
-#if USE_TRANSFORM_CACHE_MAP
-    cache_map.clear();
-#endif
-}
-
 auto update(f32 dt) -> void
 {
     begin_play_new_scripts();
     update_scripts(dt);
-    apply_transform_changes();
 }
 
 auto EntityScript::set_rotation(const game_entity::Entity *const entity, const math::v4 rotation_quaternion) -> void
 {
-    transform::ComponentCache &cache{*get_cache_ptr(entity)};
-    cache.flags |= std::to_underlying(transform::ComponentFlag::rotation);
-    cache.rotation = rotation_quaternion;
+    entity->set_rotation(rotation_quaternion);
 }
 
 auto EntityScript::set_position(const game_entity::Entity *const entity, const math::v3 position) -> void
 {
-    transform::ComponentCache &cache{*get_cache_ptr(entity)};
-    cache.flags |= std::to_underlying(transform::ComponentFlag::position);
-    cache.position = position;
+    entity->set_position(position);
 }
 
 auto EntityScript::set_scale(const game_entity::Entity *const entity, const math::v3 scale) -> void
 {
-    transform::ComponentCache &cache{*get_cache_ptr(entity)};
-    cache.flags |= std::to_underlying(transform::ComponentFlag::scale);
-    cache.scale = scale;
+    entity->set_scale(scale);
+}
+
+auto EntityScript::set_local_rotation(const game_entity::Entity *const entity, const math::v4 rotation_quaternion)
+    -> void
+{
+    entity->set_local_rotation(rotation_quaternion);
+}
+
+auto EntityScript::set_local_position(const game_entity::Entity *const entity, const math::v3 position) -> void
+{
+    entity->set_local_position(position);
+}
+
+auto EntityScript::set_local_scale(const game_entity::Entity *const entity, const math::v3 scale) -> void
+{
+    entity->set_local_scale(scale);
 }
 
 auto EntityScript::script_name() const -> std::string_view

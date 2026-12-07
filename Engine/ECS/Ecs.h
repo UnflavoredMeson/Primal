@@ -379,6 +379,50 @@ class World
         return components + record.row;
     }
 
+    // Return a mutable pointer without changing the chunk version; use when separate jobs write different rows.
+    template <ComponentData T>
+    [[nodiscard]] auto write_unmarked(const entity_id entity) -> std::remove_const_t<T> *
+    {
+        static_assert(!std::is_const_v<T>);
+        if (!is_alive(entity))
+        {
+            return nullptr;
+        }
+
+        using type = std::remove_const_t<T>;
+        const Record &record{_records[id::index(entity)]};
+        detail::Archetype &archetype{*_archetypes[record.archetype]};
+        const u8 slot{archetype.slot_of[component_id<T>()]};
+        if (slot == no_slot)
+        {
+            return nullptr;
+        }
+
+        const detail::Chunk &chunk{archetype.chunks[record.chunk]};
+        auto *components{reinterpret_cast<type *>(chunk.memory + archetype.offsets[slot])};
+        return components + record.row;
+    }
+
+    // Mark T's chunk array as written in the current world version; missing components are ignored.
+    template <ComponentData T>
+    auto mark_written(const entity_id entity) -> void
+    {
+        if (!is_alive(entity))
+        {
+            return;
+        }
+
+        const Record &record{_records[id::index(entity)]};
+        detail::Archetype &archetype{*_archetypes[record.archetype]};
+        const u8 slot{archetype.slot_of[component_id<T>()]};
+        if (slot == no_slot)
+        {
+            return;
+        }
+
+        archetype.chunks[record.chunk].versions[slot] = _version;
+    }
+
     template <ComponentData T>
     [[nodiscard]] auto component_version(const entity_id entity) const -> u32
     {
@@ -501,6 +545,10 @@ class World
     [[nodiscard]] auto version() const -> u32
     {
         return _version;
+    }
+    auto advance_version() -> void
+    {
+        ++_version;
     }
     [[nodiscard]] auto frame_version() const -> u32
     {

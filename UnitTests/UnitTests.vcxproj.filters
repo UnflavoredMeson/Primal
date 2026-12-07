@@ -6,6 +6,9 @@
     <ClCompile Include="EcsTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="HierarchyTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClInclude Include="EcsTestTypes.h">
       <Filter>Header Files</Filter>
     </ClInclude>

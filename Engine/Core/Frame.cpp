@@ -59,7 +59,6 @@ auto run_update_phases(f32 dt) -> void
     script::update_scripts(dt);
 
     enter(Phase::transform_update);
-    script::apply_transform_changes();
     transform::update_matrices();
 
     enter(Phase::render);

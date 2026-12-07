@@ -10,6 +10,7 @@
 #include <format>
 #include <memory>
 #include <source_location>
+#include <span>
 #include <string_view>
 #include <type_traits>
 #include <utility>
@@ -48,6 +49,9 @@ class Entity
 
     [[nodiscard]] PRIMAL_API auto geometry() const -> geometry::Component;
 
+    [[nodiscard]] PRIMAL_API auto parent() const -> Entity;
+    [[nodiscard]] PRIMAL_API auto children() const -> std::span<const EntityId>;
+
     [[nodiscard]] auto rotation() const -> math::v4
     {
         return transform().rotation();
@@ -61,6 +65,21 @@ class Entity
     [[nodiscard]] auto scale() const -> math::v3
     {
         return transform().scale();
+    }
+
+    [[nodiscard]] auto local_rotation() const -> math::v4
+    {
+        return transform().local_rotation();
+    }
+
+    [[nodiscard]] auto local_position() const -> math::v3
+    {
+        return transform().local_position();
+    }
+
+    [[nodiscard]] auto local_scale() const -> math::v3
+    {
+        return transform().local_scale();
     }
 
     [[nodiscard]] auto right() const -> math::v3
@@ -82,6 +101,13 @@ class Entity
     {
         return transform().local_frame();
     }
+
+    PRIMAL_API auto set_position(math::v3 position) const -> void;
+    PRIMAL_API auto set_rotation(math::v4 rotation_quaternion) const -> void;
+    PRIMAL_API auto set_scale(math::v3 scale) const -> void;
+    PRIMAL_API auto set_local_position(math::v3 position) const -> void;
+    PRIMAL_API auto set_local_rotation(math::v4 rotation_quaternion) const -> void;
+    PRIMAL_API auto set_local_scale(math::v3 scale) const -> void;
 
   private:
     EntityId _id;
@@ -168,26 +194,25 @@ class EntityScript : public game_entity::Entity
     {
     }
 
-    auto set_rotation(math::v4 rotation_quaternion) const -> void
-    {
-        set_rotation(this, rotation_quaternion);
-    }
-
-    auto set_position(math::v3 position) const -> void
-    {
-        set_position(this, position);
-    }
-
-    auto set_scale(math::v3 scale) const -> void
-    {
-        set_scale(this, scale);
-    }
+    using game_entity::Entity::set_local_position;
+    using game_entity::Entity::set_local_rotation;
+    using game_entity::Entity::set_local_scale;
+    using game_entity::Entity::set_position;
+    using game_entity::Entity::set_rotation;
+    using game_entity::Entity::set_scale;
 
     PRIMAL_API static auto set_rotation(const game_entity::Entity *const entity, math::v4 rotation_quaternion) -> void;
 
     PRIMAL_API static auto set_position(const game_entity::Entity *const entity, math::v3 position) -> void;
 
     PRIMAL_API static auto set_scale(const game_entity::Entity *const entity, math::v3 scale) -> void;
+
+    PRIMAL_API static auto set_local_rotation(const game_entity::Entity *const entity, math::v4 rotation_quaternion)
+        -> void;
+
+    PRIMAL_API static auto set_local_position(const game_entity::Entity *const entity, math::v3 position) -> void;
+
+    PRIMAL_API static auto set_local_scale(const game_entity::Entity *const entity, math::v3 scale) -> void;
 
   private:
     template <class script_class>
