@@ -9,6 +9,7 @@
 #include "Components/Transform.h"
 #include "Content/ContentToEngine.h"
 #include "Core/Log.h"
+#include "EngineAPI/Reflection.h"
 #include "Graphics/Renderer.h"
 #include "Platform/Platform.h"
 #include "Platform/PlatformTypes.h"
@@ -34,10 +35,6 @@ using namespace primal;
 namespace
 {
 HMODULE game_code_dll{nullptr};
-using get_script_creator_function = primal::script::detail::script_creator (*)(size_t);
-get_script_creator_function get_script_creator{nullptr};
-using get_script_names_function = LPSAFEARRAY (*)();
-get_script_names_function get_script_names{nullptr};
 
 struct ViewportSurface : public graphics::RenderSurface
 {
@@ -135,7 +132,6 @@ auto create_one_game_entity(
     const math::v3 position,
     const math::v3 rotation,
     geometry::InitInfo *const geometry_info,
-    const char *const script_name,
     const math::v3 scale = {.x = 1.f, .y = 1.f, .z = 1.f}) -> game_entity::Entity
 {
     transform::InitInfo transform_info{};
@@ -144,16 +140,8 @@ auto create_one_game_entity(
     std::memcpy(&transform_info.position[0], &position.x, sizeof(transform_info.position));
     std::memcpy(&transform_info.scale[0], &scale.x, sizeof(transform_info.scale));
 
-    script::InitInfo script_info{};
-    if (script_name)
-    {
-        script_info.script_creator = script::detail::get_script_creator(script::detail::string_hash()(script_name));
-        assert(script_info.script_creator);
-    }
-
     game_entity::EntityInfo entity_info{};
     entity_info.transform = &transform_info;
-    entity_info.script = &script_info;
     entity_info.geometry = geometry_info;
     const game_entity::Entity ntt{game_entity::create(entity_info)};
     assert(ntt.is_valid());
@@ -163,7 +151,7 @@ auto create_one_game_entity(
 auto create_camera() -> graphics::Camera
 {
     game_entity::Entity const ntt{
-        create_one_game_entity({.x = 0, .y = 1, .z = 10}, {.x = 0, .y = -math::pi, .z = 0}, nullptr, nullptr)};
+        create_one_game_entity({.x = 0, .y = 1, .z = 10}, {.x = 0, .y = -math::pi, .z = 0}, nullptr)};
     return graphics::create_camera(graphics::PerspectiveCameraInitInfo{ntt.get_id()});
 }
 
@@ -287,14 +275,10 @@ EDITOR_INTERFACE auto LoadGameCodeDll(const char *const dll_path) -> u32
     {
         return FALSE;
     }
+    reflect::begin_library_load();
     game_code_dll = ::LoadLibraryA(dll_path);
-    assert(game_code_dll);
-
-    get_script_creator =
-        reinterpret_cast<get_script_creator_function>(::GetProcAddress(game_code_dll, "get_script_creator"));
-    get_script_names = reinterpret_cast<get_script_names_function>(::GetProcAddress(game_code_dll, "get_script_names"));
-
-    return (game_code_dll && get_script_creator && get_script_names) ? TRUE : FALSE;
+    reflect::end_library_load();
+    return game_code_dll ? TRUE : FALSE;
 }
 
 EDITOR_INTERFACE auto UnloadGameCodeDll() -> u32
@@ -304,20 +288,13 @@ EDITOR_INTERFACE auto UnloadGameCodeDll() -> u32
         return FALSE;
     }
     assert(game_code_dll);
+    script::end_game_scripts();
+    reflect::release_library_types();
+    log::flush();
     [[maybe_unused]] int const result{::FreeLibrary(game_code_dll)};
     assert(result);
     game_code_dll = nullptr;
     return TRUE;
-}
-
-EDITOR_INTERFACE auto GetScriptCreator(const char *const name) -> script::detail::script_creator
-{
-    return (game_code_dll && get_script_creator) ? get_script_creator(script::detail::string_hash()(name)) : nullptr;
-}
-
-EDITOR_INTERFACE auto GetScriptNames() -> LPSAFEARRAY
-{
-    return (game_code_dll && get_script_names) ? get_script_names() : nullptr;
 }
 
 EDITOR_INTERFACE auto CreateRenderSurface(const HWND host, const s32 width, const s32 height) -> u32

@@ -1,7 +1,6 @@
 // Copyright (c) 2026 Charles Smith
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "../Engine/Components/Entity.h"
-#include "../Engine/Components/Script.h"
 #include "../Engine/Components/Transform.h"
 #include "EcsTestTypes.h"
 
@@ -10,7 +9,6 @@
 #include <algorithm>
 #include <cassert>
 #include <chrono>
-#include <memory>
 #include <stdexcept>
 #include <vector>
 
@@ -21,64 +19,6 @@ TEST_SUITE_BEGIN("frame");
 
 namespace
 {
-
-struct LifecycleState
-{
-    primal::game_entity::EntityId entity_id{};
-    unsigned begin_play_calls{0};
-    unsigned update_calls{0};
-    unsigned end_play_calls{0};
-    bool created_callback_called{false};
-    bool transform_update_visible{false};
-    bool entity_alive_in_end_play{false};
-    bool end_play_in_sync{false};
-};
-
-LifecycleState *active_lifecycle_state{};
-
-class LifecycleScript final : public primal::script::EntityScript
-{
-  public:
-    explicit LifecycleScript(const primal::game_entity::Entity entity)
-        : primal::script::EntityScript{entity}
-        , _state{active_lifecycle_state}
-    {
-        assert(_state);
-    }
-
-    auto begin_play() -> void override
-    {
-        ++_state->begin_play_calls;
-    }
-
-    auto update([[maybe_unused]] const f32 dt) -> void override
-    {
-        ++_state->update_calls;
-        set_position({.x = 17.f, .y = 23.f, .z = 31.f});
-    }
-
-    auto end_play() -> void override
-    {
-        ++_state->end_play_calls;
-        _state->entity_alive_in_end_play = primal::game_entity::is_alive(get_id());
-        _state->end_play_in_sync = primal::frame::phase() == primal::frame::Phase::sync;
-    }
-
-  private:
-    LifecycleState *_state;
-};
-
-auto create_lifecycle_script(primal::game_entity::Entity entity) -> std::unique_ptr<primal::script::EntityScript>
-{
-    return std::make_unique<LifecycleScript>(entity);
-}
-
-auto on_entity_created(primal::game_entity::Entity entity, void *user_data) -> void
-{
-    auto &state{*static_cast<LifecycleState *>(user_data)};
-    state.entity_id = entity.get_id();
-    state.created_callback_called = true;
-}
 
 struct ConcurrentCreationState
 {
@@ -92,29 +32,6 @@ auto on_concurrent_entity_created(primal::game_entity::Entity entity, void *user
     state.entity_ids.push_back(entity.get_id());
     state.callbacks_in_sync = state.callbacks_in_sync && primal::frame::phase() == primal::frame::Phase::sync;
 }
-
-class ScopedLifecycleState
-{
-  public:
-    explicit ScopedLifecycleState(LifecycleState &state)
-        : _previous{active_lifecycle_state}
-    {
-        active_lifecycle_state = &state;
-    }
-
-    ~ScopedLifecycleState()
-    {
-        active_lifecycle_state = _previous;
-    }
-
-    ScopedLifecycleState(const ScopedLifecycleState &) = delete;
-    auto operator=(const ScopedLifecycleState &) -> ScopedLifecycleState & = delete;
-    ScopedLifecycleState(ScopedLifecycleState &&) = delete;
-    auto operator=(ScopedLifecycleState &&) -> ScopedLifecycleState & = delete;
-
-  private:
-    LifecycleState *_previous;
-};
 
 class ScopedJobPool
 {
@@ -138,90 +55,6 @@ class ScopedJobPool
     auto operator=(ScopedJobPool &&) -> ScopedJobPool & = delete;
 };
 
-auto create_test_entity_info(primal::transform::InitInfo &transform_info, primal::script::InitInfo &script_info)
-    -> primal::game_entity::EntityInfo
-{
-    transform_info.rotation[3] = 1.f;
-    script_info.script_creator = &create_lifecycle_script;
-    return {.transform = &transform_info, .script = &script_info};
-}
-
-}
-
-TEST_CASE("queued entity creation and removal follow frame lifecycle phases")
-{
-    LifecycleState state{};
-    ScopedLifecycleState scoped_state{state};
-    primal::transform::InitInfo transform_info{};
-    primal::script::InitInfo script_info{};
-    const primal::game_entity::EntityInfo info{create_test_entity_info(transform_info, script_info)};
-
-    primal::frame::run(
-        0.f,
-        [&state, info]
-        {
-            CHECK(primal::frame::phase() == primal::frame::Phase::render);
-            primal::game_entity::queue_create(info, &on_entity_created, &state);
-        });
-    CHECK_FALSE(state.created_callback_called);
-    CHECK(state.begin_play_calls == 0);
-
-    primal::frame::run(
-        0.f,
-        [&state]
-        {
-            CHECK(primal::frame::phase() == primal::frame::Phase::render);
-            CHECK(state.created_callback_called);
-            CHECK(primal::game_entity::is_alive(state.entity_id));
-            CHECK(state.begin_play_calls == 1);
-            CHECK(state.update_calls == 1);
-            primal::math::m4x4 world{};
-            primal::math::m4x4 inverse_world{};
-            primal::transform::get_transform_matrices(state.entity_id, world, inverse_world);
-            state.transform_update_visible = world._41 == 17.f && world._42 == 23.f && world._43 == 31.f;
-            primal::game_entity::queue_remove(state.entity_id);
-        });
-    CHECK(state.transform_update_visible);
-    CHECK(primal::game_entity::is_alive(state.entity_id));
-    CHECK(state.end_play_calls == 0);
-
-    primal::frame::run(
-        0.f,
-        [&state]
-        {
-            CHECK(primal::frame::phase() == primal::frame::Phase::render);
-            CHECK_FALSE(primal::game_entity::is_alive(state.entity_id));
-            CHECK(state.begin_play_calls == 1);
-            CHECK(state.update_calls == 1);
-            CHECK(state.end_play_calls == 1);
-        });
-    CHECK(state.entity_alive_in_end_play);
-    CHECK(state.end_play_in_sync);
-    CHECK(state.begin_play_calls == 1);
-    CHECK(state.end_play_calls == 1);
-}
-
-TEST_CASE("a script removed before its first frame does not receive end_play")
-{
-    LifecycleState state{};
-    ScopedLifecycleState scoped_state{state};
-    primal::transform::InitInfo transform_info{};
-    primal::script::InitInfo script_info{};
-    const primal::game_entity::EntityInfo info{create_test_entity_info(transform_info, script_info)};
-    const primal::game_entity::Entity entity{primal::game_entity::create(info)};
-    state.entity_id = entity.get_id();
-
-    primal::game_entity::queue_remove(entity.get_id());
-    primal::frame::run(
-        0.f,
-        [&state]
-        {
-            CHECK_FALSE(primal::game_entity::is_alive(state.entity_id));
-            CHECK(state.begin_play_calls == 0);
-            CHECK(state.end_play_calls == 0);
-        });
-    CHECK(state.begin_play_calls == 0);
-    CHECK(state.end_play_calls == 0);
 }
 
 TEST_CASE("entity commands from jobs are deferred to the next sync point")

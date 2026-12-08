@@ -6,6 +6,7 @@ module;
 #include "../Components/Entity.h"
 #include "../Components/Script.h"
 #include "../Components/Transform.h"
+#include "../ECS/Ecs.h"
 
 #include <atomic>
 #include <cassert>
@@ -57,6 +58,7 @@ auto run_update_phases(f32 dt) -> void
 
     enter(Phase::game_update);
     script::update_scripts(dt);
+    game_entity::world().run_systems(std::to_underlying(game_entity::SystemGroup::game_update));
 
     enter(Phase::transform_update);
     transform::update_matrices();

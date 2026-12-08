@@ -57,6 +57,18 @@ TEST_CASE("quaternion from Euler angles preserves the DirectXMath convention")
     CHECK(is_near(quaternion.w, 0.5f));
 }
 
+TEST_CASE("quaternion multiplication preserves identity")
+{
+    const math::v4 quaternion{math::quat_from_euler({.x = 0.3f, .y = -0.7f, .z = 1.2f})};
+    const math::v4 identity{.x = 0.f, .y = 0.f, .z = 0.f, .w = 1.f};
+    const math::v4 result{math::quat_multiply(quaternion, identity)};
+
+    CHECK(is_near(result.x, quaternion.x));
+    CHECK(is_near(result.y, quaternion.y));
+    CHECK(is_near(result.z, quaternion.z));
+    CHECK(is_near(result.w, quaternion.w));
+}
+
 TEST_CASE("storage API rotates vectors by a quaternion")
 {
     const math::v3 rotated{math::rotate(

@@ -13,6 +13,7 @@
 #include "Input/Input.h"
 #include "Platform/Platform.h"
 #include "Platform/PlatformTypes.h"
+#include "Scripts.h"
 #include "Utilities/Math.h"
 #include "Utilities/Utilities.h"
 
@@ -169,27 +170,16 @@ auto window_event_handler(const platform::WindowEvent &event) -> void
     }
 }
 
-auto create_one_game_entity(
-    const math::v3 position,
-    const math::v3 rotation,
-    geometry::InitInfo *const geometry_info,
-    const char *const script_name) -> game_entity::Entity
+auto create_one_game_entity(const math::v3 position, const math::v3 rotation, geometry::InitInfo *const geometry_info)
+    -> game_entity::Entity
 {
     transform::InitInfo transform_info{};
     const math::v4 rot_quat{math::quat_from_euler(rotation)};
     std::memcpy(&transform_info.rotation[0], &rot_quat.x, sizeof(transform_info.rotation));
     std::memcpy(&transform_info.position[0], &position.x, sizeof(transform_info.position));
 
-    script::InitInfo script_info{};
-    if (script_name)
-    {
-        script_info.script_creator = script::detail::get_script_creator(script::detail::string_hash()(script_name));
-        assert(script_info.script_creator);
-    }
-
     game_entity::EntityInfo entity_info{};
     entity_info.transform = &transform_info;
-    entity_info.script = &script_info;
     entity_info.geometry = geometry_info;
     game_entity::Entity ntt{game_entity::create(entity_info)};
     assert(ntt.is_valid());
@@ -230,9 +220,8 @@ auto create_camera_surface(CameraSurface &surface, const platform::WindowInitInf
 {
     surface.surface.window = platform::create_window(&info);
     surface.surface.surface = graphics::create_surface(surface.surface.window);
-    surface.entity = create_one_game_entity({13.76f, 3.f, -1.1f}, {-0.137f, -1.70f, 0.f}, nullptr, "camera_script");
-    // surface.entity = create_one_game_entity({ -5.49f, 1.73f, 9.26f }, { 0.19f, 5.61f, 0.f }, nullptr,
-    // "camera_script");
+    surface.entity = create_one_game_entity({13.76f, 3.f, -1.1f}, {-0.137f, -1.70f, 0.f}, nullptr);
+    engine_test::register_camera(surface.entity.get_id());
     surface.camera = graphics::create_camera(graphics::PerspectiveCameraInitInfo{surface.entity.get_id()});
     surface.camera.aspect_ratio(static_cast<f32>(surface.surface.window.width()) / surface.surface.window.height());
 }
@@ -256,6 +245,7 @@ auto destroy_camera_surface(CameraSurface &surface) -> void
     }
     if (temp.entity.is_valid())
     {
+        engine_test::unregister_camera(temp.entity.get_id());
         game_entity::remove(temp.entity.get_id());
     }
 }
@@ -366,6 +356,7 @@ auto test_shutdown() -> void
         return;
     }
     is_graphics_initialized = false;
+    script::end_game_scripts();
 
     input::unbind(std::hash<std::string>()("move"));
     destroy_render_items();

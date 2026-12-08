@@ -23,34 +23,32 @@ partial class NewScriptDialog : Window
 
 namespace {1} {{
 
-REGISTER_SCRIPT({0});
-void {0}::begin_play()
+auto {0}::begin_play() -> void
 {{
-
 }}
 
-void {0}::update(float dt)
+auto {0}::update(f32 dt) -> void
 {{
-
 }}
 
 }} // namespace {1}";
 
     private static readonly string _hCode = @"#pragma once
+#include ""EngineAPI/GameScript.h""
+#include ""{0}.generated.h""
+
 namespace {1} {{
 
-class {0} : public primal::script::entity_script
+PRIMAL_GAME_SCRIPT(.name = ""{1}::{0}"")
+class {0} : public primal::script::GameScript
 {{
-public:
-    constexpr explicit {0}(primal::game_entity::entity entity)
-        : primal::script::entity_script{{entity}} {{}}
-
-    void begin_play() override;
-    void update(float dt) override;
-private:
+    PRIMAL_GENERATED_BODY()
+  public:
+    auto begin_play() -> void override;
+    auto update(f32 dt) -> void override;
 }};
 
-}} // namespace {1}";
+}}";
 
     private static readonly string _namespace = GetNamespaceFromProjectName();
 

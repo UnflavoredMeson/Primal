@@ -99,6 +99,13 @@ auto register_component(std::atomic<u32> &id, const ComponentInfo info) -> u32
     return registry.infos[id];
 }
 
+[[nodiscard]] auto component_count() -> u32
+{
+    auto &registry{component_registry()};
+    const std::scoped_lock lock{registry.mutex};
+    return static_cast<u32>(registry.infos.size());
+}
+
 }
 
 namespace primal::ecs
@@ -560,6 +567,38 @@ auto World::add_component(const entity_id entity, const u32 component, const voi
     const u32 size{destination.sizes[slot]};
     std::memcpy(chunk.memory + destination.offsets[slot] + location.row * size, data, size);
     chunk.versions[slot] = _version;
+}
+
+auto World::add(const entity_id entity, const u32 component, const void *const data) -> void
+{
+    if (!is_alive(entity) || component >= max_component_types || component >= detail::component_count() ||
+        data == nullptr)
+    {
+        return;
+    }
+    const ComponentInfo info{detail::component_info(component)};
+    if (info.size == 0 || info.alignment == 0 || info.alignment > max_component_alignment)
+    {
+        return;
+    }
+    add_component(entity, component, data);
+}
+
+auto World::get(const entity_id entity, const u32 component) const -> const void *
+{
+    if (!is_alive(entity) || component >= max_component_types || component >= detail::component_count())
+    {
+        return nullptr;
+    }
+    const Record &location{_records[id::index(entity)]};
+    const detail::Archetype &archetype{*_archetypes[location.archetype]};
+    const u8 slot{archetype.slot_of[component]};
+    if (slot == no_slot)
+    {
+        return nullptr;
+    }
+    const detail::Chunk &chunk{archetype.chunks[location.chunk]};
+    return chunk.memory + archetype.offsets[slot] + location.row * archetype.sizes[slot];
 }
 
 auto World::remove_component(const entity_id entity, const u32 component) -> void

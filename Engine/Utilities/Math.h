@@ -139,6 +139,8 @@ constexpr auto to_degrees(const math::v3 radians) -> math::v3
 // From Euler angles in radians: x is pitch, y is yaw, z is roll; roll is applied first, then pitch, then yaw.
 [[nodiscard]] PRIMAL_API auto quat_from_euler(v3 angles) -> v4;
 
+[[nodiscard]] PRIMAL_API auto quat_multiply(v4 first, v4 second) -> v4;
+
 // Rotates a vector by a unit quaternion.
 [[nodiscard]] PRIMAL_API auto rotate(v3 vector, v4 quaternion) -> v3;
 }

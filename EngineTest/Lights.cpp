@@ -16,11 +16,8 @@ constexpr bool random_lights{true};
 
 using namespace primal;
 
-auto create_one_game_entity(
-    const math::v3 position,
-    const math::v3 rotation,
-    geometry::InitInfo *const geometry_info,
-    const char *const script_name) -> game_entity::Entity;
+auto create_one_game_entity(const math::v3 position, const math::v3 rotation, geometry::InitInfo *const geometry_info)
+    -> game_entity::Entity;
 auto remove_game_entity(const game_entity::EntityId id) -> void;
 
 namespace
@@ -48,8 +45,7 @@ auto create_light(
     const graphics::Light::Type type,
     const u64 light_set_key) -> void
 {
-    const char *script_name{nullptr}; // { type == graphics::Light::Type::spot ? "rotator_script" : nullptr };
-    const game_entity::EntityId entity_id{create_one_game_entity(position, rotation, nullptr, script_name).get_id()};
+    const game_entity::EntityId entity_id{create_one_game_entity(position, rotation, nullptr).get_id()};
 
     graphics::LightInitInfo info{};
     info.entity_id = entity_id;
@@ -104,7 +100,7 @@ auto generate_lights() -> void
 
     // LEFT_SET
     graphics::LightInitInfo info{};
-    info.entity_id = create_one_game_entity({}, {.x = 0, .y = 0, .z = 0}, nullptr, nullptr).get_id();
+    info.entity_id = create_one_game_entity({}, {.x = 0, .y = 0, .z = 0}, nullptr).get_id();
     info.type = graphics::Light::Type::directional;
     info.light_set_key = left_set;
     info.intensity = 1.f;
@@ -112,25 +108,25 @@ auto generate_lights() -> void
 
     lights.emplace_back(graphics::create_light(info));
 
-    info.entity_id = create_one_game_entity({}, {.x = math::pi * 0.5f, .y = 0, .z = 0}, nullptr, nullptr).get_id();
+    info.entity_id = create_one_game_entity({}, {.x = math::pi * 0.5f, .y = 0, .z = 0}, nullptr).get_id();
     info.color = rgb_to_color(17, 27, 48);
     lights.emplace_back(graphics::create_light(info));
 
-    info.entity_id = create_one_game_entity({}, {.x = -math::pi * 0.5f, .y = 0, .z = 0}, nullptr, nullptr).get_id();
+    info.entity_id = create_one_game_entity({}, {.x = -math::pi * 0.5f, .y = 0, .z = 0}, nullptr).get_id();
     info.color = rgb_to_color(63, 47, 30);
     lights.emplace_back(graphics::create_light(info));
 
     // RIGHT_SET
-    info.entity_id = create_one_game_entity({}, {.x = 0, .y = 0, .z = 0}, nullptr, nullptr).get_id();
+    info.entity_id = create_one_game_entity({}, {.x = 0, .y = 0, .z = 0}, nullptr).get_id();
     info.light_set_key = right_set;
     info.color = rgb_to_color(150, 100, 200);
     lights.emplace_back(graphics::create_light(info));
 
-    info.entity_id = create_one_game_entity({}, {.x = math::pi * 0.5f, .y = 0, .z = 0}, nullptr, nullptr).get_id();
+    info.entity_id = create_one_game_entity({}, {.x = math::pi * 0.5f, .y = 0, .z = 0}, nullptr).get_id();
     info.color = rgb_to_color(17, 27, 48);
     lights.emplace_back(graphics::create_light(info));
 
-    info.entity_id = create_one_game_entity({}, {.x = -math::pi * 0.5f, .y = 0, .z = 0}, nullptr, nullptr).get_id();
+    info.entity_id = create_one_game_entity({}, {.x = -math::pi * 0.5f, .y = 0, .z = 0}, nullptr).get_id();
     info.color = rgb_to_color(163, 47, 30);
     lights.emplace_back(graphics::create_light(info));
 

@@ -24,6 +24,63 @@ TEST_SUITE_BEGIN("reflection");
 namespace reflection_test
 {
 
+auto test_field_address(void *object) -> void *
+{
+    return object;
+}
+
+auto test_list_size(const void *) -> u32
+{
+    return 0;
+}
+
+auto test_list_resize(void *, u32) -> void
+{
+}
+
+auto test_list_data(void *) -> void *
+{
+    return nullptr;
+}
+
+inline const reflect::ListOps test_list_ops{&test_list_size, &test_list_resize, &test_list_data};
+inline constexpr std::array library_enum_entries{reflect::EnumEntry{"first", 0}, reflect::EnumEntry{"second", 1}};
+inline const reflect::EnumInfo library_enum_info{
+    .name = "ReflectionLibraryEnum",
+    .name_hash = reflect::name_hash("ReflectionLibraryEnum"),
+    .size = sizeof(u32),
+    .is_signed = false,
+    .entries = library_enum_entries};
+
+auto library_type(
+    const char *const name,
+    const u32 size,
+    const char *const field_name,
+    const reflect::TypeKind kind = reflect::TypeKind::component) -> reflect::TypeInfo
+{
+    static reflect::FieldInfo field{};
+    field = reflect::FieldInfo{
+        .name = field_name,
+        .name_hash = reflect::name_hash(field_name),
+        .type = reflect::FieldType::enumeration,
+        .offset = 0,
+        .address = &test_field_address,
+        .meta = {.tooltip = "library tooltip"},
+        .enum_info = &library_enum_info,
+        .list = &test_list_ops};
+    static u32 default_value{42};
+    return reflect::TypeInfo{
+        .name = name,
+        .name_hash = reflect::name_hash(name),
+        .kind = kind,
+        .size = size,
+        .alignment = alignof(u32),
+        .fields = {&field, 1},
+        .default_value =
+            kind == reflect::TypeKind::component && size == sizeof(default_value) ? &default_value : nullptr,
+        .identity = 0x7f'0000'0000'0001ull};
+}
+
 enum class Direction : u8
 {
     left,
@@ -349,6 +406,117 @@ TEST_CASE("Parent is a reflected component with an entity field")
     REQUIRE(entity != nullptr);
     CHECK(entity->type == reflect::FieldType::entity);
     CHECK(parent->saved == false);
+}
+
+TEST_CASE("a type registered during a library load is an owned copy")
+{
+    const std::string name{"ReflectionLibraryCopy"};
+    const std::string field_name{"value"};
+    const reflect::TypeInfo source{reflection_test::library_type(name.c_str(), sizeof(u32), field_name.c_str())};
+
+    reflect::begin_library_load();
+    const u32 index{reflect::register_type(source)};
+    reflect::end_library_load();
+
+    REQUIRE(index != u32_invalid_id);
+    const reflect::TypeInfo *const copy{reflect::type_at(index)};
+    REQUIRE(copy != nullptr);
+    CHECK(copy != &source);
+    CHECK(copy->name != source.name);
+    CHECK(std::string_view{copy->name} == name);
+    REQUIRE(copy->fields.size() == 1);
+    CHECK(copy->fields[0].name != source.fields[0].name);
+    CHECK(std::string_view{copy->fields[0].name} == field_name);
+    CHECK(copy->fields[0].meta.tooltip != source.fields[0].meta.tooltip);
+    CHECK(std::string_view{copy->fields[0].meta.tooltip} == "library tooltip");
+    REQUIRE(copy->fields[0].enum_info != nullptr);
+    CHECK(copy->fields[0].enum_info != source.fields[0].enum_info);
+    CHECK(copy->fields[0].enum_info->name != source.fields[0].enum_info->name);
+    CHECK(std::string_view{copy->fields[0].enum_info->name} == "ReflectionLibraryEnum");
+    REQUIRE(copy->fields[0].enum_info->entries.size() == 2);
+    CHECK(copy->fields[0].enum_info->entries[0].name != source.fields[0].enum_info->entries[0].name);
+    CHECK(std::string_view{copy->fields[0].enum_info->entries[1].name} == "second");
+    REQUIRE(copy->default_value != nullptr);
+    CHECK(copy->default_value != source.default_value);
+    CHECK(*static_cast<const u32 *>(copy->default_value) == 42);
+    CHECK(copy->fields[0].address == nullptr);
+    CHECK(copy->fields[0].list != nullptr);
+
+    reflect::release_library_types();
+    CHECK(copy->fields[0].address == nullptr);
+    CHECK(copy->fields[0].list == nullptr);
+}
+
+TEST_CASE("release clears a library script's field callbacks")
+{
+    const std::string name{"ReflectionLibraryScriptCallbacks"};
+    const reflect::TypeInfo source{
+        reflection_test::library_type(name.c_str(), sizeof(u32), "value", reflect::TypeKind::game_script)};
+
+    reflect::begin_library_load();
+    const u32 index{reflect::register_type(source)};
+    reflect::end_library_load();
+
+    REQUIRE(index != u32_invalid_id);
+    const reflect::TypeInfo *const copy{reflect::type_at(index)};
+    REQUIRE(copy != nullptr);
+    REQUIRE(copy->fields.size() == 1);
+    CHECK(copy->fields[0].address != nullptr);
+    CHECK(copy->fields[0].list != nullptr);
+
+    reflect::release_library_types();
+    CHECK(copy->fields[0].address == nullptr);
+    CHECK(copy->fields[0].list == nullptr);
+}
+
+TEST_CASE("a second library load refreshes its type copy in place")
+{
+    const std::string name{"ReflectionLibraryRefresh"};
+    const reflect::TypeInfo first{reflection_test::library_type(name.c_str(), sizeof(u32), "before")};
+    reflect::begin_library_load();
+    const u32 index{reflect::register_type(first)};
+    reflect::end_library_load();
+    REQUIRE(index != u32_invalid_id);
+    const reflect::TypeInfo *const copy{reflect::type_at(index)};
+    REQUIRE(copy != nullptr);
+    reflect::release_library_types();
+    CHECK(copy->fields[0].address == nullptr);
+    CHECK(copy->fields[0].list == nullptr);
+
+    const reflect::TypeInfo second{reflection_test::library_type(name.c_str(), sizeof(u32), "after")};
+    reflect::begin_library_load();
+    CHECK(reflect::register_type(second) == index);
+    reflect::end_library_load();
+
+    CHECK(reflect::type_at(index) == copy);
+    REQUIRE(copy->fields.size() == 1);
+    CHECK(std::string_view{copy->fields[0].name} == "after");
+    CHECK(copy->fields[0].address == nullptr);
+    CHECK(copy->fields[0].list != nullptr);
+    reflect::release_library_types();
+}
+
+TEST_CASE("a changed library component layout keeps its old type copy")
+{
+    const std::string name{"ReflectionLibrarySizeChange"};
+    const reflect::TypeInfo first{reflection_test::library_type(name.c_str(), sizeof(u32), "value")};
+    reflect::begin_library_load();
+    const u32 index{reflect::register_type(first)};
+    reflect::end_library_load();
+    REQUIRE(index != u32_invalid_id);
+    const reflect::TypeInfo *const copy{reflect::type_at(index)};
+    REQUIRE(copy != nullptr);
+    const u32 errors_before{reflect::registration_errors()};
+
+    const reflect::TypeInfo changed{reflection_test::library_type(name.c_str(), sizeof(u64), "value")};
+    reflect::begin_library_load();
+    CHECK(reflect::register_type(changed) == index);
+    reflect::end_library_load();
+
+    CHECK(reflect::registration_errors() == errors_before + 1);
+    CHECK(reflect::type_at(index) == copy);
+    CHECK(copy->size == sizeof(u32));
+    reflect::release_library_types();
 }
 
 TEST_SUITE_END();

@@ -7,6 +7,7 @@
 #include "Components/Geometry.h"
 #include "Content/ContentToEngine.h"
 #include "Graphics/Renderer.h"
+#include "Scripts.h"
 #include "Test.h"
 #include "Utilities/Math.h"
 #include "Utilities/Utilities.h"
@@ -19,11 +20,8 @@
 
 using namespace primal;
 
-auto create_one_game_entity(
-    const math::v3 position,
-    const math::v3 rotation,
-    geometry::InitInfo *const geometry_info,
-    const char *const script_name) -> game_entity::Entity;
+auto create_one_game_entity(const math::v3 position, const math::v3 rotation, geometry::InitInfo *const geometry_info)
+    -> game_entity::Entity;
 auto remove_game_entity(const game_entity::EntityId id) -> void;
 auto read_file(const std::filesystem::path &path, std::unique_ptr<u8[]> &data, u64 &size) -> bool;
 
@@ -281,23 +279,23 @@ auto create_render_items() -> void
     geometry_info.material_ids = &materials[0];
 
     geometry_info.geometry_content_id = lab_model_id;
-    lab_entity_id = create_one_game_entity({}, {}, &geometry_info, nullptr).get_id();
+    lab_entity_id = create_one_game_entity({}, {}, &geometry_info).get_id();
 
     geometry_info.geometry_content_id = fan_model_id;
-    fan_entity_id =
-        create_one_game_entity({.x = -10.47f, .y = 5.93f, .z = -6.7f}, {}, &geometry_info, "fan_script").get_id();
+    fan_entity_id = create_one_game_entity({.x = -10.47f, .y = 5.93f, .z = -6.7f}, {}, &geometry_info).get_id();
+    engine_test::add_rotator(fan_entity_id, {.x = 1.f, .y = 0.f, .z = 0.f}, -math::two_pi);
 
     geometry_info.geometry_content_id = int_model_id;
-    int_entity_id =
-        create_one_game_entity({.x = 0.f, .y = 1.3f, .z = -6.6f}, {}, &geometry_info, "wibbly_wobbly_script").get_id();
+    int_entity_id = create_one_game_entity({.x = 0.f, .y = 1.3f, .z = -6.6f}, {}, &geometry_info).get_id();
+    engine_test::add_wibbly_wobbly(int_entity_id);
 
     geometry_info.geometry_content_id = fembot_model_id;
     geometry_info.material_count = _countof(fembot_materials);
     geometry_info.material_ids = &fembot_materials[0];
     fembot_entity_id =
-        create_one_game_entity(
-            {.x = -6.f, .y = 0.f, .z = 10.f}, {.x = 0.f, .y = math::pi, .z = 0.f}, &geometry_info, "rotator_script")
+        create_one_game_entity({.x = -6.f, .y = 0.f, .z = 10.f}, {.x = 0.f, .y = math::pi, .z = 0.f}, &geometry_info)
             .get_id();
+    engine_test::add_rotator(fembot_entity_id, {.x = 0.f, .y = 1.f, .z = 0.f}, 0.1f * math::two_pi);
 
     geometry_info.geometry_content_id = sphere_model_id;
     geometry_info.material_count = 1;
@@ -309,7 +307,7 @@ auto create_render_items() -> void
         const f32 x{-6.f + i % 6};
         const f32 y{(i < 6) ? 7.f : 5.5f};
         const f32 z{x};
-        sphere_entity_ids[i] = create_one_game_entity({.x = x, .y = y, .z = z}, {}, &geometry_info, nullptr).get_id();
+        sphere_entity_ids[i] = create_one_game_entity({.x = x, .y = y, .z = z}, {}, &geometry_info).get_id();
     }
 }
 

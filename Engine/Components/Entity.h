@@ -11,37 +11,27 @@ struct ComponentType
 {
     enum class Type : u32
     {
-        transform,
-        script,
-        geometry,
-
-        count
+        transform = 0,
+        geometry = 2,
+        count = 3,
     };
 };
 
-#define INIT_INFO(component)                                                                                           \
-    namespace component                                                                                                \
-    {                                                                                                                  \
-    struct InitInfo;                                                                                                   \
-    }
-
-INIT_INFO(script);
-
-INIT_INFO(geometry);
-
-#undef INIT_INFO
+namespace geometry
+{
+struct InitInfo;
+}
 
 namespace game_entity
 {
 
 // ECS entities from this world are removed only through remove() or queue_remove(); direct World::destroy() bypasses
-// hierarchy, script, and geometry bookkeeping.
+// hierarchy and geometry bookkeeping.
 [[nodiscard]] PRIMAL_API auto world() -> ecs::World &;
 
 struct EntityInfo
 {
     transform::InitInfo *transform{nullptr};
-    script::InitInfo *script{nullptr};
     geometry::InitInfo *geometry{nullptr};
     EntityId parent{id::invalid_id};
 };

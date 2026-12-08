@@ -3,8 +3,15 @@
 #include "Script.h"
 
 #include "../Core/Log.h"
+#include "../ECS/Ecs.h"
+#include "../EngineAPI/GameEntity.h"
+#include "../EngineAPI/GameScript.h"
+#include "../EngineAPI/Reflection.h"
 #include "Entity.h"
 
+#include <deque>
+#include <memory>
+#include <string>
 #include <utility>
 
 namespace primal::script
@@ -12,259 +19,137 @@ namespace primal::script
 namespace
 {
 
-utl::vector<detail::script_ptr> entity_scripts;
-utl::vector<id::id_type> id_mapping;
-
-utl::vector<id::generation_type> generations;
-utl::deque<ScriptId> free_ids;
-// Per script id slot: 1 once begin_play() was called (end_play() is called only then).
-utl::vector<u8> has_begun_play;
-// Scripts created since the last begin_play_new_scripts().
-utl::vector<ScriptId> new_scripts;
-
-using script_registry = std::unordered_map<size_t, detail::script_creator>;
-
-auto registry() -> script_registry &
+struct RuntimeGameScriptType
 {
-    // NOTE: we put this static variable in a function because of
-    //       the initialization order of static data. This way, we can
-    //       be certain that the data is initialized before accessing it.
-    static script_registry reg;
-    return reg;
-}
+    std::string name;
+    reflect::TypeInfo info{};
+};
 
-// Class names of the registered script types (string literals from REGISTER_SCRIPT), in a function for the same
-// reason as registry().
-auto script_type_names() -> utl::vector<const char *> &
-{
-    static utl::vector<const char *> names;
-    return names;
-}
-
-#ifdef USE_WITH_EDITOR
-utl::vector<std::string> &script_names()
-{
-    // NOTE: we put this static variable in a function because of
-    //       the initialization order of static data. This way, we can
-    //       be certain that the data is initialized before accessing it.
-    static utl::vector<std::string> names;
-    return names;
-}
-#endif
-
-// The script of this id hasn't been removed (Release too, unlike exists()).
-auto is_alive(ScriptId id) -> bool
-{
-    const id::id_type index{id::index(id)};
-    return index < generations.size() && generations[index] == id::generation(id) && id::is_valid(id_mapping[index]);
-}
-
-auto script_of(ScriptId id) -> EntityScript &
-{
-    return *entity_scripts[id_mapping[id::index(id)]];
-}
-
-#if _DEBUG
-auto exists(ScriptId id) -> bool
-{
-    assert(id::is_valid(id));
-    const id::id_type index{id::index(id)};
-    assert(
-        index < generations.size() && (!id::is_valid(id_mapping[index]) || id_mapping[index] < entity_scripts.size()));
-    assert(generations[index] == id::generation(id));
-    return (id::is_valid(id_mapping[index]) && generations[index] == id::generation(id)) &&
-           entity_scripts[id_mapping[index]] && entity_scripts[id_mapping[index]]->is_valid();
-}
-#endif
+utl::vector<std::unique_ptr<GameScript>> game_scripts;
+std::deque<RuntimeGameScriptType> runtime_game_script_types;
+bool game_scripts_running{false};
 
 }
 
 namespace detail
 {
 
-auto register_script(size_t tag, script_creator func) -> u8
+auto register_game_script(const char *const name, const reflect::game_script_creator creator) -> u32
 {
-    const bool result{registry().insert(script_registry::value_type{tag, func}).second};
-    assert(result);
-    return result;
-}
-
-auto get_script_creator(size_t tag) -> script_creator
-{
-    // NOTE: nullptr for a name that isn't registered (a game.bin or an editor project that names a script the
-    //       game code no longer has). The callers check for it.
-    const auto script = primal::script::registry().find(tag);
-    return script != primal::script::registry().end() ? script->second : nullptr;
-}
-
-auto add_script_type_name(const char *name) -> u32
-{
-    assert(name);
-    script_type_names().push_back(name);
-    return static_cast<u32>(script_type_names().size() - 1);
-}
-
-auto script_type_name(u32 index) -> const char *
-{
-    return index < script_type_names().size() ? script_type_names()[index] : nullptr;
-}
-
-#ifdef USE_WITH_EDITOR
-u8 add_script_name(const char *name)
-{
-    script_names().emplace_back(name);
-    return true;
-}
-#endif
-
-}
-
-auto create(const InitInfo info, const game_entity::Entity entity) -> Component
-{
-    assert(entity.is_valid());
-    assert(info.script_creator);
-
-    ScriptId id{};
-    if (free_ids.size() > id::min_deleted_elements)
+    if (name == nullptr || creator == nullptr)
     {
-        id = free_ids.front();
-        assert(!exists(id));
-        free_ids.pop_front();
-        id = ScriptId{id::new_generation(id)};
-        ++generations[id::index(id)];
+        return u32_invalid_id;
     }
-    else
-    {
-        id = ScriptId{static_cast<id::id_type>(id_mapping.size())};
-        id_mapping.emplace_back();
-        generations.push_back(0);
-        has_begun_play.push_back(0);
-    }
-    has_begun_play[id::index(id)] = 0;
 
-    assert(id::is_valid(id));
-    const id::id_type index{static_cast<id::id_type>(entity_scripts.size())};
-    entity_scripts.emplace_back(info.script_creator(entity));
-    assert(entity_scripts.back()->get_id() == entity.get_id());
-    id_mapping[id::index(id)] = index;
-    new_scripts.push_back(id);
-    return Component{id};
+    RuntimeGameScriptType &type{runtime_game_script_types.emplace_back()};
+    type.name = name;
+    type.info = reflect::TypeInfo{
+        .name = type.name.c_str(),
+        .name_hash = reflect::name_hash(type.name),
+        .kind = reflect::TypeKind::game_script,
+        .create_game_script = creator,
+        .identity = reflect::name_hash(type.name)};
+    return reflect::register_type(type.info);
 }
 
-auto remove(const Component c) -> void
+auto script_type_name(const u32 index) -> const char *
 {
-    assert(c.is_valid() && exists(c.get_id()));
-    const ScriptId id{c.get_id()};
-    if (has_begun_play[id::index(id)])
-    {
-        has_begun_play[id::index(id)] = 0;
-        // NOTE: before the index is read: end_play() may create or remove other scripts, which moves them.
-        script_of(id).end_play();
-    }
-    const id::id_type index{id_mapping[id::index(id)]};
-    const ScriptId last_id{entity_scripts.back()->script().get_id()};
-    utl::erase_unordered(entity_scripts, index);
-    id_mapping[id::index(last_id)] = index;
-    id_mapping[id::index(id)] = id::invalid_id;
+    const reflect::TypeInfo *const type{reflect::type_at(index)};
+    return type == nullptr ? nullptr : type->name;
+}
 
-    if (generations[id::index(id)] < id::max_generation)
-    {
-        free_ids.push_back(id);
-    }
+auto set_script_type(GameScript &script, const u32 type) -> void
+{
+    script._script_type = type;
+}
+
 }
 
 auto begin_play_new_scripts() -> void
 {
-    // By index: a begin_play() may create scripts, which are added to the list and begin play here too.
-    for (u32 i{0}; i < new_scripts.size(); ++i)
+    start_game_scripts();
+}
+
+auto update_scripts(const f32 dt) -> void
+{
+    for (const auto &instance : game_scripts)
     {
-        const ScriptId id{new_scripts[i]};
-        // Removed again before it could begin play: skipped (and no end_play()).
-        if (is_alive(id) && !has_begun_play[id::index(id)])
+        instance->update(dt);
+    }
+}
+
+auto start_game_scripts() -> void
+{
+    if (game_scripts_running)
+    {
+        return;
+    }
+    game_scripts_running = true;
+
+    const std::span<const reflect::TypeInfo *const> types{reflect::registered_types()};
+    for (u32 index{0}; index < types.size(); ++index)
+    {
+        const reflect::TypeInfo *const type{types[index]};
+        if (type->kind != reflect::TypeKind::game_script || type->create_game_script == nullptr)
         {
-            has_begun_play[id::index(id)] = 1;
-            script_of(id).begin_play();
+            continue;
         }
+        std::unique_ptr<GameScript> instance{type->create_game_script()};
+        if (instance == nullptr)
+        {
+            continue;
+        }
+        detail::set_script_type(*instance, index);
+        game_scripts.emplace_back(std::move(instance));
     }
-    new_scripts.clear();
-}
 
-auto update_scripts(f32 dt) -> void
-{
-    for (const auto &ptr : entity_scripts)
+    for (const auto &instance : game_scripts)
     {
-        ptr->update(dt);
+        instance->begin_play();
     }
 }
 
-auto update(f32 dt) -> void
+auto end_game_scripts() -> void
 {
-    begin_play_new_scripts();
-    update_scripts(dt);
+    if (!game_scripts_running)
+    {
+        return;
+    }
+    for (u32 index{static_cast<u32>(game_scripts.size())}; index > 0; --index)
+    {
+        game_scripts[index - 1]->end_play();
+    }
+    for (u32 index{static_cast<u32>(game_scripts.size())}; index > 0; --index)
+    {
+        game_scripts[index - 1].reset();
+    }
+    game_scripts.clear();
+    game_scripts_running = false;
 }
 
-auto EntityScript::set_rotation(const game_entity::Entity *const entity, const math::v4 rotation_quaternion) -> void
+auto game_script_count() -> u32
 {
-    entity->set_rotation(rotation_quaternion);
+    return static_cast<u32>(game_scripts.size());
 }
 
-auto EntityScript::set_position(const game_entity::Entity *const entity, const math::v3 position) -> void
-{
-    entity->set_position(position);
-}
-
-auto EntityScript::set_scale(const game_entity::Entity *const entity, const math::v3 scale) -> void
-{
-    entity->set_scale(scale);
-}
-
-auto EntityScript::set_local_rotation(const game_entity::Entity *const entity, const math::v4 rotation_quaternion)
-    -> void
-{
-    entity->set_local_rotation(rotation_quaternion);
-}
-
-auto EntityScript::set_local_position(const game_entity::Entity *const entity, const math::v3 position) -> void
-{
-    entity->set_local_position(position);
-}
-
-auto EntityScript::set_local_scale(const game_entity::Entity *const entity, const math::v3 scale) -> void
-{
-    entity->set_local_scale(scale);
-}
-
-auto EntityScript::script_name() const -> std::string_view
+auto ScriptBase::script_name() const -> std::string_view
 {
     const char *const name{detail::script_type_name(_script_type)};
-    return name ? name : "script";
+    return name == nullptr ? "script" : name;
 }
 
-auto EntityScript::log_message(log::Level level, const std::source_location &location, std::string_view text) const
-    -> void
+auto ScriptBase::log_message(const log::Level level, const std::source_location &location, const std::string_view text)
+    const -> void
 {
     const std::string_view name{script_name()};
     log::detail::write(level, log::Category::script, location, "{}: {}", std::make_format_args(name, text));
 }
 
-}
-
-#ifdef USE_WITH_EDITOR
-#include <atlsafe.h>
-
-extern "C" __declspec(dllexport) LPSAFEARRAY get_script_names()
+auto update(const f32 dt) -> void
 {
-    const u32 size{static_cast<u32>(primal::script::script_names().size())};
-    if (!size)
-    {
-        return nullptr;
-    }
-    CComSafeArray<BSTR> names(size);
-    for (u32 i{0}; i < size; ++i)
-    {
-        names.SetAt(i, A2BSTR_EX(primal::script::script_names()[i].c_str()), false);
-    }
-    return names.Detach();
+    begin_play_new_scripts();
+    update_scripts(dt);
+    game_entity::world().run_systems(std::to_underlying(game_entity::SystemGroup::game_update));
 }
 
-#endif
+}
