@@ -31,6 +31,7 @@ set_target_properties(header_check PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
 # dyndep assertion with the standard-library module sources.
 set_property(TARGET header_check PROPERTY CXX_SCAN_FOR_MODULES OFF)
 target_link_libraries(header_check PRIVATE Engine ShaderCompiler)
+add_dependencies(header_check Engine)
 target_include_directories(header_check SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/Engine/ThirdParty/vma)
 # The test headers are written for one test at a time; any one of them will do here.
 target_compile_definitions(header_check PRIVATE TEST_ENTITY_COMPONENTS=0 TEST_WINDOW=0 TEST_RENDERER=0 TEST_SURFACES=0)

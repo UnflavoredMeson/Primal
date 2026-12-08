@@ -33,6 +33,8 @@ if [[ ! -f "$linux_database/compile_commands.json" ]]; then
 fi
 
 cd "$repo_root"
+printf 'Building engine reflection outputs...\n'
+cmake --build --preset linux-debug --target Engine
 printf 'Checking standalone headers...\n'
 cmake --build --preset linux-debug --target header_check
 printf 'Checking include cycles...\n'
@@ -42,7 +44,7 @@ python3 "$repo_root/Tools/check_log_usage.py" "$repo_root"
 
 printf 'Linting Linux compile database...\n'
 # Exclude CMake's generated std.compat module entry; clang-tidy cannot consume its missing BMI.
-run-clang-tidy -p "$linux_database" 'Engine/(?!CMakeFiles/)|EngineTest/'
+run-clang-tidy -p "$linux_database" 'Engine/(?!CMakeFiles/)|EngineTest/|ReflectionTool/'
 
 windows_database="$repo_root/build/windows-db"
 printf 'Generating Windows compile databases...\n'

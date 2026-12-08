@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026 Charles Smith
+  Distributed under the MIT license. See the LICENSE file in the project root for more information.
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <PrimalEngineRoot Condition="'$(PrimalEngineRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\'))</PrimalEngineRoot>
+    <_PrimalReflectConfig Condition="$(Configuration.StartsWith('Release'))">Release</_PrimalReflectConfig>
+    <_PrimalReflectConfig Condition="'$(_PrimalReflectConfig)' == ''">Debug</_PrimalReflectConfig>
+    <_PrimalReflectOther Condition="'$(_PrimalReflectConfig)' == 'Release'">Debug</_PrimalReflectOther>
+    <_PrimalReflectOther Condition="'$(_PrimalReflectConfig)' == 'Debug'">Release</_PrimalReflectOther>
+    <PrimalReflectGen Condition="'$(PrimalReflectGen)' == '' and Exists('$(PrimalEngineRoot)x64\$(_PrimalReflectConfig)\PrimalReflectGen.exe')">$(PrimalEngineRoot)x64\$(_PrimalReflectConfig)\PrimalReflectGen.exe</PrimalReflectGen>
+    <PrimalReflectGen Condition="'$(PrimalReflectGen)' == ''">$(PrimalEngineRoot)x64\$(_PrimalReflectOther)\PrimalReflectGen.exe</PrimalReflectGen>
+    <PrimalEngineReflectDir>$(PrimalEngineRoot)$(Platform)\$(_PrimalReflectConfig)\reflection\Engine\</PrimalEngineReflectDir>
+    <PrimalReflectDir Condition="'$(PrimalReflectDir)' == ''">$(IntDir)reflection\</PrimalReflectDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);$(PrimalReflectDir);$(PrimalEngineReflectDir)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <Target Name="PrimalReflect" AfterTargets="PrepareForBuild" Condition="'@(ClCompile)' != ''"
+          Inputs="@(ClInclude);@(ClCompile);$(PrimalReflectGen);$(MSBuildProjectFullPath)"
+          Outputs="$(PrimalReflectDir)reflect.stamp">
+    <Error Condition="!Exists('$(PrimalReflectGen)')"
+           Text="PrimalReflectGen not found ($(PrimalReflectGen)): build ReflectionTool first." />
+    <MakeDir Directories="$(PrimalReflectDir)" />
+    <WriteLinesToFile File="$(PrimalReflectDir)files.txt" Lines="@(ClInclude-&gt;'%(FullPath)');@(ClCompile-&gt;'%(FullPath)')"
+                      Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Exec Command="&quot;$(PrimalReflectGen)&quot; --out &quot;$(PrimalReflectDir.TrimEnd('\'))&quot; --list &quot;$(PrimalReflectDir)files.txt&quot;" />
+    <Touch Files="$(PrimalReflectDir)reflect.stamp" AlwaysCreate="true" />
+  </Target>
+</Project>

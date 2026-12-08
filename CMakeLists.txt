@@ -35,7 +35,9 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/x64/$<CONFIG>")
 list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
 include(PrimalDependencies)
 include(PrimalBuildSettings)
+include(PrimalReflection)
 
+add_subdirectory(ReflectionTool)
 add_subdirectory(Engine)
 add_subdirectory(EngineTest)
 

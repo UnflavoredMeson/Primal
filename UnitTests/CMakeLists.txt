@@ -20,10 +20,15 @@ add_executable(UnitTests
         SharedStateTests.cpp
         EcsTests.cpp
         HierarchyTests.cpp
+        ReflectionTests.cpp
+        TypeRegistryTests.cpp
+        TypeRegistryOtherFile.cpp
+        ReflectionToolTests.cpp
 )
 
 # doctest is downloaded at configure time (cmake/PrimalDependencies.cmake).
-target_link_libraries(UnitTests PRIVATE Engine primal::doctest ${CMAKE_DL_LIBS})
+target_link_libraries(UnitTests PRIVATE Engine PrimalReflectTool primal::doctest ${CMAKE_DL_LIBS})
+target_compile_definitions(UnitTests PRIVATE PRIMAL_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Data")
 
 add_library(EngineStateTestPlugin MODULE EngineStateTestPlugin.cpp)
 target_link_libraries(EngineStateTestPlugin PRIVATE Engine)

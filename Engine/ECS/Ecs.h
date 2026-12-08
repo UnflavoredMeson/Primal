@@ -5,6 +5,7 @@
 #include "../Common/CommonDefinitions.h"
 #include "../Common/Id.h"
 #include "../Common/PrimitiveTypes.h"
+#include "../EngineAPI/Reflection.h"
 #include "../Utilities/Vector.h"
 
 #include <array>
@@ -45,30 +46,15 @@ struct ComponentInfo
     u32 size{0};
     u32 alignment{0};
     u64 name_hash{0};
+    const reflect::TypeInfo *type{nullptr};
+    u64 identity{0};
 };
 
 namespace detail
 {
 
-template <class T>
-consteval auto type_name_hash() -> u64
-{
-#if defined(_MSC_VER)
-    constexpr std::string_view signature{__FUNCSIG__};
-#else
-    constexpr std::string_view signature{__PRETTY_FUNCTION__};
-#endif
-
-    u64 hash{0xcbf29ce484222325};
-    for (const char character : signature)
-    {
-        hash ^= static_cast<u64>(static_cast<unsigned char>(character));
-        hash *= 0x100000001b3;
-    }
-    return hash;
-}
-
 PRIMAL_API auto register_component(std::atomic<u32> &id, ComponentInfo info) -> u32;
+PRIMAL_API auto register_component(ComponentInfo info) -> u32;
 [[nodiscard]] PRIMAL_API auto component_info(u32 id) -> ComponentInfo;
 
 template <class T>
@@ -77,19 +63,24 @@ inline std::atomic<u32> component_id_of{u32_invalid_id};
 template <class T>
 PRIMAL_NOINLINE auto register_component() -> u32
 {
+    const reflect::TypeInfo *const type{reflect::type_at(reflect::detail::type_index<T>)};
     return register_component(
         component_id_of<T>,
         ComponentInfo{
             .size = static_cast<u32>(sizeof(T)),
             .alignment = static_cast<u32>(alignof(T)),
-            .name_hash = type_name_hash<T>()});
+            .name_hash = type == nullptr ? 0 : type->name_hash,
+            .type = type,
+            .identity = type == nullptr ? reflect::detail::type_identity<T>() : type->identity});
 }
 
 }
 
-// Component ids are registered by the engine library from a hash of the compiler-generated type signature. Types
-// used across binaries need the same qualified name and compatible compiler signatures; do not use anonymous-namespace
-// component types. Hashes are checked against size and alignment, not against the full type definition.
+// Reflected component ids use the registered name hash; unreflected components use their compiler-generated type
+// identity. Do not use anonymous-namespace component types. Layouts are checked by size and alignment.
+[[nodiscard]] PRIMAL_API auto find_component(u64 name_hash) -> u32;
+[[nodiscard]] PRIMAL_API auto component_type(u32 id) -> const reflect::TypeInfo *;
+
 template <ComponentData T>
 [[nodiscard]] auto component_id() -> u32
 {

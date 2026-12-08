@@ -25,7 +25,8 @@ struct ComponentRegistry
 {
     std::mutex mutex;
     utl::vector<ComponentInfo> infos;
-    std::unordered_map<u64, u32> by_hash;
+    std::unordered_map<u64, u32> by_name;
+    std::unordered_map<u64, u32> by_identity;
 };
 
 auto component_registry() -> ComponentRegistry &
@@ -36,25 +37,26 @@ auto component_registry() -> ComponentRegistry &
 
 }
 
-auto register_component(std::atomic<u32> &id, const ComponentInfo info) -> u32
+auto register_component(const ComponentInfo info) -> u32
 {
-    if (const u32 registered_id{id.load(std::memory_order_relaxed)}; registered_id != u32_invalid_id)
-    {
-        return registered_id;
-    }
-
-    // The per-binary atomic is only a cache; the locked registry is the canonical mapping across binaries.
     auto &registry{component_registry()};
     const std::scoped_lock lock{registry.mutex};
-    if (const auto found{registry.by_hash.find(info.name_hash)}; found != registry.by_hash.end())
+    const bool reflected{info.type != nullptr};
+    const u64 key{reflected ? info.type->name_hash : info.identity};
+    if (!reflected && key == 0)
+    {
+        assert(false && "An unreflected component needs a non-zero type identity.");
+        return u32_invalid_id;
+    }
+    auto &components_by_key{reflected ? registry.by_name : registry.by_identity};
+    if (const auto found{components_by_key.find(key)}; found != components_by_key.end())
     {
         const ComponentInfo &registered_info{registry.infos[found->second]};
         if (registered_info.size != info.size || registered_info.alignment != info.alignment)
         {
-            assert(false && "Different component layouts share a type-name hash.");
+            assert(false && "Different component layouts share a reflected name or type identity.");
             return u32_invalid_id;
         }
-        id.store(found->second, std::memory_order_release);
         return found->second;
     }
 
@@ -66,8 +68,22 @@ auto register_component(std::atomic<u32> &id, const ComponentInfo info) -> u32
 
     const u32 registered_id{static_cast<u32>(registry.infos.size())};
     registry.infos.emplace_back(info);
-    registry.by_hash.emplace(info.name_hash, registered_id);
-    id.store(registered_id, std::memory_order_release);
+    components_by_key.emplace(key, registered_id);
+    return registered_id;
+}
+
+auto register_component(std::atomic<u32> &id, const ComponentInfo info) -> u32
+{
+    if (const u32 registered_id{id.load(std::memory_order_relaxed)}; registered_id != u32_invalid_id)
+    {
+        return registered_id;
+    }
+
+    const u32 registered_id{register_component(info)};
+    if (registered_id != u32_invalid_id)
+    {
+        id.store(registered_id, std::memory_order_release);
+    }
     return registered_id;
 }
 
@@ -87,6 +103,28 @@ auto register_component(std::atomic<u32> &id, const ComponentInfo info) -> u32
 
 namespace primal::ecs
 {
+
+auto find_component(const u64 name_hash) -> u32
+{
+    const reflect::TypeInfo *const type{reflect::find_type(name_hash)};
+    if (type == nullptr || type->kind != reflect::TypeKind::component || type->size == 0 || type->alignment == 0 ||
+        type->alignment > max_component_alignment)
+    {
+        return u32_invalid_id;
+    }
+    return detail::register_component(
+        ComponentInfo{
+            .size = type->size,
+            .alignment = type->alignment,
+            .name_hash = type->name_hash,
+            .type = type,
+            .identity = type->identity});
+}
+
+auto component_type(const u32 id) -> const reflect::TypeInfo *
+{
+    return detail::component_info(id).type;
+}
 
 struct World::Internals
 {
