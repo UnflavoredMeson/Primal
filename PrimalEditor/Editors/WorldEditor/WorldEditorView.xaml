@@ -58,8 +58,6 @@
         <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,5">
             <Button Content="Undo" Command="{Binding UndoCommand}" Margin="10,0"/>
             <Button Content="Redo" Command="{Binding RedoCommand}"/>
-            <Button Content="New Script" Click="OnNewScript_Button_Click" Margin="10,0"
-                    IsEnabled="{Binding Path=IsEnabled, ElementName=buildButton}"/>
             <Button x:Name="buildButton" Content="Build"
                     Command="{Binding BuildCommand}" CommandParameter="{StaticResource True}"/>
             <ComboBox x:Name="runConfig" VerticalAlignment="Center" Margin="10,0"

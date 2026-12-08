@@ -35,10 +35,10 @@
     <ClInclude Include="Content\ContentToEngine.h" />
     <ClInclude Include="EngineAPI\Camera.h" />
     <ClInclude Include="EngineAPI\GameEntity.h" />
+    <ClInclude Include="EngineAPI\GameScript.h" />
     <ClInclude Include="EngineAPI\GeometryComponent.h" />
     <ClInclude Include="EngineAPI\Input.h" />
     <ClInclude Include="EngineAPI\Light.h" />
-    <ClInclude Include="EngineAPI\ScriptComponent.h" />
     <ClInclude Include="EngineAPI\TransformComponent.h" />
     <ClInclude Include="EngineAPI\Reflection.h" />
     <ClInclude Include="EngineAPI\RenderComponents.h" />

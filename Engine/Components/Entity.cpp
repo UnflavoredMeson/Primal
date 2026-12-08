@@ -3,7 +3,6 @@
 #include "Entity.h"
 
 #include "Geometry.h"
-#include "Script.h"
 #include "Transform.h"
 
 #include <mutex>
@@ -16,7 +15,6 @@ namespace primal::game_entity
 namespace
 {
 
-utl::vector<script::Component> scripts;
 utl::vector<geometry::Component> geometries;
 
 // A queued create or remove, with copies of everything the caller pointed to.
@@ -27,7 +25,6 @@ struct Command
     EntityId parent{id::invalid_id};
     transform::KeepWorld keep{transform::KeepWorld::yes};
     transform::InitInfo transform{};
-    script::InitInfo script{};
     geometry::InitInfo geometry{};
     bool has_geometry{false};
     std::vector<id::id_type> material_ids;
@@ -65,7 +62,6 @@ auto run_command(Command &command) -> void
     }
     const EntityInfo info{
         .transform = &command.transform,
-        .script = command.script.script_creator ? &command.script : nullptr,
         .geometry = command.has_geometry ? &command.geometry : nullptr,
         .parent = command.parent,
     };
@@ -109,22 +105,20 @@ auto create(const EntityInfo info) -> Entity
     }
     const EntityId id{transform_component.get_id()};
     const id::id_type index{id::index(id)};
-    assert(index <= scripts.size());
-    if (index > scripts.size())
+    assert(index <= geometries.size());
+    if (index > geometries.size())
     {
         transform::remove(transform_component);
         world().destroy(id);
         return {};
     }
-    if (index == scripts.size())
+    if (index == geometries.size())
     {
         // NOTE: we don't call resize(), so the number of memory allocations stays low
-        scripts.emplace_back();
         geometries.emplace_back();
     }
     else
     {
-        assert(!scripts[index].is_valid());
         assert(!geometries[index].is_valid());
     }
 
@@ -137,14 +131,6 @@ auto create(const EntityInfo info) -> Entity
             remove(id);
             return {};
         }
-    }
-
-    // Create script component
-    if (info.script && info.script->script_creator)
-    {
-        assert(!scripts[index].is_valid());
-        scripts[index] = script::create(*info.script, new_entity);
-        assert(scripts[index].is_valid());
     }
 
     // Create geometry component
@@ -181,12 +167,6 @@ auto remove(const EntityId id) -> void
         geometries[index] = {};
     }
 
-    if (scripts[index].is_valid())
-    {
-        script::remove(scripts[index]);
-        scripts[index] = {};
-    }
-
     transform::remove(Entity{id}.transform());
 
     world().destroy(id);
@@ -203,27 +183,7 @@ auto update_component(const EntityId id, const EntityInfo info, const ComponentT
     const Entity entity{id};
     const id::id_type index{id::index(id)};
 
-    if (type == ComponentType::Type::script)
-    {
-        if (scripts[index].is_valid())
-        {
-            script::remove(scripts[index]);
-            scripts[index] = {};
-        }
-
-        if (info.script && info.script->script_creator)
-        {
-            const script::Component new_script{script::create(*info.script, entity)};
-            assert(new_script.is_valid());
-
-            if (new_script.is_valid())
-            {
-                scripts[index] = new_script;
-                return true;
-            }
-        }
-    }
-    else if (type == ComponentType::Type::geometry)
+    if (type == ComponentType::Type::geometry)
     {
         if (geometries[index].is_valid())
         {
@@ -258,7 +218,6 @@ auto queue_create(EntityInfo info, created_callback on_created, void *user_data)
     Command command{
         .parent = info.parent,
         .transform = *info.transform,
-        .script = info.script ? *info.script : script::InitInfo{},
         .on_created = on_created,
         .user_data = user_data,
     };
@@ -337,12 +296,6 @@ auto Entity::children() const -> std::span<const EntityId>
 {
     assert(is_alive(_id));
     return transform::children_of(_id);
-}
-
-auto Entity::script() const -> script::Component
-{
-    assert(is_alive(_id));
-    return scripts[id::index(_id)];
 }
 
 auto Entity::geometry() const -> geometry::Component

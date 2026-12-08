@@ -55,18 +55,6 @@ class Project : ViewModelBase
     public BuildConfiguration StandAloneBuildConfig => BuildConfig == 0 ? BuildConfiguration.Debug : BuildConfiguration.Release;
     public BuildConfiguration DLLBuildConfig => BuildConfig == 0 ? BuildConfiguration.DebugEditor : BuildConfiguration.ReleaseEditor;
 
-    public string[] AvailableScripts
-    {
-        get;
-        private set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged(nameof(AvailableScripts));
-            }
-        }
-    }
 
 
     [DataMember(Name = nameof(Scenes))]
@@ -237,8 +225,9 @@ class Project : ViewModelBase
             foreach (var entity in ActiveScene.GameEntities)
             {
                 bw.Write(0); // entity type (reserved for later)
-                bw.Write(entity.Components.Count);
-                foreach (var component in entity.Components)
+                var components = entity.Components.Where(component => component is not Script).ToList();
+                bw.Write(components.Count);
+                foreach (var component in components)
                 {
                     bw.Write((int)component.ToEnumType());
                     component.WriteToBinary(bw);
@@ -263,11 +252,11 @@ class Project : ViewModelBase
     {
         try
         {
-            var scriptNames = UnloadGameCodeDLL();
+            UnloadGameCodeDLL();
             await Task.Run(() => VisualStudio.BuildSolution(this, DLLBuildConfig, showWindow));
             if (VisualStudio.BuildSucceeded)
             {
-                LoadGameCodeDLL(scriptNames);
+                LoadGameCodeDLL();
             }
         }
         catch (Exception ex)
@@ -277,57 +266,13 @@ class Project : ViewModelBase
         }
     }
 
-    private List<(GameEntity Entity, string ScriptName)> RemoveScriptComponents()
-    {
-        _ = Application.Current.Dispatcher.BeginInvoke(() =>
-        {
-            if (!ActiveScene.IsActive) return [];
-
-            var scriptNames = new List<(GameEntity Entity, string ScriptName)>();
-
-            foreach (var entity in ActiveScene.GameEntities)
-            {
-                if (ID.IsValid(entity.EntityId) && entity.GetComponent<Script>() is Script script)
-                {
-                    Debug.Assert(entity.IsActive && ID.IsValid(entity.EntityId));
-                    scriptNames.Add((entity, script.Name));
-                    entity.RemoveComponent(script);
-                }
-            }
-
-            MSEntity.Refresh();
-            return scriptNames;
-        });
-
-        return [];
-    }
-
-    private void AddScriptComponents(List<(GameEntity Entity, string ScriptName)> scriptNames)
-    {
-        _ = Application.Current.Dispatcher.BeginInvoke(() =>
-        {
-            foreach (var (entity, scriptName) in scriptNames)
-            {
-                if (!ID.IsValid(entity.EntityId)) continue;
-                Debug.Assert(entity.GetComponent<Script>() == null && !string.IsNullOrEmpty(scriptName));
-                var script = ComponentFactory.GetCreationFunction(ComponentType.Script)(entity, scriptName);
-                entity.AddComponent(script);
-            }
-
-            MSEntity.Refresh();
-        });
-    }
-
-    private void LoadGameCodeDLL(List<(GameEntity Entity, string ScriptName)> scriptNames)
+    private void LoadGameCodeDLL()
     {
         var configName = VisualStudio.GetConfigurationName(DLLBuildConfig);
         var dll = $@"{Path}x64\{configName}\{Name}.dll";
-        AvailableScripts = null;
         if (File.Exists(dll) && EngineAPI.LoadGameCodeDll(dll) != 0)
         {
-            AvailableScripts = EngineAPI.GetScriptNames();
             Logger.Log(MessageType.Info, "Game code DLL loaded successfully.");
-            AddScriptComponents(scriptNames);
         }
         else
         {
@@ -335,17 +280,12 @@ class Project : ViewModelBase
         }
     }
 
-    private List<(GameEntity Entity, string ScriptName)> UnloadGameCodeDLL()
+    private void UnloadGameCodeDLL()
     {
-        var scriptNames = RemoveScriptComponents();
-
         if (EngineAPI.UnloadGameCodeDll() != 0)
         {
             Logger.Log(MessageType.Info, "Game code DLL unloaded.");
-            AvailableScripts = null;
         }
-
-        return scriptNames;
     }
 
     [OnDeserialized]

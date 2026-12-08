@@ -12,6 +12,12 @@
     <ClCompile Include="ReflectionTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="GameScriptTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="GameLibraryTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="RenderComponentTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -31,6 +37,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClInclude Include="EcsTestTypes.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="DynamicLibrary.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="TypeRegistryTests.h">

@@ -157,6 +157,9 @@ PRIMAL_API auto register_type(const TypeInfo &info) -> u32;
 [[nodiscard]] PRIMAL_API auto type_count() -> u32;
 [[nodiscard]] PRIMAL_API auto registered_types() -> std::span<const TypeInfo *const>;
 [[nodiscard]] PRIMAL_API auto registration_errors() -> u32;
+PRIMAL_API auto begin_library_load() -> void;
+PRIMAL_API auto end_library_load() -> void;
+PRIMAL_API auto release_library_types() -> void;
 [[nodiscard]] PRIMAL_API auto find_field(const TypeInfo &type, std::string_view name) -> const FieldInfo *;
 [[nodiscard]] PRIMAL_API auto find_field(const TypeInfo &type, u64 name_hash) -> const FieldInfo *;
 
@@ -307,12 +310,23 @@ auto offset_of() -> u32
 template <class Self>
 inline u32 type_index{u32_invalid_id};
 
+template <class Self>
+auto create_game_script() -> std::unique_ptr<script::GameScript>
+{
+    return std::make_unique<Self>();
+}
+
 template <class Self, TypeKind kind>
 constexpr auto game_creator_of() -> game_script_creator
 {
-    static_cast<void>(sizeof(Self));
-    static_cast<void>(kind);
-    return nullptr;
+    if constexpr (kind == TypeKind::game_script)
+    {
+        return &create_game_script<Self>;
+    }
+    else
+    {
+        return nullptr;
+    }
 }
 
 template <class Self, TypeKind kind>

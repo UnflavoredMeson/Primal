@@ -92,6 +92,7 @@
 	  </ItemDefinitionGroup>
    <ItemGroup>
     <ClInclude Include="EcsTestTypes.h" />
+    <ClInclude Include="DynamicLibrary.h" />
     <ClInclude Include="TypeRegistryTests.h" />
   </ItemGroup>
   <ItemGroup>
@@ -108,6 +109,8 @@
      <ClCompile Include="EcsTests.cpp" />
      <ClCompile Include="HierarchyTests.cpp" />
      <ClCompile Include="ReflectionTests.cpp" />
+     <ClCompile Include="GameScriptTests.cpp" />
+     <ClCompile Include="GameLibraryTests.cpp" />
      <ClCompile Include="RenderComponentTests.cpp" />
      <ClCompile Include="TypeRegistryTests.cpp" />
      <ClCompile Include="TypeRegistryOtherFile.cpp" />
@@ -121,11 +124,16 @@
 	      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
 	      <LinkLibraryDependencies>true</LinkLibraryDependencies>
 	    </ProjectReference>
-	    <ProjectReference Include="EngineStateTestPlugin.vcxproj">
+     <ProjectReference Include="EngineStateTestPlugin.vcxproj">
 	      <Project>{9b6ec563-f71b-4e16-bcde-7f833de06670}</Project>
 	      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-	      <LinkLibraryDependencies>false</LinkLibraryDependencies>
-	    </ProjectReference>
+       <LinkLibraryDependencies>false</LinkLibraryDependencies>
+     </ProjectReference>
+     <ProjectReference Include="TestGameLibrary.vcxproj">
+       <Project>{67A5E98D-AB95-4B6D-96AF-4BE242684D58}</Project>
+       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+       <LinkLibraryDependencies>false</LinkLibraryDependencies>
+     </ProjectReference>
 	  </ItemGroup>
    <Import Project="$(SolutionDir)Engine\Modules.props" />
    <Import Project="$(SolutionDir)Engine\Reflection.targets" />

@@ -13,6 +13,7 @@
     <ClInclude Include="TestEntityComponents.h" />
     <ClInclude Include="TestWindow.h" />
     <ClInclude Include="TestRenderer.h" />
+    <ClInclude Include="Scripts.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />

@@ -22,6 +22,8 @@ add_executable(UnitTests
         HierarchyTests.cpp
         ReflectionTests.cpp
         RenderComponentTests.cpp
+        GameScriptTests.cpp
+        GameLibraryTests.cpp
         TypeRegistryTests.cpp
         TypeRegistryOtherFile.cpp
         ReflectionToolTests.cpp
@@ -30,6 +32,7 @@ add_executable(UnitTests
 # doctest is downloaded at configure time (cmake/PrimalDependencies.cmake).
 target_link_libraries(UnitTests PRIVATE Engine PrimalReflectTool primal::doctest ${CMAKE_DL_LIBS})
 target_compile_definitions(UnitTests PRIVATE PRIMAL_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Data")
+primal_reflect(UnitTests PRIVATE GameScriptTests.cpp)
 
 add_library(EngineStateTestPlugin MODULE EngineStateTestPlugin.cpp)
 target_link_libraries(EngineStateTestPlugin PRIVATE Engine)
@@ -43,6 +46,21 @@ set_target_properties(EngineStateTestPlugin PROPERTIES
 add_dependencies(UnitTests EngineStateTestPlugin)
 if (NOT WIN32)
     target_compile_definitions(UnitTests PRIVATE PRIMAL_TEST_PLUGIN_PATH=\"$<TARGET_FILE:EngineStateTestPlugin>\")
+endif ()
+
+add_library(TestGameLibrary MODULE GameLibrary/GameLibrary.cpp)
+target_link_libraries(TestGameLibrary PRIVATE Engine)
+set_target_properties(TestGameLibrary PROPERTIES
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN YES
+        OUTPUT_NAME PrimalTestGameLibrary
+        LIBRARY_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/x64/$<CONFIG>"
+        RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/x64/$<CONFIG>"
+)
+primal_reflect(TestGameLibrary PRIVATE GameLibrary/GameLibrary.cpp)
+add_dependencies(UnitTests TestGameLibrary)
+if (NOT WIN32)
+    target_compile_definitions(UnitTests PRIVATE PRIMAL_TEST_GAME_LIBRARY=\"$<TARGET_FILE:TestGameLibrary>\")
 endif ()
 
 set_target_properties(UnitTests PROPERTIES

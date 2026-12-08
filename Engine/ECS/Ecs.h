@@ -56,6 +56,7 @@ namespace detail
 PRIMAL_API auto register_component(std::atomic<u32> &id, ComponentInfo info) -> u32;
 PRIMAL_API auto register_component(ComponentInfo info) -> u32;
 [[nodiscard]] PRIMAL_API auto component_info(u32 id) -> ComponentInfo;
+[[nodiscard]] PRIMAL_API auto component_count() -> u32;
 
 template <class T>
 inline std::atomic<u32> component_id_of{u32_invalid_id};
@@ -300,6 +301,9 @@ class World
         add_component(entity, component_id<T>(), static_cast<const void *>(std::addressof(value)));
     }
 
+    // Add a reflected component value. Invalid entities, component ids, or data pointers are ignored.
+    PRIMAL_API auto add(entity_id entity, u32 component, const void *data) -> void;
+
     // Remove T immediately; removing a component the entity does not have is a no-op.
     template <ComponentData T>
     auto remove(const entity_id entity) -> void
@@ -344,9 +348,8 @@ class World
         return components + record.row;
     }
 
-    // Return a read-only component pointer by registered component id, or null when the entity is dead, the id is
-    // invalid, or the entity lacks the component. The pointer is invalidated by a structural change to this entity or
-    // the world.
+    // Return a read-only reflected component value, or null when the entity lacks the component or either id is
+    // invalid.
     [[nodiscard]] PRIMAL_API auto get(entity_id entity, u32 component) const -> const void *;
 
     // Return a mutable pointer and mark T's chunk version as written; returns null when the entity is dead or lacks T.

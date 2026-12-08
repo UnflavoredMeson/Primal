@@ -6,19 +6,14 @@
 namespace primal::script
 {
 
-struct InitInfo
-{
-    detail::script_creator script_creator;
-};
-
-PRIMAL_API auto create(const InitInfo info, const game_entity::Entity entity) -> Component;
-// Phase 2 of a frame (the sync point, after the queued entity commands): begin_play() of every script created
-// since the last call. Scripts created by a begin_play() begin play in the same call.
+// Phase 2 of a frame (the sync point): start all registered game scripts before calling begin_play().
 PRIMAL_API auto begin_play_new_scripts() -> void;
-// Phase 3 of a frame (frame::run()): every script's update(dt); transform setters write directly to the ECS.
+// Phase 3 of a frame (frame::run()): update all game scripts.
 PRIMAL_API auto update_scripts(f32 dt) -> void;
-// begin_play_new_scripts() and update_scripts(), for code that doesn't run frames (tests).
-PRIMAL_API auto remove(const Component c) -> void;
+PRIMAL_API auto start_game_scripts() -> void;
+PRIMAL_API auto end_game_scripts() -> void;
+[[nodiscard]] PRIMAL_API auto game_script_count() -> u32;
+// Starts and updates game scripts for code that doesn't run frames.
 PRIMAL_API auto update(const f32 dt) -> void;
 
 }
