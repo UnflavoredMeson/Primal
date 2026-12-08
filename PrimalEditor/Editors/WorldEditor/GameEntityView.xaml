@@ -21,9 +21,6 @@
         <DataTemplate DataType="{x:Type vm:MSTransform}">
             <local:TransformComponentView/>
         </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:MSScript}">
-            <local:ScriptComponentView/>
-        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:MSGeometry}">
             <local:GeometryComponentView/>
         </DataTemplate>
@@ -47,42 +44,6 @@
             <MenuItem Header="Geometry" Click="OnAddGeometryComponent"/>
             <MenuItem Header="Physics">
                 <MenuItem Header="Rigidbody"/>
-            </MenuItem>
-            <MenuItem Header="Script">
-                <MenuItem.Resources>
-                    <CollectionViewSource Source="{Binding ParentScene.Project.AvailableScripts}" x:Key="availableScripts"/>
-                </MenuItem.Resources>
-                <MenuItem.Style>
-                    <Style TargetType="{x:Type MenuItem}">
-                        <Setter Property="Padding" Value="5,3,2,3"/>
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding ParentScene.Project.AvailableScripts}" Value="{x:Null}">
-                                <Setter Property="IsEnabled" Value="False"/>
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </MenuItem.Style>
-                <MenuItem.ItemsSource>
-                    <CompositeCollection>
-                        <MenuItem Header="New Script..." Click="OnCreateNewScript_MenuItem_Click">
-                            <MenuItem.Style>
-                                <Style TargetType="{x:Type MenuItem}">
-                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                    <Setter Property="VerticalContentAlignment" Value="Stretch"/>
-                                </Style>
-                            </MenuItem.Style>
-                        </MenuItem>
-                        <Separator Foreground="{StaticResource Editor.Window.GrayBrush4}"/>
-                        <CollectionContainer Collection="{Binding Source={StaticResource availableScripts}}"/>
-                    </CompositeCollection>
-                </MenuItem.ItemsSource>
-                <MenuItem.ItemContainerStyle>
-                    <Style TargetType="{x:Type MenuItem}">
-                        <Setter Property="Padding" Value="5,3,2,3"/>
-                        <Setter Property="Header" Value="{Binding}"/>
-                        <EventSetter Event="Click" Handler="OnAddScriptComponent"/>
-                    </Style>
-                </MenuItem.ItemContainerStyle>
             </MenuItem>
         </ContextMenu>
     </UserControl.Resources>

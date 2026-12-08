@@ -20,8 +20,6 @@ enum class LoadError : u8
     invalid_data,
     no_entities,
     no_components,
-    empty_script_name,
-    script_not_found,
     unsupported_component,
     entity_creation_failed,
     invalid_shader_blob,
@@ -38,8 +36,6 @@ enum class LoadError : u8
         case LoadError::invalid_data: return "content data is invalid";
         case LoadError::no_entities: return "game data contains no entities";
         case LoadError::no_components: return "game entity contains no components";
-        case LoadError::empty_script_name: return "script name is empty";
-        case LoadError::script_not_found: return "script creator is not registered";
         case LoadError::unsupported_component: return "game data contains an unsupported component";
         case LoadError::entity_creation_failed: return "game entity could not be created";
         case LoadError::invalid_shader_blob: return "engine shader data is invalid";

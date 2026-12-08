@@ -36,11 +36,6 @@ namespace PrimalEditor.EngineAPIStructs
         public Vector3 Scale = new(1, 1, 1);
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    class ScriptComponent
-    {
-        public IntPtr ScriptCreator;
-    }
 
     [StructLayout(LayoutKind.Sequential)]
     class GeometryComponent : IDisposable
@@ -87,7 +82,6 @@ namespace PrimalEditor.EngineAPIStructs
     class GameEntityDescriptor : IDisposable
     {
         public TransformComponent Transform = new();
-        public ScriptComponent Script = new();
         public GeometryComponent Geometry = new();
 
         public void Dispose()
@@ -169,12 +163,6 @@ namespace PrimalEditor.DllWrappers
         [LibraryImport(_engineDll)]
         public static partial int UnloadGameCodeDll();
 
-        [LibraryImport(_engineDll, StringMarshalling = StringMarshalling.Custom, StringMarshallingCustomType = typeof(System.Runtime.InteropServices.Marshalling.AnsiStringMarshaller))]
-        public static partial IntPtr GetScriptCreator(string name);
-
-        [DllImport(_engineDll)]
-        [return: MarshalAs(UnmanagedType.SafeArray)]
-        public static extern string[] GetScriptNames();
 
         [LibraryImport(_engineDll)]
         public static partial int CreateRenderSurface(IntPtr host, int width, int height);
@@ -454,23 +442,6 @@ namespace PrimalEditor.DllWrappers
                     desc.Transform.Rotation = c.Rotation;
                     desc.Transform.Scale = c.Scale;
                 }
-                // script component
-                {
-                    // NOTE: here we also check if current project is not null, so we can tell whether the game code DLL
-                    //       has been loaded or not. This way, entities with a script component will be recreated after
-                    //       the DLL has been loaded.
-                    if (entity.GetComponent<Script>() is Script c && Project.Current != null)
-                    {
-                        if (Project.Current.AvailableScripts.Contains(c.Name))
-                        {
-                            desc.Script.ScriptCreator = GetScriptCreator(c.Name);
-                        }
-                        else
-                        {
-                            Logger.Log(MessageType.Error, $"Unable to find script with name {c.Name}. Game entity will be created without script component!");
-                        }
-                    }
-                }
                 // geometry component
                 {
                     if (entity.GetComponent<Components.Geometry>() is Components.Geometry c)
@@ -499,22 +470,6 @@ namespace PrimalEditor.DllWrappers
                 switch (type)
                 {
                     case ComponentType.Transform: return false;
-                    case ComponentType.Script:
-                        {
-                            if (entity.GetComponent<Script>() is Script c)
-                            {
-                                Debug.Assert(Project.Current != null);
-                                if (Project.Current.AvailableScripts.Contains(c.Name))
-                                {
-                                    desc.Script.ScriptCreator = GetScriptCreator(c.Name);
-                                }
-                                else
-                                {
-                                    Logger.Log(MessageType.Error, $"Unable to find script with name {c.Name}. Game entity will be created without script component!");
-                                }
-                            }
-                        }
-                        break;
                     case ComponentType.Geometry:
                         {
                             if (entity.GetComponent<Components.Geometry>() is Components.Geometry c)

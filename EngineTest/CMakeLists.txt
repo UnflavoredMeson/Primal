@@ -25,6 +25,7 @@ if (PRIMAL_ENGINE_TEST STREQUAL "RENDERER")
             Lights.cpp
             Scripts.cpp
     )
+    primal_reflect(EngineTest PRIVATE Scripts.cpp)
 endif ()
 
 foreach (_test IN LISTS _primal_tests)

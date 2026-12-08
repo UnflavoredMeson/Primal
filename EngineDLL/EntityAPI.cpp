@@ -4,7 +4,6 @@
 #include "CommonHeaders.h"
 #include "Components/Entity.h"
 #include "Components/Geometry.h"
-#include "Components/Script.h"
 #include "Components/Transform.h"
 #include "Id.h"
 #include "Utilities/Math.h"
@@ -43,18 +42,6 @@ struct transform_component
     }
 };
 
-struct script_component
-{
-    script::detail::script_creator script_creator;
-
-    auto to_init_info() const -> script::InitInfo
-    {
-        script::InitInfo info{};
-        info.script_creator = script_creator;
-        return info;
-    }
-};
-
 struct geometry_component
 {
     id::id_type geometry_content_id;
@@ -74,7 +61,6 @@ struct geometry_component
 struct game_entity_descriptor
 {
     transform_component transform;
-    script_component script;
     geometry_component geometry;
 };
 
@@ -145,12 +131,10 @@ EDITOR_INTERFACE auto CreateGameEntity(game_entity_descriptor *const e) -> id::i
     assert(e);
     game_entity_descriptor &desc{*e};
     transform::InitInfo transform_info{desc.transform.to_init_info()};
-    script::InitInfo script_info{desc.script.to_init_info()};
     geometry::InitInfo geometry_info{desc.geometry.to_init_info()};
     game_entity::EntityInfo entity_info{
-        &transform_info,
-        &script_info,
-        id::is_valid(desc.geometry.geometry_content_id) ? &geometry_info : nullptr,
+        .transform = &transform_info,
+        .geometry = id::is_valid(desc.geometry.geometry_content_id) ? &geometry_info : nullptr,
     };
     return game_entity::create(entity_info).get_id();
 }
@@ -170,12 +154,10 @@ EDITOR_INTERFACE auto UpdateComponent(
     std::lock_guard lock{mutex};
     assert(id::is_valid(entity_id) && e && type != ComponentType::Type::transform);
     game_entity_descriptor &desc{*e};
-    script::InitInfo script_info{desc.script.to_init_info()};
     geometry::InitInfo geometry_info{desc.geometry.to_init_info()};
     game_entity::EntityInfo entity_info{
-        nullptr,
-        &script_info,
-        id::is_valid(desc.geometry.geometry_content_id) ? &geometry_info : nullptr,
+        .transform = nullptr,
+        .geometry = id::is_valid(desc.geometry.geometry_content_id) ? &geometry_info : nullptr,
     };
     return game_entity::update_component(game_entity::EntityId{entity_id}, entity_info, type) ? 1 : 0;
 }
@@ -189,7 +171,6 @@ EDITOR_INTERFACE auto GetComponentId(const id::id_type entity_id, const Componen
     switch (type)
     {
         case ComponentType::Type::transform: return entity.transform().get_id();
-        case ComponentType::Type::script: return entity.script().get_id();
         case ComponentType::Type::geometry: return entity.geometry().get_id();
         default: return id::invalid_id;
     }

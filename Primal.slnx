@@ -38,6 +38,7 @@
     <BuildDependency Project="Engine/Engine.vcxproj" />
     <BuildDependency Project="ReflectionTool/ReflectionTool.vcxproj" />
     <BuildDependency Project="UnitTests/EngineStateTestPlugin.vcxproj" />
+    <BuildDependency Project="UnitTests/TestGameLibrary.vcxproj" />
   	<BuildType Solution="DebugEditor|*" Project="Debug" />
   	<BuildType Solution="ReleaseEditor|*" Project="Release" />
   	<Build Solution="DebugEditor|*" Project="false" />
@@ -49,6 +50,12 @@
   </Project>
   <Project Path="UnitTests/EngineStateTestPlugin.vcxproj" Id="9b6ec563-f71b-4e16-bcde-7f833de06670">
     <BuildDependency Project="Engine/Engine.vcxproj" />
+    <BuildType Solution="DebugEditor|*" Project="Debug" />
+    <BuildType Solution="ReleaseEditor|*" Project="Release" />
+  </Project>
+  <Project Path="UnitTests/TestGameLibrary.vcxproj" Id="67a5e98d-ab95-4b6d-96af-4be242684d58">
+    <BuildDependency Project="Engine/Engine.vcxproj" />
+    <BuildDependency Project="ReflectionTool/ReflectionTool.vcxproj" />
     <BuildType Solution="DebugEditor|*" Project="Debug" />
     <BuildType Solution="ReleaseEditor|*" Project="Release" />
   </Project>

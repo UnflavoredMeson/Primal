@@ -29,8 +29,16 @@ run_tests() {
 }
 
 checks() {
-    git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.cxx' '*.h' '*.hh' '*.hpp' '*.hxx' |
-        xargs -0 -r clang-format --dry-run --Werror
+    local path
+    local -a source_files=()
+    while IFS= read -r -d '' path; do
+        if [[ -f "$path" ]]; then
+            source_files+=("$path")
+        fi
+    done < <(git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.cxx' '*.h' '*.hh' '*.hpp' '*.hxx')
+    if ((${#source_files[@]})); then
+        printf '%s\0' "${source_files[@]}" | xargs -0 -r clang-format --dry-run --Werror
+    fi
 
     python3 Tools/check_include_cycles.py
     python3 Tools/check_layers.py

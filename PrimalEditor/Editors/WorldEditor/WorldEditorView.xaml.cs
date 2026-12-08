@@ -58,10 +58,6 @@ partial class WorldEditorView : UserControl
     }
 
 
-    private void OnNewScript_Button_Click(object sender, RoutedEventArgs e)
-    {
-        new NewScriptDialog().ShowDialog();
-    }
 
     private void OnCreatePrimitiveMesh_Button_Click(object sender, RoutedEventArgs e)
     {

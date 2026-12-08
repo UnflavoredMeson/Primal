@@ -204,19 +204,10 @@ partial class GameEntityView : UserControl
         }
     }
 
-    private void OnAddScriptComponent(object sender, RoutedEventArgs e)
-    {
-        AddComponent(ComponentType.Script, (sender as MenuItem).Header.ToString());
-    }
 
     private void OnAddGeometryComponent(object sender, RoutedEventArgs e)
     {
         AddComponent(ComponentType.Geometry, DefaultAssets.DefaultGeometry);
     }
 
-    private void OnCreateNewScript_MenuItem_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        new NewScriptDialog().ShowDialog();
-    }
 }

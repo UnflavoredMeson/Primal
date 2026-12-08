@@ -1,7 +1,6 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Components/Entity.h"
-#include "Components/Script.h"
 #include "Components/Transform.h"
 #include "ContentLoader.h"
 #include "Utilities/MathSimd.h"
@@ -22,7 +21,6 @@ namespace
 
 utl::vector<game_entity::Entity> entities;
 transform::InitInfo transform_info{};
-script::InitInfo script_info{};
 
 auto read_transform(const u8 *&data, const u8 *const end, game_entity::EntityInfo &info)
     -> std::expected<void, LoadError>
@@ -52,36 +50,22 @@ auto read_transform(const u8 *&data, const u8 *const end, game_entity::EntityInf
     return {};
 }
 
-auto read_script(const u8 *&data, const u8 *const end, game_entity::EntityInfo &info) -> std::expected<void, LoadError>
+auto skip_script(const u8 *&data, const u8 *const end, game_entity::EntityInfo &) -> std::expected<void, LoadError>
 {
-    assert(!info.script);
     if (static_cast<u64>(end - data) < sizeof(u32))
     {
         return std::unexpected{LoadError::invalid_data};
     }
 
-    const u32 name_length{*data};
+    u32 name_length{0};
+    std::memcpy(&name_length, data, sizeof(name_length));
     data += sizeof(u32);
-    if (!name_length)
-    {
-        return std::unexpected{LoadError::empty_script_name};
-    }
-    if (name_length >= 256 || static_cast<u64>(end - data) < name_length)
+    if (static_cast<u64>(end - data) < name_length)
     {
         return std::unexpected{LoadError::invalid_data};
     }
 
-    char script_name[256]{};
-    std::memcpy(&script_name[0], data, name_length);
     data += name_length;
-    // make the name a zero-terminated c-string.
-    script_name[name_length] = 0;
-    script_info.script_creator = script::detail::get_script_creator(script::detail::string_hash()(script_name));
-    info.script = &script_info;
-    if (!script_info.script_creator)
-    {
-        return std::unexpected{LoadError::script_not_found};
-    }
     return {};
 }
 
@@ -93,7 +77,7 @@ auto read_geometry(const u8 *&, const u8 *, game_entity::EntityInfo &) -> std::e
 using component_reader = std::expected<void, LoadError> (*)(const u8 *&, const u8 *, game_entity::EntityInfo &);
 component_reader component_readers[]{
     read_transform,
-    read_script,
+    skip_script,
     read_geometry,
 };
 static_assert(_countof(component_readers) == std::to_underlying(ComponentType::Type::count));
