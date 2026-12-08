@@ -108,6 +108,7 @@
      <ClCompile Include="EcsTests.cpp" />
      <ClCompile Include="HierarchyTests.cpp" />
      <ClCompile Include="ReflectionTests.cpp" />
+     <ClCompile Include="RenderComponentTests.cpp" />
      <ClCompile Include="TypeRegistryTests.cpp" />
      <ClCompile Include="TypeRegistryOtherFile.cpp" />
      <ClCompile Include="ReflectionToolTests.cpp" />

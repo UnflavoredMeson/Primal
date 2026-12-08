@@ -18,6 +18,7 @@
     <ClInclude Include="EngineAPI\Reflection.h">
       <Filter>Reflection</Filter>
     </ClInclude>
+    <ClInclude Include="EngineAPI\RenderComponents.h" />
     <ClInclude Include="Utilities\MathTypes.h" />
     <ClInclude Include="EngineAPI\ScriptComponent.h" />
     <ClInclude Include="Components\Script.h" />

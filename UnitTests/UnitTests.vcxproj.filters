@@ -12,6 +12,9 @@
     <ClCompile Include="ReflectionTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="RenderComponentTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="TypeRegistryTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

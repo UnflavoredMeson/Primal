@@ -21,6 +21,7 @@ add_executable(UnitTests
         EcsTests.cpp
         HierarchyTests.cpp
         ReflectionTests.cpp
+        RenderComponentTests.cpp
         TypeRegistryTests.cpp
         TypeRegistryOtherFile.cpp
         ReflectionToolTests.cpp

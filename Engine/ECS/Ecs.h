@@ -344,6 +344,11 @@ class World
         return components + record.row;
     }
 
+    // Return a read-only component pointer by registered component id, or null when the entity is dead, the id is
+    // invalid, or the entity lacks the component. The pointer is invalidated by a structural change to this entity or
+    // the world.
+    [[nodiscard]] PRIMAL_API auto get(entity_id entity, u32 component) const -> const void *;
+
     // Return a mutable pointer and mark T's chunk version as written; returns null when the entity is dead or lacks T.
     // The pointer is invalidated by a structural change to this entity or the world.
     template <ComponentData T>
