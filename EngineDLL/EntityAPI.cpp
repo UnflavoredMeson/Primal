@@ -78,8 +78,6 @@ struct game_entity_descriptor
     geometry_component geometry;
 };
 
-utl::vector<transform::ComponentCache> transform_cache{};
-
 auto get_euler_angles_from_local_frame(const math::m3x3 &m) -> math::v3
 {
     float pitch{0.f}, yaw{0.f}, roll{0.f};
@@ -276,20 +274,14 @@ EDITOR_INTERFACE auto SetPosition(
     assert(ids && count);
     std::lock_guard lock{mutex};
 
-    transform_cache.resize(count);
-
     for (u32 i{0}; i < count; ++i)
     {
         math::v3 v{x[i], y[i], z[i]};
-        transform_cache[i].position = !is_local ? v : get_local_pos(v, ids[i]);
-        transform_cache[i].flags = std::to_underlying(transform::ComponentFlag::position);
-        assert(
-            transform::TransformId{ids[i]} == game_entity::Entity{game_entity::EntityId{ids[i]}}.transform().get_id());
+        const game_entity::Entity entity{game_entity::EntityId{ids[i]}};
+        assert(transform::TransformId{ids[i]} == entity.transform().get_id());
         // NOTE: transform id is the same as entity id
-        transform_cache[i].id = transform::TransformId{ids[i]};
+        entity.set_position(is_local ? get_local_pos(v, ids[i]) : v);
     }
-
-    transform::update(transform_cache.data(), count);
 }
 
 EDITOR_INTERFACE auto SetRotation(
@@ -302,8 +294,6 @@ EDITOR_INTERFACE auto SetRotation(
 {
     assert(ids && count);
     std::lock_guard lock{mutex};
-
-    transform_cache.resize(count);
 
     using frame_fn_ptr = math::v4 (*)(math::v3, u32);
     frame_fn_ptr frame_fn{&get_absolute_quat};
@@ -321,15 +311,11 @@ EDITOR_INTERFACE auto SetRotation(
     for (u32 i{0}; i < count; ++i)
     {
         math::v3 v{x[i], y[i], z[i]};
-        transform_cache[i].rotation = frame_fn(v, ids[i]);
-        transform_cache[i].flags = std::to_underlying(transform::ComponentFlag::rotation);
-        assert(
-            transform::TransformId{ids[i]} == game_entity::Entity{game_entity::EntityId{ids[i]}}.transform().get_id());
+        const game_entity::Entity entity{game_entity::EntityId{ids[i]}};
+        assert(transform::TransformId{ids[i]} == entity.transform().get_id());
         // NOTE: transform id is the same as entity id
-        transform_cache[i].id = transform::TransformId{ids[i]};
+        entity.set_rotation(frame_fn(v, ids[i]));
     }
-
-    transform::update(transform_cache.data(), count);
 }
 
 EDITOR_INTERFACE auto SetScale(
@@ -343,17 +329,11 @@ EDITOR_INTERFACE auto SetScale(
     assert(ids && count);
     std::lock_guard lock{mutex};
 
-    transform_cache.resize(count);
-
     for (u32 i{0}; i < count; ++i)
     {
-        transform_cache[i].scale = {x[i], y[i], z[i]};
-        transform_cache[i].flags = std::to_underlying(transform::ComponentFlag::scale);
-        assert(
-            transform::TransformId{ids[i]} == game_entity::Entity{game_entity::EntityId{ids[i]}}.transform().get_id());
+        const game_entity::Entity entity{game_entity::EntityId{ids[i]}};
+        assert(transform::TransformId{ids[i]} == entity.transform().get_id());
         // NOTE: transform id is the same as entity id
-        transform_cache[i].id = transform::TransformId{ids[i]};
+        entity.set_scale({x[i], y[i], z[i]});
     }
-
-    transform::update(transform_cache.data(), count);
 }

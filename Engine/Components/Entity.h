@@ -25,8 +25,6 @@ struct ComponentType
     struct InitInfo;                                                                                                   \
     }
 
-INIT_INFO(transform);
-
 INIT_INFO(script);
 
 INIT_INFO(geometry);
@@ -36,8 +34,8 @@ INIT_INFO(geometry);
 namespace game_entity
 {
 
-// ECS entities from this world are removed only through remove() or queue_remove(); direct World::destroy() leaves
-// the game entity's transform, script, and geometry arrays out of sync.
+// ECS entities from this world are removed only through remove() or queue_remove(); direct World::destroy() bypasses
+// hierarchy, script, and geometry bookkeeping.
 [[nodiscard]] PRIMAL_API auto world() -> ecs::World &;
 
 struct EntityInfo
@@ -45,12 +43,24 @@ struct EntityInfo
     transform::InitInfo *transform{nullptr};
     script::InitInfo *script{nullptr};
     geometry::InitInfo *geometry{nullptr};
+    EntityId parent{id::invalid_id};
+};
+
+enum class SystemGroup : u32
+{
+    game_update,
+    transform_update,
+    transform_derived,
 };
 
 // Immediate: only between frames or at the sync point (frame::structural_changes_allowed(); asserted in Debug).
 // The frame thread's own code (game setup, the editor, tools) uses these.
 PRIMAL_API auto create(const EntityInfo info) -> Entity;
 PRIMAL_API auto remove(const EntityId id) -> void;
+PRIMAL_API auto set_parent(EntityId child, EntityId parent, transform::KeepWorld keep = transform::KeepWorld::yes)
+    -> bool;
+PRIMAL_API auto queue_set_parent(EntityId child, EntityId parent, transform::KeepWorld keep = transform::KeepWorld::yes)
+    -> void;
 PRIMAL_API auto update_component(const EntityId id, const EntityInfo info, const ComponentType::Type type) -> bool;
 PRIMAL_API auto is_alive(const EntityId id) -> bool;
 

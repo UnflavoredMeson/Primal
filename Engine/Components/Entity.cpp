@@ -16,7 +16,6 @@ namespace primal::game_entity
 namespace
 {
 
-utl::vector<transform::Component> transforms;
 utl::vector<script::Component> scripts;
 utl::vector<geometry::Component> geometries;
 
@@ -24,6 +23,9 @@ utl::vector<geometry::Component> geometries;
 struct Command
 {
     EntityId remove_id{id::invalid_id}; // valid for a removal
+    EntityId parent_child{id::invalid_id};
+    EntityId parent{id::invalid_id};
+    transform::KeepWorld keep{transform::KeepWorld::yes};
     transform::InitInfo transform{};
     script::InitInfo script{};
     geometry::InitInfo geometry{};
@@ -40,6 +42,14 @@ std::vector<Command> running_commands;
 
 auto run_command(Command &command) -> void
 {
+    if (id::is_valid(command.parent_child))
+    {
+        if (is_alive(command.parent_child) && (!id::is_valid(command.parent) || is_alive(command.parent)))
+        {
+            static_cast<void>(game_entity::set_parent(command.parent_child, command.parent, command.keep));
+        }
+        return;
+    }
     if (id::is_valid(command.remove_id))
     {
         if (is_alive(command.remove_id))
@@ -57,6 +67,7 @@ auto run_command(Command &command) -> void
         .transform = &command.transform,
         .script = command.script.script_creator ? &command.script : nullptr,
         .geometry = command.has_geometry ? &command.geometry : nullptr,
+        .parent = command.parent,
     };
     const Entity entity{create(info)};
     if (command.on_created)
@@ -70,6 +81,15 @@ auto run_command(Command &command) -> void
 auto world() -> ecs::World &
 {
     static ecs::World game_world{};
+    static const bool systems_registered{[]
+                                         {
+                                             transform::register_systems(
+                                                 game_world,
+                                                 std::to_underlying(SystemGroup::transform_update),
+                                                 std::to_underlying(SystemGroup::transform_derived));
+                                             return true;
+                                         }()};
+    static_cast<void>(systems_registered);
     return game_world;
 }
 
@@ -82,42 +102,41 @@ auto create(const EntityInfo info) -> Entity
         return {};
     }
 
-    const EntityId id{world().create()};
-    if (!world().is_alive(id))
+    const transform::Component transform_component{transform::create(*info.transform)};
+    if (!transform_component.is_valid())
     {
         return {};
     }
+    const EntityId id{transform_component.get_id()};
     const id::id_type index{id::index(id)};
-    assert(index <= transforms.size());
-    if (index > transforms.size())
+    assert(index <= scripts.size());
+    if (index > scripts.size())
     {
+        transform::remove(transform_component);
         world().destroy(id);
         return {};
     }
-    if (index == transforms.size())
+    if (index == scripts.size())
     {
         // NOTE: we don't call resize(), so the number of memory allocations stays low
-        transforms.emplace_back();
         scripts.emplace_back();
         geometries.emplace_back();
     }
     else
     {
-        assert(!transforms[index].is_valid());
         assert(!scripts[index].is_valid());
         assert(!geometries[index].is_valid());
     }
 
     const Entity new_entity{id};
-
-    // Create transform component
-    assert(!transforms[index].is_valid());
-    transforms[index] = transform::create(*info.transform, new_entity);
-    assert(transforms[index].get_id() == id);
-    if (!transforms[index].is_valid())
+    if (id::is_valid(info.parent))
     {
-        world().destroy(id);
-        return {};
+        assert(is_alive(info.parent));
+        if (!is_alive(info.parent) || !transform::set_parent(id, info.parent, transform::KeepWorld::no))
+        {
+            remove(id);
+            return {};
+        }
     }
 
     // Create script component
@@ -149,6 +168,13 @@ auto remove(const EntityId id) -> void
         return;
     }
 
+    const std::span<const EntityId> child_span{transform::children_of(id)};
+    const std::vector<EntityId> child_ids{child_span.begin(), child_span.end()};
+    for (const EntityId child : child_ids)
+    {
+        remove(child);
+    }
+
     if (geometries[index].is_valid())
     {
         geometry::remove(geometries[index]);
@@ -161,8 +187,7 @@ auto remove(const EntityId id) -> void
         scripts[index] = {};
     }
 
-    transform::remove(transforms[index]);
-    transforms[index] = {};
+    transform::remove(Entity{id}.transform());
 
     world().destroy(id);
 }
@@ -231,6 +256,7 @@ auto queue_create(EntityInfo info, created_callback on_created, void *user_data)
     }
 
     Command command{
+        .parent = info.parent,
         .transform = *info.transform,
         .script = info.script ? *info.script : script::InitInfo{},
         .on_created = on_created,
@@ -258,6 +284,23 @@ auto queue_remove(EntityId id) -> void
     queued_commands.push_back({.remove_id = id});
 }
 
+auto set_parent(const EntityId child, const EntityId parent, const transform::KeepWorld keep) -> bool
+{
+    assert(frame::structural_changes_allowed());
+    if (!is_alive(child) || (id::is_valid(parent) && !is_alive(parent)))
+    {
+        return false;
+    }
+    return transform::set_parent(child, parent, keep);
+}
+
+auto queue_set_parent(const EntityId child, const EntityId parent, const transform::KeepWorld keep) -> void
+{
+    assert(id::is_valid(child));
+    const std::scoped_lock lock{command_mutex};
+    queued_commands.push_back({.parent_child = child, .parent = parent, .keep = keep});
+}
+
 auto process_queued_commands() -> void
 {
     assert(frame::structural_changes_allowed());
@@ -275,16 +318,25 @@ auto process_queued_commands() -> void
 
 auto is_alive(const EntityId id) -> bool
 {
-    assert(id::is_valid(id));
-    const id::id_type index{id::index(id)};
-    assert(index < transforms.size());
-    return index < transforms.size() && world().is_alive(id) && transforms[index].is_valid();
+    return id::is_valid(id) && world().is_alive(id) && world().has<transform::Position>(id);
 }
 
 auto Entity::transform() const -> transform::Component
 {
     assert(is_alive(_id));
-    return transforms[id::index(_id)];
+    return transform::Component{transform::TransformId{_id}};
+}
+
+auto Entity::parent() const -> Entity
+{
+    assert(is_alive(_id));
+    return Entity{transform::parent_of(_id)};
+}
+
+auto Entity::children() const -> std::span<const EntityId>
+{
+    assert(is_alive(_id));
+    return transform::children_of(_id);
 }
 
 auto Entity::script() const -> script::Component
@@ -297,6 +349,54 @@ auto Entity::geometry() const -> geometry::Component
 {
     assert(is_alive(_id));
     return geometries[id::index(_id)];
+}
+
+auto Entity::set_position(const math::v3 position) const -> void
+{
+    transform::apply(
+        transform::ComponentCache{
+            .position = position, .id = transform().get_id(), .flags = transform::ComponentFlags::position});
+}
+
+auto Entity::set_rotation(const math::v4 rotation_quaternion) const -> void
+{
+    transform::apply(
+        transform::ComponentCache{
+            .rotation = rotation_quaternion, .id = transform().get_id(), .flags = transform::ComponentFlags::rotation});
+}
+
+auto Entity::set_scale(const math::v3 scale) const -> void
+{
+    transform::apply(
+        transform::ComponentCache{
+            .scale = scale, .id = transform().get_id(), .flags = transform::ComponentFlags::scale});
+}
+
+auto Entity::set_local_position(const math::v3 position) const -> void
+{
+    transform::apply(
+        transform::ComponentCache{
+            .position = position,
+            .id = transform().get_id(),
+            .flags = transform::ComponentFlags::position | transform::ComponentFlags::local_position});
+}
+
+auto Entity::set_local_rotation(const math::v4 rotation_quaternion) const -> void
+{
+    transform::apply(
+        transform::ComponentCache{
+            .rotation = rotation_quaternion,
+            .id = transform().get_id(),
+            .flags = transform::ComponentFlags::rotation | transform::ComponentFlags::local_rotation});
+}
+
+auto Entity::set_local_scale(const math::v3 scale) const -> void
+{
+    transform::apply(
+        transform::ComponentCache{
+            .scale = scale,
+            .id = transform().get_id(),
+            .flags = transform::ComponentFlags::scale | transform::ComponentFlags::local_scale});
 }
 
 }

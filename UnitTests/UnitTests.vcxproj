@@ -104,6 +104,7 @@
 	    <ClCompile Include="LogTests.cpp" />
      <ClCompile Include="SharedStateTests.cpp" />
      <ClCompile Include="EcsTests.cpp" />
+     <ClCompile Include="HierarchyTests.cpp" />
 	  </ItemGroup>
 	  <ItemGroup>
 	    <ProjectReference Include="..\Engine\Engine.vcxproj">

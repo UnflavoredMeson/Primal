@@ -375,6 +375,57 @@ TEST_CASE("writes mark only the written component array's version")
     CHECK(world.frame_version() <= world.component_version<ecs_tests::Position>(first));
 }
 
+TEST_CASE("write_unmarked does not change the chunk version")
+{
+    primal::ecs::World world{};
+    const auto entity{world.create(ecs_tests::Position{1.f, 0.f, 0.f})};
+    const u32 before{world.component_version<ecs_tests::Position>(entity)};
+
+    world.advance_version();
+    world.write_unmarked<ecs_tests::Position>(entity)->x = 9.f;
+
+    CHECK(world.get<ecs_tests::Position>(entity)->x == 9.f);
+    CHECK(world.component_version<ecs_tests::Position>(entity) == before);
+}
+
+TEST_CASE("mark_written sets the chunk version")
+{
+    primal::ecs::World world{};
+    const auto entity{world.create(ecs_tests::Position{1.f, 0.f, 0.f})};
+    world.advance_version();
+
+    world.mark_written<ecs_tests::Position>(entity);
+
+    CHECK(world.component_version<ecs_tests::Position>(entity) == world.version());
+}
+
+TEST_CASE("advance_version makes later writes newer")
+{
+    primal::ecs::World world{};
+    const auto entity{world.create(ecs_tests::Position{1.f, 0.f, 0.f})};
+    const u32 before{world.version()};
+
+    world.advance_version();
+    world.write<ecs_tests::Position>(entity)->x = 9.f;
+
+    CHECK(world.component_version<ecs_tests::Position>(entity) > before);
+}
+
+TEST_CASE("unmarked writes safely ignore dead entities and missing components")
+{
+    primal::ecs::World world{};
+    const primal::ecs::entity_id entity{world.create(ecs_tests::Position{1.f, 0.f, 0.f})};
+
+    CHECK(world.write_unmarked<ecs_tests::Velocity>(entity) == nullptr);
+    world.mark_written<ecs_tests::Velocity>(entity);
+    CHECK(world.component_version<ecs_tests::Velocity>(entity) == 0);
+
+    world.destroy(entity);
+    CHECK(world.write_unmarked<ecs_tests::Position>(entity) == nullptr);
+    world.mark_written<ecs_tests::Position>(entity);
+    CHECK(world.component_version<ecs_tests::Position>(entity) == 0);
+}
+
 TEST_CASE("changed reports writes after a version for the written chunk only")
 {
     primal::ecs::World world{};

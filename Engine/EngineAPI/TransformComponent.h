@@ -9,11 +9,25 @@
 namespace primal::transform
 {
 
+// Editor-only modes for the frozen batch transform API.
 enum class Space : u32
 {
     absolute,
     local,
     world,
+};
+
+struct InitInfo
+{
+    f32 position[3]{};
+    f32 rotation[4]{0.f, 0.f, 0.f, 1.f};
+    f32 scale[3]{1.f, 1.f, 1.f};
+};
+
+enum class KeepWorld : u8
+{
+    no,
+    yes,
 };
 
 DEFINE_TYPED_ID(TransformId);
@@ -38,11 +52,12 @@ class Component final
         return id::is_valid(_id);
     }
 
-    // TODO: we might want to add a parameter to rotation and position
-    //       to get them with respect to the local frame or world space.
     PRIMAL_API auto rotation() const -> math::v4;
     PRIMAL_API auto position() const -> math::v3;
     PRIMAL_API auto scale() const -> math::v3;
+    PRIMAL_API auto local_rotation() const -> math::v4;
+    PRIMAL_API auto local_position() const -> math::v3;
+    PRIMAL_API auto local_scale() const -> math::v3;
     PRIMAL_API auto right() const -> math::v3;
     PRIMAL_API auto up() const -> math::v3;
     PRIMAL_API auto front() const -> math::v3;

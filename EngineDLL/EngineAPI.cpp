@@ -541,14 +541,9 @@ EDITOR_INTERFACE auto UpdateEditorCamera(
     assert(surface_id < surfaces.size());
     const id::id_type entity_id{surfaces[surface_id].camera.entity_id()};
     assert(id::is_valid(entity_id));
-    transform::ComponentCache cache{};
-    cache.position = {.x = pos_x, .y = pos_y, .z = pos_z};
-    cache.rotation = to_quat({.x = rot_x, .y = rot_y, .z = rot_z}, false);
-    cache.flags =
-        std::to_underlying(transform::ComponentFlag::position) | std::to_underlying(transform::ComponentFlag::rotation);
-    cache.id = transform::TransformId{entity_id};
-
-    transform::update(&cache, 1);
+    const game_entity::Entity camera{game_entity::EntityId{entity_id}};
+    camera.set_position({pos_x, pos_y, pos_z});
+    camera.set_rotation(to_quat({.x = rot_x, .y = rot_y, .z = rot_z}, false));
 }
 
 EDITOR_INTERFACE auto SetCameraRange(const u32 surface_id, const f32 near_z, const f32 far_z) -> void

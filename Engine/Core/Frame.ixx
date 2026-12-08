@@ -17,8 +17,8 @@ module;
 // frame::run() runs
 //     2. the sync point: entity commands, then the game world's component commands, then begin_play() of every script
 //        created since the last frame;
-//     3. the game update: every script's update(dt), which writes transform changes into per-worker caches;
-//     4. the transform update: the caches are applied and local/world matrices are computed (job system);
+//     3. the game update: every script's update(dt), which writes transform changes directly to the ECS;
+//     4. the transform update: local/world matrices are computed (job system);
 //     5. render: the function passed in (render preparation, recording, submit).
 // Between phases nothing runs; structural changes (entities created or removed) only happen at the sync point or
 // between frames.
