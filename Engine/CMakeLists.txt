@@ -54,7 +54,7 @@ set_target_properties(Engine PROPERTIES
         ARCHIVE_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/x64/$<CONFIG>"
 )
 
-primal_reflect(Engine PUBLIC Components/Transform.h)
+primal_reflect(Engine PUBLIC Components/Transform.h EngineAPI/RenderComponents.h)
 
 add_library(EngineMain STATIC Core/MainLinux.cpp)
 target_link_libraries(EngineMain PUBLIC Engine)

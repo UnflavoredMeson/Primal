@@ -195,6 +195,9 @@ def find_api_include_violations(repo_root: Path | str, graph: dict[str, list[str
                 continue
             resolved = resolve_include(source, include, source_files)
             if resolved is None:
+                include_path = Path(include.replace("\\", "/"))
+                if include_path.parent == Path(".") and include_path.name.endswith(".generated.h"):
+                    continue
                 violations.append((source, line_number, include, "unresolved project include"))
                 continue
             if resolved.startswith("Engine/EngineAPI/") or resolved in PUBLIC_API_HEADERS:

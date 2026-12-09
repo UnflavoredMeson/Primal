@@ -528,6 +528,26 @@ auto World::destroy(const entity_id entity) -> void
     }
 }
 
+auto World::get(const entity_id entity, const u32 component) const -> const void *
+{
+    if (!is_alive(entity) || component >= max_component_types)
+    {
+        return nullptr;
+    }
+
+    const Record &location{_records[id::index(entity)]};
+    const detail::Archetype &archetype{*_archetypes[location.archetype]};
+    const u8 slot{archetype.slot_of[component]};
+    if (slot == no_slot)
+    {
+        return nullptr;
+    }
+
+    const detail::Chunk &chunk{archetype.chunks[location.chunk]};
+    const u32 size{archetype.sizes[slot]};
+    return chunk.memory + archetype.offsets[slot] + location.row * size;
+}
+
 auto World::add_component(const entity_id entity, const u32 component, const void *const data) -> void
 {
     assert(!_internals->running_systems.load(std::memory_order_acquire));

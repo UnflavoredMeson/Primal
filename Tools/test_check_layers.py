@@ -110,6 +110,15 @@ class LayerCheckTests(unittest.TestCase):
 
         self.assertEqual(violations, [])
 
+    def test_game_api_accepts_a_sibling_generated_header(self):
+        self.write("Engine/EngineAPI/Component.h", '#include "Component.generated.h"\n')
+
+        violations = check_layers.find_api_include_violations(
+            self.repo_root, check_layers.build_graph(self.repo_root)
+        )
+
+        self.assertEqual(violations, [])
+
     def test_game_api_rejects_internal_and_unresolved_project_includes(self):
         self.write(
             "Engine/EngineAPI/Component.h",
