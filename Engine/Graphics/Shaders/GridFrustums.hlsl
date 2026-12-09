@@ -6,13 +6,12 @@ ConstantBuffer<GlobalShaderData>                GlobalData      : register(b0, s
 ConstantBuffer<LightCullingDispatchParameters>  ShaderParams    : register(b1, space0);
 RWStructuredBuffer<Frustum>                     Frustums        : register(u0, space0);
 
-// NOTE: TILE_SIZE is defined by the engine at compile-time.
-[numthreads(TILE_SIZE, TILE_SIZE, 1)]
+[numthreads(LightCullingTileSize, LightCullingTileSize, 1)]
 void ComputeGridFrustumsCS(uint3 DispatchThreadID : SV_DispatchThreadID)
 {
     if (DispatchThreadID.x >= ShaderParams.NumThreads.x || DispatchThreadID.y >= ShaderParams.NumThreads.y) return;
 
-    const float2 invViewDimensions = TILE_SIZE / float2(GlobalData.ViewWidth, GlobalData.ViewHeight);
+    const float2 invViewDimensions = LightCullingTileSize / float2(GlobalData.ViewWidth, GlobalData.ViewHeight);
     const float2 topLeft = DispatchThreadID.xy * invViewDimensions;
     const float2 center = topLeft + (invViewDimensions * 0.5f);
 

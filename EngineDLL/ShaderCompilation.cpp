@@ -7,6 +7,8 @@
 #include "Content/EngineShaderBlob.h"
 #include "Core/Log.h"
 #include "Graphics/Renderer.h"
+#include "Graphics/Shaders/EngineShaders.h"
+#include "Graphics/Shaders/ShaderBindings.h"
 
 #if PRIMAL_PLATFORM_WINDOWS
 #include <d3d12shader.h>
@@ -45,7 +47,6 @@ template <typename T>
 class com_ptr : public CComPtr<T>
 {
   public:
-    using CComPtr<T>::CComPtr;
     auto Get() const -> T *
     {
         return this->p;
@@ -97,46 +98,8 @@ namespace
 {
 // TODO: move some of this stuff into ShaderCompiler.
 
-struct EngineShader
-{
-    enum class Id : u32
-    {
-        fullscreen_triangle_vs = 0,
-        post_process_ps,
-        grid_frustums_cs,
-        light_culling_cs,
-
-        count
-    };
-};
-
-struct EngineShaderInfo
-{
-    EngineShader::Id id;
-    ShaderFileInfo info;
-};
-
 constexpr const char *shaders_source_path{"../../Engine/Graphics/Shaders/"};
 constexpr u32 compiled_shaders_key_version{1};
-
-constexpr EngineShaderInfo engine_shader_files[]{
-    {.id = EngineShader::Id::fullscreen_triangle_vs,
-     .info =
-         {.file_name = "FullScreenTriangle.hlsl",
-          .function = "FullScreenTriangleVS",
-          .type = graphics::ShaderType::vertex}},
-    {.id = EngineShader::Id::post_process_ps,
-     .info = {.file_name = "PostProcess.hlsl", .function = "PostProcessPS", .type = graphics::ShaderType::pixel}},
-    {.id = EngineShader::Id::grid_frustums_cs,
-     .info =
-         {.file_name = "GridFrustums.hlsl",
-          .function = "ComputeGridFrustumsCS",
-          .type = graphics::ShaderType::compute}},
-    {.id = EngineShader::Id::light_culling_cs,
-     .info = {.file_name = "CullLights.hlsl", .function = "CullLightsCS", .type = graphics::ShaderType::compute}},
-};
-
-static_assert(std::size(engine_shader_files) == std::to_underlying(EngineShader::Id::count));
 
 struct DxcCompiledShader
 {
@@ -192,7 +155,7 @@ class ShaderCompiler
     auto version() const -> std::string
     {
         std::string result;
-        com_ptr<IDxcVersionInfo> version_info{nullptr};
+        com_ptr<IDxcVersionInfo> version_info{};
         if (SUCCEEDED(_compiler->QueryInterface(IID_PPV_ARGS(&version_info))) && version_info)
         {
             u32 major{0};
@@ -202,7 +165,7 @@ class ShaderCompiler
                 result = std::to_string(major) + "." + std::to_string(minor);
             }
         }
-        com_ptr<IDxcVersionInfo2> version_info2{nullptr};
+        com_ptr<IDxcVersionInfo2> version_info2{};
         if (SUCCEEDED(_compiler->QueryInterface(IID_PPV_ARGS(&version_info2))) && version_info2)
         {
             u32 commit_count{0};
@@ -226,7 +189,7 @@ class ShaderCompiler
         assert(data && data_size && function);
         assert(type < graphics::ShaderType::count);
 
-        com_ptr<IDxcBlobEncoding> source_blob{nullptr};
+        com_ptr<IDxcBlobEncoding> source_blob{};
         if (!succeeded(_utils->CreateBlob(data, data_size, DXC_CP_UTF8, &source_blob), "IDxcUtils::CreateBlob"))
         {
             return {};
@@ -246,11 +209,11 @@ class ShaderCompiler
 
     auto compile(
         const ShaderFileInfo info,
-        const std::filesystem::path full_path,
+        const std::filesystem::path &full_path,
         const utl::vector<std::wstring> &extra_args) -> DxcCompiledShader
     {
         // Load the source file using Utils interface.
-        com_ptr<IDxcBlobEncoding> source_blob{nullptr};
+        com_ptr<IDxcBlobEncoding> source_blob{};
         const std::wstring full_path_wide{full_path.wstring()};
         if (!succeeded(_utils->LoadFile(full_path_wide.c_str(), nullptr, &source_blob), "IDxcUtils::LoadFile"))
         {
@@ -277,7 +240,7 @@ class ShaderCompiler
             args.emplace_back(arg.c_str());
         }
 
-        com_ptr<IDxcResult> results{nullptr};
+        com_ptr<IDxcResult> results{};
         if (!succeeded(
                 _compiler->Compile(
                     &buffer,
@@ -291,7 +254,7 @@ class ShaderCompiler
             return {};
         }
 
-        com_ptr<IDxcBlobUtf8> errors{nullptr};
+        com_ptr<IDxcBlobUtf8> errors{};
         if (!succeeded(results->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(&errors), nullptr), "IDxcResult::GetOutput"))
         {
             return {};
@@ -315,7 +278,7 @@ class ShaderCompiler
             return {};
         }
 
-        com_ptr<IDxcBlob> shader{nullptr};
+        com_ptr<IDxcBlob> shader{};
         if (!succeeded(results->GetOutput(DXC_OUT_OBJECT, IID_PPV_ARGS(&shader), nullptr), "DXC_OUT_OBJECT") ||
             !shader || !shader->GetBufferPointer() || !shader->GetBufferSize())
         {
@@ -330,7 +293,7 @@ class ShaderCompiler
         }
         else
         {
-            com_ptr<IDxcBlob> hash{nullptr};
+            com_ptr<IDxcBlob> hash{};
             if (!succeeded(
                     results->GetOutput(DXC_OUT_SHADER_HASH, IID_PPV_ARGS(&hash), nullptr), "DXC_OUT_SHADER_HASH") ||
                 !hash || hash->GetBufferSize() < sizeof(DxcShaderHash))
@@ -357,10 +320,10 @@ class ShaderCompiler
 
         if (_platform == graphics::GraphicsPlatform::direct3d12)
         {
-            com_ptr<IDxcResult> disasm_results{nullptr};
+            com_ptr<IDxcResult> disasm_results{};
             if (SUCCEEDED(_compiler->Disassemble(&buffer, IID_PPV_ARGS(&disasm_results))) && disasm_results)
             {
-                com_ptr<IDxcBlobUtf8> disassembly{nullptr};
+                com_ptr<IDxcBlobUtf8> disassembly{};
                 if (SUCCEEDED(disasm_results->GetOutput(DXC_OUT_DISASSEMBLY, IID_PPV_ARGS(&disassembly), nullptr)))
                 {
                     result.assembly.Attach(disassembly.Detach());
@@ -408,24 +371,11 @@ class ShaderCompiler
             args.emplace_back(L"-fspv-target-env=vulkan1.3");
             args.emplace_back(L"-fspv-entrypoint-name=main");
             args.emplace_back(L"-fvk-use-dx-layout");
-            args.emplace_back(L"-fvk-b-shift");
-            args.emplace_back(L"0");
-            args.emplace_back(L"0");
-            args.emplace_back(L"-fvk-t-shift");
-            args.emplace_back(L"100");
-            args.emplace_back(L"0");
-            args.emplace_back(L"-fvk-u-shift");
-            args.emplace_back(L"200");
-            args.emplace_back(L"0");
-            args.emplace_back(L"-fvk-s-shift");
-            args.emplace_back(L"300");
-            args.emplace_back(L"0");
-            args.emplace_back(L"-fvk-bind-resource-heap");
-            args.emplace_back(L"2");
-            args.emplace_back(L"1");
-            args.emplace_back(L"-fvk-bind-sampler-heap");
-            args.emplace_back(L"0");
-            args.emplace_back(L"1");
+            const auto binding_args{spirv_binding_arguments()};
+            for (const std::wstring &arg : binding_args)
+            {
+                args.emplace_back(arg);
+            }
         }
         else
         {
@@ -446,9 +396,9 @@ class ShaderCompiler
     static_assert(_profile_strings.size() == graphics::ShaderType::count);
 
     graphics::GraphicsPlatform _platform;
-    com_ptr<IDxcCompiler3> _compiler{nullptr};
-    com_ptr<IDxcUtils> _utils{nullptr};
-    com_ptr<IDxcIncludeHandler> _include_handler{nullptr};
+    com_ptr<IDxcCompiler3> _compiler{};
+    com_ptr<IDxcUtils> _utils{};
+    com_ptr<IDxcIncludeHandler> _include_handler{};
 };
 
 auto compiled_shaders_key_path(const std::filesystem::path &output) -> std::filesystem::path
@@ -497,19 +447,15 @@ auto compiled_shaders_key(ShaderCompiler &compiler) -> std::string
     std::string text{
         "shaders.bin " + std::to_string(content::engine_shader_blob::current_version) + "." +
         std::to_string(compiled_shaders_key_version) + "\ndxc " + compiler.version() + "\n"};
-    for (const EngineShaderInfo &shader : engine_shader_files)
+    for (const graphics::EngineShaderInfo &shader : graphics::engine_shader_table)
     {
-        utl::vector<std::wstring> extra_args{};
-        if (shader.id == EngineShader::Id::grid_frustums_cs || shader.id == EngineShader::Id::light_culling_cs)
-        {
-            extra_args.emplace_back(L"-D");
-            extra_args.emplace_back(L"TILE_SIZE=32");
-        }
-        text += shader.info.file_name;
+        const utl::vector<std::wstring> extra_args{};
+        text += shader.file_name;
         text += ' ';
-        text += shader.info.function;
+        text += shader.function;
         text += ' ';
-        text += arguments_text(compiler.arguments(shader.info, extra_args));
+        const ShaderFileInfo info{.file_name = shader.file_name, .function = shader.function, .type = shader.type};
+        text += arguments_text(compiler.arguments(info, extra_args));
         text += '\n';
     }
     return key_from_text(text);
@@ -549,7 +495,7 @@ auto compiled_shaders_are_up_to_date(const std::filesystem::path &output, const 
 
 auto write_file(const std::filesystem::path &path, const std::span<const u8> bytes) -> bool
 {
-    if (bytes.size() > static_cast<std::size_t>((std::numeric_limits<std::streamsize>::max)()))
+    if (bytes.size() > static_cast<std::size_t>(std::numeric_limits<std::streamsize>::max()))
     {
         return false;
     }
@@ -571,7 +517,7 @@ auto write_file(const std::filesystem::path &path, const std::span<const u8> byt
     return static_cast<bool>(file.flush());
 }
 
-auto pack_compiled_shader(const DxcCompiledShader compiled_shader, const bool include_errors_and_disassembly)
+auto pack_compiled_shader(const DxcCompiledShader &compiled_shader, const bool include_errors_and_disassembly)
     -> std::unique_ptr<u8[]>
 {
     if (compiled_shader.byte_code && compiled_shader.byte_code->GetBufferPointer() &&
@@ -695,6 +641,32 @@ auto finish_output(const std::filesystem::path &output, const std::span<const u8
     return {};
 }
 
+auto spirv_binding_arguments() -> utl::vector<std::wstring>
+{
+    using namespace graphics::shader_bindings;
+
+    utl::vector<std::wstring> args{};
+    args.emplace_back(L"-fvk-b-shift");
+    args.emplace_back(std::to_wstring(cbv_binding_shift));
+    args.emplace_back(std::to_wstring(register_space));
+    args.emplace_back(L"-fvk-t-shift");
+    args.emplace_back(std::to_wstring(srv_binding_shift));
+    args.emplace_back(std::to_wstring(register_space));
+    args.emplace_back(L"-fvk-u-shift");
+    args.emplace_back(std::to_wstring(uav_binding_shift));
+    args.emplace_back(std::to_wstring(register_space));
+    args.emplace_back(L"-fvk-s-shift");
+    args.emplace_back(std::to_wstring(sampler_binding_shift));
+    args.emplace_back(std::to_wstring(register_space));
+    args.emplace_back(L"-fvk-bind-resource-heap");
+    args.emplace_back(std::to_wstring(resource_heap_binding));
+    args.emplace_back(std::to_wstring(resource_heap_set));
+    args.emplace_back(L"-fvk-bind-sampler-heap");
+    args.emplace_back(std::to_wstring(sampler_heap_binding));
+    args.emplace_back(std::to_wstring(sampler_heap_set));
+    return args;
+}
+
 auto compile_shader(
     const ShaderFileInfo info,
     u8 *const code,
@@ -764,9 +736,9 @@ auto compile_shaders(const graphics::GraphicsPlatform platform) -> std::expected
     const std::filesystem::path source_path{engine_shader_source_path()};
     const std::filesystem::path output{graphics::get_engine_shaders_path(platform)};
     std::error_code ec;
-    for (const EngineShaderInfo &shader : engine_shader_files)
+    for (const graphics::EngineShaderInfo &shader : graphics::engine_shader_table)
     {
-        const std::filesystem::path source{source_path / shader.info.file_name};
+        const std::filesystem::path source{source_path / shader.file_name};
         if (!std::filesystem::exists(source, ec) || ec)
         {
             begin_output(output);
@@ -793,26 +765,23 @@ auto compile_shaders(const graphics::GraphicsPlatform platform) -> std::expected
         return std::unexpected{ShaderCompileError::write_failed};
     }
 
-    std::array<std::unique_ptr<u8[]>, std::size(engine_shader_files)> packed_shaders{};
-    std::array<content::compiled_shader_ptr, std::size(engine_shader_files)> shader_pointers{};
-    for (std::size_t i{0}; i < std::size(engine_shader_files); ++i)
+    std::array<std::unique_ptr<u8[]>, std::size(graphics::engine_shader_table)> packed_shaders{};
+    std::array<content::compiled_shader_ptr, std::size(graphics::engine_shader_table)> shader_pointers{};
+    for (std::size_t i{0}; i < std::size(graphics::engine_shader_table); ++i)
     {
-        const EngineShaderInfo &shader{engine_shader_files[i]};
-        utl::vector<std::wstring> extra_args{};
-        if (shader.id == EngineShader::Id::grid_frustums_cs || shader.id == EngineShader::Id::light_culling_cs)
-        {
-            extra_args.emplace_back(L"-D");
-            extra_args.emplace_back(L"TILE_SIZE=32");
-        }
+        const graphics::EngineShaderInfo &shader{graphics::engine_shader_table[i]};
+        const utl::vector<std::wstring> extra_args{};
 
-        DxcCompiledShader compiled_shader{
-            compiler.compile(shader.info, source_path / shader.info.file_name, extra_args)};
+        const DxcCompiledShader compiled_shader{compiler.compile(
+            ShaderFileInfo{.file_name = shader.file_name, .function = shader.function, .type = shader.type},
+            source_path / shader.file_name,
+            extra_args)};
         if (!compiled_shader.byte_code || !compiled_shader.byte_code->GetBufferPointer() ||
             compiled_shader.byte_code->GetBufferSize() == 0)
         {
             return std::unexpected{ShaderCompileError::compile_failed};
         }
-        packed_shaders[i] = pack_compiled_shader(std::move(compiled_shader), false);
+        packed_shaders[i] = pack_compiled_shader(compiled_shader, false);
         if (!packed_shaders[i])
         {
             return std::unexpected{ShaderCompileError::compile_failed};

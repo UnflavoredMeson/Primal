@@ -6,10 +6,16 @@
     <ClCompile Include="ShaderCompilerTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ShaderLayoutTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="EngineShaderBlobTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ShaderSharedTypesTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="EcsTests.cpp">
@@ -55,6 +61,15 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\EngineDLL\ShaderCompilation.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ShaderCompilerTestHelpers.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ShaderCompilerTool\Spirv.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ShaderCompilerTool\ShaderLayoutCheck.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <None Include="packages.config" />

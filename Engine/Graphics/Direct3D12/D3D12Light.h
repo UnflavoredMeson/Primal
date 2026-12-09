@@ -6,11 +6,11 @@
 namespace primal::graphics::d3d12
 {
 struct d3d12_frame_info;
+}
 
-namespace hlsl
+namespace primal::graphics::hlsl
 {
 struct AmbientLightParameters;
-}
 }
 
 namespace primal::graphics::d3d12::light

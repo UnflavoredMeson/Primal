@@ -9,11 +9,26 @@
     <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Spirv.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ShaderLayoutCheck.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <None Include="packages.config" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Spirv.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ShaderLayoutCheck.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <Filter Include="Source Files">
       <UniqueIdentifier>{a0f8b438-b922-4e5e-848c-a6e3bcfe5abf}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files">
+      <UniqueIdentifier>{b8b88b73-9677-4414-b5eb-ec7dfb209e67}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
 </Project>

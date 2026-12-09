@@ -2,7 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Common.hlsli"
 
-// NOTE: this constant is larger than max_lights_per_tile in light culling module (defined to be 256).
+// NOTE: this constant is larger than MaxAverageLightsPerTile in the light culling module (defined to be 256).
 //       This is because 256 is the maximum for the *average* number of lights per tile, whereas
 //       this constant is the maximum lights per tile.
 static const uint       MaxLightsPerGroup = 1024;
@@ -38,8 +38,7 @@ bool Intersects(Frustum frustum, Sphere sphere, float minDepth, float maxDepth)
     return distSq <= radiusSq;
 }
 
-// NOTE: TILE_SIZE is defined by the engine at compile-time.
-[numthreads(TILE_SIZE, TILE_SIZE, 1)]
+[numthreads(LightCullingTileSize, LightCullingTileSize, 1)]
 void CullLightsCS(ComputeShaderInput csIn)
 {
     // INITIALIZATION SECTION
@@ -77,7 +76,7 @@ void CullLightsCS(ComputeShaderInput csIn)
 
     uint i = 0, index = 0; // reusable index variables.
 
-    for (i = csIn.GroupIndex; i < MaxLightsPerGroup; i += TILE_SIZE * TILE_SIZE)
+    for (i = csIn.GroupIndex; i < MaxLightsPerGroup; i += LightCullingTileSize * LightCullingTileSize)
     {
         _lightFlagsOpaque[i] = 0;
     }
@@ -109,7 +108,7 @@ void CullLightsCS(ComputeShaderInput csIn)
     const float minDepthVS = -asfloat(_minDepthVS);
     const float maxDepthVS = -asfloat(_maxDepthVS);
 
-    for (i = csIn.GroupIndex; i < ShaderParams.NumLights; i += TILE_SIZE * TILE_SIZE)
+    for (i = csIn.GroupIndex; i < ShaderParams.NumLights; i += LightCullingTileSize * LightCullingTileSize)
     {
         Sphere sphere = BoundingSpheres[i];
         sphere.Center = mul(GlobalData.View, float4(sphere.Center, 1.f)).xyz;
@@ -170,7 +169,7 @@ void CullLightsCS(ComputeShaderInput csIn)
 
     uint pointIndex, spotIndex;
 
-    for (i = csIn.GroupIndex; i < lightCount; i += TILE_SIZE * TILE_SIZE)
+    for (i = csIn.GroupIndex; i < lightCount; i += LightCullingTileSize * LightCullingTileSize)
     {
         if (_lightFlagsOpaque[i] == 1)
         {

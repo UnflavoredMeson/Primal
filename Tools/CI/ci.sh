@@ -73,9 +73,9 @@ build() {
 
 tidy() {
     cmake --preset linux-debug
-    cmake --build --preset linux-debug --target Engine EngineTest --parallel "$jobs"
+    cmake --build --preset linux-debug --target Engine EngineTest ShaderCompilerTool UnitTests --parallel "$jobs"
     run-clang-tidy -p build/linux-debug -j "$jobs" '-warnings-as-errors=*' \
-        'Engine/(?!CMakeFiles/)|EngineTest/|ReflectionTool/'
+        'Engine/(?!CMakeFiles/)|EngineTest/|ReflectionTool/|ShaderCompilerTool/|EngineDLL/ShaderCompilation\.cpp$|UnitTests/(ShaderCompilerTests|ShaderLayoutTests|ShaderSharedTypesTests)\.cpp$'
 }
 
 sanitizers() {

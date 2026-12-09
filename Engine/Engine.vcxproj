@@ -58,6 +58,8 @@
     <ClInclude Include="Graphics\Direct3D12\D3D12Surface.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12Upload.h" />
     <ClInclude Include="Graphics\Shaders\SharedTypes.h" />
+    <ClInclude Include="Graphics\Shaders\EngineShaders.h" />
+    <ClInclude Include="Graphics\Shaders\ShaderBindings.h" />
     <ClInclude Include="Graphics\GraphicsPlatformInterface.h" />
     <ClInclude Include="Graphics\Renderer.h" />
     <ClInclude Include="Input\Input.h" />

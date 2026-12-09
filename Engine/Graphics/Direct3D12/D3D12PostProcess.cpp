@@ -64,8 +64,8 @@ bool create_fx_pso_and_root_signature()
     {
         d3dx::d3d12_pipeline_state_subobject_root_signature root_signature{fx_root_sig};
         d3dx::d3d12_pipeline_state_subobject_vs vs{
-            shaders::get_engine_shader(shaders::engine_shader::fullscreen_triangle_vs)};
-        d3dx::d3d12_pipeline_state_subobject_ps ps{shaders::get_engine_shader(shaders::engine_shader::post_process_ps)};
+            shaders::get_engine_shader(graphics::EngineShader::fullscreen_triangle_vs)};
+        d3dx::d3d12_pipeline_state_subobject_ps ps{shaders::get_engine_shader(graphics::EngineShader::post_process_ps)};
         d3dx::d3d12_pipeline_state_subobject_primitive_topology primitive_topology{
             D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE};
         d3dx::d3d12_pipeline_state_subobject_render_target_formats render_target_formats;

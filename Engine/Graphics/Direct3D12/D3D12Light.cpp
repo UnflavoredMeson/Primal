@@ -17,6 +17,10 @@ namespace primal::graphics::d3d12::light
 namespace
 {
 
+static_assert(std::to_underlying(graphics::Light::Type::directional) == hlsl::LIGHT_TYPE_DIRECTIONAL_LIGHT);
+static_assert(std::to_underlying(graphics::Light::Type::point) == hlsl::LIGHT_TYPE_POINT_LIGHT);
+static_assert(std::to_underlying(graphics::Light::Type::spot) == hlsl::LIGHT_TYPE_SPOTLIGHT);
+
 template <u32 n>
 struct U32SetBits
 {

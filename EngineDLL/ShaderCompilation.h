@@ -54,6 +54,7 @@ auto compile_shader(
     primal::graphics::GraphicsPlatform platform = default_shader_platform) -> std::unique_ptr<u8[]>;
 [[nodiscard]] auto compile_shaders(primal::graphics::GraphicsPlatform platform = default_shader_platform)
     -> std::expected<void, ShaderCompileError>;
+[[nodiscard]] auto spirv_binding_arguments() -> primal::utl::vector<std::wstring>;
 [[nodiscard]] auto engine_shader_source_path() -> std::filesystem::path;
 [[nodiscard]] auto hash_byte_code(std::span<const u8> bytes) -> std::array<u8, 16>;
 auto begin_output(const std::filesystem::path &output) -> void;

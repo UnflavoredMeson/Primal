@@ -75,6 +75,10 @@
   <ItemGroup>
     <ClCompile Include="Main.cpp" />
     <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp" />
+    <ClCompile Include="Spirv.cpp" />
+    <ClCompile Include="ShaderLayoutCheck.cpp" />
+    <ClInclude Include="Spirv.h" />
+    <ClInclude Include="ShaderLayoutCheck.h" />
     <None Include="packages.config" />
   </ItemGroup>
   <ItemGroup>

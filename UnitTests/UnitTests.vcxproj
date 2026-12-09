@@ -62,7 +62,7 @@
 	      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
 	      <SDLCheck>true</SDLCheck>
 	      <ConformanceMode>true</ConformanceMode>
-       <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)EngineDLL\;$(SolutionDir)ReflectionTool\</AdditionalIncludeDirectories>
+       <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)EngineDLL\;$(SolutionDir)ReflectionTool\;$(SolutionDir)ShaderCompilerTool\</AdditionalIncludeDirectories>
        <PreprocessorDefinitions>PRIMAL_TEST_DATA_DIR="$(ProjectDir.Replace('\','/'))Data/";%(PreprocessorDefinitions)</PreprocessorDefinitions>
 	      <LanguageStandard>stdcpp23</LanguageStandard>
 	      <MultiProcessorCompilation>true</MultiProcessorCompilation>
@@ -106,7 +106,11 @@
 	    <ClCompile Include="IOStreamTests.cpp" />
 	    <ClCompile Include="EngineShaderBlobTests.cpp" />
 	    <ClCompile Include="ShaderCompilerTests.cpp" />
+	    <ClCompile Include="ShaderLayoutTests.cpp" />
+	    <ClCompile Include="ShaderSharedTypesTests.cpp" />
 	    <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp" />
+	    <ClCompile Include="..\ShaderCompilerTool\Spirv.cpp" />
+	    <ClCompile Include="..\ShaderCompilerTool\ShaderLayoutCheck.cpp" />
 	    <ClCompile Include="VectorTests.cpp" />
 	    <ClCompile Include="LogTests.cpp" />
      <ClCompile Include="SharedStateTests.cpp" />
@@ -124,6 +128,9 @@
 	  </ItemGroup>
    <ItemGroup>
      <ClInclude Include="..\EngineDLL\ShaderCompilation.h" />
+	    <ClInclude Include="ShaderCompilerTestHelpers.h" />
+	    <ClInclude Include="..\ShaderCompilerTool\Spirv.h" />
+	    <ClInclude Include="..\ShaderCompilerTool\ShaderLayoutCheck.h" />
 	    <None Include="packages.config" />
 	    <ProjectReference Include="..\Engine\Engine.vcxproj">
 	      <Project>{fca0e998-f996-4f06-b797-b2aa744845d9}</Project>

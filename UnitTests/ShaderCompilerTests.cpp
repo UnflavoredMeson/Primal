@@ -2,8 +2,10 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Content/EngineShaderBlob.h"
 #include "Graphics/Renderer.h"
+#include "Graphics/Shaders/ShaderBindings.h"
 #include "Platform/Platform.h"
 #include "ShaderCompilation.h"
+#include "ShaderCompilerTestHelpers.h"
 
 #include <doctest.h>
 
@@ -13,6 +15,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -41,7 +44,7 @@ struct RestoreTimestamp
     ~RestoreTimestamp()
     {
         std::error_code ec;
-        static_cast<void>(std::filesystem::last_write_time(path, timestamp, ec));
+        std::filesystem::last_write_time(path, timestamp, ec);
     }
 };
 
@@ -96,6 +99,74 @@ TEST_CASE("hash_byte_code matches known FNV-1a 128 values")
     CHECK(hash_byte_code(a) == a_hash);
 }
 
+TEST_CASE("the SPIR-V binding arguments follow ShaderBindings.h")
+{
+    constexpr std::array<std::wstring_view, 18> expected{
+        L"-fvk-b-shift",
+        L"0",
+        L"0",
+        L"-fvk-t-shift",
+        L"100",
+        L"0",
+        L"-fvk-u-shift",
+        L"200",
+        L"0",
+        L"-fvk-s-shift",
+        L"300",
+        L"0",
+        L"-fvk-bind-resource-heap",
+        L"2",
+        L"1",
+        L"-fvk-bind-sampler-heap",
+        L"0",
+        L"1"};
+    const utl::vector<std::wstring> arguments{spirv_binding_arguments()};
+
+    REQUIRE(arguments.size() == expected.size());
+    for (std::size_t i{0}; i < expected.size(); ++i)
+    {
+        CHECK(arguments[i] == expected[i]);
+    }
+}
+
+TEST_CASE("a t register lands at binding 100 plus its register index")
+{
+    constexpr std::string_view source{"Texture2D<float4> t : register(t3);\n"
+                                      "float4 main() : SV_Target { return t.Load(int3(0,0,0)); }\n"};
+    set_executable_directory();
+    const utl::vector<std::wstring> arguments{};
+    const auto module{test::shader::compile_spirv(source, graphics::ShaderType::pixel, "main", arguments)};
+    if (!module)
+    {
+        FAIL("SPIR-V compilation should succeed");
+        return;
+    }
+    const shader_compiler::SpirvModule &spirv_module{module.value()};
+
+    std::optional<u32> texture_id;
+    for (const auto &[id, name] : spirv_module.names)
+    {
+        if (name == "t" && spirv_module.variables.contains(id))
+        {
+            texture_id = id;
+            break;
+        }
+    }
+    if (!texture_id)
+    {
+        FAIL("SPIR-V texture id should be present");
+        return;
+    }
+    const auto decoration{spirv_module.decorations.find(texture_id.value())};
+    if (decoration == spirv_module.decorations.end())
+    {
+        FAIL("SPIR-V texture binding should be present");
+        return;
+    }
+    CHECK(decoration->second.binding == 103);
+    CHECK(decoration->second.descriptor_set == graphics::shader_bindings::root_descriptor_set);
+}
+
 TEST_CASE("compile_shaders writes shaders.bin and its key")
 {
     set_executable_directory();
@@ -148,7 +219,7 @@ TEST_CASE("compile_shaders recompiles when an include is newer")
     const auto original_output_time{std::filesystem::last_write_time(output)};
     const auto include_path{engine_shader_source_path() / "CommonFunctions.hlsli"};
     const auto original_include_time{std::filesystem::last_write_time(include_path)};
-    const RestoreTimestamp restore{include_path, original_include_time};
+    const RestoreTimestamp restore{.path = include_path, .timestamp = original_include_time};
     const auto new_include_time{std::max(
         std::filesystem::file_time_type::clock::now() + std::chrono::seconds{2},
         original_output_time + std::chrono::seconds{2})};
@@ -197,7 +268,7 @@ TEST_CASE("a broken source compiles to nothing")
 TEST_CASE("a failed compile leaves no key")
 {
     set_executable_directory();
-    TemporaryDirectory temporary;
+    const TemporaryDirectory temporary;
     const auto output{temporary.path / "out.bin"};
     std::filesystem::path key_path{output};
     key_path += ".key";
