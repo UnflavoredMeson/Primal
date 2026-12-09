@@ -4,6 +4,9 @@
 
 #include "Content/ContentLoader.h"
 #include "Content/ContentToEngine.h"
+#include "Content/EngineShaderBlob.h"
+
+#include <cstdint>
 
 namespace primal::graphics::d3d12::shaders
 {
@@ -14,8 +17,6 @@ namespace
 content::compiled_shader_ptr engine_shaders[engine_shader::count]{};
 
 // This is a chunk of memory that contains all compiled engine shaders.
-// The blob is an array of shader byte code consisting of a u64 size and
-// an array of bytes.
 std::unique_ptr<u8[]> engine_shaders_blob{};
 
 auto load_engine_shaders() -> std::expected<void, content::LoadError>
@@ -32,43 +33,14 @@ auto load_engine_shaders() -> std::expected<void, content::LoadError>
     }
 
     engine_shaders_blob = std::move(load_result->data);
-    const u64 size{load_result->size};
-
-    u64 offset{0};
-    u32 index{0};
-    while (offset < size)
+    assert(
+        reinterpret_cast<std::uintptr_t>(engine_shaders_blob.get()) % content::engine_shader_blob::record_alignment ==
+        0);
+    const auto shader_blob{std::span<const u8>{engine_shaders_blob.get(), static_cast<std::size_t>(load_result->size)}};
+    const auto read_result{content::engine_shader_blob::read(shader_blob, engine_shaders)};
+    if (!read_result)
     {
-        if (index >= engine_shader::count)
-        {
-            log::error(log::Category::d3d12, "Engine shader blob contains more shaders than expected");
-            return std::unexpected{content::LoadError::invalid_shader_blob};
-        }
-        constexpr u64 shader_header_size{sizeof(u64) + content::CompiledShader::hash_length};
-        if (size - offset < shader_header_size)
-        {
-            log::error(log::Category::d3d12, "Engine shader blob ends inside a shader header");
-            return std::unexpected{content::LoadError::invalid_shader_blob};
-        }
-        content::compiled_shader_ptr &shader{engine_shaders[index]};
-        assert(!shader);
-        if (shader)
-        {
-            return std::unexpected{content::LoadError::invalid_shader_blob};
-        }
-        shader = reinterpret_cast<const content::compiled_shader_ptr>(&engine_shaders_blob[offset]);
-        const u64 byte_code_size{shader->byte_code_size()};
-        if (!byte_code_size || byte_code_size > size - offset - shader_header_size)
-        {
-            log::error(log::Category::d3d12, "Engine shader blob contains an invalid shader size");
-            return std::unexpected{content::LoadError::invalid_shader_blob};
-        }
-        const u64 shader_size{content::CompiledShader::buffer_size(byte_code_size)};
-        offset += shader_size;
-        ++index;
-    }
-    if (offset != size || index != engine_shader::count)
-    {
-        log::error(log::Category::d3d12, "Engine shader blob does not contain the expected shaders");
+        engine_shaders_blob.reset();
         return std::unexpected{content::LoadError::invalid_shader_blob};
     }
 

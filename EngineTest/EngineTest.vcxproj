@@ -116,6 +116,7 @@
     <ClCompile Include="RenderItem.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
     <ClCompile Include="Scripts.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
     <ClCompile Include="TestRenderer.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
+    <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Test.h" />

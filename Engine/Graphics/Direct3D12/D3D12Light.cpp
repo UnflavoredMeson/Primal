@@ -6,7 +6,7 @@
 #include "D3D12Content.h"
 #include "D3D12Core.h"
 #include "EngineAPI/GameEntity.h"
-#include "Shaders/SharedTypes.h"
+#include "Graphics/Shaders/SharedTypes.h"
 #include "Utilities/MathSimd.h"
 
 #include <algorithm>

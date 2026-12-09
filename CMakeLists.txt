@@ -39,6 +39,7 @@ include(PrimalReflection)
 
 add_subdirectory(ReflectionTool)
 add_subdirectory(Engine)
+add_subdirectory(ShaderCompilerTool)
 add_subdirectory(EngineTest)
 
 # The automated tests (doctest), also registered with CTest.

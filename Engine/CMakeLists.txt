@@ -13,6 +13,7 @@ target_sources(Engine PRIVATE
         Components/Script.cpp
         Components/Transform.cpp
         Content/ContentToEngine.cpp
+        Content/EngineShaderBlob.cpp
         Core/Frame.cpp
         Core/Jobs.cpp
         Graphics/Renderer.cpp

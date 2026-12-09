@@ -38,6 +38,7 @@ ALLOWED_DEPENDENCIES = {
     "Content": {
         "Common": "Content uses shared engine definitions, IDs, and primitive types.",
         "Components": "Game loading creates entities and initializes their components.",
+        "Core": "Content reports malformed engine shader blobs through the logger.",
         "Utilities": "Content uses engine containers, streams, and internal math.",
     },
     "ECS": {

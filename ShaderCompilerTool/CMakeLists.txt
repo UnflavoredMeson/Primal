@@ -1,0 +1,24 @@
+# Copyright (c) 2026 Charles Smith
+# Distributed under the MIT license. See the LICENSE file in the project root for more information.
+
+find_path(DXC_INCLUDE_DIR NAMES dxc/dxcapi.h REQUIRED)
+find_library(DXC_LIBRARY NAMES dxcompiler REQUIRED)
+
+add_library(ShaderCompiler STATIC ../EngineDLL/ShaderCompilation.cpp)
+target_include_directories(ShaderCompiler PUBLIC ${PROJECT_SOURCE_DIR}/EngineDLL)
+target_include_directories(ShaderCompiler SYSTEM PRIVATE ${DXC_INCLUDE_DIR})
+target_link_libraries(ShaderCompiler PUBLIC Engine PRIVATE primal::build_settings ${DXC_LIBRARY})
+
+add_executable(ShaderCompilerTool Main.cpp)
+target_link_libraries(ShaderCompilerTool PRIVATE ShaderCompiler Engine)
+set_target_properties(ShaderCompilerTool PROPERTIES
+        OUTPUT_NAME PrimalShaderCompiler
+        RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/x64/$<CONFIG>"
+)
+
+add_custom_target(EngineShaders ALL
+        COMMAND ShaderCompilerTool vulkan
+        COMMENT "Compiling engine shaders (when changed)"
+        VERBATIM
+)
+add_dependencies(EngineShaders ShaderCompilerTool)

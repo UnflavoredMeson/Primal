@@ -1,0 +1,83 @@
+// Copyright (c) 2026 Charles Smith
+// Distributed under the MIT license. See the LICENSE file in the project root for more information.
+#include "Core/Log.h"
+#include "Platform/Platform.h"
+#include "ShaderCompilation.h"
+
+#include <optional>
+#include <string_view>
+#include <vector>
+
+namespace
+{
+
+auto parse_platform(const std::string_view name) -> std::optional<primal::graphics::GraphicsPlatform>
+{
+    if (name == "d3d12")
+    {
+        return primal::graphics::GraphicsPlatform::direct3d12;
+    }
+    if (name == "vulkan")
+    {
+        return primal::graphics::GraphicsPlatform::vulkan;
+    }
+    return std::nullopt;
+}
+
+auto platform_name(const primal::graphics::GraphicsPlatform platform) -> std::string_view
+{
+    return platform == primal::graphics::GraphicsPlatform::vulkan ? "vulkan" : "d3d12";
+}
+
+auto run(const int argc, char **argv) -> int
+{
+    std::vector<primal::graphics::GraphicsPlatform> platforms;
+    if (argc == 1)
+    {
+        platforms.emplace_back(default_shader_platform);
+    }
+    else
+    {
+        for (int i{1}; i < argc; ++i)
+        {
+            const auto platform{parse_platform(argv[i])};
+            if (!platform)
+            {
+                primal::log::error(primal::log::Category::tools, "Unknown backend: {}", argv[i]);
+                primal::log::error(primal::log::Category::tools, "Usage: PrimalShaderCompiler [d3d12] [vulkan]");
+                return 2;
+            }
+            platforms.emplace_back(*platform);
+        }
+    }
+
+    for (const primal::graphics::GraphicsPlatform platform : platforms)
+    {
+        if (!compile_shaders(platform))
+        {
+            primal::log::error(
+                primal::log::Category::tools,
+                "PrimalShaderCompiler: error: failed to compile the engine shaders for {}",
+                platform_name(platform));
+            return 1;
+        }
+    }
+    return 0;
+}
+
+}
+
+auto main(const int argc, char **argv) -> int
+{
+    primal::log::set_console_style(primal::log::ConsoleStyle::plain);
+    primal::log::initialize();
+    if (!primal::platform::set_current_directory_to_executable_path())
+    {
+        primal::log::error(primal::log::Category::tools, "Failed to set the current directory to the executable path");
+        primal::log::shutdown();
+        return 1;
+    }
+    const int result{run(argc, argv)};
+    primal::log::shutdown();
+    return result;
+}

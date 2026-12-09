@@ -23,6 +23,7 @@
     <ClInclude Include="Utilities\MathTypes.h" />
     <ClInclude Include="Components\Script.h" />
     <ClInclude Include="Content\ContentLoader.h" />
+    <ClInclude Include="Content\EngineShaderBlob.h" />
     <ClInclude Include="Platform\Platform.h" />
     <ClInclude Include="Platform\Window.h" />
     <ClInclude Include="Platform\PlatformTypes.h" />
@@ -48,7 +49,9 @@
     <ClInclude Include="Content\ContentToEngine.h" />
     <ClInclude Include="EngineAPI\Camera.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12Camera.h" />
-    <ClInclude Include="Graphics\Direct3D12\Shaders\SharedTypes.h" />
+    <ClInclude Include="Graphics\Shaders\SharedTypes.h">
+      <Filter>Graphics\Shaders</Filter>
+    </ClInclude>
     <ClInclude Include="EngineAPI\Light.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12Light.h" />
     <ClInclude Include="EngineAPI\Input.h" />
@@ -57,6 +60,41 @@
     <ClInclude Include="Graphics\Direct3D12\D3D12LightCulling.h" />
     <ClInclude Include="Components\Geometry.h" />
     <ClInclude Include="EngineAPI\GeometryComponent.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Graphics\Shaders\BRDF.hlsli">
+      <Filter>Graphics\Shaders</Filter>
+    </None>
+    <None Include="Graphics\Shaders\Common.hlsli">
+      <Filter>Graphics\Shaders</Filter>
+    </None>
+    <None Include="Graphics\Shaders\CommonConstants.hlsli">
+      <Filter>Graphics\Shaders</Filter>
+    </None>
+    <None Include="Graphics\Shaders\CommonFunctions.hlsli">
+      <Filter>Graphics\Shaders</Filter>
+    </None>
+    <None Include="Graphics\Shaders\CommonTypes.hlsli">
+      <Filter>Graphics\Shaders</Filter>
+    </None>
+    <None Include="Graphics\Shaders\CullLights.hlsl">
+      <Filter>Graphics\Shaders</Filter>
+    </None>
+    <None Include="Graphics\Shaders\FillColor.hlsl">
+      <Filter>Graphics\Shaders</Filter>
+    </None>
+    <None Include="Graphics\Shaders\Fractals.hlsli">
+      <Filter>Graphics\Shaders</Filter>
+    </None>
+    <None Include="Graphics\Shaders\FullScreenTriangle.hlsl">
+      <Filter>Graphics\Shaders</Filter>
+    </None>
+    <None Include="Graphics\Shaders\GridFrustums.hlsl">
+      <Filter>Graphics\Shaders</Filter>
+    </None>
+    <None Include="Graphics\Shaders\PostProcess.hlsl">
+      <Filter>Graphics\Shaders</Filter>
+    </None>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Components\Entity.cpp" />
@@ -75,6 +113,7 @@
 	<ClCompile Include="Core\Jobs.cpp" />
 	<ClCompile Include="Core\Jobs.ixx" />
     <ClCompile Include="Content\ContentLoaderWin32.cpp" />
+    <ClCompile Include="Content\EngineShaderBlob.cpp" />
     <ClCompile Include="Platform\PlatformWin32.cpp" />
     <ClCompile Include="Graphics\Renderer.cpp" />
     <ClCompile Include="Graphics\Direct3D12\D3D12Interface.cpp" />
@@ -105,6 +144,9 @@
     </Filter>
     <Filter Include="Reflection">
       <UniqueIdentifier>{A13D8DA2-2E40-4AE8-AC37-0E9839E6B93E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Graphics\Shaders">
+      <UniqueIdentifier>{F7B13D4D-3450-4F29-8A76-486E3CE0BEA7}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
 </Project>

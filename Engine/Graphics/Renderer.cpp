@@ -4,11 +4,13 @@
 
 #include "Components/Geometry.h"
 #include "Content/ContentToEngine.h"
+#include "Core/Log.h"
 #include "GraphicsPlatformInterface.h"
 #if PRIMAL_GRAPHICS_D3D12
 #include "Direct3D12/D3D12Interface.h"
 #endif
 
+#include <iterator>
 #include <utility>
 
 namespace primal::graphics
@@ -18,9 +20,10 @@ namespace
 
 // Defines where the compiled engine shaders file is located for each one of the supported APIs.
 constexpr const char *engine_shader_paths[]{
-    R"(.\shaders\d3d12\shaders.bin)",
-    // ".\\shaders\\vulkan\\shaders.bin", etc.
+    "./shaders/d3d12/shaders.bin",
+    "./shaders/vulkan/shaders.bin",
 };
+static_assert(std::size(engine_shader_paths) == std::to_underlying(GraphicsPlatform::count));
 
 PlatformInterface gfx{};
 
@@ -40,6 +43,9 @@ auto set_platform_interface(const GraphicsPlatform platform, [[maybe_unused]] Pl
 #if PRIMAL_GRAPHICS_D3D12
         case GraphicsPlatform::direct3d12: d3d12::get_platform_interface(pi); break;
 #endif
+        case GraphicsPlatform::vulkan:
+            log::error(log::Category::graphics, "There is no Vulkan backend yet");
+            return false;
         default: return false;
     }
 

@@ -8,7 +8,7 @@
 #include "D3D12Light.h"
 #include "D3D12Resources.h"
 #include "D3D12Shaders.h"
-#include "Shaders/SharedTypes.h"
+#include "Graphics/Shaders/SharedTypes.h"
 
 namespace primal::graphics::d3d12::delight
 {

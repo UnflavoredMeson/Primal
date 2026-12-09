@@ -9,7 +9,7 @@
 #include "D3D12Core.h"
 #include "D3D12Light.h"
 #include "D3D12LightCulling.h"
-#include "Shaders/SharedTypes.h"
+#include "Graphics/Shaders/SharedTypes.h"
 #include "Utilities/MathSimd.h"
 
 namespace primal::graphics::d3d12::gpass

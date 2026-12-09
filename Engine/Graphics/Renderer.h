@@ -287,6 +287,9 @@ struct PrimitiveTopology
 enum class GraphicsPlatform : u32
 {
     direct3d12 = 0,
+    vulkan,
+
+    count
 };
 #else
 #include "Graphics/GraphicsPlatform.h"

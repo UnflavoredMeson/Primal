@@ -33,6 +33,7 @@
     <ClInclude Include="Components\Transform.h" />
     <ClInclude Include="Content\ContentLoader.h" />
     <ClInclude Include="Content\ContentToEngine.h" />
+    <ClInclude Include="Content\EngineShaderBlob.h" />
     <ClInclude Include="EngineAPI\Camera.h" />
     <ClInclude Include="EngineAPI\GameEntity.h" />
     <ClInclude Include="EngineAPI\GameScript.h" />
@@ -56,7 +57,7 @@
     <ClInclude Include="Graphics\Direct3D12\D3D12Shaders.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12Surface.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12Upload.h" />
-    <ClInclude Include="Graphics\Direct3D12\Shaders\SharedTypes.h" />
+    <ClInclude Include="Graphics\Shaders\SharedTypes.h" />
     <ClInclude Include="Graphics\GraphicsPlatformInterface.h" />
     <ClInclude Include="Graphics\Renderer.h" />
     <ClInclude Include="Input\Input.h" />
@@ -75,6 +76,19 @@
     <ClInclude Include="Utilities\Vector.h" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="Graphics\Shaders\BRDF.hlsli" />
+    <None Include="Graphics\Shaders\Common.hlsli" />
+    <None Include="Graphics\Shaders\CommonConstants.hlsli" />
+    <None Include="Graphics\Shaders\CommonFunctions.hlsli" />
+    <None Include="Graphics\Shaders\CommonTypes.hlsli" />
+    <None Include="Graphics\Shaders\CullLights.hlsl" />
+    <None Include="Graphics\Shaders\FillColor.hlsl" />
+    <None Include="Graphics\Shaders\Fractals.hlsli" />
+    <None Include="Graphics\Shaders\FullScreenTriangle.hlsl" />
+    <None Include="Graphics\Shaders\GridFrustums.hlsl" />
+    <None Include="Graphics\Shaders\PostProcess.hlsl" />
+  </ItemGroup>
+  <ItemGroup>
     <ClCompile Include="Components\Entity.cpp" />
     <ClCompile Include="ECS\World.cpp" />
     <ClCompile Include="Reflection\Reflection.cpp" />
@@ -83,6 +97,7 @@
     <ClCompile Include="Components\Transform.cpp" />
     <ClCompile Include="Content\ContentLoaderWin32.cpp" />
     <ClCompile Include="Content\ContentToEngine.cpp" />
+    <ClCompile Include="Content\EngineShaderBlob.cpp" />
     <ClCompile Include="Core\Frame.cpp" />
 	<ClCompile Include="Core\Frame.ixx" />
 	<ClCompile Include="Core\Jobs.cpp" />
