@@ -11,6 +11,8 @@
 #include <mutex>
 #include <unordered_map>
 
+import primal.shader_pack;
+
 namespace primal::content
 {
 namespace
@@ -410,6 +412,31 @@ auto add_shader_group(const u8 *const *const shaders, const u32 num_shaders, con
     }
     const std::scoped_lock lock{shader_mutex};
     return shader_groups.add(std::move(group));
+}
+
+auto add_shader_pack(
+    const std::span<const u8> blob,
+    const graphics::GraphicsPlatform platform,
+    std::vector<ShaderPackGroup> &groups) -> std::expected<void, ShaderPackError>
+{
+    groups.clear();
+    std::vector<shader_pack::Group> pack_groups;
+    const auto result{shader_pack::read(blob, platform, pack_groups)};
+    if (!result)
+    {
+        return std::unexpected{result.error()};
+    }
+
+    std::vector<ShaderPackGroup> parsed_groups;
+    parsed_groups.reserve(pack_groups.size());
+    for (shader_pack::Group &group : pack_groups)
+    {
+        const id::id_type id{
+            add_shader_group(group.shaders.data(), static_cast<u32>(group.shaders.size()), group.keys.data())};
+        parsed_groups.emplace_back(ShaderPackGroup{.name = std::move(group.name), .id = id});
+    }
+    groups = std::move(parsed_groups);
+    return {};
 }
 
 auto remove_shader_group(const id::id_type id) -> void

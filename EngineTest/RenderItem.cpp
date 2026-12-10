@@ -1,7 +1,6 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "../ContentTools/Geometry.h"
-#include "../EngineDLL/ShaderCompilation.h"
 #include "CommonHeaders.h"
 #include "Components/Entity.h"
 #include "Components/Geometry.h"
@@ -12,9 +11,12 @@
 #include "Utilities/Math.h"
 #include "Utilities/Utilities.h"
 
+#include <algorithm>
 #include <cstring>
 #include <filesystem>
-#include <iterator>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #if TEST_RENDERER
 
@@ -60,6 +62,7 @@ id::id_type ibl_specular_id{id::invalid_id};
 id::id_type vs_id{id::invalid_id};
 id::id_type ps_id{id::invalid_id};
 id::id_type textured_ps_id{id::invalid_id};
+std::vector<content::ShaderPackGroup> shader_pack_groups;
 id::id_type default_mtl_id{id::invalid_id};
 id::id_type fembot_mtl_id{id::invalid_id};
 
@@ -90,58 +93,58 @@ graphics::Light ibl_light{};
     return load_asset(path, content::AssetType::texture);
 }
 
-auto load_shaders() -> void
+auto load_shaders() -> bool
 {
-    // Let's say our material uses a vertex shader and a pixel shader.
-    ShaderFileInfo info{};
-    info.file_name = "TestShader.hlsl";
-    info.function = "TestShaderVS";
-    info.type = graphics::ShaderType::vertex;
-
-    const char *const shader_path{R"(..\..\enginetest\)"};
-
-    std::wstring defines[]{L"ELEMENTS_TYPE=0", L"ELEMENTS_TYPE=1", L"ELEMENTS_TYPE=3"};
-    utl::vector<u32> keys;
-    keys.emplace_back(std::to_underlying(tools::elements::ElementType::position_only));
-    keys.emplace_back(std::to_underlying(tools::elements::ElementType::static_normal));
-    keys.emplace_back(std::to_underlying(tools::elements::ElementType::static_normal_texture));
-
-    utl::vector<std::wstring> extra_args{};
-    utl::vector<std::unique_ptr<u8[]>> vertex_shaders;
-    utl::vector<const u8 *> vertex_shader_pointers;
-    for (u32 i{0}; i < _countof(defines); ++i)
+    constexpr std::string_view pack_path{"shaders/TestShader.shaderpack"};
+    log::info(log::Category::test, "Loading shader pack {}", pack_path);
+    std::unique_ptr<u8[]> pack_data;
+    u64 pack_size{0};
+    if (!read_file(pack_path, pack_data, pack_size))
     {
-        extra_args.clear();
-        extra_args.emplace_back(L"-D");
-        extra_args.emplace_back(defines[i]);
-        vertex_shaders.emplace_back(compile_shader(info, shader_path, extra_args));
-        assert(vertex_shaders.back().get());
-        vertex_shader_pointers.emplace_back(vertex_shaders.back().get());
+        log::error(log::Category::test, "Missing shader pack {}", pack_path);
+        return false;
     }
 
-    extra_args.clear();
-    info.function = "TestShaderPS";
-    info.type = graphics::ShaderType::pixel;
-    utl::vector<std::unique_ptr<u8[]>> pixel_shaders;
+    std::vector<u64> aligned_pack((pack_size + sizeof(u64) - 1) / sizeof(u64));
+    std::memcpy(aligned_pack.data(), pack_data.get(), static_cast<std::size_t>(pack_size));
+    std::vector<content::ShaderPackGroup> groups;
+    const auto loaded{content::add_shader_pack(
+        {reinterpret_cast<const u8 *>(aligned_pack.data()), static_cast<std::size_t>(pack_size)},
+        graphics::GraphicsPlatform::direct3d12,
+        groups)};
+    if (!loaded)
+    {
+        log::error(log::Category::test, "Failed to load shader pack {}", pack_path);
+        return false;
+    }
 
-    pixel_shaders.emplace_back(compile_shader(info, shader_path, extra_args));
-    assert(pixel_shaders.back().get());
+    shader_pack_groups = std::move(groups);
+    const auto find_group = [](const std::string_view name) -> id::id_type
+    {
+        const auto group{std::ranges::find(shader_pack_groups, name, &content::ShaderPackGroup::name)};
+        if (group == shader_pack_groups.end())
+        {
+            log::error(log::Category::test, "Shader pack is missing group {}", name);
+            return id::invalid_id;
+        }
+        return group->id;
+    };
 
-    defines[0] = L"TEXTURED_MTL=1";
-    extra_args.emplace_back(L"-D");
-    extra_args.emplace_back(defines[0]);
-
-    pixel_shaders.emplace_back(compile_shader(info, shader_path, extra_args));
-    assert(pixel_shaders.back().get());
-
-    vs_id = content::add_shader_group(
-        vertex_shader_pointers.data(), static_cast<u32>(vertex_shader_pointers.size()), keys.data());
-
-    const u8 *pixel_shader_pointers[]{pixel_shaders[0].get()};
-    ps_id = content::add_shader_group(pixel_shader_pointers, 1, &u32_invalid_id);
-
-    pixel_shader_pointers[0] = pixel_shaders[1].get();
-    textured_ps_id = content::add_shader_group(pixel_shader_pointers, 1, &u32_invalid_id);
+    vs_id = find_group("TestShaderVS");
+    ps_id = find_group("TestShaderPS");
+    textured_ps_id = find_group("TestShaderPSTextured");
+    if (!id::is_valid(vs_id) || !id::is_valid(ps_id) || !id::is_valid(textured_ps_id))
+    {
+        for (const content::ShaderPackGroup &group : shader_pack_groups)
+        {
+            content::remove_shader_group(group.id);
+        }
+        shader_pack_groups.clear();
+        vs_id = ps_id = textured_ps_id = id::invalid_id;
+        return false;
+    }
+    log::info(log::Category::test, "Loaded shader pack {} with {} groups", pack_path, shader_pack_groups.size());
+    return true;
 }
 
 auto create_material() -> void
@@ -153,7 +156,6 @@ auto create_material() -> void
     info.type = graphics::MaterialType::opaque;
     default_mtl_id = content::create_resource(&info, content::AssetType::material);
 
-    std::memset(pbr_mtl_ids, 0xff, sizeof(pbr_mtl_ids));
     constexpr math::v2 metal_rough[_countof(pbr_mtl_ids)]{
         {.x = 0.f, .y = 0.0f},
         {.x = 0.f, .y = 0.2f},
@@ -210,7 +212,7 @@ auto remove_model(const id::id_type model_id) -> void
 }
 }
 
-auto create_render_items() -> void
+auto create_render_items() -> bool
 {
     // NOTE: you can get these models if you're a patreon or ko-fi supporter of Primal Engine.
     //       https://www.patreon.com/collection/270663
@@ -223,6 +225,8 @@ auto create_render_items() -> void
     assert(std::filesystem::exists("..\\..\\x64\\fembot_model.model"));
 
     std::memset(&texture_ids[0], 0xff, sizeof(id::id_type) * _countof(texture_ids));
+    std::memset(pbr_mtl_ids, 0xff, sizeof(pbr_mtl_ids));
+    bool shaders_loaded{false};
 
     std::thread threads[]{
         std::thread{[]
@@ -259,12 +263,17 @@ auto create_render_items() -> void
         std::thread{[] { int_model_id = load_model(R"(..\..\x64\int_model.model)"); }},
         std::thread{[] { fembot_model_id = load_model(R"(..\..\x64\fembot_model.model)"); }},
         std::thread{[] { sphere_model_id = load_model(R"(..\..\x64\sphere_model.model)"); }},
-        std::thread{[] { load_shaders(); }},
+        std::thread{[&shaders_loaded] { shaders_loaded = load_shaders(); }},
     };
 
     for (auto &t : threads)
     {
         t.join();
+    }
+
+    if (!shaders_loaded)
+    {
+        return false;
     }
 
     create_ibl_light();
@@ -309,19 +318,30 @@ auto create_render_items() -> void
         const f32 z{x};
         sphere_entity_ids[i] = create_one_game_entity({.x = x, .y = y, .z = z}, {}, &geometry_info).get_id();
     }
+    return true;
 }
 
 auto destroy_render_items() -> void
 {
-    remove_game_entity(lab_entity_id);
-    remove_game_entity(fan_entity_id);
-    remove_game_entity(int_entity_id);
-    remove_game_entity(fembot_entity_id);
-
-    for (u32 i{0}; i < _countof(sphere_entity_ids); ++i)
+    const auto remove_if_alive = [](const game_entity::EntityId id)
     {
-        remove_game_entity(sphere_entity_ids[i]);
+        if (game_entity::is_alive(id))
+        {
+            remove_game_entity(id);
+        }
+    };
+    remove_if_alive(lab_entity_id);
+    remove_if_alive(fan_entity_id);
+    remove_if_alive(int_entity_id);
+    remove_if_alive(fembot_entity_id);
+
+    for (const game_entity::EntityId id : sphere_entity_ids)
+    {
+        remove_if_alive(id);
     }
+    const game_entity::EntityId invalid_entity{id::invalid_id};
+    lab_entity_id = fan_entity_id = int_entity_id = fembot_entity_id = invalid_entity;
+    std::ranges::fill(sphere_entity_ids, invalid_entity);
 
     remove_model(lab_model_id);
     remove_model(fan_model_id);
@@ -377,20 +397,11 @@ auto destroy_render_items() -> void
         content::destroy_resource(ibl_specular_id, content::AssetType::texture);
     }
 
-    // remove shaders and textures
-    if (id::is_valid(vs_id))
+    for (const content::ShaderPackGroup &group : shader_pack_groups)
     {
-        content::remove_shader_group(vs_id);
+        content::remove_shader_group(group.id);
     }
-
-    if (id::is_valid(ps_id))
-    {
-        content::remove_shader_group(ps_id);
-    }
-
-    if (id::is_valid(textured_ps_id))
-    {
-        content::remove_shader_group(textured_ps_id);
-    }
+    shader_pack_groups.clear();
+    vs_id = ps_id = textured_ps_id = id::invalid_id;
 }
 #endif

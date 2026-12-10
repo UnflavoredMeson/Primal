@@ -32,6 +32,50 @@ auto platform_name(const primal::graphics::GraphicsPlatform platform) -> std::st
 
 auto run(const int argc, char **argv) -> int
 {
+    if (argc > 1 && std::string_view{argv[1]} == "--pack")
+    {
+        if (argc < 4)
+        {
+            primal::log::error(
+                primal::log::Category::tools, "Usage: PrimalShaderCompiler --pack <manifest> <pack> [d3d12] [vulkan]");
+            return 2;
+        }
+
+        std::vector<primal::graphics::GraphicsPlatform> pack_platforms;
+        if (argc == 4)
+        {
+            const auto defaults{default_shader_pack_platforms()};
+            pack_platforms.assign(defaults.begin(), defaults.end());
+        }
+        else
+        {
+            for (int i{4}; i < argc; ++i)
+            {
+                const auto platform{parse_platform(argv[i])};
+                if (!platform)
+                {
+                    primal::log::error(primal::log::Category::tools, "Unknown backend: {}", argv[i]);
+                    return 2;
+                }
+                pack_platforms.emplace_back(*platform);
+            }
+        }
+
+        if (!primal::shader_compiler::check_shared_type_layouts())
+        {
+            primal::log::error(
+                primal::log::Category::tools, "PrimalShaderCompiler: error: shared shader layouts do not match");
+            return 1;
+        }
+        if (!compile_shader_pack(argv[2], argv[3], pack_platforms))
+        {
+            primal::log::error(
+                primal::log::Category::tools, "PrimalShaderCompiler: error: failed to compile shader pack");
+            return 1;
+        }
+        return 0;
+    }
+
     std::vector<primal::graphics::GraphicsPlatform> platforms;
     if (argc == 1)
     {
@@ -45,7 +89,9 @@ auto run(const int argc, char **argv) -> int
             if (!platform)
             {
                 primal::log::error(primal::log::Category::tools, "Unknown backend: {}", argv[i]);
-                primal::log::error(primal::log::Category::tools, "Usage: PrimalShaderCompiler [d3d12] [vulkan]");
+                primal::log::error(
+                    primal::log::Category::tools,
+                    "Usage: PrimalShaderCompiler [d3d12] [vulkan] | --pack <manifest> <pack> [d3d12] [vulkan]");
                 return 2;
             }
             platforms.emplace_back(*platform);

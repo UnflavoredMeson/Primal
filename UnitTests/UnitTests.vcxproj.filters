@@ -9,6 +9,12 @@
     <ClCompile Include="ShaderLayoutTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ShaderManifestTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ShaderPackTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -61,6 +67,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\EngineDLL\ShaderCompilation.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\EngineDLL\ShaderManifest.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ShaderCompilerTestHelpers.h">

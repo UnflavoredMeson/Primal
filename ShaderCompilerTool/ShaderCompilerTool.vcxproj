@@ -75,10 +75,12 @@
   <ItemGroup>
     <ClCompile Include="Main.cpp" />
     <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp" />
+    <ClCompile Include="..\EngineDLL\ShaderManifest.cpp" />
     <ClCompile Include="Spirv.cpp" />
     <ClCompile Include="ShaderLayoutCheck.cpp" />
     <ClInclude Include="Spirv.h" />
     <ClInclude Include="ShaderLayoutCheck.h" />
+    <ClInclude Include="..\EngineDLL\ShaderManifest.h" />
     <None Include="packages.config" />
   </ItemGroup>
   <ItemGroup>
@@ -104,5 +106,6 @@
   </Target>
   <Target Name="CompileEngineShaders" AfterTargets="Build">
     <Exec Command="&quot;$(TargetPath)&quot; d3d12 vulkan" />
+    <Exec Command="&quot;$(TargetPath)&quot; --pack ../../EngineTest/TestShader.shaders shaders/TestShader.shaderpack" />
   </Target>
 </Project>

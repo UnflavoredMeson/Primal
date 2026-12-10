@@ -14,6 +14,7 @@ target_sources(Engine PRIVATE
         Components/Transform.cpp
         Content/ContentToEngine.cpp
         Content/EngineShaderBlob.cpp
+        Content/ShaderPack.cpp
         Core/Frame.cpp
         Core/Jobs.cpp
         Graphics/Renderer.cpp
@@ -25,6 +26,7 @@ target_sources(Engine PRIVATE
 target_sources(Engine PUBLIC FILE_SET CXX_MODULES BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR} FILES
         Core/Frame.ixx
         Core/Jobs.ixx
+        Content/ShaderPack.ixx
 )
 
 # Linux platform layer (SDL3). Window.cpp is compiled through PlatformLinux.cpp (IncludeWindowCpp.h).

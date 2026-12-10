@@ -36,7 +36,8 @@ class LayerCheckTests(unittest.TestCase):
         self.write("Engine/Utilities/Source.h", '#include "Graphics/Renderer.h"\n')
         self.write("Engine/Graphics/Renderer.h")
 
-        violations = check_layers.find_layer_violations(check_layers.build_graph(self.repo_root))
+        graph = check_layers.build_graph(self.repo_root)
+        violations = check_layers.find_layer_violations(graph)
 
         self.assertEqual(len(violations), 1)
         self.assertEqual(violations[0][:2], ("Utilities", "Graphics"))
@@ -57,11 +58,16 @@ class LayerCheckTests(unittest.TestCase):
         self.write("Engine/Utilities/Math.h")
         self.write("Engine/Graphics/Renderer.h")
 
-        violations = check_layers.find_layer_violations(check_layers.build_graph(self.repo_root))
+        graph = check_layers.build_graph(self.repo_root)
+        violations = check_layers.find_layer_violations(graph)
 
         self.assertEqual(
             [(source_layer, target_layer) for source_layer, target_layer, _ in violations],
-            [("Common", "Utilities"), ("Components", "Graphics"), ("Content", "Graphics")],
+            [("Common", "Utilities"), ("Components", "Graphics")],
+        )
+        self.assertEqual(
+            check_layers.find_layer_dependencies(graph)[("Content", "Graphics")],
+            [("Engine/Content/ContentLoader.cpp", "Engine/Graphics/Renderer.h")],
         )
 
     def test_existing_documented_dependency_is_allowed(self):

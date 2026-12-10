@@ -87,7 +87,7 @@ auto test_initialize() -> bool;
 
 auto test_shutdown() -> void;
 
-auto create_render_items() -> void;
+auto create_render_items() -> bool;
 
 auto destroy_render_items() -> void;
 
@@ -214,9 +214,8 @@ auto read_file(const std::filesystem::path &path, std::unique_ptr<u8[]> &data, u
     return true;
 }
 
-auto create_camera_surface(CameraSurface &surface, const platform::WindowInitInfo &info) -> void
+auto create_camera_surface(CameraSurface &surface) -> void
 {
-    surface.surface.window = platform::create_window(&info);
     surface.surface.surface = graphics::create_surface(surface.surface.window);
     surface.entity = create_one_game_entity({13.76f, 3.f, -1.1f}, {-0.137f, -1.70f, 0.f}, nullptr);
     engine_test::register_camera(surface.entity.get_id());
@@ -250,15 +249,6 @@ auto destroy_camera_surface(CameraSurface &surface) -> void
 
 auto test_initialize() -> bool
 {
-    if (!graphics::initialize(graphics::GraphicsPlatform::direct3d12))
-    {
-        log::error(
-            log::Category::test,
-            "Graphics initialization failed. Build ShaderCompilerTool first if the engine shaders are missing.");
-        return false;
-    }
-    is_graphics_initialized = true;
-
     const platform::WindowInitInfo info[]{
         {.callback = &window_event_handler,
          .caption = "Render window 1",
@@ -289,14 +279,53 @@ auto test_initialize() -> bool
 
     for (u32 i{0}; i < _countof(_surfaces); ++i)
     {
-        create_camera_surface(_surfaces[i], info[i]);
+        CameraSurface &surface{_surfaces[i]};
+        surface.surface.window = platform::create_window(&info[i]);
+        if (!surface.surface.window.is_valid())
+        {
+            for (u32 j{0}; j <= i; ++j)
+            {
+                platform::Window &window{_surfaces[j].surface.window};
+                if (window.is_valid())
+                {
+                    platform::remove_window(window.get_id());
+                    window = {};
+                }
+            }
+            return false;
+        }
+    }
+
+    if (!graphics::initialize(graphics::GraphicsPlatform::direct3d12))
+    {
+        log::error(
+            log::Category::test,
+            "Graphics initialization failed. Build ShaderCompilerTool first if the engine shaders are missing.");
+        for (CameraSurface &surface : _surfaces)
+        {
+            if (surface.surface.window.is_valid())
+            {
+                platform::remove_window(surface.surface.window.get_id());
+                surface.surface.window = {};
+            }
+        }
+        return false;
+    }
+    is_graphics_initialized = true;
+
+    for (CameraSurface &surface : _surfaces)
+    {
+        create_camera_surface(surface);
     }
 
     init_test_workers(buffer_test_worker);
 
     generate_lights();
 
-    create_render_items();
+    if (!create_render_items())
+    {
+        return false;
+    }
 
     render_item_id_cache.resize(4 + 12);
     geometry::get_render_item_ids(render_item_id_cache.data(), static_cast<u32>(render_item_id_cache.size()));

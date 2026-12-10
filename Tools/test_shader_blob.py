@@ -20,6 +20,28 @@ def make_blob(records):
     return bytes(data)
 
 
+def make_pack():
+    groups = (
+        ("TestShaderVS", 0, (0, 1, 3), (b"vs0", b"vs1", b"vs3")),
+        ("TestShaderPS", 4, (0xFFFFFFFF,), (b"ps",)),
+        ("TestShaderPSTextured", 4, (0xFFFFFFFF,), (b"pst",)),
+    )
+    data = bytearray(shader_blob.PACK_HEADER.pack(shader_blob.PACK_MAGIC, shader_blob.PACK_VERSION, len(groups), 2))
+    for name, shader_type, keys, byte_codes in groups:
+        name_bytes = name.encode("utf-8")
+        data.extend(shader_blob.GROUP_HEADER.pack(shader_type, len(keys), len(name_bytes), 0))
+        data.extend(name_bytes)
+        data.extend(b"\0" * (-len(data) % 8))
+        data.extend(struct.pack(f"<{len(keys)}I", *keys))
+        data.extend(b"\0" * (-len(data) % 8))
+        for byte_code in byte_codes:
+            spirv = struct.pack("<I", shader_blob.SPIRV_MAGIC) + byte_code
+            data.extend(shader_blob.RECORD_HEADER.pack(len(spirv), bytes(16)))
+            data.extend(spirv)
+            data.extend(b"\0" * (-len(data) % 8))
+    return bytes(data)
+
+
 class ShaderBlobTests(unittest.TestCase):
     def test_reads_spirv_and_dxil_records(self):
         spirv = struct.pack("<I", shader_blob.SPIRV_MAGIC) + b"spirv"
@@ -53,6 +75,31 @@ class ShaderBlobTests(unittest.TestCase):
         for data in (bytes(damaged_padding), valid + b"\0"):
             with self.subTest(data=data[-8:]), self.assertRaises(ValueError):
                 shader_blob.parse_blob(data)
+
+    def test_reads_a_pshp_pack(self):
+        records = shader_blob.parse_file(make_pack())
+        self.assertEqual(len(records), 5)
+        self.assertEqual([record[0] for record in records], list(range(5)))
+        self.assertTrue(all(record[3] == "SPIR-V" for record in records))
+
+    def test_rejects_damaged_pshp_packs(self):
+        valid = make_pack()
+        bad_version = bytearray(valid)
+        struct.pack_into("<I", bad_version, 4, shader_blob.PACK_VERSION + 1)
+        bad_platform_mask = bytearray(valid)
+        struct.pack_into("<I", bad_platform_mask, 12, 4)
+        bad_group_count = bytearray(valid)
+        struct.pack_into("<I", bad_group_count, 8, 0xFFFFFFFF)
+
+        for data in (
+            valid[:-1],
+            valid + b"\0",
+            bytes(bad_version),
+            bytes(bad_platform_mask),
+            bytes(bad_group_count),
+        ):
+            with self.subTest(data=data[:16]), self.assertRaises(ValueError):
+                shader_blob.parse_file(data)
 
 
 if __name__ == "__main__":

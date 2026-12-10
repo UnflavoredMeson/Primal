@@ -66,7 +66,7 @@ struct gpass_cache
     D3D12_GPU_VIRTUAL_ADDRESS *per_object_data{nullptr};
     D3D12_GPU_VIRTUAL_ADDRESS *material_data{nullptr};
 
-    constexpr auto items_cache() const -> content::render_item::items_cache
+    constexpr auto items_cache() const -> content::render_item::ItemsCache
     {
         return {
             .entity_ids = entity_ids,
@@ -76,7 +76,7 @@ struct gpass_cache
             .depth_psos = depth_pipeline_states};
     }
 
-    constexpr auto views_cache() const -> content::submesh::views_cache
+    constexpr auto views_cache() const -> content::submesh::ViewsCache
     {
         return {
             .position_buffers = position_buffers,
@@ -86,7 +86,7 @@ struct gpass_cache
             .elements_types = elements_types};
     }
 
-    constexpr auto materials_cache() const -> content::material::materials_cache
+    constexpr auto materials_cache() const -> content::material::MaterialsCache
     {
         return {
             .root_signatures = root_signatures,
@@ -356,13 +356,13 @@ auto prepare_render_frame(const d3d12_frame_info &d3d12_info) -> void
     render_item::get_d3d12_render_item_ids(*d3d12_info.info, cache.d3d12_render_item_ids);
     cache.resize();
     const u32 items_count{cache.size()};
-    const render_item::items_cache items_cache{cache.items_cache()};
+    const render_item::ItemsCache items_cache{cache.items_cache()};
     render_item::get_items(cache.d3d12_render_item_ids.data(), items_count, items_cache);
 
-    const submesh::views_cache views_cache{cache.views_cache()};
+    const submesh::ViewsCache views_cache{cache.views_cache()};
     submesh::get_views(items_cache.submesh_gpu_ids, items_count, views_cache);
 
-    const material::materials_cache materials_cache{cache.materials_cache()};
+    const material::MaterialsCache materials_cache{cache.materials_cache()};
     material::get_materials(items_cache.material_ids, items_count, materials_cache, cache.descriptor_index_count);
 
     constant_buffer &cbuffer{core::cbuffer()};

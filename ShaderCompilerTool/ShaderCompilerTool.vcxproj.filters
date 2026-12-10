@@ -9,6 +9,9 @@
     <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\EngineDLL\ShaderManifest.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Spirv.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -22,6 +25,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ShaderLayoutCheck.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\EngineDLL\ShaderManifest.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <Filter Include="Source Files">

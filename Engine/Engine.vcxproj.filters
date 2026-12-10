@@ -134,6 +134,8 @@
     <ClCompile Include="Graphics\Direct3D12\D3D12Upload.cpp" />
     <ClCompile Include="Graphics\Direct3D12\D3D12Content.cpp" />
     <ClCompile Include="Content\ContentToEngine.cpp" />
+    <ClCompile Include="Content\ShaderPack.ixx" />
+    <ClCompile Include="Content\ShaderPack.cpp" />
     <ClCompile Include="Graphics\Direct3D12\D3D12Camera.cpp" />
     <ClCompile Include="Graphics\Direct3D12\D3D12Light.cpp" />
     <ClCompile Include="Input\Input.cpp" />

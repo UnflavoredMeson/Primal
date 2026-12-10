@@ -19,7 +19,10 @@
 #include <string>
 #include <vector>
 
+import primal.shader_pack;
+
 using namespace primal;
+namespace shader_pack = primal::content::shader_pack;
 
 TEST_SUITE_BEGIN("shader compiler");
 
@@ -83,6 +86,17 @@ auto read_file(const std::filesystem::path &path) -> std::vector<u8>
     file.seekg(0, std::ios::beg);
     file.read(reinterpret_cast<char *>(contents.data()), static_cast<std::streamsize>(file_size));
     return file ? contents : std::vector<u8>{};
+}
+
+auto write_text_file(const std::filesystem::path &path, const std::string_view text) -> bool
+{
+    std::ofstream file{path, std::ios::binary | std::ios::trunc};
+    if (!file)
+    {
+        return false;
+    }
+    file.write(text.data(), static_cast<std::streamsize>(text.size()));
+    return static_cast<bool>(file.flush());
 }
 
 }
@@ -287,6 +301,91 @@ TEST_CASE("a failed compile leaves no key")
     std::string key;
     REQUIRE(std::getline(key_file, key));
     CHECK(key == "k");
+}
+
+TEST_CASE("a shader pack is compiled once and again when a source changes")
+{
+    set_executable_directory();
+    const TemporaryDirectory temporary;
+    const std::filesystem::path manifest{temporary.path / "pack.shaders"};
+    const std::filesystem::path source{temporary.path / "pack.hlsl"};
+    const std::filesystem::path pack{temporary.path / "pack.shaderpack"};
+    constexpr std::string_view manifest_text{"group PackTest compute pack.hlsl PackTestCS\n    variant none\n"};
+    constexpr std::string_view source_text{"#include \"Common.hlsli\"\n"
+                                           "RWStructuredBuffer<uint> output : register(u0);\n"
+                                           "[numthreads(1, 1, 1)] void PackTestCS() { output[0] = 1; }\n"};
+    REQUIRE(write_text_file(manifest, manifest_text));
+    REQUIRE(write_text_file(source, source_text));
+
+    constexpr std::array platforms{graphics::GraphicsPlatform::vulkan};
+    REQUIRE(compile_shader_pack(manifest, pack, platforms));
+    const std::filesystem::file_time_type first_pack_time{std::filesystem::last_write_time(pack)};
+    std::filesystem::path key_path{pack};
+    key_path += ".key";
+    REQUIRE(std::filesystem::exists(key_path));
+
+    REQUIRE(compile_shader_pack(manifest, pack, platforms));
+    CHECK(std::filesystem::last_write_time(pack) == first_pack_time);
+
+    const auto original_pack_time{std::filesystem::last_write_time(pack)};
+    const auto older_pack_time{original_pack_time - std::chrono::seconds{2}};
+    std::filesystem::last_write_time(pack, older_pack_time);
+    REQUIRE(write_text_file(
+        source,
+        "#include \"Common.hlsli\"\n"
+        "RWStructuredBuffer<uint> output : register(u0);\n"
+        "[numthreads(1, 1, 1)] void PackTestCS() { output[0] = 2; }\n"));
+    REQUIRE(compile_shader_pack(manifest, pack, platforms));
+    CHECK(std::filesystem::last_write_time(pack) > older_pack_time);
+
+    const std::vector<u8> bytes{read_file(pack)};
+    REQUIRE(!bytes.empty());
+    std::vector<shader_pack::Group> groups;
+    REQUIRE(shader_pack::read(bytes, graphics::GraphicsPlatform::vulkan, groups));
+    REQUIRE(groups.size() == 1);
+    CHECK(groups[0].name == "PackTest");
+    REQUIRE(groups[0].shaders.size() == 1);
+    CHECK(groups[0].shaders[0] != nullptr);
+}
+
+TEST_CASE("a pack whose shader does not compile is not written and retries")
+{
+    set_executable_directory();
+    const TemporaryDirectory temporary;
+    const std::filesystem::path manifest{temporary.path / "pack.shaders"};
+    const std::filesystem::path source{temporary.path / "pack.hlsl"};
+    const std::filesystem::path pack{temporary.path / "pack.shaderpack"};
+    constexpr std::string_view manifest_text{"group PackTest compute pack.hlsl PackTestCS\n    variant none\n"};
+    REQUIRE(write_text_file(manifest, manifest_text));
+    constexpr std::array platforms{graphics::GraphicsPlatform::vulkan};
+    std::filesystem::path key_path{pack};
+    key_path += ".key";
+
+    REQUIRE(write_text_file(source, "not valid HLSL"));
+    CHECK_FALSE(compile_shader_pack(manifest, pack, platforms));
+    CHECK_FALSE(std::filesystem::exists(pack));
+    CHECK_FALSE(std::filesystem::exists(key_path));
+
+    REQUIRE(write_text_file(
+        source,
+        "#include \"Common.hlsli\"\n"
+        "RWStructuredBuffer<uint> output : register(u0);\n"
+        "[numthreads(1, 1, 1)] void PackTestCS() { output[0] = 1; }\n"));
+    REQUIRE(compile_shader_pack(manifest, pack, platforms));
+    const std::vector<u8> old_pack{read_file(pack)};
+    REQUIRE(!old_pack.empty());
+    REQUIRE(std::filesystem::exists(key_path));
+
+    const auto pack_time{std::filesystem::last_write_time(pack)};
+    REQUIRE(write_text_file(source, "not valid HLSL"));
+    std::filesystem::last_write_time(source, pack_time + std::chrono::seconds{2});
+    CHECK_FALSE(compile_shader_pack(manifest, pack, platforms));
+    CHECK(std::filesystem::exists(pack));
+    CHECK_FALSE(std::filesystem::exists(key_path));
+    CHECK(read_file(pack) == old_pack);
+
+    CHECK_FALSE(compile_shader_pack(manifest, pack, platforms));
+    CHECK_FALSE(std::filesystem::exists(key_path));
 }
 
 #if !PRIMAL_PLATFORM_WINDOWS
