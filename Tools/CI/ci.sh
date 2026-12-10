@@ -48,6 +48,7 @@ checks() {
     python3 Tools/test_check_layers.py
     python3 Tools/test_check_log_usage.py
     python3 Tools/test_check_math_usage.py
+    python3 -I Tools/test_shader_blob.py
 }
 
 build() {

@@ -7,6 +7,7 @@
 	  fails. Same sources as UnitTests/CMakeLists.txt: keep the two lists in step.
 	-->
 	<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+	  <Import Project="..\packages\Microsoft.Direct3D.DXC.1.9.2602.24\build\native\Microsoft.Direct3D.DXC.props" Condition="Exists('..\packages\Microsoft.Direct3D.DXC.1.9.2602.24\build\native\Microsoft.Direct3D.DXC.props')" />
 	  <ItemGroup Label="ProjectConfigurations">
 	    <ProjectConfiguration Include="Debug|x64">
 	      <Configuration>Debug</Configuration>
@@ -61,7 +62,7 @@
 	      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
 	      <SDLCheck>true</SDLCheck>
 	      <ConformanceMode>true</ConformanceMode>
-       <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ReflectionTool\</AdditionalIncludeDirectories>
+       <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)EngineDLL\;$(SolutionDir)ReflectionTool\</AdditionalIncludeDirectories>
        <PreprocessorDefinitions>PRIMAL_TEST_DATA_DIR="$(ProjectDir.Replace('\','/'))Data/";%(PreprocessorDefinitions)</PreprocessorDefinitions>
 	      <LanguageStandard>stdcpp23</LanguageStandard>
 	      <MultiProcessorCompilation>true</MultiProcessorCompilation>
@@ -103,6 +104,9 @@
      <ClCompile Include="JobTests.cpp" />
      <ClCompile Include="IdTests.cpp" />
 	    <ClCompile Include="IOStreamTests.cpp" />
+	    <ClCompile Include="EngineShaderBlobTests.cpp" />
+	    <ClCompile Include="ShaderCompilerTests.cpp" />
+	    <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp" />
 	    <ClCompile Include="VectorTests.cpp" />
 	    <ClCompile Include="LogTests.cpp" />
      <ClCompile Include="SharedStateTests.cpp" />
@@ -118,7 +122,9 @@
      <ClCompile Include="..\ReflectionTool\ReflectParser.cpp" />
      <ClCompile Include="..\ReflectionTool\ReflectWriter.cpp" />
 	  </ItemGroup>
-	  <ItemGroup>
+   <ItemGroup>
+     <ClInclude Include="..\EngineDLL\ShaderCompilation.h" />
+	    <None Include="packages.config" />
 	    <ProjectReference Include="..\Engine\Engine.vcxproj">
 	      <Project>{fca0e998-f996-4f06-b797-b2aa744845d9}</Project>
 	      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
@@ -139,7 +145,15 @@
    <Import Project="$(SolutionDir)Engine\Reflection.targets" />
 	  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 	  <ImportGroup Label="ExtensionTargets">
+	    <Import Project="..\packages\Microsoft.Direct3D.DXC.1.9.2602.24\build\native\Microsoft.Direct3D.DXC.targets" Condition="Exists('..\packages\Microsoft.Direct3D.DXC.1.9.2602.24\build\native\Microsoft.Direct3D.DXC.targets')" />
 	  </ImportGroup>
+	  <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
+	    <PropertyGroup>
+	      <ErrorText>This project references NuGet package(s) that are missing on this computer. Restore NuGet packages before building. The missing file is {0}.</ErrorText>
+	    </PropertyGroup>
+	    <Error Condition="!Exists('..\packages\Microsoft.Direct3D.DXC.1.9.2602.24\build\native\Microsoft.Direct3D.DXC.props')" Text="$([System.String]::Format('$(ErrorText)', '..\packages\Microsoft.Direct3D.DXC.1.9.2602.24\build\native\Microsoft.Direct3D.DXC.props'))" />
+	    <Error Condition="!Exists('..\packages\Microsoft.Direct3D.DXC.1.9.2602.24\build\native\Microsoft.Direct3D.DXC.targets')" Text="$([System.String]::Format('$(ErrorText)', '..\packages\Microsoft.Direct3D.DXC.1.9.2602.24\build\native\Microsoft.Direct3D.DXC.targets'))" />
+	  </Target>
 	  <!-- Downloads doctest.h once; the hash is checked on every build. -->
 	  <Target Name="DownloadDoctest" BeforeTargets="PrepareForBuild">
 	    <DownloadFile Condition="!Exists('$(DoctestDir)doctest.h')" SourceUrl="https://raw.githubusercontent.com/doctest/doctest/v$(DoctestVersion)/doctest/doctest.h" DestinationFolder="$(DoctestDir)" />

@@ -14,6 +14,8 @@ add_executable(UnitTests
         JobTests.cpp
         VectorTests.cpp
         IOStreamTests.cpp
+        EngineShaderBlobTests.cpp
+        ShaderCompilerTests.cpp
         IdTests.cpp
         LogTests.cpp
         InputSDLTests.cpp
@@ -28,9 +30,10 @@ add_executable(UnitTests
         TypeRegistryOtherFile.cpp
         ReflectionToolTests.cpp
 )
+add_dependencies(UnitTests EngineShaders)
 
 # doctest is downloaded at configure time (cmake/PrimalDependencies.cmake).
-target_link_libraries(UnitTests PRIVATE Engine PrimalReflectTool primal::doctest ${CMAKE_DL_LIBS})
+target_link_libraries(UnitTests PRIVATE Engine ShaderCompiler PrimalReflectTool primal::doctest ${CMAKE_DL_LIBS})
 target_compile_definitions(UnitTests PRIVATE PRIMAL_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Data")
 primal_reflect(UnitTests PRIVATE GameScriptTests.cpp)
 

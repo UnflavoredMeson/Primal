@@ -2,8 +2,6 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "TestRenderer.h"
 
-#include "../EngineDLL/ShaderCompilation.cpp"
-#include "../EngineDLL/ShaderCompilation.h"
 #include "Components/Entity.h"
 #include "Components/Geometry.h"
 #include "Components/Script.h"
@@ -252,23 +250,11 @@ auto destroy_camera_surface(CameraSurface &surface) -> void
 
 auto test_initialize() -> bool
 {
-    while (!::compile_shaders())
-    {
-        log::error(log::Category::test, "Failed to compile the engine shaders.");
-#if PRIMAL_PLATFORM_WINDOWS
-        // Pop up a message box allowing the user to retry compilation.
-        if (::MessageBox(nullptr, L"Failed to compile engine shaders.", L"Shader Compilation Error", MB_RETRYCANCEL) !=
-            IDRETRY)
-        {
-            return false;
-        }
-#else
-        return false;
-#endif
-    }
-
     if (!graphics::initialize(graphics::GraphicsPlatform::direct3d12))
     {
+        log::error(
+            log::Category::test,
+            "Graphics initialization failed. Build ShaderCompilerTool first if the engine shaders are missing.");
         return false;
     }
     is_graphics_initialized = true;

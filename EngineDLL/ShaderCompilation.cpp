@@ -1,49 +1,74 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
+// Ported from Arash Khatami's original shader compiler implementation.
 #include "ShaderCompilation.h"
 
 #include "Content/ContentToEngine.h"
+#include "Content/EngineShaderBlob.h"
 #include "Core/Log.h"
 #include "Graphics/Renderer.h"
-#include "Utilities/IOStream.h"
 
+#if PRIMAL_PLATFORM_WINDOWS
 #include <d3d12shader.h>
 #include <dxcapi.h>
 #include <wrl.h>
+#else
+#include <dxc/dxcapi.h>
+#endif
 
+#include <algorithm>
+#include <array>
+#include <cstdint>
 #include <cstring>
+#include <expected>
 #include <filesystem>
 #include <fstream>
+#include <limits>
+#include <sstream>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 using namespace primal;
-// using namespace primal::graphics::d3d12::shaders;
+#if PRIMAL_PLATFORM_WINDOWS
 using namespace Microsoft::WRL;
-
-// Assert that COM call to D3D API succeeded
-#ifdef _DEBUG
-#ifndef DXCall
-#define DXCall(x)                                                                                                      \
-    if (FAILED(x))                                                                                                     \
-    {                                                                                                                  \
-        log::error(log::Category::tools, "Shader compiler call failed: {}", #x);                                       \
-        __debugbreak();                                                                                                \
-    }
-#endif
-#else
-#ifndef DXCall
-#define DXCall(x) x
-#endif
 #endif
 
 namespace
 {
+
+#if PRIMAL_PLATFORM_WINDOWS
+template <typename T>
+using com_ptr = Microsoft::WRL::ComPtr<T>;
+#else
+template <typename T>
+class com_ptr : public CComPtr<T>
+{
+  public:
+    using CComPtr<T>::CComPtr;
+    auto Get() const -> T *
+    {
+        return this->p;
+    }
+};
+#endif
+
+[[nodiscard]] auto succeeded(const HRESULT result, const std::string_view what) -> bool
+{
+    if (SUCCEEDED(result))
+    {
+        return true;
+    }
+    log::error(log::Category::tools, "{} failed (HRESULT 0x{:08x})", what, static_cast<u32>(result));
+    return false;
+}
+
 // Logs the compiler's output (errors and warnings) line by line: a build system reads them as they are.
 auto log_compiler_output(std::string_view output, const bool failed) -> void
 {
     while (!output.empty())
     {
-        const size_t line_end{output.find('\n')};
+        const std::size_t line_end{output.find('\n')};
         std::string_view line{output.substr(0, line_end)};
         output.remove_prefix(line_end == std::string_view::npos ? output.size() : line_end + 1);
         if (!line.empty() && line.back() == '\r')
@@ -91,7 +116,8 @@ struct EngineShaderInfo
     ShaderFileInfo info;
 };
 
-constexpr const char *shaders_source_path{"../../Engine/Graphics/Direct3D12/Shaders/"};
+constexpr const char *shaders_source_path{"../../Engine/Graphics/Shaders/"};
+constexpr u32 compiled_shaders_key_version{1};
 
 constexpr EngineShaderInfo engine_shader_files[]{
     {.id = EngineShader::Id::fullscreen_triangle_vs,
@@ -110,40 +136,42 @@ constexpr EngineShaderInfo engine_shader_files[]{
      .info = {.file_name = "CullLights.hlsl", .function = "CullLightsCS", .type = graphics::ShaderType::compute}},
 };
 
-static_assert(_countof(engine_shader_files) == std::to_underlying(EngineShader::Id::count));
+static_assert(std::size(engine_shader_files) == std::to_underlying(EngineShader::Id::count));
 
 struct DxcCompiledShader
 {
-    ComPtr<IDxcBlob> byte_code;
-    ComPtr<IDxcBlobUtf8> errors;
-    ComPtr<IDxcBlobUtf8> assembly;
-    DxcShaderHash hash;
+    com_ptr<IDxcBlob> byte_code;
+    com_ptr<IDxcBlobUtf8> errors;
+    com_ptr<IDxcBlobUtf8> assembly;
+    std::array<u8, content::CompiledShader::hash_length> hash{};
 };
 
-auto to_wstring(const char *const c) -> std::wstring
+auto to_wstring(const std::string_view text) -> std::wstring
 {
-    const std::string s{c};
-    return {s.begin(), s.end()};
+    std::wstring result;
+    result.reserve(text.size());
+    for (const unsigned char character : text)
+    {
+        result += static_cast<wchar_t>(character);
+    }
+    return result;
 }
 
 class ShaderCompiler
 {
   public:
-    ShaderCompiler()
+    explicit ShaderCompiler(const graphics::GraphicsPlatform platform)
+        : _platform{platform}
     {
-        HRESULT hr{S_OK};
-        DXCall(hr = ::DxcCreateInstance(CLSID_DxcCompiler, IID_PPV_ARGS(&_compiler)));
-        if (FAILED(hr))
+        if (!succeeded(::DxcCreateInstance(CLSID_DxcCompiler, IID_PPV_ARGS(&_compiler)), "DxcCreateInstance(compiler)"))
         {
             return;
         }
-        DXCall(hr = ::DxcCreateInstance(CLSID_DxcUtils, IID_PPV_ARGS(&_utils)));
-        if (FAILED(hr))
+        if (!succeeded(::DxcCreateInstance(CLSID_DxcUtils, IID_PPV_ARGS(&_utils)), "DxcCreateInstance(utils)"))
         {
             return;
         }
-        DXCall(hr = _utils->CreateDefaultIncludeHandler(&_include_handler));
-        if (FAILED(hr))
+        if (!succeeded(_utils->CreateDefaultIncludeHandler(&_include_handler), "CreateDefaultIncludeHandler"))
         {
             return;
         }
@@ -151,21 +179,55 @@ class ShaderCompiler
 
     DISABLE_COPY_AND_MOVE(ShaderCompiler);
 
+    auto is_valid() const -> bool
+    {
+        return _compiler && _utils && _include_handler;
+    }
+
+    auto arguments(const ShaderFileInfo &info, const utl::vector<std::wstring> &extra_args) -> utl::vector<std::wstring>
+    {
+        return get_args(info, extra_args);
+    }
+
+    auto version() const -> std::string
+    {
+        std::string result;
+        com_ptr<IDxcVersionInfo> version_info{nullptr};
+        if (SUCCEEDED(_compiler->QueryInterface(IID_PPV_ARGS(&version_info))) && version_info)
+        {
+            u32 major{0};
+            u32 minor{0};
+            if (SUCCEEDED(version_info->GetVersion(&major, &minor)))
+            {
+                result = std::to_string(major) + "." + std::to_string(minor);
+            }
+        }
+        com_ptr<IDxcVersionInfo2> version_info2{nullptr};
+        if (SUCCEEDED(_compiler->QueryInterface(IID_PPV_ARGS(&version_info2))) && version_info2)
+        {
+            u32 commit_count{0};
+            char *commit_hash{nullptr};
+            if (SUCCEEDED(version_info2->GetCommitInfo(&commit_count, &commit_hash)) && commit_hash != nullptr)
+            {
+                result += "." + std::to_string(commit_count) + "+" + commit_hash;
+                ::CoTaskMemFree(commit_hash);
+            }
+        }
+        return result;
+    }
+
     auto compile(
-        u8 *const data,
+        const u8 *const data,
         const u32 data_size,
         const graphics::ShaderType::Type type,
         const char *const function,
         const utl::vector<std::wstring> &extra_args) -> DxcCompiledShader
     {
-        assert(_compiler && _utils && _include_handler);
         assert(data && data_size && function);
         assert(type < graphics::ShaderType::count);
-        HRESULT hr{S_OK};
 
-        ComPtr<IDxcBlobEncoding> source_blob{nullptr};
-        DXCall(hr = _utils->CreateBlob(data, data_size, 0, &source_blob));
-        if (FAILED(hr))
+        com_ptr<IDxcBlobEncoding> source_blob{nullptr};
+        if (!succeeded(_utils->CreateBlob(data, data_size, DXC_CP_UTF8, &source_blob), "IDxcUtils::CreateBlob"))
         {
             return {};
         }
@@ -187,13 +249,10 @@ class ShaderCompiler
         const std::filesystem::path full_path,
         const utl::vector<std::wstring> &extra_args) -> DxcCompiledShader
     {
-        assert(_compiler && _utils && _include_handler);
-        HRESULT hr{S_OK};
-
         // Load the source file using Utils interface.
-        ComPtr<IDxcBlobEncoding> source_blob{nullptr};
-        DXCall(hr = _utils->LoadFile(full_path.c_str(), nullptr, &source_blob));
-        if (FAILED(hr))
+        com_ptr<IDxcBlobEncoding> source_blob{nullptr};
+        const std::wstring full_path_wide{full_path.wstring()};
+        if (!succeeded(_utils->LoadFile(full_path_wide.c_str(), nullptr, &source_blob), "IDxcUtils::LoadFile"))
         {
             return {};
         }
@@ -208,7 +267,7 @@ class ShaderCompiler
         -> DxcCompiledShader
     {
         DxcBuffer buffer{};
-        buffer.Encoding = DXC_CP_ACP; // auto-detect text format, I guess?
+        buffer.Encoding = DXC_CP_UTF8;
         buffer.Ptr = source_blob->GetBufferPointer();
         buffer.Size = source_blob->GetBufferSize();
 
@@ -218,26 +277,33 @@ class ShaderCompiler
             args.emplace_back(arg.c_str());
         }
 
-        HRESULT hr{S_OK};
-        ComPtr<IDxcResult> results{nullptr};
-        DXCall(
-            hr = _compiler->Compile(
-                &buffer, args.data(), static_cast<u32>(args.size()), _include_handler.Get(), IID_PPV_ARGS(&results)));
-        if (FAILED(hr))
+        com_ptr<IDxcResult> results{nullptr};
+        if (!succeeded(
+                _compiler->Compile(
+                    &buffer,
+                    args.data(),
+                    static_cast<u32>(args.size()),
+                    _include_handler.Get(),
+                    IID_PPV_ARGS(&results)),
+                "IDxcCompiler3::Compile") ||
+            !results)
         {
             return {};
         }
 
-        ComPtr<IDxcBlobUtf8> errors{nullptr};
-        DXCall(hr = results->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(&errors), nullptr));
-        if (FAILED(hr))
+        com_ptr<IDxcBlobUtf8> errors{nullptr};
+        if (!succeeded(results->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(&errors), nullptr), "IDxcResult::GetOutput"))
         {
             return {};
         }
 
         HRESULT status{S_OK};
-        DXCall(hr = results->GetStatus(&status));
-        const bool failed{FAILED(hr) || FAILED(status)};
+        const bool status_available{succeeded(results->GetStatus(&status), "IDxcResult::GetStatus")};
+        const bool failed{!status_available || FAILED(status)};
+        if (status_available && FAILED(status))
+        {
+            static_cast<void>(succeeded(status, "DXC compilation"));
+        }
 
         // The compiler's output: errors when the compilation failed, otherwise warnings.
         if (errors && errors->GetStringLength())
@@ -249,47 +315,70 @@ class ShaderCompiler
             return {};
         }
 
-        ComPtr<IDxcBlob> hash{nullptr};
-        DXCall(hr = results->GetOutput(DXC_OUT_SHADER_HASH, IID_PPV_ARGS(&hash), nullptr));
-        if (FAILED(hr))
+        com_ptr<IDxcBlob> shader{nullptr};
+        if (!succeeded(results->GetOutput(DXC_OUT_OBJECT, IID_PPV_ARGS(&shader), nullptr), "DXC_OUT_OBJECT") ||
+            !shader || !shader->GetBufferPointer() || !shader->GetBufferSize())
         {
             return {};
-        }
-        const DxcShaderHash *const hash_buffer{static_cast<const DxcShaderHash *>(hash->GetBufferPointer())};
-        // different source code could result in the same byte code, so we only care about byte code hash.
-        assert(!(hash_buffer->Flags & DXC_HASHFLAG_INCLUDES_SOURCE));
-        for (u32 i{0}; i < _countof(hash_buffer->HashDigest); ++i)
-        {
-            char hash_bytes[3]{}; // 2 chars for hex value plus termination 0.
-            ::sprintf_s(hash_bytes, "%02x", static_cast<u32>(hash_buffer->HashDigest[i]));
-            log::debug(log::Category::tools, "Shader hash: {}", hash_bytes);
         }
 
-        ComPtr<IDxcBlob> shader{nullptr};
-        DXCall(hr = results->GetOutput(DXC_OUT_OBJECT, IID_PPV_ARGS(&shader), nullptr));
-        if (FAILED(hr))
+        DxcCompiledShader result{};
+        if (_platform == graphics::GraphicsPlatform::vulkan)
         {
-            return {};
+            result.hash = ::hash_byte_code(
+                std::span<const u8>{static_cast<const u8 *>(shader->GetBufferPointer()), shader->GetBufferSize()});
         }
+        else
+        {
+            com_ptr<IDxcBlob> hash{nullptr};
+            if (!succeeded(
+                    results->GetOutput(DXC_OUT_SHADER_HASH, IID_PPV_ARGS(&hash), nullptr), "DXC_OUT_SHADER_HASH") ||
+                !hash || hash->GetBufferSize() < sizeof(DxcShaderHash))
+            {
+                return {};
+            }
+            const auto *const hash_buffer{static_cast<const DxcShaderHash *>(hash->GetBufferPointer())};
+            assert((hash_buffer->Flags & DXC_HASHFLAG_INCLUDES_SOURCE) == 0);
+            static_assert(sizeof(hash_buffer->HashDigest) == content::CompiledShader::hash_length);
+            std::memcpy(result.hash.data(), hash_buffer->HashDigest, result.hash.size());
+        }
+
+        std::string hash_text;
+        constexpr char hex_digits[]{"0123456789abcdef"};
+        for (const u8 byte : result.hash)
+        {
+            hash_text += hex_digits[byte >> 4];
+            hash_text += hex_digits[byte & 0x0f];
+        }
+        log::debug(log::Category::tools, "Shader hash: {}", hash_text);
+
         buffer.Ptr = shader->GetBufferPointer();
         buffer.Size = shader->GetBufferSize();
 
-        ComPtr<IDxcResult> disasm_results{nullptr};
-        DXCall(hr = _compiler->Disassemble(&buffer, IID_PPV_ARGS(&disasm_results)));
-
-        ComPtr<IDxcBlobUtf8> disassembly{nullptr};
-        DXCall(hr = disasm_results->GetOutput(DXC_OUT_DISASSEMBLY, IID_PPV_ARGS(&disassembly), nullptr));
-
-        DxcCompiledShader result{};
+        if (_platform == graphics::GraphicsPlatform::direct3d12)
+        {
+            com_ptr<IDxcResult> disasm_results{nullptr};
+            if (SUCCEEDED(_compiler->Disassemble(&buffer, IID_PPV_ARGS(&disasm_results))) && disasm_results)
+            {
+                com_ptr<IDxcBlobUtf8> disassembly{nullptr};
+                if (SUCCEEDED(disasm_results->GetOutput(DXC_OUT_DISASSEMBLY, IID_PPV_ARGS(&disassembly), nullptr)))
+                {
+                    result.assembly.Attach(disassembly.Detach());
+                }
+            }
+        }
         result.byte_code.Attach(shader.Detach());
         result.errors.Attach(errors.Detach());
-        result.assembly.Attach(disassembly.Detach());
-        std::memcpy(&result.hash.HashDigest[0], &hash_buffer->HashDigest[0], _countof(hash_buffer->HashDigest));
 
         return result;
     }
 
   private:
+    auto is_spirv() const -> bool
+    {
+        return _platform == graphics::GraphicsPlatform::vulkan;
+    }
+
     auto get_args(const ShaderFileInfo &info, const utl::vector<std::wstring> &extra_args) -> utl::vector<std::wstring>
     {
         utl::vector<std::wstring> args{};
@@ -303,18 +392,46 @@ class ShaderCompiler
         args.emplace_back(L"-T");
         args.emplace_back(to_wstring(_profile_strings[std::to_underlying(info.type)])); // Target profile
         args.emplace_back(L"-I");
-        args.emplace_back(to_wstring(shaders_source_path)); // Include path
+        args.emplace_back(engine_shader_source_path().wstring());
         args.emplace_back(L"-enable-16bit-types");
-        args.emplace_back(DXC_ARG_ALL_RESOURCES_BOUND);
-#if _DEBUG
-        args.emplace_back(DXC_ARG_DEBUG);
-        args.emplace_back(DXC_ARG_SKIP_OPTIMIZATIONS);
+        args.emplace_back(L"-all-resources-bound");
+        args.emplace_back(L"-WX");
+#ifdef _DEBUG
+        args.emplace_back(L"-Zi");
+        args.emplace_back(L"-Od");
 #else
-        args.emplace_back(DXC_ARG_OPTIMIZATION_LEVEL3);
+        args.emplace_back(L"-O3");
 #endif
-        args.emplace_back(DXC_ARG_WARNINGS_ARE_ERRORS);
-        args.emplace_back(L"-Qstrip_reflect"); // Strip reflections into a separate blob
-        args.emplace_back(L"-Qstrip_debug");   // Strip debug information into a separate blob
+        if (is_spirv())
+        {
+            args.emplace_back(L"-spirv");
+            args.emplace_back(L"-fspv-target-env=vulkan1.3");
+            args.emplace_back(L"-fspv-entrypoint-name=main");
+            args.emplace_back(L"-fvk-use-dx-layout");
+            args.emplace_back(L"-fvk-b-shift");
+            args.emplace_back(L"0");
+            args.emplace_back(L"0");
+            args.emplace_back(L"-fvk-t-shift");
+            args.emplace_back(L"100");
+            args.emplace_back(L"0");
+            args.emplace_back(L"-fvk-u-shift");
+            args.emplace_back(L"200");
+            args.emplace_back(L"0");
+            args.emplace_back(L"-fvk-s-shift");
+            args.emplace_back(L"300");
+            args.emplace_back(L"0");
+            args.emplace_back(L"-fvk-bind-resource-heap");
+            args.emplace_back(L"2");
+            args.emplace_back(L"1");
+            args.emplace_back(L"-fvk-bind-sampler-heap");
+            args.emplace_back(L"0");
+            args.emplace_back(L"1");
+        }
+        else
+        {
+            args.emplace_back(L"-Qstrip_reflect");
+            args.emplace_back(L"-Qstrip_debug");
+        }
 
         for (const auto &arg : extra_args)
         {
@@ -324,64 +441,134 @@ class ShaderCompiler
         return args;
     }
 
-    // NOTE: Shader Model 6.x can also be used (AS and MS are only supported from SM6.5 on).
-    constexpr static const char
-        *_profile_strings[]{"vs_6_6", "hs_6_6", "ds_6_6", "gs_6_6", "ps_6_6", "cs_6_6", "as_6_6", "ms_6_6"};
-    static_assert(_countof(_profile_strings) == graphics::ShaderType::count);
+    constexpr static std::array<std::string_view, graphics::ShaderType::count>
+        _profile_strings{"vs_6_6", "hs_6_6", "ds_6_6", "gs_6_6", "ps_6_6", "cs_6_6", "as_6_6", "ms_6_6"};
+    static_assert(_profile_strings.size() == graphics::ShaderType::count);
 
-    ComPtr<IDxcCompiler3> _compiler{nullptr};
-    ComPtr<IDxcUtils> _utils{nullptr};
-    ComPtr<IDxcIncludeHandler> _include_handler{nullptr};
+    graphics::GraphicsPlatform _platform;
+    com_ptr<IDxcCompiler3> _compiler{nullptr};
+    com_ptr<IDxcUtils> _utils{nullptr};
+    com_ptr<IDxcIncludeHandler> _include_handler{nullptr};
 };
 
-// Get the path to the compiled shaders binary file.
-auto get_engine_shaders_path() -> std::filesystem::path
+auto compiled_shaders_key_path(const std::filesystem::path &output) -> std::filesystem::path
 {
-    return std::filesystem::path{graphics::get_engine_shaders_path(graphics::GraphicsPlatform::direct3d12)};
+    std::filesystem::path key_path{output};
+    key_path += ".key";
+    return key_path;
 }
 
-auto compiled_shaders_are_up_to_date() -> bool
+auto key_from_text(const std::string_view text) -> std::string
 {
-    const auto engine_shaders_path{get_engine_shaders_path()};
-    if (!std::filesystem::exists(engine_shaders_path))
+    constexpr u32 hash_length{16};
+    constexpr char hex_digits[]{"0123456789abcdef"};
+    const auto hash{::hash_byte_code(std::span<const u8>{reinterpret_cast<const u8 *>(text.data()), text.size()})};
+    std::string key;
+    key.reserve(hash_length * 2);
+    for (const u8 byte : hash)
+    {
+        key += hex_digits[byte >> 4];
+        key += hex_digits[byte & 0x0f];
+    }
+    return key;
+}
+
+auto arguments_text(const utl::vector<std::wstring> &args) -> std::string
+{
+    std::string text;
+    bool first{true};
+    for (const std::wstring &arg : args)
+    {
+        if (!first)
+        {
+            text += ' ';
+        }
+        for (const wchar_t character : arg)
+        {
+            text += static_cast<char>(character);
+        }
+        first = false;
+    }
+    return text;
+}
+
+auto compiled_shaders_key(ShaderCompiler &compiler) -> std::string
+{
+    std::string text{
+        "shaders.bin " + std::to_string(content::engine_shader_blob::current_version) + "." +
+        std::to_string(compiled_shaders_key_version) + "\ndxc " + compiler.version() + "\n"};
+    for (const EngineShaderInfo &shader : engine_shader_files)
+    {
+        utl::vector<std::wstring> extra_args{};
+        if (shader.id == EngineShader::Id::grid_frustums_cs || shader.id == EngineShader::Id::light_culling_cs)
+        {
+            extra_args.emplace_back(L"-D");
+            extra_args.emplace_back(L"TILE_SIZE=32");
+        }
+        text += shader.info.file_name;
+        text += ' ';
+        text += shader.info.function;
+        text += ' ';
+        text += arguments_text(compiler.arguments(shader.info, extra_args));
+        text += '\n';
+    }
+    return key_from_text(text);
+}
+
+auto compiled_shaders_are_up_to_date(const std::filesystem::path &output, const std::string &key) -> bool
+{
+    std::error_code ec;
+    const std::filesystem::file_time_type output_time{std::filesystem::last_write_time(output, ec)};
+    if (ec)
     {
         return false;
     }
-    const auto shaders_compilation_time{std::filesystem::last_write_time(engine_shaders_path)};
 
-    for (const auto &entry : std::filesystem::directory_iterator{shaders_source_path})
+    std::ifstream key_file{compiled_shaders_key_path(output)};
+    std::string stored_key;
+    if (!key_file || !std::getline(key_file, stored_key) || stored_key != key)
     {
-        if (entry.last_write_time() > shaders_compilation_time)
+        return false;
+    }
+
+    std::filesystem::directory_iterator entry{engine_shader_source_path(), ec};
+    if (ec)
+    {
+        return false;
+    }
+    for (const std::filesystem::directory_iterator end{}; entry != end; entry.increment(ec))
+    {
+        if (ec || entry->last_write_time(ec) > output_time || ec)
         {
             return false;
         }
     }
 
-    return true;
+    return !ec;
 }
 
-auto save_compiled_shaders(const utl::vector<DxcCompiledShader> &shaders) -> bool
+auto write_file(const std::filesystem::path &path, const std::span<const u8> bytes) -> bool
 {
-    const auto engine_shaders_path{get_engine_shaders_path()};
-    std::filesystem::create_directories(engine_shaders_path.parent_path());
-    std::ofstream file{engine_shaders_path, std::ios::out | std::ios::binary};
-    if (!file || !std::filesystem::exists(engine_shaders_path))
+    if (bytes.size() > static_cast<std::size_t>((std::numeric_limits<std::streamsize>::max)()))
     {
-        file.close();
         return false;
     }
-
-    for (const auto &shader : shaders)
+    std::error_code ec;
+    if (path.has_parent_path())
     {
-        void *const byte_code{shader.byte_code->GetBufferPointer()};
-        const u64 byte_code_length{shader.byte_code->GetBufferSize()};
-        file.write(reinterpret_cast<const char *>(&byte_code_length), sizeof(byte_code_length));
-        file.write(reinterpret_cast<const char *>(&shader.hash.HashDigest[0]), _countof(shader.hash.HashDigest));
-        file.write(static_cast<const char *>(byte_code), byte_code_length);
+        std::filesystem::create_directories(path.parent_path(), ec);
+        if (ec)
+        {
+            return false;
+        }
     }
-
-    file.close();
-    return true;
+    std::ofstream file{path, std::ios::binary | std::ios::trunc};
+    if (!file)
+    {
+        return false;
+    }
+    file.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    return static_cast<bool>(file.flush());
 }
 
 auto pack_compiled_shader(const DxcCompiledShader compiled_shader, const bool include_errors_and_disassembly)
@@ -390,30 +577,43 @@ auto pack_compiled_shader(const DxcCompiledShader compiled_shader, const bool in
     if (compiled_shader.byte_code && compiled_shader.byte_code->GetBufferPointer() &&
         compiled_shader.byte_code->GetBufferSize())
     {
-        static_assert(content::CompiledShader::hash_length == _countof(DxcShaderHash::HashDigest));
+        const u64 errors_size{compiled_shader.errors ? compiled_shader.errors->GetStringLength() : 0};
+        const u64 assembly_size{compiled_shader.assembly ? compiled_shader.assembly->GetStringLength() : 0};
         const u64 extra_size{
-            include_errors_and_disassembly ? sizeof(u64) + sizeof(u64) + compiled_shader.errors->GetStringLength() +
-                                                 compiled_shader.assembly->GetStringLength()
-                                           : 0};
+            include_errors_and_disassembly ? sizeof(u64) + sizeof(u64) + errors_size + assembly_size : 0};
         const u64 buffer_size{
             sizeof(u64) + content::CompiledShader::hash_length + compiled_shader.byte_code->GetBufferSize() +
             extra_size};
         std::unique_ptr<u8[]> buffer{std::make_unique<u8[]>(buffer_size)};
-        utl::BlobStreamWriter blob{buffer.get(), buffer_size};
-        blob.write(compiled_shader.byte_code->GetBufferSize());
-        blob.write(compiled_shader.hash.HashDigest, content::CompiledShader::hash_length);
-        blob.write(
-            static_cast<const u8 *>(compiled_shader.byte_code->GetBufferPointer()),
-            compiled_shader.byte_code->GetBufferSize());
+        u8 *position{buffer.get()};
+        const u64 byte_code_size{compiled_shader.byte_code->GetBufferSize()};
+        std::memcpy(position, &byte_code_size, sizeof(byte_code_size));
+        position += sizeof(byte_code_size);
+        std::memcpy(position, compiled_shader.hash.data(), compiled_shader.hash.size());
+        position += compiled_shader.hash.size();
+        std::memcpy(position, compiled_shader.byte_code->GetBufferPointer(), static_cast<std::size_t>(byte_code_size));
+        position += byte_code_size;
         if (include_errors_and_disassembly)
         {
-            blob.write(compiled_shader.errors->GetStringLength());
-            blob.write(compiled_shader.assembly->GetStringLength());
-            blob.write(compiled_shader.errors->GetStringPointer(), compiled_shader.errors->GetStringLength());
-            blob.write(compiled_shader.assembly->GetStringPointer(), compiled_shader.assembly->GetStringLength());
+            std::memcpy(position, &errors_size, sizeof(errors_size));
+            position += sizeof(errors_size);
+            std::memcpy(position, &assembly_size, sizeof(assembly_size));
+            position += sizeof(assembly_size);
+            if (errors_size != 0)
+            {
+                std::memcpy(
+                    position, compiled_shader.errors->GetStringPointer(), static_cast<std::size_t>(errors_size));
+                position += errors_size;
+            }
+            if (assembly_size != 0)
+            {
+                std::memcpy(
+                    position, compiled_shader.assembly->GetStringPointer(), static_cast<std::size_t>(assembly_size));
+                position += assembly_size;
+            }
         }
 
-        assert(blob.offset() == buffer_size);
+        assert(static_cast<u64>(position - buffer.get()) == buffer_size);
         return buffer;
     }
 
@@ -422,83 +622,208 @@ auto pack_compiled_shader(const DxcCompiledShader compiled_shader, const bool in
 
 }
 
+auto engine_shader_source_path() -> std::filesystem::path
+{
+    return std::filesystem::path{shaders_source_path};
+}
+
+auto hash_byte_code(const std::span<const u8> bytes) -> std::array<u8, 16>
+{
+    constexpr u64 fnv_offset_low{0x62b821756295c58d};
+    constexpr u64 fnv_offset_high{0x6c62272e07bb0142};
+    constexpr u64 fnv_prime_low{0x13b};
+    u64 low{fnv_offset_low};
+    u64 high{fnv_offset_high};
+    for (const u8 byte : bytes)
+    {
+        low ^= byte;
+        const u64 low_lower_product{(low & 0xffff'ffff) * fnv_prime_low};
+        const u64 low_upper_product{(low >> 32) * fnv_prime_low};
+        const u64 multiplied_low{low_lower_product + (low_upper_product << 32)};
+        const u64 carry{(low_upper_product >> 32) + static_cast<u64>(multiplied_low < low_lower_product)};
+        high = high * fnv_prime_low + carry + (low << 24);
+        low = multiplied_low;
+    }
+
+    std::array<u8, 16> hash{};
+    for (u32 i{0}; i < sizeof(low); ++i)
+    {
+        hash[i] = static_cast<u8>(low >> (i * 8));
+        hash[i + sizeof(low)] = static_cast<u8>(high >> (i * 8));
+    }
+    return hash;
+}
+
+auto begin_output(const std::filesystem::path &output) -> void
+{
+    std::error_code ec;
+    std::filesystem::remove(compiled_shaders_key_path(output), ec);
+    if (ec)
+    {
+        log::error(log::Category::tools, "Can't remove the stale shader key for {}", output.string());
+    }
+}
+
+auto finish_output(const std::filesystem::path &output, const std::span<const u8> bytes, const std::string_view key)
+    -> std::expected<void, ShaderCompileError>
+{
+    const std::filesystem::path key_path{compiled_shaders_key_path(output)};
+    std::error_code ec;
+    std::filesystem::remove(key_path, ec);
+    if (ec || !write_file(output, bytes))
+    {
+        log::error(log::Category::tools, "Can't write compiled shaders to {}", output.string());
+        return std::unexpected{ShaderCompileError::write_failed};
+    }
+
+    std::ofstream key_file{key_path, std::ios::out | std::ios::trunc};
+    if (!key_file)
+    {
+        log::error(log::Category::tools, "Can't write shader key {}", key_path.string());
+        std::filesystem::remove(key_path, ec);
+        return std::unexpected{ShaderCompileError::write_failed};
+    }
+    key_file.write(key.data(), static_cast<std::streamsize>(key.size()));
+    key_file.put('\n');
+    if (!key_file.flush())
+    {
+        key_file.close();
+        std::filesystem::remove(key_path, ec);
+        log::error(log::Category::tools, "Can't write shader key {}", key_path.string());
+        return std::unexpected{ShaderCompileError::write_failed};
+    }
+    return {};
+}
+
 auto compile_shader(
     const ShaderFileInfo info,
     u8 *const code,
     const u32 code_size,
     const utl::vector<std::wstring> &extra_args,
-    const bool include_errors_and_disassembly /*=false*/) -> std::unique_ptr<u8[]>
+    const bool include_errors_and_disassembly,
+    const graphics::GraphicsPlatform platform) -> std::unique_ptr<u8[]>
 {
     assert(!info.file_name && info.function && code && code_size);
-
-    // NOTE: according to marcelolr (https://github.com/Microsoft/DirectXShaderCompiler/issues/79)
-    //       "creating compiler instances is pretty cheap, so it's probably not worth the hassle of caching / sharing
-    //       them."
+    if (platform == graphics::GraphicsPlatform::direct3d12 && !PRIMAL_PLATFORM_WINDOWS)
+    {
+        log::error(log::Category::tools, "the Linux DXC can't make DXIL");
+        return {};
+    }
+    ShaderCompiler compiler{platform};
+    if (!compiler.is_valid())
+    {
+        return {};
+    }
     return pack_compiled_shader(
-        ShaderCompiler{}.compile(code, code_size, info.type, info.function, extra_args),
-        include_errors_and_disassembly);
+        compiler.compile(code, code_size, info.type, info.function, extra_args), include_errors_and_disassembly);
 }
 
 auto compile_shader(
     const ShaderFileInfo info,
     const char *const file_path,
     const utl::vector<std::wstring> &extra_args,
-    const bool include_errors_and_disassembly /*=false*/) -> std::unique_ptr<u8[]>
+    const bool include_errors_and_disassembly,
+    const graphics::GraphicsPlatform platform) -> std::unique_ptr<u8[]>
 {
-    std::filesystem::path full_path{file_path};
-    full_path += info.file_name;
-    if (!std::filesystem::exists(full_path))
+    if (platform == graphics::GraphicsPlatform::direct3d12 && !PRIMAL_PLATFORM_WINDOWS)
     {
+        log::error(log::Category::tools, "the Linux DXC can't make DXIL");
+        return {};
+    }
+    std::filesystem::path full_path{file_path};
+    full_path /= info.file_name;
+    std::error_code ec;
+    if (!std::filesystem::exists(full_path, ec) || ec)
+    {
+        log::error(log::Category::tools, "Shader source not found: {}", full_path.string());
         return {};
     }
 
-    // NOTE: according to marcelolr (https://github.com/Microsoft/DirectXShaderCompiler/issues/79)
-    //       "creating compiler instances is pretty cheap, so it's probably not worth the hassle of caching / sharing
-    //       them."
-    return pack_compiled_shader(ShaderCompiler{}.compile(info, full_path, extra_args), include_errors_and_disassembly);
+    ShaderCompiler compiler{platform};
+    if (!compiler.is_valid())
+    {
+        return {};
+    }
+    return pack_compiled_shader(compiler.compile(info, full_path, extra_args), include_errors_and_disassembly);
 }
 
-auto compile_shaders() -> bool
+auto compile_shaders(const graphics::GraphicsPlatform platform) -> std::expected<void, ShaderCompileError>
 {
-    if (compiled_shaders_are_up_to_date())
+    if (platform == graphics::GraphicsPlatform::direct3d12 && !PRIMAL_PLATFORM_WINDOWS)
     {
-        return true;
+        log::error(log::Category::tools, "the Linux DXC can't make DXIL");
+        return std::unexpected{ShaderCompileError::unsupported_platform};
     }
 
-    ShaderCompiler compiler{};
-    utl::vector<DxcCompiledShader> shaders;
-    std::filesystem::path full_path{};
-
-    for (u32 i{0}; i < std::to_underlying(EngineShader::Id::count); ++i)
+    ShaderCompiler compiler{platform};
+    if (!compiler.is_valid())
     {
-        const auto &file{engine_shader_files[i]};
+        return std::unexpected{ShaderCompileError::dxc_unavailable};
+    }
 
-        full_path = shaders_source_path;
-        full_path += file.info.file_name;
-        if (!std::filesystem::exists(full_path))
+    const std::filesystem::path source_path{engine_shader_source_path()};
+    const std::filesystem::path output{graphics::get_engine_shaders_path(platform)};
+    std::error_code ec;
+    for (const EngineShaderInfo &shader : engine_shader_files)
+    {
+        const std::filesystem::path source{source_path / shader.info.file_name};
+        if (!std::filesystem::exists(source, ec) || ec)
         {
-            return false;
+            begin_output(output);
+            log::error(log::Category::tools, "Engine shader source not found: {}", source.string());
+            return std::unexpected{ShaderCompileError::source_missing};
         }
-        utl::vector<std::wstring> extra_args{};
+    }
 
-        if (file.id == EngineShader::Id::grid_frustums_cs || file.id == EngineShader::Id::light_culling_cs)
+    const std::string key{compiled_shaders_key(compiler)};
+    if (compiled_shaders_are_up_to_date(output, key))
+    {
+        log::info(
+            log::Category::tools,
+            "Engine shaders are up to date ({})",
+            platform == graphics::GraphicsPlatform::vulkan ? "vulkan" : "d3d12");
+        return {};
+    }
+
+    begin_output(output);
+    const std::filesystem::path key_path{compiled_shaders_key_path(output)};
+    if (std::filesystem::exists(key_path, ec) || ec)
+    {
+        log::error(log::Category::tools, "Can't remove the stale shader key for {}", output.string());
+        return std::unexpected{ShaderCompileError::write_failed};
+    }
+
+    std::array<std::unique_ptr<u8[]>, std::size(engine_shader_files)> packed_shaders{};
+    std::array<content::compiled_shader_ptr, std::size(engine_shader_files)> shader_pointers{};
+    for (std::size_t i{0}; i < std::size(engine_shader_files); ++i)
+    {
+        const EngineShaderInfo &shader{engine_shader_files[i]};
+        utl::vector<std::wstring> extra_args{};
+        if (shader.id == EngineShader::Id::grid_frustums_cs || shader.id == EngineShader::Id::light_culling_cs)
         {
-            // TODO: get TILE_SIZE value from d3d12::delight
             extra_args.emplace_back(L"-D");
             extra_args.emplace_back(L"TILE_SIZE=32");
         }
 
-        DxcCompiledShader compiled_shader{compiler.compile(file.info, full_path, extra_args)};
-        if (compiled_shader.byte_code && compiled_shader.byte_code->GetBufferPointer() &&
-            compiled_shader.byte_code->GetBufferSize())
+        DxcCompiledShader compiled_shader{
+            compiler.compile(shader.info, source_path / shader.info.file_name, extra_args)};
+        if (!compiled_shader.byte_code || !compiled_shader.byte_code->GetBufferPointer() ||
+            compiled_shader.byte_code->GetBufferSize() == 0)
         {
-            shaders.emplace_back(std::move(compiled_shader));
+            return std::unexpected{ShaderCompileError::compile_failed};
         }
-        else
+        packed_shaders[i] = pack_compiled_shader(std::move(compiled_shader), false);
+        if (!packed_shaders[i])
         {
-            return false;
+            return std::unexpected{ShaderCompileError::compile_failed};
         }
+        shader_pointers[i] = reinterpret_cast<content::compiled_shader_ptr>(packed_shaders[i].get());
     }
 
-    return save_compiled_shaders(shaders);
+    const std::vector<u8> blob{content::engine_shader_blob::write(shader_pointers)};
+    if (blob.empty())
+    {
+        return std::unexpected{ShaderCompileError::write_failed};
+    }
+    return finish_output(output, blob, key);
 }

@@ -14,7 +14,7 @@
 #include "D3D12Shaders.h"
 #include "D3D12Surface.h"
 #include "D3D12Upload.h"
-#include "Shaders/SharedTypes.h"
+#include "Graphics/Shaders/SharedTypes.h"
 
 #include <cstring>
 
@@ -25,6 +25,8 @@ namespace primal::graphics::d3d12::core
 
 namespace
 {
+
+u32 initialized_module_count{0};
 
 class D3D12Command
 {
@@ -138,7 +140,10 @@ class D3D12Command
 
     auto release() -> void
     {
-        flush();
+        if (_fence)
+        {
+            flush();
+        }
         core::release(_fence);
         _fence_value = 0;
 
@@ -509,11 +514,36 @@ auto initialize() -> bool
     }
 
     // initialize modules
-    if (!(shaders::initialize() && gpass::initialize() && fx::initialize() && upload::initialize() &&
-          content::initialize() && delight::initialize()))
+    if (!shaders::initialize())
     {
         return failed_init();
     }
+    ++initialized_module_count;
+    if (!gpass::initialize())
+    {
+        return failed_init();
+    }
+    ++initialized_module_count;
+    if (!fx::initialize())
+    {
+        return failed_init();
+    }
+    ++initialized_module_count;
+    if (!upload::initialize())
+    {
+        return failed_init();
+    }
+    ++initialized_module_count;
+    if (!content::initialize())
+    {
+        return failed_init();
+    }
+    ++initialized_module_count;
+    if (!delight::initialize())
+    {
+        return failed_init();
+    }
+    ++initialized_module_count;
 
     NAME_D3D12_OBJECT(main_device, L"Main D3D12 Device");
     NAME_D3D12_OBJECT(rtv_desc_heap.heap(), L"RTV Descriptor Heap");
@@ -536,13 +566,32 @@ auto shutdown() -> void
         process_deferred_releases(i, true);
     }
 
-    // shutdown modules
-    delight::shutdown();
-    content::shutdown();
-    upload::shutdown();
-    fx::shutdown();
-    gpass::shutdown();
-    shaders::shutdown();
+    // Shutdown only modules that completed initialization.
+    if (initialized_module_count >= 6)
+    {
+        delight::shutdown();
+    }
+    if (initialized_module_count >= 5)
+    {
+        content::shutdown();
+    }
+    if (initialized_module_count >= 4)
+    {
+        upload::shutdown();
+    }
+    if (initialized_module_count >= 3)
+    {
+        fx::shutdown();
+    }
+    if (initialized_module_count >= 2)
+    {
+        gpass::shutdown();
+    }
+    if (initialized_module_count >= 1)
+    {
+        shaders::shutdown();
+    }
+    initialized_module_count = 0;
 
     release(dxgi_factory);
 

@@ -1,5 +1,7 @@
 # Copyright (c) 2026 Charles Smith
 # Distributed under the MIT license. See the LICENSE file in the project root for more information.
+#
+# Linux CI. Every job runs Tools/CI/ci.sh in the build image from Tools/CI/Dockerfile; see Tools/CI/README.md.
 name: Linux
 
 on:
@@ -7,6 +9,7 @@ on:
   workflow_dispatch:
 
 concurrency:
+  # A newer push to the same branch cancels the run of the older one.
   group: linux-${{ github.ref }}
   cancel-in-progress: true
 
@@ -15,7 +18,7 @@ jobs:
     name: Format and source checks
     runs-on: ubuntu-latest
     container:
-      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-02
+      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-08-a
     steps:
       - uses: actions/checkout@v4
       - run: Tools/CI/ci.sh checks
@@ -24,7 +27,7 @@ jobs:
     name: Build (${{ matrix.preset }})
     runs-on: ubuntu-latest
     container:
-      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-02
+      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-08-a
     strategy:
       fail-fast: false
       matrix:
@@ -37,7 +40,7 @@ jobs:
     name: Address and undefined behavior sanitizers
     runs-on: ubuntu-latest
     container:
-      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-02
+      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-08-a
     steps:
       - uses: actions/checkout@v4
       - run: Tools/CI/ci.sh sanitizers
@@ -46,7 +49,7 @@ jobs:
     name: ThreadSanitizer
     runs-on: ubuntu-latest
     container:
-      image: gitea.unflavoredmeson.com/unflavoredmeson/primal-ci:2026-11-09-b
+      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-08-a
     steps:
       - uses: actions/checkout@v4
       - run: Tools/CI/ci.sh tsan
@@ -55,7 +58,7 @@ jobs:
     name: clang-tidy
     runs-on: ubuntu-latest
     container:
-      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-02
+      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-08-a
     steps:
       - uses: actions/checkout@v4
       - run: Tools/CI/ci.sh tidy
