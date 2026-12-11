@@ -4,7 +4,7 @@
 # CMake build for Linux (Engine + EngineTest). On Windows, keep using Primal.slnx / the .vcxproj files.
 
 cmake_minimum_required(VERSION 3.28)
-project(Primal LANGUAGES CXX)
+project(Primal LANGUAGES C CXX)
 
 if (WIN32)
     message(FATAL_ERROR "On Windows, build with Primal.slnx (Visual Studio / Rider). CMake is used for the Linux build.")
@@ -40,6 +40,7 @@ include(PrimalReflection)
 add_subdirectory(ReflectionTool)
 add_subdirectory(Engine)
 add_subdirectory(ShaderCompilerTool)
+add_subdirectory(ContentTools)
 add_subdirectory(EngineTest)
 
 # The automated tests (doctest), also registered with CTest.

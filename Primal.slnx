@@ -7,10 +7,10 @@
     <Platform Name="x64" />
   </Configurations>
   <Project Path="ContentTools/ContentTools.vcxproj" Id="ad87587b-3b3b-4c1f-9439-95da956f5bf3">
-    <BuildType Solution="Debug|*" Project="DebugEditor" />
-    <BuildType Solution="Release|*" Project="ReleaseEditor" />
-    <Build Solution="Debug|*" Project="false" />
-    <Build Solution="Release|*" Project="false" />
+    <BuildType Solution="Debug|*" Project="Debug" />
+    <BuildType Solution="Release|*" Project="Release" />
+    <BuildType Solution="DebugEditor|*" Project="DebugEditor" />
+    <BuildType Solution="ReleaseEditor|*" Project="ReleaseEditor" />
   </Project>
   <Project Path="Engine/Engine.vcxproj" Id="fca0e998-f996-4f06-b797-b2aa744845d9">
     <BuildDependency Project="ReflectionTool/ReflectionTool.vcxproj" />
