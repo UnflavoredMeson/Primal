@@ -4,15 +4,8 @@
 #include "CommonHeaders.h"
 #include "Utilities/Vector.h"
 
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-
-#include <wrl.h>
-
-#ifndef EDITOR_INTERFACE
-#define EDITOR_INTERFACE extern "C" __declspec(dllexport)
-#endif
+#include <filesystem>
+#include <string>
 
 class Progression
 {
@@ -33,7 +26,7 @@ class Progression
         _max_value = max_value;
         if (_callback)
         {
-            _callback(value, max_value);
+            _callback(static_cast<s32>(value), static_cast<s32>(max_value));
         }
     }
 
@@ -52,10 +45,10 @@ class Progression
     u32 _max_value{0};
 };
 
-inline auto file_exists(const char *const file) -> bool
+inline auto file_exists(const std::filesystem::path &file) -> bool
 {
-    const DWORD attr{::GetFileAttributesA(file)};
-    return attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY);
+    std::error_code error{};
+    return std::filesystem::is_regular_file(file, error);
 }
 
 inline auto to_wstring(const char *const cstr) -> std::wstring

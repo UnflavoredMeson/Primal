@@ -11,6 +11,7 @@
 #include <cstring>
 #include <limits>
 #include <utility>
+#include <vector>
 
 using namespace DirectX;
 using namespace Microsoft::WRL;
@@ -107,10 +108,8 @@ struct TextureInfo
 struct TextureData
 {
     static constexpr u32 max_mips{14}; // we support up to 8k textures.
-    u8 *subresource_data;
-    u32 subresource_size;
-    u8 *icon;
-    u32 icon_size;
+    std::vector<u8> subresource_data;
+    std::vector<u8> icon;
     TextureInfo info;
     TextureImportSettings import_settings;
 };
@@ -369,11 +368,9 @@ auto copy_subresources(const ScratchImage &scratch, TextureData *const data) -> 
         return;
     }
 
-    data->subresource_size = static_cast<u32>(subresource_size);
-    data->subresource_data = static_cast<u8 *>(CoTaskMemRealloc(data->subresource_data, subresource_size));
-    assert(data->subresource_data);
+    data->subresource_data.resize(static_cast<std::size_t>(subresource_size));
 
-    utl::BlobStreamWriter blob{data->subresource_data, data->subresource_size};
+    utl::BlobStreamWriter blob{data->subresource_data.data(), data->subresource_data.size()};
 
     for (u32 i{0}; i < image_count; ++i)
     {
@@ -388,7 +385,7 @@ auto copy_subresources(const ScratchImage &scratch, TextureData *const data) -> 
 
 [[nodiscard]] auto subresource_data_to_images(TextureData *const data) -> utl::vector<Image>
 {
-    assert(data && data->subresource_data && data->subresource_size);
+    assert(data && !data->subresource_data.empty());
     assert(data->info.mip_levels && data->info.mip_levels <= TextureData::max_mips);
     assert(data->info.array_size);
 
@@ -409,7 +406,7 @@ auto copy_subresources(const ScratchImage &scratch, TextureData *const data) -> 
         image_count *= info.mip_levels;
     }
 
-    utl::BlobStreamReader blob{data->subresource_data};
+    utl::BlobStreamReader blob{data->subresource_data.data()};
     utl::vector<Image> images(image_count);
 
     for (u32 i{0}; i < image_count; ++i)
@@ -442,11 +439,9 @@ auto copy_icon(const Image &bc_image, TextureData *const data) -> void
     const Image &image{scratch.GetImages()[0]};
 
     // 4 x u32 for width, height, rowPitch and slicePitch
-    data->icon_size = static_cast<u32>(sizeof(u32) * 4 + image.slicePitch);
-    data->icon = static_cast<u8 *>(CoTaskMemRealloc(data->icon, data->icon_size));
-    assert(data->icon);
+    data->icon.resize(sizeof(u32) * 4 + image.slicePitch);
 
-    utl::BlobStreamWriter blob{data->icon, data->icon_size};
+    utl::BlobStreamWriter blob{data->icon.data(), data->icon.size()};
     blob.write(static_cast<u32>(image.width));
     blob.write(static_cast<u32>(image.height));
     blob.write(static_cast<u32>(image.rowPitch));

@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Charles Smith
 # Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #
-# Third-party dependencies used by ContentTools. The import libraries are added in later tasks.
+# Geometry is built now; the remaining ContentTools library is added in a later task.
 
 # ufbx and MikkTSpace are compiled as C and inherit the project's sanitizer and build settings, but not third-party
 # warnings.
@@ -20,6 +20,10 @@ target_compile_options(primal_mikktspace PRIVATE -w)
 set_source_files_properties("${mikktspace_source_SOURCE_DIR}/mikktspace.c" TARGET_DIRECTORY primal_mikktspace
         PROPERTIES COMPILE_OPTIONS -fno-sanitize=shift-exponent)
 set_target_properties(primal_mikktspace PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+add_library(ContentToolsGeometry STATIC Geometry.cpp PrimitiveMesh.cpp)
+target_include_directories(ContentToolsGeometry PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(ContentToolsGeometry PUBLIC Engine PRIVATE primal::mikktspace)
 
 # DirectXTex's CPU sources. WIC is only used on Windows; texture compression uses the job system instead of OpenMP.
 add_library(primal_directxtex STATIC

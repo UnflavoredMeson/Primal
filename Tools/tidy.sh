@@ -44,7 +44,7 @@ python3 "$repo_root/Tools/check_log_usage.py" "$repo_root"
 
 printf 'Linting Linux compile database...\n'
 # Exclude CMake's generated std.compat module entry; clang-tidy cannot consume its missing BMI.
-run-clang-tidy -p "$linux_database" 'Engine/(?!CMakeFiles/)|EngineTest/|ReflectionTool/'
+run-clang-tidy -p "$linux_database" 'Engine/(?!CMakeFiles/)|EngineTest/|ReflectionTool/|ContentTools/'
 
 windows_database="$repo_root/build/windows-db"
 printf 'Generating Windows compile databases...\n'

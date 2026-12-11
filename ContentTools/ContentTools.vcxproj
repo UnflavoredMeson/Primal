@@ -28,6 +28,8 @@
     <ClInclude Include="$(PrimalDirectXTexDir)DirectXTex.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Geometry.cpp" />
+    <ClCompile Include="PrimitiveMesh.cpp" />
     <ClCompile Include="$(PrimalUfbxDir)ufbx.c">
       <CompileAs>CompileAsC</CompileAs>
       <WarningLevel>TurnOffAllWarnings</WarningLevel>
