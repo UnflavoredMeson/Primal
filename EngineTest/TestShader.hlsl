@@ -135,7 +135,6 @@ VertexOut TestShaderVS(in uint VertexIdx: SV_VertexID)
     return vsOut;
 }
 
-#define TILE_SIZE 32
 #define NO_LIGHT_ATTENUATION 0
 
 float4 Sample(uint index, SamplerState sampler, float2 uv)
@@ -366,8 +365,8 @@ Surface GetSurface(VertexOut psIn, float3 V)
 uint GetGridIndex(float2 posXY, float viewWidth)
 {
     const uint2 pos = uint2(posXY);
-    const uint tilesX = ceil(viewWidth / TILE_SIZE);
-    return (pos.x / TILE_SIZE) + (tilesX * (pos.y / TILE_SIZE));
+    const uint tilesX = ceil(viewWidth / LightCullingTileSize);
+    return (pos.x / LightCullingTileSize) + (tilesX * (pos.y / LightCullingTileSize));
 }
 
 [earlydepthstencil]

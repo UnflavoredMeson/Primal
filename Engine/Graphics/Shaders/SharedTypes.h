@@ -2,9 +2,11 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 
-#include "Graphics/Direct3D12/D3D12CommonHeaders.h"
+#include "Common/PrimitiveTypes.h"
+#include "Utilities/MathTypes.h"
 
-namespace primal::graphics::d3d12::hlsl
+// Shared by the graphics backends. Vulkan shaders use DX layout so these C++ storage types match HLSL on both.
+namespace primal::graphics::hlsl
 {
 
 using float4x4 = math::m4x4a;
@@ -16,5 +18,8 @@ using uint3 = math::u32v3;
 using uint2 = math::u32v2;
 using uint = u32;
 
+#include "CommonConstants.hlsli"
 #include "CommonTypes.hlsli"
+
+#undef PRIMAL_SHARED_CONSTANT
 }

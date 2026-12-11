@@ -11,8 +11,6 @@ struct ShaderConstants
 ConstantBuffer<GlobalShaderData>    GlobalData          : register(b0, space0);
 ConstantBuffer<ShaderConstants>     ShaderParams        : register(b1, space0);
 
-// TODO: temporary for visualizing light culling frustums grid
-#define TILE_SIZE 32
 StructuredBuffer<Frustum>           Frustums            : register(t0, space0);
 StructuredBuffer<uint2>             LightGridOpaque     : register(t1, space0);
 SamplerState                        PointSampler        : register(s0, space0);
@@ -21,8 +19,8 @@ SamplerState                        LinearSampler       : register(s1, space0);
 uint GetGridIndex(float2 posXY, float viewWidth)
 {
     const uint2 pos = uint2(posXY);
-    const uint tileX = ceil(viewWidth / TILE_SIZE);
-    return (pos.x / TILE_SIZE) + (tileX * (pos.y / TILE_SIZE));
+    const uint tileX = ceil(viewWidth / LightCullingTileSize);
+    return (pos.x / LightCullingTileSize) + (tileX * (pos.y / LightCullingTileSize));
 }
 
 // Adapted from WickedEngine: https://github.com/turanszkij/WickedEngine/blob/master/WickedEngine/shaders/lightCullingCS.hlsl
@@ -68,7 +66,7 @@ float4 PostProcessPS(in noperspective float4 Position : SV_Position,
 #if USE_BOUNDING_SPHERES
     float3 color = abs(f.ConeDirection);
 #else
-    const uint halfTile = TILE_SIZE / 2;
+    const uint halfTile = LightCullingTileSize / 2;
     float3 color = abs(f.Planes[1].Normal);
 
     if (GetGridIndex(float2(Position.x + halfTile, Position.y), w) == gridIndex && GetGridIndex(float2(Position.x, Position.y + halfTile), w) == gridIndex)
@@ -92,8 +90,8 @@ float4 PostProcessPS(in noperspective float4 Position : SV_Position,
 #elif 0 // INDEX VISUALIZATION
 
     const uint2 pos = uint2(Position.xy);
-    const uint tileX = ceil(GlobalData.ViewWidth / TILE_SIZE);
-    const uint2 idx = pos / (uint2)TILE_SIZE;
+    const uint tileX = ceil(GlobalData.ViewWidth / LightCullingTileSize);
+    const uint2 idx = pos / (uint2)LightCullingTileSize;
 
     float c = (idx.x + tileX * idx.y) * 0.00001f;
 

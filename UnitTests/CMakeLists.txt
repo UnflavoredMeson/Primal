@@ -16,6 +16,8 @@ add_executable(UnitTests
         IOStreamTests.cpp
         EngineShaderBlobTests.cpp
         ShaderCompilerTests.cpp
+        ShaderLayoutTests.cpp
+        ShaderSharedTypesTests.cpp
         IdTests.cpp
         LogTests.cpp
         InputSDLTests.cpp

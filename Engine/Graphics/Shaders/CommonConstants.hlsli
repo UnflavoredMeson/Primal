@@ -4,13 +4,22 @@
 #error Do not include this header directly in shader files. Only include this file via Common.hlsli.
 #endif
 
-static const float PI = 3.1415926535897932384626433832795f;
+#ifdef __cplusplus
+#define PRIMAL_SHARED_CONSTANT inline constexpr
+#else
+#define PRIMAL_SHARED_CONSTANT static const
+#endif
+
+// NOLINTBEGIN(readability-identifier-naming, modernize-use-std-numbers): HLSL names and literals
+PRIMAL_SHARED_CONSTANT float PI = 3.1415926535897932384626433832795f;
 
 // Material constants
-static const float MaxEmissiveIntensity = 10000.f;
+PRIMAL_SHARED_CONSTANT float MaxEmissiveIntensity = 10000.f;
 
 // Light types
-// NOTE: these need to be the same as primal::graphics::light::type enumeration!
-static const uint LIGHT_TYPE_DIRECTIONAL_LIGHT = 0;
-static const uint LIGHT_TYPE_POINT_LIGHT = 1;
-static const uint LIGHT_TYPE_SPOTLIGHT = 2;
+PRIMAL_SHARED_CONSTANT uint LIGHT_TYPE_DIRECTIONAL_LIGHT = 0;
+PRIMAL_SHARED_CONSTANT uint LIGHT_TYPE_POINT_LIGHT = 1;
+PRIMAL_SHARED_CONSTANT uint LIGHT_TYPE_SPOTLIGHT = 2;
+PRIMAL_SHARED_CONSTANT uint LightCullingTileSize = 32;
+PRIMAL_SHARED_CONSTANT uint MaxAverageLightsPerTile = 256;
+// NOLINTEND(readability-identifier-naming, modernize-use-std-numbers)

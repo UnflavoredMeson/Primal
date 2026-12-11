@@ -54,8 +54,6 @@ struct light_culler
     culling_parameters cullers[frame_buffer_count]{};
 };
 
-constexpr u32 max_lights_per_tile{256};
-
 ID3D12RootSignature *light_culling_root_signature{nullptr};
 ID3D12PipelineState *grid_frustum_pso{nullptr};
 ID3D12PipelineState *light_culling_pso{nullptr};
@@ -89,7 +87,7 @@ bool create_psos()
         {
             d3dx::d3d12_pipeline_state_subobject_root_signature root_signature{light_culling_root_signature};
             d3dx::d3d12_pipeline_state_subobject_cs cs{
-                shaders::get_engine_shader(shaders::engine_shader::grid_frustums_cs)};
+                shaders::get_engine_shader(graphics::EngineShader::grid_frustums_cs)};
         } stream;
 
         grid_frustum_pso = d3dx::create_pipeline_state(&stream, sizeof(stream));
@@ -101,7 +99,7 @@ bool create_psos()
         {
             d3dx::d3d12_pipeline_state_subobject_root_signature root_signature{light_culling_root_signature};
             d3dx::d3d12_pipeline_state_subobject_cs cs{
-                shaders::get_engine_shader(shaders::engine_shader::light_culling_cs)};
+                shaders::get_engine_shader(graphics::EngineShader::light_culling_cs)};
         } stream;
 
         light_culling_pso = d3dx::create_pipeline_state(&stream, sizeof(stream));
@@ -117,8 +115,8 @@ void resize_buffers(culling_parameters &culler)
     const u32 frustums_buffer_size{sizeof(hlsl::Frustum) * frustum_count};
     const u32 light_grid_buffer_size{
         static_cast<u32>(math::align_size_up<sizeof(math::v4)>(sizeof(math::u32v2) * frustum_count))};
-    const u32 light_index_list_buffer_size{
-        static_cast<u32>(math::align_size_up<sizeof(math::v4)>(sizeof(u32) * max_lights_per_tile * frustum_count))};
+    const u32 light_index_list_buffer_size{static_cast<u32>(
+        math::align_size_up<sizeof(math::v4)>(sizeof(u32) * hlsl::MaxAverageLightsPerTile * frustum_count))};
     const u32 light_grid_and_index_list_buffer_size{light_grid_buffer_size + light_index_list_buffer_size};
 
     d3d12_buffer_init_info info{};
@@ -156,7 +154,7 @@ void resize_buffers(culling_parameters &culler)
 
 void resize(culling_parameters &culler)
 {
-    constexpr u32 tile_size{light_culling_tile_size};
+    constexpr u32 tile_size{hlsl::LightCullingTileSize};
     assert(culler.view_width >= tile_size && culler.view_height >= tile_size);
     const math::u32v2 tile_count{
         static_cast<u32>(math::align_size_up<tile_size>(culler.view_width)) / tile_size,

@@ -7,6 +7,7 @@
 #include "Content/EngineShaderBlob.h"
 
 #include <cstdint>
+#include <utility>
 
 namespace primal::graphics::d3d12::shaders
 {
@@ -14,7 +15,7 @@ namespace
 {
 
 // Each element in this array points to an offset withing the shaders blob.
-content::compiled_shader_ptr engine_shaders[engine_shader::count]{};
+content::compiled_shader_ptr engine_shaders[EngineShader::count]{};
 
 // This is a chunk of memory that contains all compiled engine shaders.
 std::unique_ptr<u8[]> engine_shaders_blob{};
@@ -56,17 +57,17 @@ auto initialize() -> bool
 
 auto shutdown() -> void
 {
-    for (u32 i{0}; i < engine_shader::count; ++i)
+    for (u32 i{0}; i < EngineShader::count; ++i)
     {
         engine_shaders[i] = {};
     }
     engine_shaders_blob.reset();
 }
 
-auto get_engine_shader(const engine_shader::id id) -> D3D12_SHADER_BYTECODE
+auto get_engine_shader(const EngineShader::Id id) -> D3D12_SHADER_BYTECODE
 {
-    assert(id < engine_shader::count);
-    const content::compiled_shader_ptr shader{engine_shaders[id]};
+    assert(id < EngineShader::count);
+    const content::compiled_shader_ptr shader{engine_shaders[std::to_underlying(id)]};
     assert(shader && shader->byte_code_size());
     return {.pShaderBytecode = shader->byte_code(), .BytecodeLength = shader->byte_code_size()};
 }

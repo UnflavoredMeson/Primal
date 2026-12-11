@@ -3,6 +3,7 @@
 #include "Core/Log.h"
 #include "Platform/Platform.h"
 #include "ShaderCompilation.h"
+#include "ShaderLayoutCheck.h"
 
 #include <optional>
 #include <string_view>
@@ -61,6 +62,12 @@ auto run(const int argc, char **argv) -> int
                 platform_name(platform));
             return 1;
         }
+    }
+    if (!primal::shader_compiler::check_shared_type_layouts())
+    {
+        primal::log::error(
+            primal::log::Category::tools, "PrimalShaderCompiler: error: shared shader layouts do not match");
+        return 1;
     }
     return 0;
 }
