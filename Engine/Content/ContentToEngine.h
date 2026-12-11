@@ -117,7 +117,11 @@ PRIMAL_API auto destroy_resource(id::id_type id, AssetType type) -> void;
 
 PRIMAL_API auto add_shader_group(const u8 *const *shaders, u32 num_shaders, const u32 *const keys) -> id::id_type;
 PRIMAL_API auto remove_shader_group(id::id_type id) -> void;
+PRIMAL_API auto update_shader_group(id::id_type id, const u8 *const *shaders, u32 num_shaders, const u32 *const keys)
+    -> void;
+[[nodiscard]] PRIMAL_API auto shader_group_serial(id::id_type id) -> u64;
 PRIMAL_API auto get_shader(id::id_type id, u32 shader_key) -> compiled_shader_ptr;
+[[nodiscard]] PRIMAL_API auto find_shader(id::id_type id, u64 serial, u32 shader_key) -> compiled_shader_ptr;
 [[nodiscard]] PRIMAL_API auto add_shader_pack(
     std::span<const u8> blob,
     graphics::GraphicsPlatform platform,

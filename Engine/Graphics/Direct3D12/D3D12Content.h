@@ -8,6 +8,7 @@ namespace primal::graphics::d3d12::content
 
 auto initialize() -> bool;
 auto shutdown() -> void;
+auto rebuild_pipelines() -> u32;
 
 namespace submesh
 {

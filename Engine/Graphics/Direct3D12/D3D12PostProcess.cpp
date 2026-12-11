@@ -14,7 +14,7 @@ namespace primal::graphics::d3d12::fx
 namespace
 {
 
-struct fx_root_param_indices
+struct FxRootParamIndices
 {
     enum : u32
     {
@@ -32,11 +32,32 @@ struct fx_root_param_indices
 ID3D12RootSignature *fx_root_sig{nullptr};
 ID3D12PipelineState *fx_pso{nullptr};
 
-bool create_fx_pso_and_root_signature()
+auto create_fx_pso() -> ID3D12PipelineState *
+{
+    struct
+    {
+        d3dx::d3d12_pipeline_state_subobject_root_signature root_signature{fx_root_sig};
+        d3dx::d3d12_pipeline_state_subobject_vs vs{
+            shaders::get_engine_shader(graphics::EngineShader::fullscreen_triangle_vs)};
+        d3dx::d3d12_pipeline_state_subobject_ps ps{shaders::get_engine_shader(graphics::EngineShader::post_process_ps)};
+        d3dx::d3d12_pipeline_state_subobject_primitive_topology primitive_topology{
+            D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE};
+        d3dx::d3d12_pipeline_state_subobject_render_target_formats render_target_formats;
+        d3dx::d3d12_pipeline_state_subobject_rasterizer rasterizer{d3dx::rasterizer_state.no_cull};
+    } stream;
+
+    D3D12_RT_FORMAT_ARRAY rtf_array{};
+    rtf_array.NumRenderTargets = 1;
+    rtf_array.RTFormats[0] = d3d12_surface::default_back_buffer_format;
+    stream.render_target_formats = rtf_array;
+    return d3dx::create_pipeline_state(&stream, sizeof(stream));
+}
+
+auto create_fx_pso_and_root_signature() -> bool
 {
     assert(!fx_root_sig && !fx_pso);
     // Create FX root signature
-    using idx = fx_root_param_indices;
+    using idx = FxRootParamIndices;
     d3dx::d3d12_root_parameter parameters[idx::count]{};
     parameters[idx::global_shader_data].as_cbv(D3D12_SHADER_VISIBILITY_PIXEL, 0);
     parameters[idx::root_constants].as_constants(2, D3D12_SHADER_VISIBILITY_PIXEL, 1);
@@ -59,26 +80,7 @@ bool create_fx_pso_and_root_signature()
     assert(fx_root_sig);
     NAME_D3D12_OBJECT(fx_root_sig, L"Post-process FX Root Signature");
 
-    // Create FX PSO
-    struct
-    {
-        d3dx::d3d12_pipeline_state_subobject_root_signature root_signature{fx_root_sig};
-        d3dx::d3d12_pipeline_state_subobject_vs vs{
-            shaders::get_engine_shader(graphics::EngineShader::fullscreen_triangle_vs)};
-        d3dx::d3d12_pipeline_state_subobject_ps ps{shaders::get_engine_shader(graphics::EngineShader::post_process_ps)};
-        d3dx::d3d12_pipeline_state_subobject_primitive_topology primitive_topology{
-            D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE};
-        d3dx::d3d12_pipeline_state_subobject_render_target_formats render_target_formats;
-        d3dx::d3d12_pipeline_state_subobject_rasterizer rasterizer{d3dx::rasterizer_state.no_cull};
-    } stream;
-
-    D3D12_RT_FORMAT_ARRAY rtf_array{};
-    rtf_array.NumRenderTargets = 1;
-    rtf_array.RTFormats[0] = d3d12_surface::default_back_buffer_format;
-
-    stream.render_target_formats = rtf_array;
-
-    fx_pso = d3dx::create_pipeline_state(&stream, sizeof(stream));
+    fx_pso = create_fx_pso();
     NAME_D3D12_OBJECT(fx_pso, L"Post-process FX Pipeline State Object");
 
     return fx_root_sig && fx_pso;
@@ -86,21 +88,36 @@ bool create_fx_pso_and_root_signature()
 
 }
 
-bool initialize()
+auto initialize() -> bool
 {
     return create_fx_pso_and_root_signature();
 }
 
-void shutdown()
+auto shutdown() -> void
 {
     core::release(fx_root_sig);
     core::release(fx_pso);
 }
 
-void post_process(
-    id3d12_graphics_command_list *cmd_list,
+auto recreate_pipelines() -> bool
+{
+    ID3D12PipelineState *const replacement{create_fx_pso()};
+    if (!replacement)
+    {
+        log::error(log::Category::d3d12, "Failed to rebuild the post-process pipeline state object");
+        return false;
+    }
+
+    NAME_D3D12_OBJECT(replacement, L"Reloaded Post-process FX Pipeline State Object");
+    core::deferred_release(fx_pso);
+    fx_pso = replacement;
+    return true;
+}
+
+auto post_process(
+    id3d12_graphics_command_list *const cmd_list,
     const d3d12_frame_info &d3d12_info,
-    D3D12_CPU_DESCRIPTOR_HANDLE target_rtv)
+    const D3D12_CPU_DESCRIPTOR_HANDLE target_rtv) -> void
 {
     const u32 frame_index{d3d12_info.frame_index};
     const id::id_type light_culling_id{d3d12_info.light_culling_id};
@@ -108,7 +125,7 @@ void post_process(
     cmd_list->SetGraphicsRootSignature(fx_root_sig);
     cmd_list->SetPipelineState(fx_pso);
 
-    using idx = fx_root_param_indices;
+    using idx = FxRootParamIndices;
     cmd_list->SetGraphicsRootConstantBufferView(idx::global_shader_data, d3d12_info.global_shader_data);
     cmd_list->SetGraphicsRoot32BitConstant(idx::root_constants, gpass::main_buffer().srv().index, 0);
     cmd_list->SetGraphicsRoot32BitConstant(idx::root_constants, gpass::depth_buffer().srv().index, 1);

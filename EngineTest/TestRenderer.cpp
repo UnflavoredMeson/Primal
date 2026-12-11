@@ -12,6 +12,7 @@
 #include "Platform/Platform.h"
 #include "Platform/PlatformTypes.h"
 #include "Scripts.h"
+#include "ShaderHotReload.h"
 #include "Utilities/Math.h"
 #include "Utilities/Utilities.h"
 
@@ -90,6 +91,8 @@ auto test_shutdown() -> void;
 auto create_render_items() -> bool;
 
 auto destroy_render_items() -> void;
+
+auto get_shader_pack_groups() -> std::span<const content::ShaderPackGroup>;
 
 auto generate_lights() -> void;
 
@@ -312,6 +315,7 @@ auto test_initialize() -> bool
         return false;
     }
     is_graphics_initialized = true;
+    shader_hot_reload::watch_engine_shaders(graphics::GraphicsPlatform::direct3d12);
 
     for (CameraSurface &surface : _surfaces)
     {
@@ -326,6 +330,8 @@ auto test_initialize() -> bool
     {
         return false;
     }
+    shader_hot_reload::watch_shader_pack(
+        "../../EngineTest/TestShader.shaders", get_shader_pack_groups(), graphics::GraphicsPlatform::direct3d12);
 
     render_item_id_cache.resize(4 + 12);
     geometry::get_render_item_ids(render_item_id_cache.data(), static_cast<u32>(render_item_id_cache.size()));
@@ -366,6 +372,7 @@ auto test_initialize() -> bool
 
 auto test_shutdown() -> void
 {
+    shader_hot_reload::stop();
     if (!is_graphics_initialized)
     {
         return;
@@ -398,6 +405,7 @@ auto EngineTest::run(const f32 dt) -> void
     ++counter;
     // if ((counter % 90) == 0) light_set_key = (light_set_key + 1) % 2;
 
+    static_cast<void>(shader_hot_reload::update());
     // test_lights(dt);
     for (u32 i{0}; i < _countof(_surfaces); ++i)
     {

@@ -5,7 +5,10 @@
 #include "Content/ContentLoader.h"
 #include "Content/ContentToEngine.h"
 #include "Content/EngineShaderBlob.h"
+#include "D3D12Core.h"
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <utility>
 
@@ -62,6 +65,32 @@ auto shutdown() -> void
         engine_shaders[i] = {};
     }
     engine_shaders_blob.reset();
+}
+
+auto reload() -> bool
+{
+    auto load_result{content::load_engine_shaders(get_engine_shaders_path())};
+    if (!load_result)
+    {
+        log::error(
+            log::Category::content,
+            "Engine shader reload failed: {}",
+            content::load_error_message(load_result.error()));
+        return false;
+    }
+
+    std::array<content::compiled_shader_ptr, EngineShader::count> replacement_shaders{};
+    const std::span<const u8> shader_blob{load_result->data.get(), static_cast<std::size_t>(load_result->size)};
+    const auto read_result{content::engine_shader_blob::read(shader_blob, replacement_shaders)};
+    if (!read_result)
+    {
+        return false;
+    }
+
+    core::deferred_free(engine_shaders_blob);
+    engine_shaders_blob = std::move(load_result->data);
+    std::ranges::copy(replacement_shaders, engine_shaders);
+    return true;
 }
 
 auto get_engine_shader(const EngineShader::Id id) -> D3D12_SHADER_BYTECODE

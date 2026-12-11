@@ -92,6 +92,15 @@ runs a command there through a one-off scheduled task, waits, and prints its out
 
     Tools/WinVM/winvm.sh run 'Invoke-Interactive { $env:PRIMAL_GRAPHICS = "d3d12"; Start-Process -Wait -NoNewWindow -RedirectStandardError x64\Debug\renderer.log x64\Debug\EngineTest.exe; Get-Content x64\Debug\renderer.log }'
 
+For the S4 shader hot-reload check, first sync the working tree, then run the temporary WARP edit sequence:
+
+    Tools/WinVM/winvm.sh sync
+    Tools/WinVM/winvm.sh run 'Invoke-Interactive { & Tools\WinVM\test-shader-hot-reload.ps1 }'
+
+The script restores `EngineTest/TestShader.hlsl`, `Engine/Graphics/Shaders/PostProcess.hlsl`, and the previous
+`EngineTest.log`; its captured run log is written to a unique `x64\Debug\HotReloadLive-*.log` file. It verifies an
+engine-shader reload, valid and invalid pack edits, and ten repeated material-PSO rebuilds.
+
 ### Starting and stopping
 
 The VM takes 12 GB of RAM and some CPU while it runs.

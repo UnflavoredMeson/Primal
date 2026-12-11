@@ -228,6 +228,7 @@ descriptor_heap srv_desc_heap{D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV};
 descriptor_heap uav_desc_heap{D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV};
 
 utl::vector<IUnknown *> deferred_releases[frame_buffer_count]{};
+utl::vector<u8 *> deferred_frees[frame_buffer_count]{};
 u32 deferred_releases_flag[frame_buffer_count]{};
 std::mutex deferred_releases_mutex{};
 
@@ -320,6 +321,17 @@ PRIMAL_NOINLINE auto process_deferred_releases(const u32 frame_idx, const bool f
         }
         resources.clear();
     }
+
+    utl::vector<u8 *> &allocations{deferred_frees[frame_idx]};
+    if (!allocations.empty())
+    {
+        for (u8 *&allocation : allocations)
+        {
+            delete[] allocation;
+            allocation = nullptr;
+        }
+        allocations.clear();
+    }
 }
 
 auto get_d3d12_frame_info(
@@ -375,6 +387,20 @@ auto deferred_release(IUnknown *const resource) -> void
     deferred_releases_flag[frame_idx] = 1;
 }
 } // detail namespace
+
+auto deferred_free(std::unique_ptr<u8[]> &resource) -> void
+{
+    if (!resource)
+    {
+        return;
+    }
+
+    const std::scoped_lock lock{deferred_releases_mutex};
+    const u32 frame_idx{current_frame_index()};
+    deferred_frees[frame_idx].push_back(resource.get());
+    static_cast<void>(resource.release());
+    deferred_releases_flag[frame_idx] = 1;
+}
 
 auto initialize() -> bool
 {

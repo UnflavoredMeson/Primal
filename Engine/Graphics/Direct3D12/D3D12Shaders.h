@@ -9,6 +9,7 @@ namespace primal::graphics::d3d12::shaders
 
 auto initialize() -> bool;
 auto shutdown() -> void;
+auto reload() -> bool;
 
 auto get_engine_shader(graphics::EngineShader::Id id) -> D3D12_SHADER_BYTECODE;
 }

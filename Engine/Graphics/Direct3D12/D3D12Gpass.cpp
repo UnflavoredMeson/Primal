@@ -36,7 +36,7 @@ constexpr f32 clear_value[4]{};
 #define CONSTEXPR constexpr
 #endif
 
-struct gpass_cache
+struct GPassCache
 {
     utl::vector<id::id_type> d3d12_render_item_ids;
     utl::vector<u8> draw_indirect_pso_sort_flags;
@@ -111,74 +111,80 @@ struct gpass_cache
     CONSTEXPR auto resize() -> void
     {
         const u64 items_count{d3d12_render_item_ids.size()};
-        const u64 new_buffer_size{items_count * struct_size};
-        const u64 old_buffer_size{_buffer.size()};
+        draw_indirect_pso_sort_flags.resize(items_count);
+        gpass_grouped_indices.resize(items_count);
+        depth_grouped_indices.resize(items_count);
+        _entity_ids.resize(items_count);
+        _submesh_gpu_ids.resize(items_count);
+        _material_ids.resize(items_count);
+        _gpass_pipeline_states.resize(items_count);
+        _depth_pipeline_states.resize(items_count);
+        _root_signatures.resize(items_count);
+        _cmd_signatures.resize(items_count);
+        _material_types.resize(items_count);
+        _descriptor_indices.resize(items_count);
+        _texture_counts.resize(items_count);
+        _material_surfaces.resize(items_count);
+        _position_buffers.resize(items_count);
+        _element_buffers.resize(items_count);
+        _index_buffer_views.resize(items_count);
+        _primitive_topologies.resize(items_count);
+        _elements_types.resize(items_count);
+        _per_object_data.resize(items_count);
+        _material_data.resize(items_count);
 
-        if (new_buffer_size != old_buffer_size)
-        {
-            draw_indirect_pso_sort_flags.resize(items_count);
-            gpass_grouped_indices.resize(items_count);
-            depth_grouped_indices.resize(items_count);
-
-            _buffer.resize(new_buffer_size);
-
-            entity_ids = reinterpret_cast<id::id_type *>(_buffer.data());
-            submesh_gpu_ids = reinterpret_cast<id::id_type *>(&entity_ids[items_count]);
-            material_ids = reinterpret_cast<id::id_type *>(&submesh_gpu_ids[items_count]);
-            gpass_pipeline_states = reinterpret_cast<ID3D12PipelineState **>(&material_ids[items_count]);
-            depth_pipeline_states = reinterpret_cast<ID3D12PipelineState **>(&gpass_pipeline_states[items_count]);
-            root_signatures = reinterpret_cast<ID3D12RootSignature **>(&depth_pipeline_states[items_count]);
-            cmd_signatures = reinterpret_cast<ID3D12CommandSignature **>(&root_signatures[items_count]);
-            material_types = reinterpret_cast<MaterialType::Type *>(&cmd_signatures[items_count]);
-            descriptor_indices = reinterpret_cast<u32 **>(&material_types[items_count]);
-            texture_counts = reinterpret_cast<u32 *>(&descriptor_indices[items_count]);
-            material_surfaces = reinterpret_cast<MaterialSurface **>(&texture_counts[items_count]);
-            position_buffers = reinterpret_cast<D3D12_GPU_VIRTUAL_ADDRESS *>(&material_surfaces[items_count]);
-            element_buffers = reinterpret_cast<D3D12_GPU_VIRTUAL_ADDRESS *>(&position_buffers[items_count]);
-            index_buffer_views = reinterpret_cast<D3D12_INDEX_BUFFER_VIEW *>(&element_buffers[items_count]);
-            primitive_topologies = reinterpret_cast<D3D_PRIMITIVE_TOPOLOGY *>(&index_buffer_views[items_count]);
-            elements_types = reinterpret_cast<u32 *>(&primitive_topologies[items_count]);
-            per_object_data = reinterpret_cast<D3D12_GPU_VIRTUAL_ADDRESS *>(&elements_types[items_count]);
-            material_data = reinterpret_cast<D3D12_GPU_VIRTUAL_ADDRESS *>(&per_object_data[items_count]);
-        }
+        entity_ids = _entity_ids.data();
+        submesh_gpu_ids = _submesh_gpu_ids.data();
+        material_ids = _material_ids.data();
+        gpass_pipeline_states = _gpass_pipeline_states.data();
+        depth_pipeline_states = _depth_pipeline_states.data();
+        root_signatures = _root_signatures.data();
+        cmd_signatures = _cmd_signatures.data();
+        material_types = _material_types.data();
+        descriptor_indices = _descriptor_indices.data();
+        texture_counts = _texture_counts.data();
+        material_surfaces = _material_surfaces.data();
+        position_buffers = _position_buffers.data();
+        element_buffers = _element_buffers.data();
+        index_buffer_views = _index_buffer_views.data();
+        primitive_topologies = _primitive_topologies.data();
+        elements_types = _elements_types.data();
+        per_object_data = _per_object_data.data();
+        material_data = _material_data.data();
     }
 
   private:
-    constexpr static u32 struct_size{
-        sizeof(id::id_type) +               // entity_ids
-        sizeof(id::id_type) +               // submesh_gpu_ids
-        sizeof(id::id_type) +               // material_ids
-        sizeof(ID3D12PipelineState *) +     // gpass_pipeline_states
-        sizeof(ID3D12PipelineState *) +     // depth_pipeline_states
-        sizeof(ID3D12RootSignature *) +     // root_signatures
-        sizeof(ID3D12CommandSignature *) +  // cmd_signatures
-        sizeof(MaterialType::Type) +        // material_types
-        sizeof(u32 *) +                     // descriptor_indices
-        sizeof(u32) +                       // texture_counts
-        sizeof(MaterialSurface *) +         // MaterialSurface
-        sizeof(D3D12_GPU_VIRTUAL_ADDRESS) + // position_buffers
-        sizeof(D3D12_GPU_VIRTUAL_ADDRESS) + // element_buffers
-        sizeof(D3D12_INDEX_BUFFER_VIEW) +   // index_buffer_views
-        sizeof(D3D_PRIMITIVE_TOPOLOGY) +    // primitive_topologies
-        sizeof(u32) +                       // elements_types
-        sizeof(D3D12_GPU_VIRTUAL_ADDRESS) + // per_object_data
-        sizeof(D3D12_GPU_VIRTUAL_ADDRESS)   // material_data
-    };
-
-    utl::vector<u8> _buffer;
+    utl::vector<id::id_type> _entity_ids;
+    utl::vector<id::id_type> _submesh_gpu_ids;
+    utl::vector<id::id_type> _material_ids;
+    utl::vector<ID3D12PipelineState *> _gpass_pipeline_states;
+    utl::vector<ID3D12PipelineState *> _depth_pipeline_states;
+    utl::vector<ID3D12RootSignature *> _root_signatures;
+    utl::vector<ID3D12CommandSignature *> _cmd_signatures;
+    utl::vector<MaterialType::Type> _material_types;
+    utl::vector<u32 *> _descriptor_indices;
+    utl::vector<u32> _texture_counts;
+    utl::vector<MaterialSurface *> _material_surfaces;
+    utl::vector<D3D12_GPU_VIRTUAL_ADDRESS> _position_buffers;
+    utl::vector<D3D12_GPU_VIRTUAL_ADDRESS> _element_buffers;
+    utl::vector<D3D12_INDEX_BUFFER_VIEW> _index_buffer_views;
+    utl::vector<D3D_PRIMITIVE_TOPOLOGY> _primitive_topologies;
+    utl::vector<u32> _elements_types;
+    utl::vector<D3D12_GPU_VIRTUAL_ADDRESS> _per_object_data;
+    utl::vector<D3D12_GPU_VIRTUAL_ADDRESS> _material_data;
 } frame_cache;
 
 // Good boy!
 #undef CONSTEXPR
 
-class command_buffer
+class CommandBuffer
 {
   public:
     auto resize(const u32 items_count) -> void
     {
         assert(items_count);
         _commands.resize(items_count);
-        _buffer_size = items_count * sizeof(draw_indexed_indirect_command);
+        _buffer_size = items_count * sizeof(DrawIndexedIndirectCommand);
 
         // Create a buffer twice the size of the items count for both gpass and depth pass commands.
         // The first half will be used for gpass commands and the second half for depth pass commands.
@@ -189,8 +195,10 @@ class command_buffer
             _cmd_buffer = d3d12_buffer{constant_buffer::get_default_init_info(total_size), true};
             NAME_D3D12_OBJECT_INDEXED(_cmd_buffer.buffer(), core::current_frame_index(), L"Indirect Command Buffer");
 
-            D3D12_RANGE read_range{.Begin = 0, .End = 0}; // We won't be reading from this buffer on the CPU.
-            DXCall(_cmd_buffer.buffer()->Map(0, &read_range, reinterpret_cast<void **>(&_cpu_address)));
+            constexpr D3D12_RANGE read_range{.Begin = 0, .End = 0}; // We won't be reading from this buffer on the CPU.
+            void *mapped_data{nullptr};
+            DXCall(_cmd_buffer.buffer()->Map(0, &read_range, &mapped_data));
+            _cpu_address = static_cast<u8 *>(mapped_data);
             assert(_cpu_address);
         }
     }
@@ -209,7 +217,7 @@ class command_buffer
     {
         upload_commands(false);
     }
-    [[nodiscard]] constexpr auto buffer() const -> ID3D12Resource *const
+    [[nodiscard]] constexpr auto buffer() const -> ID3D12Resource *
     {
         return _cmd_buffer.buffer();
     }
@@ -217,7 +225,7 @@ class command_buffer
     {
         return _buffer_size;
     }
-    [[nodiscard]] constexpr auto commands() -> utl::vector<draw_indexed_indirect_command> &
+    [[nodiscard]] constexpr auto commands() -> utl::vector<DrawIndexedIndirectCommand> &
     {
         return _commands;
     }
@@ -234,7 +242,7 @@ class command_buffer
     d3d12_buffer _cmd_buffer{};
     u8 *_cpu_address{nullptr};
     u32 _buffer_size{0};
-    utl::vector<draw_indexed_indirect_command> _commands{};
+    utl::vector<DrawIndexedIndirectCommand> _commands{};
 } command_buffers[frame_buffer_count];
 
 auto create_buffers(const math::u32v2 size) -> bool
@@ -289,8 +297,8 @@ auto create_buffers(const math::u32v2 size) -> bool
 
 auto fill_per_object_data(const d3d12_frame_info &d3d12_info) -> void
 {
-    const gpass_cache &cache{frame_cache};
-    const u32 render_items_count{static_cast<u32>(cache.size())};
+    const GPassCache &cache{frame_cache};
+    const u32 render_items_count{cache.size()};
     id::id_type current_entity_id{id::invalid_id};
     hlsl::PerObjectData *current_data_pointer{nullptr};
 
@@ -323,7 +331,7 @@ auto fill_per_object_data(const d3d12_frame_info &d3d12_info) -> void
 
 auto set_root_parameters(id3d12_graphics_command_list *const cmd_list, const u32 cache_index) -> void
 {
-    const gpass_cache &cache{frame_cache};
+    const GPassCache &cache{frame_cache};
     assert(cache_index < cache.size());
 
     const MaterialType::Type mtl_type{cache.material_types[cache_index]};
@@ -331,7 +339,7 @@ auto set_root_parameters(id3d12_graphics_command_list *const cmd_list, const u32
     {
         case MaterialType::opaque:
         {
-            using params = opaque_root_parameter;
+            using params = OpaqueRootParameter;
             cmd_list->SetGraphicsRootShaderResourceView(params::position_buffer, cache.position_buffers[cache_index]);
             cmd_list->SetGraphicsRootShaderResourceView(params::element_buffer, cache.element_buffers[cache_index]);
             cmd_list->SetGraphicsRootConstantBufferView(params::per_object_data, cache.per_object_data[cache_index]);
@@ -345,7 +353,7 @@ auto prepare_render_frame(const d3d12_frame_info &d3d12_info) -> void
 {
     assert(d3d12_info.info && d3d12_info.camera);
 
-    gpass_cache &cache{frame_cache};
+    GPassCache &cache{frame_cache};
     cache.clear();
     if (!d3d12_info.info->render_item_ids || !d3d12_info.info->render_item_count)
     {
@@ -367,7 +375,7 @@ auto prepare_render_frame(const d3d12_frame_info &d3d12_info) -> void
 
     constant_buffer &cbuffer{core::cbuffer()};
     const u32 size{items_count * sizeof(MaterialSurface) + cache.descriptor_index_count * sizeof(u32)};
-    u32 *const material_data{reinterpret_cast<u32 *>(cbuffer.allocate(size))};
+    u32 *const material_data{static_cast<u32 *>(static_cast<void *>(cbuffer.allocate(size)))};
     u32 mtl_data_offset{0};
 
     for (u32 i{0}; i < items_count; ++i)
@@ -392,7 +400,7 @@ auto prepare_render_frame(const d3d12_frame_info &d3d12_info) -> void
 
 auto group_by_pso() -> void
 {
-    gpass_cache &cache{frame_cache};
+    GPassCache &cache{frame_cache};
     const u32 items_count{cache.size()};
 
     if (!items_count)
@@ -469,9 +477,9 @@ auto record_depth_command_buffer(
 {
     assert(frame_cache.depth_pso_count == pso_index_count);
     const u32 frame_idx{d3d12_info.frame_index};
-    const gpass_cache &cache{frame_cache};
+    const GPassCache &cache{frame_cache};
     const u32 items_count{cache.size()};
-    command_buffer &cmd_buffer{command_buffers[frame_idx]};
+    CommandBuffer &cmd_buffer{command_buffers[frame_idx]};
 
     u32 pso_index{0};
 
@@ -485,13 +493,13 @@ auto record_depth_command_buffer(
             new_pso_indices[pso_index++] = i;
         }
 
-        draw_indexed_indirect_command &cmd{cmd_buffer.commands()[i]};
+        DrawIndexedIndirectCommand &cmd{cmd_buffer.commands()[i]};
 
         switch (cache.material_types[cache_index])
         {
             case MaterialType::opaque:
             {
-                using idx = opaque_root_parameter;
+                using idx = OpaqueRootParameter;
                 cmd.opaque.parameters[idx::global_shader_data] = d3d12_info.global_shader_data;
                 cmd.opaque.parameters[idx::per_object_data] = cache.per_object_data[cache_index];
                 cmd.opaque.parameters[idx::position_buffer] = cache.position_buffers[cache_index];
@@ -522,9 +530,9 @@ auto record_gpass_command_buffer(
 {
     assert(frame_cache.gpass_pso_count == pso_index_count);
     const u32 frame_idx{d3d12_info.frame_index};
-    const gpass_cache &cache{frame_cache};
+    const GPassCache &cache{frame_cache};
     const u32 items_count{cache.size()};
-    command_buffer &cmd_buffer{command_buffers[frame_idx]};
+    CommandBuffer &cmd_buffer{command_buffers[frame_idx]};
 
     const id::id_type light_culling_id{d3d12_info.light_culling_id};
     const D3D12_GPU_VIRTUAL_ADDRESS non_cullable_lights{light::non_cullable_light_buffer(frame_idx)};
@@ -543,13 +551,13 @@ auto record_gpass_command_buffer(
             new_pso_indices[pso_index++] = i;
         }
 
-        draw_indexed_indirect_command &cmd{cmd_buffer.commands()[i]};
+        DrawIndexedIndirectCommand &cmd{cmd_buffer.commands()[i]};
 
         switch (cache.material_types[cache_index])
         {
             case MaterialType::opaque:
             {
-                using idx = opaque_root_parameter;
+                using idx = OpaqueRootParameter;
                 cmd.opaque.parameters[idx::global_shader_data] = d3d12_info.global_shader_data;
                 cmd.opaque.parameters[idx::per_object_data] = cache.per_object_data[cache_index];
                 cmd.opaque.parameters[idx::position_buffer] = cache.position_buffers[cache_index];
@@ -620,7 +628,7 @@ auto depth_prepass(id3d12_graphics_command_list *const cmd_list, const d3d12_fra
 {
     prepare_render_frame(d3d12_info);
 
-    const gpass_cache &cache{frame_cache};
+    const GPassCache &cache{frame_cache};
     const u32 items_count{cache.size()};
 
     ID3D12RootSignature *current_root_signature{nullptr};
@@ -633,7 +641,7 @@ auto depth_prepass(id3d12_graphics_command_list *const cmd_list, const d3d12_fra
             current_root_signature = cache.root_signatures[i];
             cmd_list->SetGraphicsRootSignature(current_root_signature);
             cmd_list->SetGraphicsRootConstantBufferView(
-                opaque_root_parameter::global_shader_data, d3d12_info.global_shader_data);
+                OpaqueRootParameter::global_shader_data, d3d12_info.global_shader_data);
         }
 
         if (current_pipeline_state != cache.depth_pipeline_states[i])
@@ -655,7 +663,7 @@ auto depth_prepass(id3d12_graphics_command_list *const cmd_list, const d3d12_fra
 
 auto render(id3d12_graphics_command_list *const cmd_list, const d3d12_frame_info &d3d12_info) -> void
 {
-    const gpass_cache &cache{frame_cache};
+    const GPassCache &cache{frame_cache};
     const u32 items_count{cache.size()};
     const u32 frame_index{d3d12_info.frame_index};
     const id::id_type light_culling_id{d3d12_info.light_culling_id};
@@ -667,7 +675,7 @@ auto render(id3d12_graphics_command_list *const cmd_list, const d3d12_frame_info
     {
         if (current_root_signature != cache.root_signatures[i])
         {
-            using idx = opaque_root_parameter;
+            using idx = OpaqueRootParameter;
             current_root_signature = cache.root_signatures[i];
             cmd_list->SetGraphicsRootSignature(current_root_signature);
             cmd_list->SetGraphicsRootConstantBufferView(idx::global_shader_data, d3d12_info.global_shader_data);
@@ -702,7 +710,7 @@ auto depth_prepass_indirect(id3d12_graphics_command_list *const cmd_list, const 
 {
     prepare_render_frame(d3d12_info);
 
-    const gpass_cache &cache{frame_cache};
+    const GPassCache &cache{frame_cache};
     const u32 items_count{cache.size()};
 
     if (!items_count)
@@ -711,7 +719,7 @@ auto depth_prepass_indirect(id3d12_graphics_command_list *const cmd_list, const 
     }
 
     const u32 frame_idx{d3d12_info.frame_index};
-    command_buffer &cmd_buffer{command_buffers[frame_idx]};
+    CommandBuffer &cmd_buffer{command_buffers[frame_idx]};
     cmd_buffer.resize(items_count);
     group_by_pso();
 
@@ -737,7 +745,7 @@ auto depth_prepass_indirect(id3d12_graphics_command_list *const cmd_list, const 
             cache.cmd_signatures[cache_index],
             cmd_count,
             cmd_buffer.buffer(),
-            cmd_buffer.size() + new_pso_indices[i] * sizeof(draw_indexed_indirect_command),
+            cmd_buffer.size() + new_pso_indices[i] * sizeof(DrawIndexedIndirectCommand),
             nullptr,
             0);
     }
@@ -745,7 +753,7 @@ auto depth_prepass_indirect(id3d12_graphics_command_list *const cmd_list, const 
 
 auto render_indirect(id3d12_graphics_command_list *const cmd_list, const d3d12_frame_info &d3d12_info) -> void
 {
-    const gpass_cache &cache{frame_cache};
+    const GPassCache &cache{frame_cache};
     const u32 items_count{cache.size()};
 
     if (!items_count)
@@ -754,7 +762,7 @@ auto render_indirect(id3d12_graphics_command_list *const cmd_list, const d3d12_f
     }
 
     const u32 frame_idx{d3d12_info.frame_index};
-    command_buffer &cmd_buffer{command_buffers[frame_idx]};
+    CommandBuffer const &cmd_buffer{command_buffers[frame_idx]};
     const u32 pso_count{cache.gpass_pso_count};
     u32 *const new_pso_indices{static_cast<u32 *>(alloca(pso_count * sizeof(u32)))};
     record_gpass_command_buffer(d3d12_info, new_pso_indices, pso_count);
@@ -777,7 +785,7 @@ auto render_indirect(id3d12_graphics_command_list *const cmd_list, const d3d12_f
             cache.cmd_signatures[cache_index],
             cmd_count,
             cmd_buffer.buffer(),
-            new_pso_indices[i] * sizeof(draw_indexed_indirect_command),
+            new_pso_indices[i] * sizeof(DrawIndexedIndirectCommand),
             nullptr,
             0);
     }

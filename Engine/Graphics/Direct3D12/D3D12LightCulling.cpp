@@ -15,9 +15,9 @@ namespace primal::graphics::d3d12::delight
 namespace
 {
 
-struct light_culling_root_parameter
+struct LightCullingRootParameter
 {
-    enum parameter : u32
+    enum Parameter : u32
     {
         global_shader_data,
         constants,
@@ -32,7 +32,7 @@ struct light_culling_root_parameter
     };
 };
 
-struct culling_parameters
+struct CullingParameters
 {
     d3d12_buffer frustums;
     d3d12_buffer light_grid_and_index_list;
@@ -49,20 +49,20 @@ struct culling_parameters
     bool has_lights{true};
 };
 
-struct light_culler
+struct LightCuller
 {
-    culling_parameters cullers[frame_buffer_count]{};
+    CullingParameters cullers[frame_buffer_count]{};
 };
 
 ID3D12RootSignature *light_culling_root_signature{nullptr};
 ID3D12PipelineState *grid_frustum_pso{nullptr};
 ID3D12PipelineState *light_culling_pso{nullptr};
-utl::free_list<light_culler> light_cullers;
+utl::free_list<LightCuller> light_cullers;
 
-bool create_root_signatures()
+auto create_root_signatures() -> bool
 {
     assert(!light_culling_root_signature);
-    using param = light_culling_root_parameter;
+    using param = LightCullingRootParameter;
     d3dx::d3d12_root_parameter parameters[param::count]{};
     parameters[param::global_shader_data].as_cbv(D3D12_SHADER_VISIBILITY_ALL, 0);
     parameters[param::constants].as_cbv(D3D12_SHADER_VISIBILITY_ALL, 1);
@@ -79,36 +79,51 @@ bool create_root_signatures()
     return light_culling_root_signature;
 }
 
-bool create_psos()
+auto create_psos() -> bool
 {
+    assert(!grid_frustum_pso && !light_culling_pso);
+    struct
     {
-        assert(!grid_frustum_pso);
-        struct
-        {
-            d3dx::d3d12_pipeline_state_subobject_root_signature root_signature{light_culling_root_signature};
-            d3dx::d3d12_pipeline_state_subobject_cs cs{
-                shaders::get_engine_shader(graphics::EngineShader::grid_frustums_cs)};
-        } stream;
+        d3dx::d3d12_pipeline_state_subobject_root_signature root_signature{light_culling_root_signature};
+        d3dx::d3d12_pipeline_state_subobject_cs cs{
+            shaders::get_engine_shader(graphics::EngineShader::grid_frustums_cs)};
+    } grid_stream;
+    grid_frustum_pso = d3dx::create_pipeline_state(&grid_stream, sizeof(grid_stream));
+    NAME_D3D12_OBJECT(grid_frustum_pso, L"Grid Frustums PSO");
 
-        grid_frustum_pso = d3dx::create_pipeline_state(&stream, sizeof(stream));
-        NAME_D3D12_OBJECT(grid_frustum_pso, L"Grid Frustums PSO");
-    }
+    struct
     {
-        assert(!light_culling_pso);
-        struct
-        {
-            d3dx::d3d12_pipeline_state_subobject_root_signature root_signature{light_culling_root_signature};
-            d3dx::d3d12_pipeline_state_subobject_cs cs{
-                shaders::get_engine_shader(graphics::EngineShader::light_culling_cs)};
-        } stream;
+        d3dx::d3d12_pipeline_state_subobject_root_signature root_signature{light_culling_root_signature};
+        d3dx::d3d12_pipeline_state_subobject_cs cs{
+            shaders::get_engine_shader(graphics::EngineShader::light_culling_cs)};
+    } culling_stream;
+    light_culling_pso = d3dx::create_pipeline_state(&culling_stream, sizeof(culling_stream));
+    NAME_D3D12_OBJECT(light_culling_pso, L"Light Culling PSO");
 
-        light_culling_pso = d3dx::create_pipeline_state(&stream, sizeof(stream));
-        NAME_D3D12_OBJECT(light_culling_pso, L"Light Culling PSO");
-    }
     return grid_frustum_pso && light_culling_pso;
 }
 
-void resize_buffers(culling_parameters &culler)
+auto create_replacement_psos(ID3D12PipelineState *&grid_pso, ID3D12PipelineState *&culling_pso) -> bool
+{
+    struct
+    {
+        d3dx::d3d12_pipeline_state_subobject_root_signature root_signature{light_culling_root_signature};
+        d3dx::d3d12_pipeline_state_subobject_cs cs{
+            shaders::get_engine_shader(graphics::EngineShader::grid_frustums_cs)};
+    } grid_stream;
+    grid_pso = d3dx::create_pipeline_state(&grid_stream, sizeof(grid_stream));
+
+    struct
+    {
+        d3dx::d3d12_pipeline_state_subobject_root_signature root_signature{light_culling_root_signature};
+        d3dx::d3d12_pipeline_state_subobject_cs cs{
+            shaders::get_engine_shader(graphics::EngineShader::light_culling_cs)};
+    } culling_stream;
+    culling_pso = d3dx::create_pipeline_state(&culling_stream, sizeof(culling_stream));
+    return grid_pso && culling_pso;
+}
+
+auto resize_buffers(CullingParameters &culler) -> void
 {
     const u32 frustum_count{culler.frustum_count};
 
@@ -152,13 +167,13 @@ void resize_buffers(culling_parameters &culler)
     }
 }
 
-void resize(culling_parameters &culler)
+auto resize(CullingParameters &culler) -> void
 {
     constexpr u32 tile_size{hlsl::LightCullingTileSize};
     assert(culler.view_width >= tile_size && culler.view_height >= tile_size);
     const math::u32v2 tile_count{
-        static_cast<u32>(math::align_size_up<tile_size>(culler.view_width)) / tile_size,
-        static_cast<u32>(math::align_size_up<tile_size>(culler.view_height)) / tile_size};
+        .x = static_cast<u32>(math::align_size_up<tile_size>(culler.view_width)) / tile_size,
+        .y = static_cast<u32>(math::align_size_up<tile_size>(culler.view_height)) / tile_size};
 
     culler.frustum_count = tile_count.x * tile_count.y;
 
@@ -181,11 +196,11 @@ void resize(culling_parameters &culler)
     resize_buffers(culler);
 }
 
-void calculate_grid_frustums(
-    const culling_parameters &culler,
+auto calculate_grid_frustums(
+    const CullingParameters &culler,
     id3d12_graphics_command_list *const cmd_list,
     const d3d12_frame_info &d3d12_info,
-    d3dx::d3d12_resource_barrier &barriers)
+    d3dx::d3d12_resource_barrier &barriers) -> void
 {
     constant_buffer &cbuffer{core::cbuffer()};
     hlsl::LightCullingDispatchParameters *const buffer{cbuffer.allocate<hlsl::LightCullingDispatchParameters>()};
@@ -200,7 +215,7 @@ void calculate_grid_frustums(
         D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     barriers.apply(cmd_list);
 
-    using param = light_culling_root_parameter;
+    using param = LightCullingRootParameter;
     cmd_list->SetComputeRootSignature(light_culling_root_signature);
     cmd_list->SetPipelineState(grid_frustum_pso);
     cmd_list->SetComputeRootConstantBufferView(param::global_shader_data, d3d12_info.global_shader_data);
@@ -217,11 +232,11 @@ void calculate_grid_frustums(
         D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 }
 
-void _declspec(noinline) resize_and_calculate_grid_frustums(
-    culling_parameters &culler,
+PRIMAL_NOINLINE auto resize_and_calculate_grid_frustums(
+    CullingParameters &culler,
     id3d12_graphics_command_list *const cmd_list,
     const d3d12_frame_info &d3d12_info,
-    d3dx::d3d12_resource_barrier &barriers)
+    d3dx::d3d12_resource_barrier &barriers) -> void
 {
     culler.camera_fov = d3d12_info.camera->field_of_view();
     culler.view_width = d3d12_info.surface_width;
@@ -232,12 +247,12 @@ void _declspec(noinline) resize_and_calculate_grid_frustums(
 }
 }
 
-bool initialize()
+auto initialize() -> bool
 {
     return create_root_signatures() && create_psos() && light::initialize();
 }
 
-void shutdown()
+auto shutdown() -> void
 {
     light::shutdown();
     assert(light_culling_root_signature && grid_frustum_pso && light_culling_pso);
@@ -246,25 +261,46 @@ void shutdown()
     core::deferred_release(light_culling_pso);
 }
 
-id::id_type add_culler()
+auto recreate_pipelines() -> bool
+{
+    ID3D12PipelineState *replacement_grid_pso{nullptr};
+    ID3D12PipelineState *replacement_culling_pso{nullptr};
+    if (!create_replacement_psos(replacement_grid_pso, replacement_culling_pso))
+    {
+        core::release(replacement_grid_pso);
+        core::release(replacement_culling_pso);
+        log::error(log::Category::d3d12, "Failed to rebuild light-culling pipeline state objects");
+        return false;
+    }
+
+    NAME_D3D12_OBJECT(replacement_grid_pso, L"Reloaded Grid Frustums PSO");
+    NAME_D3D12_OBJECT(replacement_culling_pso, L"Reloaded Light Culling PSO");
+    core::deferred_release(grid_frustum_pso);
+    core::deferred_release(light_culling_pso);
+    grid_frustum_pso = replacement_grid_pso;
+    light_culling_pso = replacement_culling_pso;
+    return true;
+}
+
+auto add_culler() -> id::id_type
 {
     return light_cullers.add();
 }
 
-void remove_culler(id::id_type id)
+auto remove_culler(const id::id_type id) -> void
 {
     assert(id::is_valid(id));
     light_cullers.remove(id);
 }
 
-void cull_lights(
+auto cull_lights(
     id3d12_graphics_command_list *const cmd_list,
     const d3d12_frame_info &d3d12_info,
-    d3dx::d3d12_resource_barrier &barriers)
+    d3dx::d3d12_resource_barrier &barriers) -> void
 {
     const id::id_type id{d3d12_info.light_culling_id};
     assert(id::is_valid(id));
-    culling_parameters &culler{light_cullers[id].cullers[d3d12_info.frame_index]};
+    CullingParameters &culler{light_cullers[id].cullers[d3d12_info.frame_index]};
 
     if (d3d12_info.surface_width != culler.view_width || d3d12_info.surface_height != culler.view_height ||
         !math::is_equal(d3d12_info.camera->field_of_view(), culler.camera_fov))
@@ -296,12 +332,12 @@ void cull_lights(
         D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     barriers.apply(cmd_list);
 
-    const math::u32v4 clear_value{0, 0, 0, 0};
+    constexpr math::u32v4 clear_value{.x = 0, .y = 0, .z = 0, .w = 0};
     culler.light_index_counter.clear_uav(cmd_list, &clear_value.x);
 
     cmd_list->SetComputeRootSignature(light_culling_root_signature);
     cmd_list->SetPipelineState(light_culling_pso);
-    using param = light_culling_root_parameter;
+    using param = LightCullingRootParameter;
     cmd_list->SetComputeRootConstantBufferView(param::global_shader_data, d3d12_info.global_shader_data);
     cmd_list->SetComputeRootConstantBufferView(param::constants, cbuffer.gpu_address(buffer));
     cmd_list->SetComputeRootUnorderedAccessView(
@@ -325,22 +361,19 @@ void cull_lights(
 }
 
 // TODO: temporary for visualizing light culling. Remove later.
-D3D12_GPU_VIRTUAL_ADDRESS
-frustums(id::id_type light_culling_id, u32 frame_index)
+auto frustums(const id::id_type light_culling_id, const u32 frame_index) -> D3D12_GPU_VIRTUAL_ADDRESS
 {
     assert(frame_index < frame_buffer_count && id::is_valid(light_culling_id));
     return light_cullers[light_culling_id].cullers[frame_index].frustums.gpu_address();
 }
 
-D3D12_GPU_VIRTUAL_ADDRESS
-light_grid_opaque(id::id_type light_culling_id, u32 frame_index)
+auto light_grid_opaque(const id::id_type light_culling_id, const u32 frame_index) -> D3D12_GPU_VIRTUAL_ADDRESS
 {
     assert(frame_index < frame_buffer_count && id::is_valid(light_culling_id));
     return light_cullers[light_culling_id].cullers[frame_index].light_grid_and_index_list.gpu_address();
 }
 
-D3D12_GPU_VIRTUAL_ADDRESS
-light_index_list_opaque(id::id_type light_culling_id, u32 frame_index)
+auto light_index_list_opaque(const id::id_type light_culling_id, const u32 frame_index) -> D3D12_GPU_VIRTUAL_ADDRESS
 {
     assert(frame_index < frame_buffer_count && id::is_valid(light_culling_id));
     return light_cullers[light_culling_id].cullers[frame_index].light_index_list_opaque_buffer;

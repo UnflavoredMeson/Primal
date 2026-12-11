@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
+#include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -210,6 +211,11 @@ auto remove_model(const id::id_type model_id) -> void
         content::destroy_resource(model_id, content::AssetType::mesh);
     }
 }
+}
+
+auto get_shader_pack_groups() -> std::span<const content::ShaderPackGroup>
+{
+    return shader_pack_groups;
 }
 
 auto create_render_items() -> bool

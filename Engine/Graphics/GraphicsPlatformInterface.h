@@ -10,6 +10,7 @@ struct PlatformInterface
 {
     auto (*initialize)() -> bool;
     auto (*shutdown)() -> void;
+    auto (*reload_shaders)() -> bool;
 
     auto (*set_option)(RendererOption, const void *const, u32) -> void;
     auto (*get_option)(RendererOption, void *const, u32) -> void;

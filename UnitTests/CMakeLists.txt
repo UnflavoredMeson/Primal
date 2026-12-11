@@ -20,6 +20,7 @@ add_executable(UnitTests
         ShaderSharedTypesTests.cpp
         ShaderManifestTests.cpp
         ShaderPackTests.cpp
+        ShaderHotReloadTests.cpp
         IdTests.cpp
         LogTests.cpp
         InputSDLTests.cpp

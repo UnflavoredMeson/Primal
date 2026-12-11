@@ -26,6 +26,7 @@ if (PRIMAL_ENGINE_TEST STREQUAL "RENDERER")
             Scripts.cpp
     )
     primal_reflect(EngineTest PRIVATE Scripts.cpp)
+    target_link_libraries(EngineTest PRIVATE ShaderCompiler)
 endif ()
 
 foreach (_test IN LISTS _primal_tests)

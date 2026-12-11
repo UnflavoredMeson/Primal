@@ -295,8 +295,16 @@ enum class GraphicsPlatform : u32
 #include "Graphics/GraphicsPlatform.h"
 #endif
 
+enum class ShaderReloadResult : u8
+{
+    unavailable,
+    succeeded,
+    failed,
+};
+
 PRIMAL_API auto initialize(GraphicsPlatform platform) -> bool;
 PRIMAL_API auto shutdown() -> void;
+[[nodiscard]] PRIMAL_API auto reload_shaders() -> ShaderReloadResult;
 
 PRIMAL_API auto set_option(RendererOption option, const void *const parameter, u32 parameter_size) -> void;
 PRIMAL_API auto get_option(RendererOption option, void *const parameter, u32 parameter_size) -> void;

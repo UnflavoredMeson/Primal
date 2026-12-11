@@ -7,15 +7,38 @@
 #include "D3D12Content.h"
 #include "D3D12Core.h"
 #include "D3D12Light.h"
+#include "D3D12LightCulling.h"
+#include "D3D12PostProcess.h"
+#include "D3D12Shaders.h"
 #include "Graphics/GraphicsPlatformInterface.h"
 
 namespace primal::graphics::d3d12
 {
 
+auto reload_shaders() -> bool
+{
+    if (!shaders::reload())
+    {
+        return false;
+    }
+
+    const bool light_culling_rebuilt{delight::recreate_pipelines()};
+    const bool post_process_rebuilt{fx::recreate_pipelines()};
+    const u32 rebuilt_count{content::rebuild_pipelines()};
+    if (!light_culling_rebuilt || !post_process_rebuilt)
+    {
+        log::error(log::Category::graphics, "Shader reload succeeded, but one or more pipeline rebuilds failed");
+        return false;
+    }
+    log::info(log::Category::graphics, "Reloaded engine shaders and rebuilt {} material pipelines", rebuilt_count);
+    return true;
+}
+
 void get_platform_interface(PlatformInterface &pi)
 {
     pi.initialize = core::initialize;
     pi.shutdown = core::shutdown;
+    pi.reload_shaders = reload_shaders;
     pi.set_option = core::set_option;
     pi.get_option = core::get_option;
 

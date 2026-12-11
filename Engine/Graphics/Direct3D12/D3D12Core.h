@@ -4,6 +4,8 @@
 #include "D3D12CommonHeaders.h"
 #include "D3D12Resources.h"
 
+#include <memory>
+
 namespace primal::graphics::d3d12
 {
 
@@ -44,6 +46,8 @@ namespace detail
 {
 auto deferred_release(IUnknown *const resource) -> void;
 }
+
+auto deferred_free(std::unique_ptr<u8[]> &resource) -> void;
 
 template <typename T>
 constexpr auto deferred_release(T *&resource) -> void

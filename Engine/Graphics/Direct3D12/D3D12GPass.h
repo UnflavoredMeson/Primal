@@ -16,9 +16,9 @@ namespace primal::graphics::d3d12::gpass
 constexpr DXGI_FORMAT main_buffer_format{DXGI_FORMAT_R16G16B16A16_FLOAT};
 constexpr DXGI_FORMAT depth_buffer_format{DXGI_FORMAT_D32_FLOAT};
 
-struct opaque_root_parameter
+struct OpaqueRootParameter
 {
-    enum parameter : u32
+    enum Parameter : u32
     {
         global_shader_data,
         per_object_data,
@@ -34,13 +34,13 @@ struct opaque_root_parameter
     };
 };
 
-struct draw_indexed_indirect_command
+struct DrawIndexedIndirectCommand
 {
     union
     {
         struct
         {
-            D3D12_GPU_VIRTUAL_ADDRESS parameters[opaque_root_parameter::count];
+            D3D12_GPU_VIRTUAL_ADDRESS parameters[OpaqueRootParameter::count];
         } opaque;
     };
 
