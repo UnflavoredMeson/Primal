@@ -101,6 +101,7 @@
      <ClCompile Include="MathTests.cpp" />
      <ClCompile Include="PrimitiveMeshTests.cpp" />
      <ClCompile Include="FbxImportTests.cpp" />
+     <ClCompile Include="EnginePackingTests.cpp" />
      <ClCompile Include="FreeListTests.cpp" />
      <ClCompile Include="FrameTests.cpp" />
      <ClCompile Include="JobTests.cpp" />

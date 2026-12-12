@@ -21,7 +21,7 @@ set_source_files_properties("${mikktspace_source_SOURCE_DIR}/mikktspace.c" TARGE
         PROPERTIES COMPILE_OPTIONS -fno-sanitize=shift-exponent)
 set_target_properties(primal_mikktspace PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-add_library(ContentToolsGeometry STATIC FbxImporter.cpp Geometry.cpp PrimitiveMesh.cpp)
+add_library(ContentToolsGeometry STATIC EnginePacking.cpp FbxImporter.cpp Geometry.cpp PrimitiveMesh.cpp)
 target_include_directories(ContentToolsGeometry PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(ContentToolsGeometry PUBLIC Engine PRIVATE primal::ufbx primal::mikktspace)
 

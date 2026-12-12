@@ -22,6 +22,7 @@
     <ClInclude Include="Geometry.h" />
     <ClInclude Include="PrimitiveMesh.h" />
     <ClInclude Include="FbxImporter.h" />
+    <ClInclude Include="EnginePacking.h" />
     <ClInclude Include="$(PrimalUfbxDir)ufbx.h">
       <Filter>ThirdParty\ufbx</Filter>
     </ClInclude>
@@ -34,6 +35,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="FbxImporter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="EnginePacking.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Geometry.cpp">

@@ -11,6 +11,7 @@ add_executable(UnitTests
         MathTests.cpp
         PrimitiveMeshTests.cpp
         FbxImportTests.cpp
+        EnginePackingTests.cpp
         FreeListTests.cpp
         FrameTests.cpp
         JobTests.cpp
