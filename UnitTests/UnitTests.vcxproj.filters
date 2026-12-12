@@ -3,6 +3,9 @@
      Distributed under the MIT license. See the LICENSE file in the project root for more information. -->
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
+    <ClCompile Include="FbxImportTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="PrimitiveMeshTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
