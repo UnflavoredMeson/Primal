@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="..\packages\Microsoft.Direct3D.DXC.1.9.2602.24\build\native\Microsoft.Direct3D.DXC.props" Condition="Exists('..\packages\Microsoft.Direct3D.DXC.1.9.2602.24\build\native\Microsoft.Direct3D.DXC.props')" />
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|x64">
       <Configuration>Debug</Configuration>
@@ -58,7 +59,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;$(EngineTestDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)EngineDLL\</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <FloatingPointModel>Fast</FloatingPointModel>
@@ -83,7 +84,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;$(EngineTestDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)EngineDLL\</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <FloatingPointModel>Fast</FloatingPointModel>
@@ -117,12 +118,15 @@
     <ClCompile Include="Scripts.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
     <ClCompile Include="TestRenderer.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
     <ClCompile Include="..\EngineDLL\ShaderManifest.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
+    <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
+    <ClCompile Include="..\EngineDLL\ShaderHotReload.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Test.h" />
     <ClInclude Include="TestEntityComponents.h" />
     <ClInclude Include="TestRenderer.h" />
     <ClInclude Include="Scripts.h" />
+    <ClInclude Include="..\EngineDLL\ShaderHotReload.h" />
     <ClInclude Include="TestWindow.h" />
   </ItemGroup>
   <ItemGroup>
@@ -137,6 +141,9 @@
   <Import Project="$(MSBuildProjectDirectory)\..\msbuild\PrimalDependencies.targets" />
   <Import Project="$(SolutionDir)Engine\Reflection.targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+    <Import Project="..\packages\Microsoft.Direct3D.DXC.1.9.2602.24\build\native\Microsoft.Direct3D.DXC.targets" Condition="Exists('..\packages\Microsoft.Direct3D.DXC.1.9.2602.24\build\native\Microsoft.Direct3D.DXC.targets')" />
+  </ImportGroup>
   <!-- Download and unpack asset binaries -->
   <PropertyGroup>
     <DropboxZipUrl>https://www.dropbox.com/scl/fi/hdjgbdjo09nb76ni7ef1h/EngineTestAssets.zip?rlkey=iovobxovyosktny6t85vfkiwa&amp;st=42q50fbx&amp;dl=1</DropboxZipUrl>

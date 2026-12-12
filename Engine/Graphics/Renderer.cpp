@@ -61,8 +61,11 @@ extern auto set_platform_interface(GraphicsPlatform platform, PlatformInterface 
 
 auto initialize(const GraphicsPlatform platform) -> bool
 {
+    gfx.reload_shaders = nullptr;
     if (!set_platform_interface(platform, gfx) || !gfx.initialize())
     {
+        gfx.reload_shaders = nullptr;
+        gfx.platform = static_cast<GraphicsPlatform>(-1);
         return false;
     }
 
@@ -86,7 +89,18 @@ auto shutdown() -> void
     if (gfx.platform != static_cast<GraphicsPlatform>(-1))
     {
         gfx.shutdown();
+        gfx.reload_shaders = nullptr;
+        gfx.platform = static_cast<GraphicsPlatform>(-1);
     }
+}
+
+auto reload_shaders() -> ShaderReloadResult
+{
+    if (!gfx.reload_shaders)
+    {
+        return ShaderReloadResult::unavailable;
+    }
+    return gfx.reload_shaders() ? ShaderReloadResult::succeeded : ShaderReloadResult::failed;
 }
 
 auto set_option(const RendererOption option, const void *const parameter, const u32 parameter_size) -> void

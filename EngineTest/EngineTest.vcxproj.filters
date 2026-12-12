@@ -8,6 +8,8 @@
     <ClCompile Include="Lights.cpp" />
     <ClCompile Include="Scripts.cpp" />
     <ClCompile Include="..\EngineDLL\ShaderManifest.cpp" />
+    <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp" />
+    <ClCompile Include="..\EngineDLL\ShaderHotReload.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Test.h" />
@@ -15,6 +17,7 @@
     <ClInclude Include="TestWindow.h" />
     <ClInclude Include="TestRenderer.h" />
     <ClInclude Include="Scripts.h" />
+    <ClInclude Include="..\EngineDLL\ShaderHotReload.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />

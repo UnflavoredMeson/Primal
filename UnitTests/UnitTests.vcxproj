@@ -110,6 +110,8 @@
      <ClCompile Include="ShaderSharedTypesTests.cpp" />
      <ClCompile Include="ShaderManifestTests.cpp" />
      <ClCompile Include="ShaderPackTests.cpp" />
+     <ClCompile Include="ShaderHotReloadTests.cpp" />
+     <ClCompile Include="..\EngineDLL\ShaderHotReload.cpp" />
      <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp" />
      <ClCompile Include="..\EngineDLL\ShaderManifest.cpp" />
 	    <ClCompile Include="..\ShaderCompilerTool\Spirv.cpp" />
@@ -132,6 +134,7 @@
    <ItemGroup>
      <ClInclude Include="..\EngineDLL\ShaderCompilation.h" />
      <ClInclude Include="..\EngineDLL\ShaderManifest.h" />
+     <ClInclude Include="..\EngineDLL\ShaderHotReload.h" />
 	    <ClInclude Include="ShaderCompilerTestHelpers.h" />
 	    <ClInclude Include="..\ShaderCompilerTool\Spirv.h" />
 	    <ClInclude Include="..\ShaderCompilerTool\ShaderLayoutCheck.h" />

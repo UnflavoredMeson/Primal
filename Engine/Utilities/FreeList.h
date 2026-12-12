@@ -10,6 +10,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstring>
+#include <exception>
 #include <limits>
 #include <memory>
 #include <new>
@@ -64,14 +65,21 @@ class free_list
         {
             if (_count == max_capacity)
             {
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
                 throw std::length_error{"free_list has exhausted its u32 id capacity"};
+#else
+                std::terminate();
+#endif
             }
             reserve(_count + 1);
         }
 
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
         try
         {
+#endif
             ::new (static_cast<void *>(slot(id))) T(std::forward<params>(p)...);
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
         }
         catch (...)
         {
@@ -81,6 +89,7 @@ class free_list
             }
             throw;
         }
+#endif
 
         if (reuse)
         {
@@ -204,7 +213,11 @@ class free_list
     {
         if (count > max_capacity)
         {
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
             throw std::length_error{"free_list reserve exceeds its u32 id capacity"};
+#else
+            std::terminate();
+#endif
         }
         while (_capacity < count)
         {
@@ -216,7 +229,11 @@ class free_list
                                                                          // Windows headers define max as a macro.
             if (size_t{slots} > max_size / slot_size)
             {
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
                 throw std::bad_array_new_length{};
+#else
+                std::terminate();
+#endif
             }
 
             const size_t words{(size_t{slots} + 63) / 64};

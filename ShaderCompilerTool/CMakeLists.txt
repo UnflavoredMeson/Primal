@@ -4,7 +4,13 @@
 find_path(DXC_INCLUDE_DIR NAMES dxc/dxcapi.h REQUIRED)
 find_library(DXC_LIBRARY NAMES dxcompiler REQUIRED)
 
-add_library(ShaderCompiler STATIC ../EngineDLL/ShaderCompilation.cpp ../EngineDLL/ShaderManifest.cpp Spirv.cpp ShaderLayoutCheck.cpp)
+add_library(ShaderCompiler STATIC
+        ../EngineDLL/ShaderCompilation.cpp
+        ../EngineDLL/ShaderManifest.cpp
+        ../EngineDLL/ShaderHotReload.cpp
+        Spirv.cpp
+        ShaderLayoutCheck.cpp
+)
 target_include_directories(ShaderCompiler PUBLIC ${PROJECT_SOURCE_DIR}/EngineDLL ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(ShaderCompiler SYSTEM PRIVATE ${DXC_INCLUDE_DIR})
 target_link_libraries(ShaderCompiler PUBLIC Engine PRIVATE primal::build_settings ${DXC_LIBRARY})

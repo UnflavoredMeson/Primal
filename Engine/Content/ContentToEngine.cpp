@@ -101,6 +101,7 @@ struct NoexceptMap
 {
     std::unique_ptr<std::unordered_map<u32, std::unique_ptr<u8[]>>> map{
         std::make_unique<std::unordered_map<u32, std::unique_ptr<u8[]>>>()};
+    u64 serial{0};
 };
 
 // This constant indicates that an element in geometry_hierarchies is not a pointer, but a gpu_id
@@ -110,6 +111,7 @@ std::mutex geometry_mutex{};
 
 utl::free_list<NoexceptMap> shader_groups;
 std::mutex shader_mutex{};
+u64 next_shader_group_serial{1};
 ResourceBackend resource_backend{};
 
 // NOTE: expects the same data as create_geometry_resource()
@@ -411,6 +413,8 @@ auto add_shader_group(const u8 *const *const shaders, const u32 num_shaders, con
         (*group.map)[keys[i]] = std::move(shader);
     }
     const std::scoped_lock lock{shader_mutex};
+    assert(next_shader_group_serial != 0);
+    group.serial = next_shader_group_serial++;
     return shader_groups.add(std::move(group));
 }
 
@@ -443,9 +447,45 @@ auto remove_shader_group(const id::id_type id) -> void
 {
     const std::scoped_lock lock{shader_mutex};
     assert(id::is_valid(id));
+    assert(shader_groups.contains(id));
 
     shader_groups[id].map->clear();
     shader_groups.remove(id);
+}
+
+auto update_shader_group(
+    const id::id_type id,
+    const u8 *const *const shaders,
+    const u32 num_shaders,
+    const u32 *const keys) -> void
+{
+    assert(shaders && num_shaders && keys);
+    NoexceptMap replacement;
+    for (u32 i{0}; i < num_shaders; ++i)
+    {
+        assert(shaders[i]);
+        const compiled_shader_ptr shader_ptr{reinterpret_cast<compiled_shader_ptr>(shaders[i])};
+        const u64 size{shader_ptr->buffer_size()};
+        std::unique_ptr<u8[]> shader{std::make_unique<u8[]>(size)};
+        std::memcpy(shader.get(), shaders[i], size);
+        (*replacement.map)[keys[i]] = std::move(shader);
+    }
+
+    const std::scoped_lock lock{shader_mutex};
+    assert(id::is_valid(id));
+    assert(shader_groups.contains(id));
+    replacement.serial = shader_groups[id].serial;
+    shader_groups[id].map.swap(replacement.map);
+}
+
+auto shader_group_serial(const id::id_type id) -> u64
+{
+    const std::scoped_lock lock{shader_mutex};
+    if (!shader_groups.contains(id))
+    {
+        return 0;
+    }
+    return shader_groups[id].serial;
 }
 
 auto get_shader(const id::id_type id, const u32 shader_key) -> compiled_shader_ptr
@@ -463,6 +503,33 @@ auto get_shader(const id::id_type id, const u32 shader_key) -> compiled_shader_p
 
     assert(false); // should never occure.
     return nullptr;
+}
+
+auto find_shader(const id::id_type id, const u64 serial, const u32 shader_key) -> compiled_shader_ptr
+{
+    if (!serial)
+    {
+        return nullptr;
+    }
+
+    const std::scoped_lock lock{shader_mutex};
+    if (!shader_groups.contains(id))
+    {
+        return nullptr;
+    }
+
+    const NoexceptMap &group{shader_groups[id]};
+    if (group.serial != serial)
+    {
+        return nullptr;
+    }
+
+    const auto shader{group.map->find(shader_key)};
+    if (shader == group.map->end())
+    {
+        return nullptr;
+    }
+    return reinterpret_cast<compiled_shader_ptr>(shader->second.get());
 }
 
 auto get_submesh_gpu_ids(const id::id_type geometry_content_id, const u32 id_count, id::id_type *const gpu_ids) -> void

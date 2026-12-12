@@ -10,6 +10,9 @@
 #include "D3D12Upload.h"
 #include "Utilities/IOStream.h"
 
+#include <array>
+#include <cstring>
+
 namespace primal::graphics::d3d12::content
 {
 namespace
@@ -19,6 +22,17 @@ struct PsoId
 {
     id::id_type gpass_pso_id{id::invalid_id};
     id::id_type depth_pso_id{id::invalid_id};
+};
+
+struct PsoSource
+{
+    ID3D12RootSignature *root_signature{nullptr};
+    u32 shader_flags{0};
+    std::array<id::id_type, ShaderType::count> shader_ids{};
+    std::array<u64, ShaderType::count> shader_serials{};
+    D3D_PRIMITIVE_TOPOLOGY topology{D3D_PRIMITIVE_TOPOLOGY_UNDEFINED};
+    u32 elements_type{0};
+    bool is_depth{false};
 };
 
 struct SubmeshView
@@ -60,8 +74,12 @@ utl::free_list<std::unique_ptr<id::id_type[]>> render_item_ids;
 std::mutex render_item_mutex{};
 
 utl::vector<ID3D12PipelineState *> pipeline_states;
+utl::vector<PsoSource> pipeline_sources;
 std::unordered_map<u64, id::id_type> pso_map;
 std::mutex pso_mutex{};
+constexpr u64 aligned_stream_size{
+    math::align_size_up<sizeof(u64)>(sizeof(d3dx::d3d12_pipeline_state_subobject_stream))};
+constexpr u64 pso_key_data_size{aligned_stream_size + ShaderType::count * primal::content::CompiledShader::hash_length};
 
 struct
 {
@@ -237,6 +255,130 @@ constexpr auto get_d3d_primitive_topology_type(D3D_PRIMITIVE_TOPOLOGY topology) 
     return D3D12_PRIMITIVE_TOPOLOGY_TYPE_UNDEFINED;
 }
 
+auto uses_position_only_depth_prepass(const PsoSource &source) -> bool
+{
+    constexpr u32 unsupported_shader_flags{
+        (u32{1} << ShaderType::amplification) | (u32{1} << ShaderType::geometry) | (u32{1} << ShaderType::hull) |
+        (u32{1} << ShaderType::domain)};
+    return source.is_depth && !(source.shader_flags & unsupported_shader_flags);
+}
+
+auto shader_stage_is_used(const PsoSource &source, const ShaderType::Type shader_type) -> bool
+{
+    if (!(source.shader_flags & (u32{1} << shader_type)))
+    {
+        return false;
+    }
+    if (!source.is_depth)
+    {
+        return true;
+    }
+    if (shader_type == ShaderType::pixel)
+    {
+        return false;
+    }
+    return true;
+}
+
+auto get_pipeline_shader(const PsoSource &source, const ShaderType::Type shader_type)
+    -> primal::content::compiled_shader_ptr
+{
+    const u32 key{
+        uses_position_only_depth_prepass(source) && shader_type == ShaderType::vertex
+            ? 0
+            : primal::content::shader_variant_key(shader_type, source.elements_type)};
+    return primal::content::find_shader(source.shader_ids[shader_type], source.shader_serials[shader_type], key);
+}
+
+auto set_shader_byte_code(
+    d3dx::d3d12_pipeline_state_subobject_stream &stream,
+    const ShaderType::Type shader_type,
+    const D3D12_SHADER_BYTECODE byte_code) -> void
+{
+    switch (shader_type)
+    {
+        case ShaderType::vertex: stream.vs = byte_code; break;
+        case ShaderType::hull: stream.hs = byte_code; break;
+        case ShaderType::domain: stream.ds = byte_code; break;
+        case ShaderType::geometry: stream.gs = byte_code; break;
+        case ShaderType::pixel: stream.ps = byte_code; break;
+        case ShaderType::compute: stream.cs = byte_code; break;
+        case ShaderType::amplification: stream.as = byte_code; break;
+        case ShaderType::mesh: stream.ms = byte_code; break;
+        case ShaderType::count: assert(false); break;
+    }
+}
+
+auto build_pipeline_stream(const PsoSource &source, d3dx::d3d12_pipeline_state_subobject_stream &stream) -> bool
+{
+    D3D12_RT_FORMAT_ARRAY render_target_formats{};
+    render_target_formats.NumRenderTargets = 1;
+    render_target_formats.RTFormats[0] = gpass::main_buffer_format;
+
+    stream.root_signature = source.root_signature;
+    stream.primitive_topology = get_d3d_primitive_topology_type(source.topology);
+    stream.depth_stencil_format = gpass::depth_buffer_format;
+    stream.rasterizer = d3dx::rasterizer_state.backface_cull;
+    stream.depth_stencil1 = source.is_depth ? d3dx::depth_state.reversed : d3dx::depth_state.reversed_readonly;
+    stream.blend = d3dx::blend_state.disabled;
+    stream.render_target_formats = render_target_formats;
+
+    for (u32 i{0}; i < ShaderType::count; ++i)
+    {
+        const ShaderType::Type shader_type{static_cast<ShaderType::Type>(i)};
+        if (!shader_stage_is_used(source, shader_type))
+        {
+            continue;
+        }
+
+        const primal::content::compiled_shader_ptr shader{get_pipeline_shader(source, shader_type)};
+        if (!shader)
+        {
+            return false;
+        }
+        set_shader_byte_code(stream, shader_type, {shader->byte_code(), shader->byte_code_size()});
+    }
+    return true;
+}
+
+auto calculate_pso_key(const u8 *const stream_ptr, const u64 stream_size, const PsoSource &source, u64 &key) -> bool
+{
+    assert(stream_size == aligned_stream_size);
+    alignas(16) std::array<u8, pso_key_data_size> key_data{};
+    std::memcpy(key_data.data(), stream_ptr, static_cast<std::size_t>(stream_size));
+
+    d3dx::d3d12_pipeline_state_subobject_stream &stream{
+        *reinterpret_cast<d3dx::d3d12_pipeline_state_subobject_stream *>(key_data.data())};
+    stream.vs = D3D12_SHADER_BYTECODE{};
+    stream.ps = D3D12_SHADER_BYTECODE{};
+    stream.ds = D3D12_SHADER_BYTECODE{};
+    stream.hs = D3D12_SHADER_BYTECODE{};
+    stream.gs = D3D12_SHADER_BYTECODE{};
+    stream.cs = D3D12_SHADER_BYTECODE{};
+    stream.as = D3D12_SHADER_BYTECODE{};
+    stream.ms = D3D12_SHADER_BYTECODE{};
+
+    u64 hash_offset{stream_size};
+    for (u32 i{0}; i < ShaderType::count; ++i)
+    {
+        const ShaderType::Type shader_type{static_cast<ShaderType::Type>(i)};
+        if (!shader_stage_is_used(source, shader_type))
+        {
+            continue;
+        }
+
+        const primal::content::compiled_shader_ptr shader{get_pipeline_shader(source, shader_type)};
+        if (!shader)
+        {
+            return false;
+        }
+        std::memcpy(key_data.data() + hash_offset, shader->hash(), primal::content::CompiledShader::hash_length);
+        hash_offset += primal::content::CompiledShader::hash_length;
+    }
+    key = math::calc_crc32_u64(key_data.data(), key_data.size());
+    return true;
+}
+
 constexpr auto get_root_signature_flags(ShaderFlags::Flags flags) -> D3D12_ROOT_SIGNATURE_FLAGS
 {
     D3D12_ROOT_SIGNATURE_FLAGS default_flags{d3dx::d3d12_root_signature_desc::default_flags};
@@ -282,26 +424,25 @@ auto create_command_signature(MaterialType::Type type, u32 root_sig_id) -> void
     {
         case MaterialType::opaque:
         {
-            using params = gpass::opaque_root_parameter;
-            d3dx::d3d12_indirect_argument_desc args[params::count + 2]{};
+            using Params = gpass::OpaqueRootParameter;
+            d3dx::d3d12_indirect_argument_desc args[Params::count + 2]{};
 
-            args[params::global_shader_data].as_cbv(params::global_shader_data);
-            args[params::per_object_data].as_cbv(params::per_object_data);
-            args[params::position_buffer].as_srv(params::position_buffer);
-            args[params::element_buffer].as_srv(params::element_buffer);
-            args[params::material_data].as_srv(params::material_data);
-            args[params::directional_lights].as_srv(params::directional_lights);
-            args[params::cullable_lights].as_srv(params::cullable_lights);
-            args[params::light_grid].as_srv(params::light_grid);
-            args[params::light_index_list].as_srv(params::light_index_list);
+            args[Params::global_shader_data].as_cbv(Params::global_shader_data);
+            args[Params::per_object_data].as_cbv(Params::per_object_data);
+            args[Params::position_buffer].as_srv(Params::position_buffer);
+            args[Params::element_buffer].as_srv(Params::element_buffer);
+            args[Params::material_data].as_srv(Params::material_data);
+            args[Params::directional_lights].as_srv(Params::directional_lights);
+            args[Params::cullable_lights].as_srv(Params::cullable_lights);
+            args[Params::light_grid].as_srv(Params::light_grid);
+            args[Params::light_index_list].as_srv(Params::light_index_list);
 
-            args[params::count].as_index_buffer_view();
+            args[Params::count].as_index_buffer_view();
 
-            args[params::count + 1].as_draw_indexed();
+            args[Params::count + 1].as_draw_indexed();
 
             cmd_signature =
-                d3dx::d3d12_command_signature_desc{
-                    sizeof(gpass::draw_indexed_indirect_command), _countof(args), &args[0]}
+                d3dx::d3d12_command_signature_desc{sizeof(gpass::DrawIndexedIndirectCommand), _countof(args), &args[0]}
                     .create(root_signatures[root_sig_id]);
         }
         break;
@@ -330,8 +471,8 @@ auto create_root_signature(MaterialType::Type type, ShaderFlags::Flags flags) ->
     {
         case MaterialType::opaque:
         {
-            using params = gpass::opaque_root_parameter;
-            d3dx::d3d12_root_parameter parameters[params::count]{};
+            using Params = gpass::OpaqueRootParameter;
+            d3dx::d3d12_root_parameter parameters[Params::count]{};
 
             D3D12_SHADER_VISIBILITY buffer_visibility{};
             D3D12_SHADER_VISIBILITY data_visibility{};
@@ -358,17 +499,17 @@ auto create_root_signature(MaterialType::Type type, ShaderFlags::Flags flags) ->
                 data_visibility = D3D12_SHADER_VISIBILITY_ALL;
             }
 
-            parameters[params::global_shader_data].as_cbv(D3D12_SHADER_VISIBILITY_ALL, 0);
-            parameters[params::per_object_data].as_cbv(data_visibility, 1);
-            parameters[params::position_buffer].as_srv(buffer_visibility, 0);
-            parameters[params::element_buffer].as_srv(buffer_visibility, 1);
-            parameters[params::material_data].as_srv(
+            parameters[Params::global_shader_data].as_cbv(D3D12_SHADER_VISIBILITY_ALL, 0);
+            parameters[Params::per_object_data].as_cbv(data_visibility, 1);
+            parameters[Params::position_buffer].as_srv(buffer_visibility, 0);
+            parameters[Params::element_buffer].as_srv(buffer_visibility, 1);
+            parameters[Params::material_data].as_srv(
                 D3D12_SHADER_VISIBILITY_PIXEL,
                 2); // TODO: needs to be visible to any stages that need to sample textures.
-            parameters[params::directional_lights].as_srv(D3D12_SHADER_VISIBILITY_PIXEL, 3);
-            parameters[params::cullable_lights].as_srv(D3D12_SHADER_VISIBILITY_PIXEL, 4);
-            parameters[params::light_grid].as_srv(D3D12_SHADER_VISIBILITY_PIXEL, 5);
-            parameters[params::light_index_list].as_srv(D3D12_SHADER_VISIBILITY_PIXEL, 6);
+            parameters[Params::directional_lights].as_srv(D3D12_SHADER_VISIBILITY_PIXEL, 3);
+            parameters[Params::cullable_lights].as_srv(D3D12_SHADER_VISIBILITY_PIXEL, 4);
+            parameters[Params::light_grid].as_srv(D3D12_SHADER_VISIBILITY_PIXEL, 5);
+            parameters[Params::light_index_list].as_srv(D3D12_SHADER_VISIBILITY_PIXEL, 6);
             const D3D12_STATIC_SAMPLER_DESC samplers[]{
                 d3dx::static_sampler(d3dx::sampler_state.static_point, 0, 0, D3D12_SHADER_VISIBILITY_PIXEL),
                 d3dx::static_sampler(d3dx::sampler_state.static_linear, 1, 0, D3D12_SHADER_VISIBILITY_PIXEL),
@@ -398,10 +539,14 @@ auto create_root_signature(MaterialType::Type type, ShaderFlags::Flags flags) ->
     return id;
 }
 
-auto create_pso_if_needed(const u8 *const stream_ptr, u64 aligned_stream_size, [[maybe_unused]] bool is_depth)
-    -> id::id_type
+auto create_pso_if_needed(const u8 *const stream_ptr, const PsoSource &source) -> id::id_type
 {
-    const u64 key{math::calc_crc32_u64(stream_ptr, aligned_stream_size)};
+    u64 key{};
+    if (!calculate_pso_key(stream_ptr, aligned_stream_size, source, key))
+    {
+        assert(false && "A PSO source references a missing shader group or variant.");
+        return id::invalid_id;
+    }
 
     { // Lock scope to check if PSO already exists
         std::lock_guard lock{pso_mutex};
@@ -424,50 +569,40 @@ auto create_pso_if_needed(const u8 *const stream_ptr, u64 aligned_stream_size, [
         std::lock_guard lock{pso_mutex};
         const id::id_type id{static_cast<u32>(pipeline_states.size())};
         pipeline_states.emplace_back(pso);
+        pipeline_sources.emplace_back(source);
         NAME_D3D12_OBJECT_INDEXED(
             pipeline_states.back(),
             key,
-            is_depth ? L"Depth-only Pipeline State Object - key" : L"GPass Pipeline State Object - key");
+            source.is_depth ? L"Depth-only Pipeline State Object - key" : L"GPass Pipeline State Object - key");
 
         pso_map[key] = id;
         return id;
     }
 }
 
-#pragma intrinsic(_BitScanForward)
-auto get_shader_type(u32 flag) -> ShaderType::Type
+auto get_shader_byte_code(const PsoSource &source, const ShaderType::Type shader_type) -> D3D12_SHADER_BYTECODE
 {
-    assert(flag);
-    unsigned long index;
-    _BitScanForward(&index, flag);
-    return static_cast<ShaderType::Type>(index);
-}
-
-auto get_shader_byte_code(
-    ShaderType::Type shader_type,
-    u32 elements_type,
-    const D3D12MaterialStream &material,
-    u32 shader_index) -> D3D12_SHADER_BYTECODE
-{
-    // NOTE: each type of shader may have keys that are generated from different properties of the submesh or material.
-    //       At the moment, we only have different kinds of vertex shaders depending on elements_type
-    const u32 key{primal::content::shader_variant_key(shader_type, elements_type)};
-    primal::content::compiled_shader_ptr shader{primal::content::get_shader(material.shader_ids()[shader_index], key)};
+    const primal::content::compiled_shader_ptr shader{get_pipeline_shader(source, shader_type)};
     assert(shader);
+    if (!shader)
+    {
+        return {};
+    }
     return {shader->byte_code(), shader->byte_code_size()};
 }
 
 auto create_pso(id::id_type material_id, D3D12_PRIMITIVE_TOPOLOGY primitive_topology, u32 elements_type) -> PsoId
 {
-    constexpr u64 aligned_stream_size{
-        math::align_size_up<sizeof(u64)>(sizeof(d3dx::d3d12_pipeline_state_subobject_stream))};
     u8 *const stream_ptr{static_cast<u8 *>(alloca(aligned_stream_size))};
     ZeroMemory(stream_ptr, aligned_stream_size);
     new (stream_ptr) d3dx::d3d12_pipeline_state_subobject_stream{};
 
     d3dx::d3d12_pipeline_state_subobject_stream &stream{
         *reinterpret_cast<d3dx::d3d12_pipeline_state_subobject_stream *>(stream_ptr)};
-    D3D12_SHADER_BYTECODE depth_prepass_vertex_shader{};
+    PsoSource source{
+        .topology = primitive_topology,
+        .elements_type = elements_type,
+    };
 
     { // Lock materials
         std::lock_guard lock{material_mutex};
@@ -478,7 +613,8 @@ auto create_pso(id::id_type material_id, D3D12_PRIMITIVE_TOPOLOGY primitive_topo
         rt_array.RTFormats[0] = gpass::main_buffer_format;
 
         stream.render_target_formats = rt_array;
-        stream.root_signature = root_signatures[material.root_signature_id()];
+        source.root_signature = root_signatures[material.root_signature_id()];
+        stream.root_signature = source.root_signature;
         stream.primitive_topology = get_d3d_primitive_topology_type(primitive_topology);
         stream.depth_stencil_format = gpass::depth_buffer_format;
         stream.rasterizer = d3dx::rasterizer_state.backface_cull;
@@ -486,45 +622,28 @@ auto create_pso(id::id_type material_id, D3D12_PRIMITIVE_TOPOLOGY primitive_topo
         stream.blend = d3dx::blend_state.disabled;
 
         const ShaderFlags::Flags flags{material.shader_flags()};
-        const bool use_position_only_for_depth_prepass{
-            !(flags & ((1 << ShaderType::amplification) | (1 << ShaderType::geometry) | (1 << ShaderType::hull) |
-                       (1 << ShaderType::domain)))};
-        D3D12_SHADER_BYTECODE shaders[ShaderType::count]{};
+        source.shader_flags = flags;
         u32 shader_index{0};
         for (u32 i{0}; i < ShaderType::count; ++i)
         {
-            const u32 flag{flags & (1 << i)};
-
-            if (flag)
+            if (flags & (u32{1} << i))
             {
-
-                const ShaderType::Type shader_type{get_shader_type(flag)};
-                shaders[i] = get_shader_byte_code(shader_type, elements_type, material, shader_index);
-
+                source.shader_ids[i] = material.shader_ids()[shader_index];
+                source.shader_serials[i] = primal::content::shader_group_serial(source.shader_ids[i]);
+                const ShaderType::Type shader_type{static_cast<ShaderType::Type>(i)};
+                set_shader_byte_code(stream, shader_type, get_shader_byte_code(source, shader_type));
                 ++shader_index;
             }
         }
-
-        stream.vs = shaders[ShaderType::vertex];
-        stream.gs = shaders[ShaderType::geometry];
-        stream.hs = shaders[ShaderType::hull];
-        stream.ds = shaders[ShaderType::domain];
-        stream.cs = shaders[ShaderType::compute];
-        stream.ps = shaders[ShaderType::pixel];
-        stream.as = shaders[ShaderType::amplification];
-        stream.ms = shaders[ShaderType::mesh];
-
-        depth_prepass_vertex_shader = use_position_only_for_depth_prepass
-                                          ? get_shader_byte_code(ShaderType::vertex, 0, material, 0)
-                                          : shaders[ShaderType::vertex];
     }
     PsoId id_pair{};
-    id_pair.gpass_pso_id = create_pso_if_needed(stream_ptr, aligned_stream_size, false);
+    id_pair.gpass_pso_id = create_pso_if_needed(stream_ptr, source);
 
+    source.is_depth = true;
     stream.ps = D3D12_SHADER_BYTECODE{};
-    stream.vs = depth_prepass_vertex_shader;
+    stream.vs = get_shader_byte_code(source, ShaderType::vertex);
     stream.depth_stencil1 = d3dx::depth_state.reversed;
-    id_pair.depth_pso_id = create_pso_if_needed(stream_ptr, aligned_stream_size, true);
+    id_pair.depth_pso_id = create_pso_if_needed(stream_ptr, source);
 
     return id_pair;
 }
@@ -739,7 +858,55 @@ auto shutdown() -> void
     }
 
     pso_map.clear();
+    pipeline_sources.clear();
     pipeline_states.clear();
+}
+
+auto rebuild_pipelines() -> u32
+{
+    const std::lock_guard lock{pso_mutex};
+    assert(pipeline_states.size() == pipeline_sources.size());
+    pso_map.clear();
+
+    u32 rebuilt_count{0};
+    for (u32 i{0}; i < pipeline_sources.size(); ++i)
+    {
+        const PsoSource &source{pipeline_sources[i]};
+        alignas(16) std::array<u8, aligned_stream_size> stream_storage{};
+        auto *const stream{new (stream_storage.data()) d3dx::d3d12_pipeline_state_subobject_stream{}};
+        if (!build_pipeline_stream(source, *stream))
+        {
+            log::warning(log::Category::d3d12, "Skipping a pipeline whose shader group is no longer available");
+            continue;
+        }
+
+        u64 key{};
+        if (!calculate_pso_key(stream_storage.data(), aligned_stream_size, source, key))
+        {
+            log::warning(log::Category::d3d12, "Skipping a pipeline whose shader group is no longer available");
+            continue;
+        }
+
+        ID3D12PipelineState *const replacement{
+            d3dx::create_pipeline_state(stream, sizeof(d3dx::d3d12_pipeline_state_subobject_stream))};
+        if (!replacement)
+        {
+            log::error(log::Category::d3d12, "Failed to rebuild a D3D12 pipeline state object");
+            continue;
+        }
+
+        NAME_D3D12_OBJECT_INDEXED(
+            replacement,
+            key,
+            source.is_depth ? L"Reloaded Depth-only Pipeline State Object - key"
+                            : L"Reloaded GPass Pipeline State Object - key");
+        ID3D12PipelineState *old_pipeline{pipeline_states[i]};
+        pipeline_states[i] = replacement;
+        core::deferred_release(old_pipeline);
+        pso_map[key] = i;
+        ++rebuilt_count;
+    }
+    return rebuilt_count;
 }
 
 namespace submesh
