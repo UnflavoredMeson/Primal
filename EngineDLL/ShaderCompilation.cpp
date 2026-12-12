@@ -31,7 +31,10 @@
 #include <utility>
 #include <vector>
 
+import primal.shader_pack;
+
 using namespace primal;
+namespace shader_pack = primal::content::shader_pack;
 #if PRIMAL_PLATFORM_WINDOWS
 using namespace Microsoft::WRL;
 #endif
@@ -41,10 +44,10 @@ namespace
 
 #if PRIMAL_PLATFORM_WINDOWS
 template <typename T>
-using com_ptr = Microsoft::WRL::ComPtr<T>;
+using ComPointer = Microsoft::WRL::ComPtr<T>;
 #else
 template <typename T>
-class com_ptr : public CComPtr<T>
+class ComPointer : public CComPtr<T>
 {
   public:
     auto Get() const -> T *
@@ -100,12 +103,17 @@ namespace
 
 constexpr const char *shaders_source_path{"../../Engine/Graphics/Shaders/"};
 constexpr u32 compiled_shaders_key_version{1};
+constexpr u32 shader_pack_key_version{1};
 
 struct DxcCompiledShader
 {
-    com_ptr<IDxcBlob> byte_code;
-    com_ptr<IDxcBlobUtf8> errors;
-    com_ptr<IDxcBlobUtf8> assembly;
+    ComPointer<IDxcBlob> byte_code;
+    ComPointer<IDxcBlobUtf8> errors;
+    ComPointer<IDxcBlobUtf8> assembly;
+#if PRIMAL_PLATFORM_WINDOWS
+    ComPointer<IDxcBlob> pdb;
+    ComPointer<IDxcBlobWide> pdb_name;
+#endif
     std::array<u8, content::CompiledShader::hash_length> hash{};
 };
 
@@ -155,7 +163,7 @@ class ShaderCompiler
     auto version() const -> std::string
     {
         std::string result;
-        com_ptr<IDxcVersionInfo> version_info{};
+        ComPointer<IDxcVersionInfo> version_info{};
         if (SUCCEEDED(_compiler->QueryInterface(IID_PPV_ARGS(&version_info))) && version_info)
         {
             u32 major{0};
@@ -165,7 +173,7 @@ class ShaderCompiler
                 result = std::to_string(major) + "." + std::to_string(minor);
             }
         }
-        com_ptr<IDxcVersionInfo2> version_info2{};
+        ComPointer<IDxcVersionInfo2> version_info2{};
         if (SUCCEEDED(_compiler->QueryInterface(IID_PPV_ARGS(&version_info2))) && version_info2)
         {
             u32 commit_count{0};
@@ -189,7 +197,7 @@ class ShaderCompiler
         assert(data && data_size && function);
         assert(type < graphics::ShaderType::count);
 
-        com_ptr<IDxcBlobEncoding> source_blob{};
+        ComPointer<IDxcBlobEncoding> source_blob{};
         if (!succeeded(_utils->CreateBlob(data, data_size, DXC_CP_UTF8, &source_blob), "IDxcUtils::CreateBlob"))
         {
             return {};
@@ -213,7 +221,7 @@ class ShaderCompiler
         const utl::vector<std::wstring> &extra_args) -> DxcCompiledShader
     {
         // Load the source file using Utils interface.
-        com_ptr<IDxcBlobEncoding> source_blob{};
+        ComPointer<IDxcBlobEncoding> source_blob{};
         const std::wstring full_path_wide{full_path.wstring()};
         if (!succeeded(_utils->LoadFile(full_path_wide.c_str(), nullptr, &source_blob), "IDxcUtils::LoadFile"))
         {
@@ -240,7 +248,7 @@ class ShaderCompiler
             args.emplace_back(arg.c_str());
         }
 
-        com_ptr<IDxcResult> results{};
+        ComPointer<IDxcResult> results{};
         if (!succeeded(
                 _compiler->Compile(
                     &buffer,
@@ -254,7 +262,7 @@ class ShaderCompiler
             return {};
         }
 
-        com_ptr<IDxcBlobUtf8> errors{};
+        ComPointer<IDxcBlobUtf8> errors{};
         if (!succeeded(results->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(&errors), nullptr), "IDxcResult::GetOutput"))
         {
             return {};
@@ -278,7 +286,7 @@ class ShaderCompiler
             return {};
         }
 
-        com_ptr<IDxcBlob> shader{};
+        ComPointer<IDxcBlob> shader{};
         if (!succeeded(results->GetOutput(DXC_OUT_OBJECT, IID_PPV_ARGS(&shader), nullptr), "DXC_OUT_OBJECT") ||
             !shader || !shader->GetBufferPointer() || !shader->GetBufferSize())
         {
@@ -293,7 +301,7 @@ class ShaderCompiler
         }
         else
         {
-            com_ptr<IDxcBlob> hash{};
+            ComPointer<IDxcBlob> hash{};
             if (!succeeded(
                     results->GetOutput(DXC_OUT_SHADER_HASH, IID_PPV_ARGS(&hash), nullptr), "DXC_OUT_SHADER_HASH") ||
                 !hash || hash->GetBufferSize() < sizeof(DxcShaderHash))
@@ -320,10 +328,10 @@ class ShaderCompiler
 
         if (_platform == graphics::GraphicsPlatform::direct3d12)
         {
-            com_ptr<IDxcResult> disasm_results{};
+            ComPointer<IDxcResult> disasm_results{};
             if (SUCCEEDED(_compiler->Disassemble(&buffer, IID_PPV_ARGS(&disasm_results))) && disasm_results)
             {
-                com_ptr<IDxcBlobUtf8> disassembly{};
+                ComPointer<IDxcBlobUtf8> disassembly{};
                 if (SUCCEEDED(disasm_results->GetOutput(DXC_OUT_DISASSEMBLY, IID_PPV_ARGS(&disassembly), nullptr)))
                 {
                     result.assembly.Attach(disassembly.Detach());
@@ -332,6 +340,18 @@ class ShaderCompiler
         }
         result.byte_code.Attach(shader.Detach());
         result.errors.Attach(errors.Detach());
+#if PRIMAL_PLATFORM_WINDOWS
+        if (_platform == graphics::GraphicsPlatform::direct3d12)
+        {
+            ComPointer<IDxcBlob> pdb{};
+            ComPointer<IDxcBlobWide> pdb_name{};
+            if (SUCCEEDED(results->GetOutput(DXC_OUT_PDB, IID_PPV_ARGS(&pdb), &pdb_name)))
+            {
+                result.pdb.Attach(pdb.Detach());
+                result.pdb_name.Attach(pdb_name.Detach());
+            }
+        }
+#endif
 
         return result;
     }
@@ -396,9 +416,9 @@ class ShaderCompiler
     static_assert(_profile_strings.size() == graphics::ShaderType::count);
 
     graphics::GraphicsPlatform _platform;
-    com_ptr<IDxcCompiler3> _compiler{};
-    com_ptr<IDxcUtils> _utils{};
-    com_ptr<IDxcIncludeHandler> _include_handler{};
+    ComPointer<IDxcCompiler3> _compiler{};
+    ComPointer<IDxcUtils> _utils{};
+    ComPointer<IDxcIncludeHandler> _include_handler{};
 };
 
 auto compiled_shaders_key_path(const std::filesystem::path &output) -> std::filesystem::path
@@ -495,7 +515,8 @@ auto compiled_shaders_are_up_to_date(const std::filesystem::path &output, const 
 
 auto write_file(const std::filesystem::path &path, const std::span<const u8> bytes) -> bool
 {
-    if (bytes.size() > static_cast<std::size_t>(std::numeric_limits<std::streamsize>::max()))
+    if (bytes.size() > static_cast<std::size_t>(
+                           (std::numeric_limits<std::streamsize>::max)())) // NOLINT(readability-redundant-parentheses)
     {
         return false;
     }
@@ -515,6 +536,35 @@ auto write_file(const std::filesystem::path &path, const std::span<const u8> byt
     }
     file.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
     return static_cast<bool>(file.flush());
+}
+
+auto write_shader_pdb(const DxcCompiledShader &compiled_shader) -> void
+{
+#if PRIMAL_PLATFORM_WINDOWS && defined(_DEBUG)
+    if (!compiled_shader.pdb || !compiled_shader.pdb_name || !compiled_shader.pdb->GetBufferPointer() ||
+        !compiled_shader.pdb->GetBufferSize())
+    {
+        return;
+    }
+    const std::filesystem::path pdb_name{compiled_shader.pdb_name->GetStringPointer()};
+    const std::filesystem::path file_name{pdb_name.filename()};
+    if (file_name.empty())
+    {
+        log::warning(log::Category::tools, "DXC returned an empty PDB name");
+        return;
+    }
+    const std::filesystem::path output{
+        std::filesystem::path{graphics::get_engine_shaders_path(graphics::GraphicsPlatform::direct3d12)}.parent_path() /
+        "pdb" / file_name};
+    const std::span<const u8> bytes{
+        static_cast<const u8 *>(compiled_shader.pdb->GetBufferPointer()), compiled_shader.pdb->GetBufferSize()};
+    if (!write_file(output, bytes))
+    {
+        log::warning(log::Category::tools, "Can't write DXC PDB to {}", output.string());
+    }
+#else
+    static_cast<void>(compiled_shader);
+#endif
 }
 
 auto pack_compiled_shader(const DxcCompiledShader &compiled_shader, const bool include_errors_and_disassembly)
@@ -564,6 +614,88 @@ auto pack_compiled_shader(const DxcCompiledShader &compiled_shader, const bool i
     }
 
     return {};
+}
+
+struct PlatformShaderCompiler
+{
+    graphics::GraphicsPlatform platform;
+    std::unique_ptr<ShaderCompiler> compiler;
+};
+
+auto platform_name(const graphics::GraphicsPlatform platform) -> std::string_view
+{
+    return platform == graphics::GraphicsPlatform::vulkan ? "vulkan" : "d3d12";
+}
+
+auto variant_arguments(const ShaderManifestGroup::Variant &variant) -> utl::vector<std::wstring>
+{
+    utl::vector<std::wstring> arguments;
+    for (const std::string &define : variant.defines)
+    {
+        arguments.emplace_back(L"-D");
+        arguments.emplace_back(to_wstring(define));
+    }
+    return arguments;
+}
+
+auto shader_pack_key(
+    const std::vector<PlatformShaderCompiler> &compilers,
+    const std::span<const ShaderManifestGroup> groups) -> std::string
+{
+    std::string text{
+        "pack " + std::to_string(shader_pack::current_version) + "." + std::to_string(shader_pack_key_version) +
+        "\ndxc " + compilers.front().compiler->version() + "\n"};
+    for (const PlatformShaderCompiler &platform_compiler : compilers)
+    {
+        text += platform_name(platform_compiler.platform);
+        text += '\n';
+        for (const ShaderManifestGroup &group : groups)
+        {
+            const std::string file_name{group.file.filename().string()};
+            const ShaderFileInfo info{
+                .file_name = file_name.c_str(), .function = group.function.c_str(), .type = group.type};
+            for (const ShaderManifestGroup::Variant &variant : group.variants)
+            {
+                text += group.name;
+                text += ' ';
+                text += std::to_string(variant.key);
+                text += ' ';
+                text += arguments_text(platform_compiler.compiler->arguments(info, variant_arguments(variant)));
+                text += '\n';
+            }
+        }
+    }
+    return key_from_text(text);
+}
+
+auto shader_pack_is_up_to_date(
+    const std::filesystem::path &pack,
+    const std::string &key,
+    const std::span<const std::filesystem::path> dependencies) -> bool
+{
+    std::error_code ec;
+    const std::filesystem::file_time_type pack_time{std::filesystem::last_write_time(pack, ec)};
+    if (ec)
+    {
+        return false;
+    }
+
+    std::ifstream key_file{compiled_shaders_key_path(pack)};
+    std::string stored_key;
+    if (!key_file || !std::getline(key_file, stored_key) || stored_key != key)
+    {
+        return false;
+    }
+
+    for (const std::filesystem::path &dependency : dependencies)
+    {
+        const std::filesystem::file_time_type dependency_time{std::filesystem::last_write_time(dependency, ec)};
+        if (ec || dependency_time > pack_time)
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 }
@@ -781,6 +913,7 @@ auto compile_shaders(const graphics::GraphicsPlatform platform) -> std::expected
         {
             return std::unexpected{ShaderCompileError::compile_failed};
         }
+        write_shader_pdb(compiled_shader);
         packed_shaders[i] = pack_compiled_shader(compiled_shader, false);
         if (!packed_shaders[i])
         {
@@ -795,4 +928,206 @@ auto compile_shaders(const graphics::GraphicsPlatform platform) -> std::expected
         return std::unexpected{ShaderCompileError::write_failed};
     }
     return finish_output(output, blob, key);
+}
+
+auto compile_shader_variants(const ShaderManifestGroup &group, const graphics::GraphicsPlatform platform)
+    -> std::expected<std::vector<std::unique_ptr<u8[]>>, ShaderCompileError>
+{
+    if (platform == graphics::GraphicsPlatform::direct3d12 && !PRIMAL_PLATFORM_WINDOWS)
+    {
+        return std::unexpected{ShaderCompileError::unsupported_platform};
+    }
+    if (group.variants.empty() || group.type >= graphics::ShaderType::count)
+    {
+        return std::unexpected{ShaderCompileError::compile_failed};
+    }
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(group.file, ec) || ec)
+    {
+        log::error(log::Category::tools, "Shader source not found: {}", group.file.string());
+        return std::unexpected{ShaderCompileError::source_missing};
+    }
+
+    ShaderCompiler compiler{platform};
+    if (!compiler.is_valid())
+    {
+        return std::unexpected{ShaderCompileError::dxc_unavailable};
+    }
+
+    std::vector<std::unique_ptr<u8[]>> shaders;
+    shaders.reserve(group.variants.size());
+    const std::string file_name{group.file.filename().string()};
+    const ShaderFileInfo info{.file_name = file_name.c_str(), .function = group.function.c_str(), .type = group.type};
+    for (const ShaderManifestGroup::Variant &variant : group.variants)
+    {
+        const DxcCompiledShader compiled{compiler.compile(info, group.file, variant_arguments(variant))};
+        if (!compiled.byte_code || !compiled.byte_code->GetBufferPointer() || !compiled.byte_code->GetBufferSize())
+        {
+            return std::unexpected{ShaderCompileError::compile_failed};
+        }
+        write_shader_pdb(compiled);
+        std::unique_ptr<u8[]> shader{pack_compiled_shader(compiled, false)};
+        if (!shader)
+        {
+            return std::unexpected{ShaderCompileError::compile_failed};
+        }
+        shaders.emplace_back(std::move(shader));
+    }
+    return shaders;
+}
+
+auto default_shader_pack_platforms() -> std::span<const graphics::GraphicsPlatform>
+{
+#if PRIMAL_PLATFORM_WINDOWS
+    static constexpr std::array platforms{graphics::GraphicsPlatform::direct3d12, graphics::GraphicsPlatform::vulkan};
+#else
+    static constexpr std::array platforms{graphics::GraphicsPlatform::vulkan};
+#endif
+    return platforms;
+}
+
+auto shader_pack_dependencies(const std::filesystem::path &manifest, const std::span<const ShaderManifestGroup> groups)
+    -> std::vector<std::filesystem::path>
+{
+    std::vector<std::filesystem::path> dependencies{manifest};
+    dependencies.reserve(groups.size() + 16);
+    for (const ShaderManifestGroup &group : groups)
+    {
+        dependencies.emplace_back(group.file);
+    }
+
+    std::error_code ec;
+    std::filesystem::recursive_directory_iterator entry{engine_shader_source_path(), ec};
+    if (!ec)
+    {
+        for (const std::filesystem::recursive_directory_iterator end{}; entry != end; entry.increment(ec))
+        {
+            if (ec)
+            {
+                break;
+            }
+            if (entry->is_regular_file(ec) && !ec)
+            {
+                dependencies.emplace_back(entry->path());
+            }
+        }
+    }
+    std::ranges::sort(dependencies);
+    dependencies.erase(std::ranges::unique(dependencies).begin(), dependencies.end());
+    return dependencies;
+}
+
+auto compile_shader_pack(
+    const std::filesystem::path &manifest,
+    const std::filesystem::path &pack,
+    const std::span<const graphics::GraphicsPlatform> platforms) -> std::expected<void, ShaderCompileError>
+{
+    const auto fail = [&](const ShaderCompileError error) -> std::expected<void, ShaderCompileError>
+    {
+        begin_output(pack);
+        return std::unexpected{error};
+    };
+
+    const auto groups{read_shader_manifest(manifest)};
+    if (!groups)
+    {
+        return fail(ShaderCompileError::source_missing);
+    }
+    if (platforms.empty())
+    {
+        return fail(ShaderCompileError::unsupported_platform);
+    }
+
+    std::vector<PlatformShaderCompiler> compilers;
+    compilers.reserve(platforms.size());
+    for (const graphics::GraphicsPlatform platform : platforms)
+    {
+        if (platform >= graphics::GraphicsPlatform::count ||
+            (platform == graphics::GraphicsPlatform::direct3d12 && !PRIMAL_PLATFORM_WINDOWS) ||
+            std::ranges::any_of(
+                compilers, [platform](const PlatformShaderCompiler &entry) { return entry.platform == platform; }))
+        {
+            return fail(ShaderCompileError::unsupported_platform);
+        }
+        auto compiler{std::make_unique<ShaderCompiler>(platform)};
+        if (!compiler->is_valid())
+        {
+            return fail(ShaderCompileError::dxc_unavailable);
+        }
+        compilers.emplace_back(PlatformShaderCompiler{.platform = platform, .compiler = std::move(compiler)});
+    }
+
+    const std::vector<std::filesystem::path> dependencies{shader_pack_dependencies(manifest, *groups)};
+    std::error_code ec;
+    for (const std::filesystem::path &dependency : dependencies)
+    {
+        if (!std::filesystem::is_regular_file(dependency, ec) || ec)
+        {
+            log::error(log::Category::tools, "Shader pack dependency not found: {}", dependency.string());
+            return fail(ShaderCompileError::source_missing);
+        }
+    }
+
+    const std::string key{shader_pack_key(compilers, *groups)};
+    if (shader_pack_is_up_to_date(pack, key, dependencies))
+    {
+        log::info(log::Category::tools, "Shader pack is up to date: {}", pack.string());
+        return {};
+    }
+    begin_output(pack);
+
+    std::vector<shader_pack::GroupData> pack_groups;
+    pack_groups.reserve(groups->size());
+    std::vector<std::unique_ptr<u8[]>> shader_storage;
+    for (const ShaderManifestGroup &group : *groups)
+    {
+        shader_pack::GroupData pack_group{
+            .name = group.name,
+            .type = group.type,
+        };
+        pack_group.keys.reserve(group.variants.size());
+        for (const ShaderManifestGroup::Variant &variant : group.variants)
+        {
+            pack_group.keys.emplace_back(variant.key);
+        }
+
+        const std::string file_name{group.file.filename().string()};
+        const ShaderFileInfo info{
+            .file_name = file_name.c_str(), .function = group.function.c_str(), .type = group.type};
+        for (const PlatformShaderCompiler &platform_compiler : compilers)
+        {
+            const std::size_t backend{std::to_underlying(platform_compiler.platform)};
+            auto &shaders{pack_group.shaders[backend]};
+            shaders.reserve(group.variants.size());
+            for (const ShaderManifestGroup::Variant &variant : group.variants)
+            {
+                const DxcCompiledShader compiled{
+                    platform_compiler.compiler->compile(info, group.file, variant_arguments(variant))};
+                if (!compiled.byte_code || !compiled.byte_code->GetBufferPointer() ||
+                    !compiled.byte_code->GetBufferSize())
+                {
+                    return std::unexpected{ShaderCompileError::compile_failed};
+                }
+                write_shader_pdb(compiled);
+                std::unique_ptr<u8[]> shader{pack_compiled_shader(compiled, false)};
+                if (!shader)
+                {
+                    return std::unexpected{ShaderCompileError::compile_failed};
+                }
+                const content::compiled_shader_ptr shader_header{
+                    reinterpret_cast<content::compiled_shader_ptr>(shader.get())};
+                shaders.emplace_back(shader.get(), static_cast<std::size_t>(shader_header->buffer_size()));
+                shader_storage.emplace_back(std::move(shader));
+            }
+        }
+        pack_groups.emplace_back(std::move(pack_group));
+    }
+
+    const std::vector<u8> bytes{shader_pack::write(pack_groups)};
+    if (bytes.empty())
+    {
+        log::error(log::Category::tools, "Can't write shader pack {}", pack.string());
+        return std::unexpected{ShaderCompileError::write_failed};
+    }
+    return finish_output(pack, bytes, key);
 }

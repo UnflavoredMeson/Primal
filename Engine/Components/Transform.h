@@ -3,6 +3,7 @@
 #pragma once
 #include "../ECS/Ecs.h"
 #include "../EngineAPI/Reflection.h"
+#include "../Utilities/MathTypes.h"
 #include "ComponentsCommon.h"
 
 #include <span>

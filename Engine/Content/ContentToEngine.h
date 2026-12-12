@@ -4,7 +4,13 @@
 #include "Common/CommonDefinitions.h"
 #include "Common/Id.h"
 #include "Common/PrimitiveTypes.h"
+#include "Graphics/Renderer.h"
 #include "Utilities/Utilities.h"
+
+#include <expected>
+#include <span>
+#include <string>
+#include <vector>
 
 namespace primal::content
 {
@@ -68,6 +74,26 @@ struct CompiledShader
 };
 using compiled_shader_ptr = const CompiledShader *;
 
+struct ShaderPackGroup
+{
+    std::string name;
+    id::id_type id{id::invalid_id};
+};
+
+enum class ShaderPackError : u8
+{
+    not_a_pack,
+    wrong_version,
+    platform_missing,
+    damaged,
+    misaligned,
+};
+
+[[nodiscard]] constexpr auto shader_variant_key(const graphics::ShaderType::Type type, const u32 elements_type) -> u32
+{
+    return type == graphics::ShaderType::vertex ? elements_type : u32_invalid_id;
+}
+
 struct LodOffset
 {
     u16 offset;
@@ -92,6 +118,10 @@ PRIMAL_API auto destroy_resource(id::id_type id, AssetType type) -> void;
 PRIMAL_API auto add_shader_group(const u8 *const *shaders, u32 num_shaders, const u32 *const keys) -> id::id_type;
 PRIMAL_API auto remove_shader_group(id::id_type id) -> void;
 PRIMAL_API auto get_shader(id::id_type id, u32 shader_key) -> compiled_shader_ptr;
+[[nodiscard]] PRIMAL_API auto add_shader_pack(
+    std::span<const u8> blob,
+    graphics::GraphicsPlatform platform,
+    std::vector<ShaderPackGroup> &groups) -> std::expected<void, ShaderPackError>;
 
 PRIMAL_API auto get_submesh_gpu_ids(id::id_type geometry_content_id, u32 id_count, id::id_type *const gpu_ids) -> void;
 PRIMAL_API auto get_lod_offsets(

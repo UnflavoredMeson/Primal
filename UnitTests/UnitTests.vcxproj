@@ -107,8 +107,11 @@
 	    <ClCompile Include="EngineShaderBlobTests.cpp" />
 	    <ClCompile Include="ShaderCompilerTests.cpp" />
 	    <ClCompile Include="ShaderLayoutTests.cpp" />
-	    <ClCompile Include="ShaderSharedTypesTests.cpp" />
-	    <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp" />
+     <ClCompile Include="ShaderSharedTypesTests.cpp" />
+     <ClCompile Include="ShaderManifestTests.cpp" />
+     <ClCompile Include="ShaderPackTests.cpp" />
+     <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp" />
+     <ClCompile Include="..\EngineDLL\ShaderManifest.cpp" />
 	    <ClCompile Include="..\ShaderCompilerTool\Spirv.cpp" />
 	    <ClCompile Include="..\ShaderCompilerTool\ShaderLayoutCheck.cpp" />
 	    <ClCompile Include="VectorTests.cpp" />
@@ -128,6 +131,7 @@
 	  </ItemGroup>
    <ItemGroup>
      <ClInclude Include="..\EngineDLL\ShaderCompilation.h" />
+     <ClInclude Include="..\EngineDLL\ShaderManifest.h" />
 	    <ClInclude Include="ShaderCompilerTestHelpers.h" />
 	    <ClInclude Include="..\ShaderCompilerTool\Spirv.h" />
 	    <ClInclude Include="..\ShaderCompilerTool\ShaderLayoutCheck.h" />

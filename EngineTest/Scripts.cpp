@@ -8,6 +8,7 @@
 #include "EngineAPI/GameScript.h"
 #include "EngineAPI/Input.h"
 #include "Utilities/Math.h"
+#include "Utilities/MathTypes.h"
 
 #include <algorithm>
 #include <cmath>

@@ -7,7 +7,7 @@
     <ClCompile Include="RenderItem.cpp" />
     <ClCompile Include="Lights.cpp" />
     <ClCompile Include="Scripts.cpp" />
-    <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp" />
+    <ClCompile Include="..\EngineDLL\ShaderManifest.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Test.h" />
@@ -18,5 +18,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />
+    <None Include="TestShader.shaders" />
   </ItemGroup>
 </Project>

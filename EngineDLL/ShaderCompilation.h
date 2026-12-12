@@ -5,6 +5,7 @@
 #include "Common/PlatformDetection.h"
 #include "Common/PrimitiveTypes.h"
 #include "Graphics/Renderer.h"
+#include "ShaderManifest.h"
 #include "Utilities/Vector.h"
 
 #include <array>
@@ -14,6 +15,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 struct ShaderFileInfo
 {
@@ -54,6 +56,18 @@ auto compile_shader(
     primal::graphics::GraphicsPlatform platform = default_shader_platform) -> std::unique_ptr<u8[]>;
 [[nodiscard]] auto compile_shaders(primal::graphics::GraphicsPlatform platform = default_shader_platform)
     -> std::expected<void, ShaderCompileError>;
+[[nodiscard]] auto compile_shader_variants(
+    const ShaderManifestGroup &group,
+    primal::graphics::GraphicsPlatform platform)
+    -> std::expected<std::vector<std::unique_ptr<u8[]>>, ShaderCompileError>;
+[[nodiscard]] auto default_shader_pack_platforms() -> std::span<const primal::graphics::GraphicsPlatform>;
+[[nodiscard]] auto compile_shader_pack(
+    const std::filesystem::path &manifest,
+    const std::filesystem::path &pack,
+    std::span<const primal::graphics::GraphicsPlatform> platforms) -> std::expected<void, ShaderCompileError>;
+[[nodiscard]] auto shader_pack_dependencies(
+    const std::filesystem::path &manifest,
+    std::span<const ShaderManifestGroup> groups) -> std::vector<std::filesystem::path>;
 [[nodiscard]] auto spirv_binding_arguments() -> primal::utl::vector<std::wstring>;
 [[nodiscard]] auto engine_shader_source_path() -> std::filesystem::path;
 [[nodiscard]] auto hash_byte_code(std::span<const u8> bytes) -> std::array<u8, 16>;

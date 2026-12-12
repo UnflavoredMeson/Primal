@@ -100,6 +100,8 @@
     <ClCompile Include="Content\ContentLoaderWin32.cpp" />
     <ClCompile Include="Content\ContentToEngine.cpp" />
     <ClCompile Include="Content\EngineShaderBlob.cpp" />
+    <ClCompile Include="Content\ShaderPack.ixx" />
+    <ClCompile Include="Content\ShaderPack.cpp" />
     <ClCompile Include="Core\Frame.cpp" />
 	<ClCompile Include="Core\Frame.ixx" />
 	<ClCompile Include="Core\Jobs.cpp" />

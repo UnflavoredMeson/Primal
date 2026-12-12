@@ -1,0 +1,16 @@
+# Shader pack manifest for the EngineTest material shaders.
+#
+# Lines beginning with #, and text after # on any line, are comments.
+# A group names a shader stage, source file and entry point. Vertex variants are keyed by vertex format; every other
+# stage has one variant keyed by none. Defines are NAME=VALUE pairs passed to DXC.
+#
+# group <name> <stage> <file> <entry point>
+#     variant <key> [NAME=VALUE ...]
+group TestShaderVS vertex TestShader.hlsl TestShaderVS
+    variant 0 ELEMENTS_TYPE=0   # position_only
+    variant 1 ELEMENTS_TYPE=1   # static_normal
+    variant 3 ELEMENTS_TYPE=3   # static_normal_texture
+group TestShaderPS pixel TestShader.hlsl TestShaderPS
+    variant none
+group TestShaderPSTextured pixel TestShader.hlsl TestShaderPS
+    variant none TEXTURED_MTL=1
