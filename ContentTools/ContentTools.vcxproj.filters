@@ -61,6 +61,9 @@
     <ClCompile Include="TextureImporter.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\Engine\Graphics\Vulkan\VulkanLoader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="$(PrimalUfbxDir)ufbx.c">
       <Filter>ThirdParty\ufbx</Filter>
     </ClCompile>

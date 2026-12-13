@@ -40,6 +40,7 @@
 	    <CharacterSet>Unicode</CharacterSet>
 	  </PropertyGroup>
    <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+   <Import Project="$(SolutionDir)Engine\Vulkan.props" />
    <Import Project="$(SolutionDir)msbuild\PrimalDependencies.targets" />
 	  <ImportGroup Label="PropertySheets">
 	    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
@@ -94,6 +95,7 @@
 	    </Link>
 	  </ItemDefinitionGroup>
    <ItemGroup>
+    <ClInclude Include="GpuTestHelpers.h" />
     <ClInclude Include="EcsTestTypes.h" />
     <ClInclude Include="DynamicLibrary.h" />
     <ClInclude Include="TypeRegistryTests.h" />
@@ -102,6 +104,7 @@
      <ClCompile Include="Main.cpp" />
      <ClCompile Include="MathTests.cpp" />
      <ClCompile Include="PlatformTests.cpp" />
+     <ClCompile Include="VulkanLoaderTests.cpp" />
      <ClCompile Include="PrimitiveMeshTests.cpp" />
      <ClCompile Include="FbxImportTests.cpp" />
      <ClCompile Include="EnginePackingTests.cpp" />

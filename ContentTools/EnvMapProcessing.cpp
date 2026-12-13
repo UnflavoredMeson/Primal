@@ -1092,8 +1092,10 @@ auto sample_cube_face(
             {
                 uv.x = 1.f - uv.x;
             }
-            const u32 source_x{std::min(static_cast<u32>(uv.x * environment_width), environment_width)};
-            const u32 source_y{std::min(static_cast<u32>(uv.y * environment_height), environment_height)};
+            const u32 source_x{
+                std::min(static_cast<u32>(uv.x * static_cast<f32>(environment_width)), environment_width)};
+            const u32 source_y{
+                std::min(static_cast<u32>(uv.y * static_cast<f32>(environment_height)), environment_height)};
             std::memcpy(
                 face_image.pixels + y * face_image.rowPitch + x * pixel_size,
                 environment.pixels + source_y * environment.rowPitch + source_x * pixel_size,

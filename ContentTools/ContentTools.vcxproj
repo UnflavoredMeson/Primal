@@ -40,6 +40,7 @@
     <ClCompile Include="NormalMapIdentification.cpp" />
     <ClCompile Include="PrimitiveMesh.cpp" />
     <ClCompile Include="TextureImporter.cpp" />
+    <ClCompile Include="..\Engine\Graphics\Vulkan\VulkanLoader.cpp" />
     <ClCompile Include="$(PrimalUfbxDir)ufbx.c">
       <CompileAs>CompileAsC</CompileAs>
       <WarningLevel>TurnOffAllWarnings</WarningLevel>

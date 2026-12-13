@@ -18,7 +18,7 @@ jobs:
     name: Format and source checks
     runs-on: ubuntu-latest
     container:
-      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-08-a
+      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-11-a
     steps:
       - uses: actions/checkout@v4
       - run: Tools/CI/ci.sh checks
@@ -27,7 +27,7 @@ jobs:
     name: Build (${{ matrix.preset }})
     runs-on: ubuntu-latest
     container:
-      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-08-a
+      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-11-a
     strategy:
       fail-fast: false
       matrix:
@@ -40,7 +40,7 @@ jobs:
     name: Address and undefined behavior sanitizers
     runs-on: ubuntu-latest
     container:
-      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-08-a
+      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-11-a
     steps:
       - uses: actions/checkout@v4
       - run: Tools/CI/ci.sh sanitizers
@@ -49,7 +49,7 @@ jobs:
     name: ThreadSanitizer
     runs-on: ubuntu-latest
     container:
-      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-08-a
+      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-11-a
     steps:
       - uses: actions/checkout@v4
       - run: Tools/CI/ci.sh tsan
@@ -58,7 +58,7 @@ jobs:
     name: clang-tidy
     runs-on: ubuntu-latest
     container:
-      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-08-a
+      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-11-a
     steps:
       - uses: actions/checkout@v4
       - run: Tools/CI/ci.sh tidy

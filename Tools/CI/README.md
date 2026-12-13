@@ -25,21 +25,23 @@ Tools/CI/ci.sh sanitizers
 ```
 
 `build` compiles the standalone headers, then runs CTest and the headless `EngineTest` entity-components test. Set
-`PRIMAL_CI_JOBS` to limit parallel compilation.
+`PRIMAL_CI_JOBS` to limit parallel compilation. CTest runs with `PRIMAL_REQUIRE_GPU=1`; the CI image includes lavapipe
+so Vulkan tests fail rather than silently skip when GPU support is missing.
 
 ## Build and publish the Linux image
 
 Each Linux workflow job names the same image tag. The tag is deliberately fixed: change it whenever the image or its
 toolchain changes, and publish the new tag before pushing the workflow that uses it. `Dockerfile` pins package versions
 to an Arch Linux Archive snapshot so `-Werror` and clang-tidy results do not drift on rebuild. It includes the Linux
-Vulkan development/runtime packages and DXC plus `spirv-tools` for compiling and validating shader outputs.
+Vulkan development/runtime packages, lavapipe, validation layers, and DXC plus `spirv-tools` for compiling and
+validating shader outputs.
 
 Build the image locally with the small CI directory as its context, then run a job from the repository root:
 
 ```sh
-docker build --tag primal-plus-plus-ci:2026-12-08-a --file Tools/CI/Dockerfile Tools/CI
+docker build --tag primal-plus-plus-ci:2026-12-11-a --file Tools/CI/Dockerfile Tools/CI
 docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:$PWD" --workdir "$PWD" \
-  primal-plus-plus-ci:2026-12-08-a Tools/CI/ci.sh checks
+  primal-plus-plus-ci:2026-12-11-a Tools/CI/ci.sh checks
 ```
 
 `Tools/CI/publish-image.sh` builds on the Forgejo server and pushes through the local registry endpoint, avoiding the

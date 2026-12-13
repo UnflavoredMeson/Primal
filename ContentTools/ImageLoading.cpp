@@ -86,7 +86,7 @@ namespace
         if (marker == 0xe1 && segment.size() >= 14 && std::memcmp(segment.data(), "Exif\0\0", 6) == 0)
         {
             const std::span<const u8> tiff{segment.subspan(6)};
-            if (tiff.size() < 8 || !((tiff[0] == 'I' && tiff[1] == 'I') || (tiff[0] == 'M' && tiff[1] == 'M')))
+            if (tiff.size() < 8 || (tiff[0] != 'I' && tiff[0] != 'M') || tiff[1] != tiff[0])
             {
                 return false;
             }

@@ -72,6 +72,13 @@ endif ()
 
 target_link_libraries(ContentToolsGeometry PRIVATE primal::directxtex)
 
-add_library(ContentTools STATIC TextureImporter.cpp ImageLoading.cpp EnvMapProcessing.cpp NormalMapIdentification.cpp)
+add_library(ContentTools STATIC
+        TextureImporter.cpp
+        ImageLoading.cpp
+        EnvMapProcessing.cpp
+        NormalMapIdentification.cpp
+        ../Engine/Graphics/Vulkan/VulkanLoader.cpp
+)
 target_include_directories(ContentTools PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(ContentTools PUBLIC ContentToolsGeometry primal::directxtex PRIVATE primal::stb_image)
+target_link_libraries(ContentTools PUBLIC ContentToolsGeometry primal::directxtex Vulkan::Headers PRIVATE primal::stb_image ${CMAKE_DL_LIBS})
+target_compile_definitions(ContentTools PUBLIC VK_NO_PROTOTYPES)

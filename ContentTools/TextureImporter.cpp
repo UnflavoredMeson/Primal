@@ -1386,7 +1386,7 @@ auto copy_icon(const Image &compressed, TextureData &data) -> void
 #endif
     if (FAILED(result))
     {
-        TGA_FLAGS tga_flags{ignore_srgb ? TGA_FLAGS_IGNORE_SRGB : TGA_FLAGS_NONE};
+        const TGA_FLAGS tga_flags{ignore_srgb ? TGA_FLAGS_IGNORE_SRGB : TGA_FLAGS_NONE};
         result = LoadFromTGAFile(wide_path.c_str(), tga_flags, nullptr, scratch);
     }
     if (FAILED(result))
@@ -1597,7 +1597,7 @@ auto copy_icon(const Image &compressed, TextureData &data) -> void
 auto compress_strips(const Image &source, const DXGI_FORMAT format, ScratchImage &destination) -> HRESULT
 {
     destination.Release();
-    HRESULT status{destination.Initialize2D(format, source.width, source.height, 1, 1)};
+    const HRESULT status{destination.Initialize2D(format, source.width, source.height, 1, 1)};
     if (FAILED(status))
     {
         return status;
@@ -1699,7 +1699,7 @@ auto import_texture(TextureData &data) -> void
     {
         return;
     }
-    if (settings.compress != 0 && !(scratch.GetMetadata().IsCubemap() && settings.prefilter_cubemap != 0))
+    if (settings.compress != 0 && (!scratch.GetMetadata().IsCubemap() || settings.prefilter_cubemap == 0))
     {
         ScratchImage compressed{compress_image(data, scratch)};
         if (data.info.import_error != ImportError::succeeded)

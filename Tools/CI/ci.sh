@@ -24,7 +24,7 @@ run_tests() {
     local preset=$1
     local configuration=$2
 
-    ctest --test-dir "build/${preset}" --output-on-failure
+    PRIMAL_REQUIRE_GPU=1 ctest --test-dir "build/${preset}" --output-on-failure
     printf 'q\n' | "x64/${configuration}/EngineTest"
 }
 
@@ -75,7 +75,7 @@ tidy() {
     cmake --preset linux-debug
     cmake --build --preset linux-debug --target Engine EngineTest ShaderCompilerTool UnitTests --parallel "$jobs"
     run-clang-tidy -p build/linux-debug -j "$jobs" '-warnings-as-errors=*' \
-        'Engine/(?!CMakeFiles/)|EngineTest/|ReflectionTool/|ShaderCompilerTool/|EngineDLL/Shader(Compilation|Manifest|HotReload)\.cpp$|UnitTests/(ShaderCompiler|ShaderLayout|ShaderSharedTypes|ShaderManifest|ShaderPack|ShaderHotReload)Tests\.cpp$'
+        'Engine/(?!CMakeFiles/)|Engine/Graphics/Vulkan/|ContentTools/(?!ThirdParty/)|PrimalImport/|EngineTest/|ReflectionTool/|ShaderCompilerTool/|EngineDLL/Shader(Compilation|Manifest|HotReload)\.cpp$|UnitTests/(ShaderCompiler|ShaderLayout|ShaderSharedTypes|ShaderManifest|ShaderPack|ShaderHotReload)Tests\.cpp$'
 }
 
 sanitizers() {
@@ -86,7 +86,7 @@ sanitizers() {
         -DCMAKE_CXX_COMPILER=clang++ \
         -DPRIMAL_ENABLE_SANITIZERS=ON
     cmake --build "$build_dir" --parallel "$jobs"
-    ctest --test-dir "$build_dir" --output-on-failure
+    PRIMAL_REQUIRE_GPU=1 ctest --test-dir "$build_dir" --output-on-failure
     printf 'q\n' | x64/Debug/EngineTest
 }
 
@@ -95,7 +95,7 @@ tsan() {
 
     cmake --preset linux-tsan
     cmake --build --preset linux-tsan --parallel "$jobs"
-    TSAN_OPTIONS="$tsan_options" ctest --test-dir build/linux-tsan --output-on-failure
+    PRIMAL_REQUIRE_GPU=1 TSAN_OPTIONS="$tsan_options" ctest --test-dir build/linux-tsan --output-on-failure
     printf 'q\n' | TSAN_OPTIONS="$tsan_options" x64/Debug/EngineTest
 }
 
