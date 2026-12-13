@@ -1331,7 +1331,8 @@ auto copy_subresources(const ScratchImage &scratch, TextureData &data) -> void
     metadata.mipLevels = data.info.mip_levels;
     metadata.format = static_cast<DXGI_FORMAT>(data.info.format);
     metadata.dimension = TEX_DIMENSION_TEXTURE2D;
-    metadata.miscFlags = (data.info.flags & content::TextureFlags::is_cube_map) != 0 ? TEX_MISC_TEXTURECUBE : 0;
+    metadata.miscFlags =
+        (data.info.flags & content::TextureFlags::is_cube_map) != 0 ? static_cast<u32>(TEX_MISC_TEXTURECUBE) : 0u;
     metadata.miscFlags2 = (data.info.flags & content::TextureFlags::is_premultiplied_alpha) != 0
                               ? TEX_ALPHA_MODE_PREMULTIPLIED
                           : (data.info.flags & content::TextureFlags::has_alpha) != 0 ? TEX_ALPHA_MODE_STRAIGHT
@@ -1786,7 +1787,8 @@ auto decompress(TextureData &data) -> void
     metadata.depth = is_volume ? data.info.array_size : 1;
     metadata.arraySize = is_volume ? 1 : data.info.array_size;
     metadata.mipLevels = data.info.mip_levels;
-    metadata.miscFlags = (data.info.flags & content::TextureFlags::is_cube_map) != 0 ? TEX_MISC_TEXTURECUBE : 0;
+    metadata.miscFlags =
+        (data.info.flags & content::TextureFlags::is_cube_map) != 0 ? static_cast<u32>(TEX_MISC_TEXTURECUBE) : 0u;
     metadata.miscFlags2 = (data.info.flags & content::TextureFlags::is_premultiplied_alpha) != 0
                               ? TEX_ALPHA_MODE_PREMULTIPLIED
                           : (data.info.flags & content::TextureFlags::has_alpha) != 0 ? TEX_ALPHA_MODE_STRAIGHT

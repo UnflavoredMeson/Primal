@@ -643,7 +643,6 @@ auto destroy_context(Context &current) -> void
     {
         creation_failed = true;
         creation_error = created.error();
-        loader::unload_library();
         return std::unexpected{creation_error};
     }
     context.emplace(*created);
@@ -1377,7 +1376,6 @@ auto run(const Input *const input, const Output &output, const std::span<const D
         destroy_context(**current);
         context.reset();
         creation_failed = false;
-        loader::unload_library();
     }
     return result;
 }
@@ -1396,7 +1394,6 @@ auto shutdown() -> void
         context.reset();
     }
     creation_failed = false;
-    loader::unload_library();
 }
 
 }

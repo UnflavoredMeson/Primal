@@ -31,7 +31,7 @@ struct Submesh
 struct Geometry
 {
     std::vector<f32> thresholds;
-    std::vector<std::vector<Submesh> > lods;
+    std::vector<std::vector<Submesh>> lods;
 };
 
 struct TextureMip
@@ -49,7 +49,7 @@ struct Texture
     u32 flags;
     u32 mip_levels;
     u32 format;
-    std::vector<std::vector<TextureMip> > slices;
+    std::vector<std::vector<TextureMip>> slices;
 };
 
 namespace detail
@@ -213,12 +213,12 @@ struct Metadata
         }
         expected_data_size = *new_total;
         metadata.push_back(
-        {.elements_size = *elements_size,
-         .vertex_count = *vertex_count,
-         .index_count = *index_count,
-         .elements_type = *elements_type,
-         .primitive_topology = *primitive_topology,
-         .index_size = index_size});
+            {.elements_size = *elements_size,
+             .vertex_count = *vertex_count,
+             .index_count = *index_count,
+             .elements_type = *elements_type,
+             .primitive_topology = *primitive_topology,
+             .index_size = index_size});
     }
     if (offset != blob.size() || expected_data_size != data_size)
     {
@@ -237,9 +237,16 @@ struct Metadata
             const size_t positions_size{static_cast<size_t>(entry.vertex_count) * sizeof(f32) * 3};
             const size_t elements_size{static_cast<size_t>(entry.elements_size) * entry.vertex_count};
             const size_t indices_size{static_cast<size_t>(entry.index_count) * entry.index_size};
-            const size_t padded_positions{*detail::padded_size(positions_size)};
-            const size_t padded_elements{*detail::padded_size(elements_size)};
-            const size_t padded_indices{*detail::padded_size(indices_size)};
+            const std::optional<size_t> padded_positions_value{detail::padded_size(positions_size)};
+            const std::optional<size_t> padded_elements_value{detail::padded_size(elements_size)};
+            const std::optional<size_t> padded_indices_value{detail::padded_size(indices_size)};
+            if (!padded_positions_value || !padded_elements_value || !padded_indices_value)
+            {
+                return std::nullopt;
+            }
+            const size_t padded_positions{*padded_positions_value};
+            const size_t padded_elements{*padded_elements_value};
+            const size_t padded_indices{*padded_indices_value};
 
             const std::span<const u8> positions{blob.subspan(data_offset, positions_size)};
             data_offset += padded_positions;
@@ -248,15 +255,15 @@ struct Metadata
             const std::span<const u8> indices{blob.subspan(data_offset, indices_size)};
             data_offset += padded_indices;
             lod.push_back(
-            {.elements_size = entry.elements_size,
-             .vertex_count = entry.vertex_count,
-             .index_count = entry.index_count,
-             .elements_type = entry.elements_type,
-             .primitive_topology = entry.primitive_topology,
-             .index_size = entry.index_size,
-             .positions = positions,
-             .elements = elements,
-             .indices = indices});
+                {.elements_size = entry.elements_size,
+                 .vertex_count = entry.vertex_count,
+                 .index_count = entry.index_count,
+                 .elements_type = entry.elements_type,
+                 .primitive_topology = entry.primitive_topology,
+                 .index_size = entry.index_size,
+                 .positions = positions,
+                 .elements = elements,
+                 .indices = indices});
         }
     }
 

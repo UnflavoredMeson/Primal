@@ -22,7 +22,7 @@ PROJECTS = {
     "UnitTests": Path("UnitTests/UnitTests.vcxproj"),
 }
 HEADER_ROOTS = ("Engine", "EngineDLL", "EngineTest", "ContentTools")
-HEADER_EXCLUDE_PATTERN = re.compile(r"ThirdParty/|MikkTSpace/|FbxImporter\.h$|IncludeWindowCpp\.h$")
+HEADER_EXCLUDE_PATTERN = re.compile(r"ThirdParty/|MikkTSpace/|IncludeWindowCpp\.h$")
 TEST_NAMES = ("ENTITY_COMPONENTS", "WINDOW", "RENDERER")
 CLANG_CL_FLAGS = [
     "clang-cl",

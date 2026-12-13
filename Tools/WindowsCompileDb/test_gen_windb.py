@@ -32,7 +32,13 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
 
             self.assertEqual(
                 gen_windb.discover_headers(repo),
-                ["ContentTools/Tool.h", "Engine/Engine.h", "EngineDLL/Dll.h", "EngineTest/Test.h"],
+                [
+                    "ContentTools/FbxImporter.h",
+                    "ContentTools/Tool.h",
+                    "Engine/Engine.h",
+                    "EngineDLL/Dll.h",
+                    "EngineTest/Test.h",
+                ],
             )
 
     def test_generates_all_project_configuration_databases(self):
@@ -53,7 +59,7 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
             entries = [(database, json.loads(database.read_text(encoding="utf-8"))) for database in databases]
             self.assertEqual(
                 sum(len(items) for database, items in entries if database.parent.name != "headers"),
-                256,
+                266,
             )
 
             for _, items in entries:
@@ -116,7 +122,7 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
             unittests_debug = json.loads(
                 (output / "unittests-debug" / "compile_commands.json").read_text(encoding="utf-8")
             )
-            self.assertEqual(len(unittests_debug), 39)
+            self.assertEqual(len(unittests_debug), 40)
             data_directory_define = f'/DPRIMAL_TEST_DATA_DIR="{REPO / "UnitTests" / "Data"}/"'
             self.assertTrue(
                 any(entry["file"].endswith("/ReflectionTool/ReflectParser.cpp") for entry in unittests_debug)

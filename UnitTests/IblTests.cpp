@@ -12,6 +12,7 @@
 #include <array>
 #include <barrier>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -50,6 +51,14 @@ auto check_validation_messages() -> void
     CHECK(tools::gpu::validation_message_count() == 0);
 #endif
 }
+
+struct GpuContextShutdown
+{
+    ~GpuContextShutdown()
+    {
+        tools::shutdown_content_tools();
+    }
+};
 
 auto fill_image(const Image &image, const std::array<f32, 4> color) -> void
 {
@@ -323,6 +332,7 @@ TEST_CASE("the device is made again after shutdown [gpu]")
     {
         return;
     }
+    const GpuContextShutdown shutdown{};
 
     tools::shutdown_content_tools();
     const auto result{tools::ibl::brdf_integration_lut(16)};
@@ -336,6 +346,7 @@ TEST_CASE("two threads at once get correct results [gpu]")
     {
         return;
     }
+    const GpuContextShutdown shutdown{};
 
     constexpr std::array<f32, 4> color{0.5f, 1.25f, 2.0f, 1.0f};
     std::barrier start{2};
@@ -366,6 +377,44 @@ TEST_CASE("two threads at once get correct results [gpu]")
     }
     CHECK_MESSAGE(valid[0], "thread 0 prefilter error code: " << errors[0]);
     CHECK_MESSAGE(valid[1], "thread 1 prefilter error code: " << errors[1]);
+    check_validation_messages();
+}
+
+TEST_CASE("benchmark: image based lighting of a 2048x1024 environment map" * doctest::skip())
+{
+    if (!gpu_ready())
+    {
+        return;
+    }
+    const GpuContextShutdown shutdown{};
+
+    ScratchImage environment;
+    REQUIRE(SUCCEEDED(environment.Initialize2D(DXGI_FORMAT_R32G32B32A32_FLOAT, 2048, 1024, 1, 1)));
+    fill_image(*environment.GetImage(0, 0, 0), {0.5f, 0.75f, 1.0f, 1.0f});
+
+    const auto start{std::chrono::steady_clock::now()};
+    const auto cubemap{tools::ibl::equirectangular_to_cubemap(
+        {environment.GetImages(), environment.GetImageCount()}, 256, false, false)};
+    REQUIRE(cubemap);
+    ScratchImage specular_source;
+    REQUIRE(SUCCEEDED(GenerateMipMaps(
+        cubemap->GetImages(),
+        cubemap->GetImageCount(),
+        cubemap->GetMetadata(),
+        TEX_FILTER_DEFAULT,
+        tools::ibl::roughness_mip_levels,
+        specular_source)));
+    const auto diffuse{tools::ibl::prefilter_diffuse(*cubemap, 1024)};
+    REQUIRE(diffuse);
+    const auto specular{tools::ibl::prefilter_specular(specular_source, 1024)};
+    REQUIRE(specular);
+    const auto brdf{tools::ibl::brdf_integration_lut(1024)};
+    REQUIRE(brdf);
+    const auto elapsed{std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start)};
+    MESSAGE("IBL conversion, diffuse/specular prefilter, and BRDF LUT: " << elapsed.count() << " ms");
+    CHECK(diffuse->GetMetadata().IsCubemap());
+    CHECK(specular->GetMetadata().IsCubemap());
+    CHECK(brdf->GetMetadata().width == tools::ibl::brdf_lut_size);
     check_validation_messages();
 }
 

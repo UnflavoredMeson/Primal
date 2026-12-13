@@ -18,7 +18,7 @@ target_include_directories(primal_mikktspace SYSTEM PUBLIC "${mikktspace_header_
 target_link_libraries(primal_mikktspace PRIVATE primal::build_settings)
 target_compile_options(primal_mikktspace PRIVATE -w)
 set_source_files_properties("${mikktspace_source_SOURCE_DIR}/mikktspace.c" TARGET_DIRECTORY primal_mikktspace
-        PROPERTIES COMPILE_OPTIONS -fno-sanitize=shift-exponent)
+        PROPERTIES COMPILE_OPTIONS -fno-sanitize=shift)
 set_target_properties(primal_mikktspace PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(ContentToolsGeometry STATIC EnginePacking.cpp FbxImporter.cpp Geometry.cpp PrimitiveMesh.cpp)

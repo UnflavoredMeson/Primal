@@ -7,6 +7,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -72,8 +73,8 @@ class TemporaryDirectory
 
 struct Bounds
 {
-    math::v3 min{1e9f, 1e9f, 1e9f};
-    math::v3 max{-1e9f, -1e9f, -1e9f};
+    math::v3 min{.x = 1e9f, .y = 1e9f, .z = 1e9f};
+    math::v3 max{.x = -1e9f, .y = -1e9f, .z = -1e9f};
 };
 
 auto bounds_of(const Mesh &mesh) -> Bounds
@@ -82,14 +83,14 @@ auto bounds_of(const Mesh &mesh) -> Bounds
     for (const math::v3 &position : mesh.positions)
     {
         bounds.min = {
-            std::fmin(bounds.min.x, position.x),
-            std::fmin(bounds.min.y, position.y),
-            std::fmin(bounds.min.z, position.z),
+            .x = std::fmin(bounds.min.x, position.x),
+            .y = std::fmin(bounds.min.y, position.y),
+            .z = std::fmin(bounds.min.z, position.z),
         };
         bounds.max = {
-            std::fmax(bounds.max.x, position.x),
-            std::fmax(bounds.max.y, position.y),
-            std::fmax(bounds.max.z, position.z),
+            .x = std::fmax(bounds.max.x, position.x),
+            .y = std::fmax(bounds.max.y, position.y),
+            .z = std::fmax(bounds.max.z, position.z),
         };
     }
     return bounds;
@@ -154,11 +155,11 @@ TEST_SUITE("FBX import")
         CHECK(settings.calculate_normals == 0);
 
         const Bounds crate_bounds{bounds_of(crate.meshes[0])};
-        check_near(crate_bounds.min, {-0.5f, 0.f, -0.5f});
-        check_near(crate_bounds.max, {0.5f, 1.f, 0.5f});
+        check_near(crate_bounds.min, math::v3{.x = -0.5f, .y = 0.f, .z = -0.5f});
+        check_near(crate_bounds.max, math::v3{.x = 0.5f, .y = 1.f, .z = 0.5f});
         const Bounds panel_bounds{bounds_of(panel.meshes[0])};
-        check_near(panel_bounds.min, {2.6024f, -0.3619f, -1.7972f});
-        check_near(panel_bounds.max, {3.6762f, 1.4314f, -0.4813f});
+        check_near(panel_bounds.min, math::v3{.x = 2.6024f, .y = -0.3619f, .z = -1.7972f});
+        check_near(panel_bounds.max, math::v3{.x = 3.6762f, .y = 1.4314f, .z = -0.4813f});
 
         for (const math::v3 &normal : crate.meshes[0].normals)
         {
@@ -188,13 +189,15 @@ TEST_SUITE("FBX import")
             f32 threshold;
         };
         const ExpectedMesh crate_expected[]{
-            {"Crate_LOD0", 0, 16, 24, -1.f},
-            {"Crate_LOD0", 0, 8, 12, -1.f},
-            {"Crate_LOD1", 1, 16, 24, 5.f},
-            {"Crate_LOD1", 1, 8, 12, 5.f},
-            {"Crate_LOD2", 2, 9, 15, 20.f}};
+            {.name = "Crate_LOD0", .lod_id = 0, .vertices = 16, .indices = 24, .threshold = -1.f},
+            {.name = "Crate_LOD0", .lod_id = 0, .vertices = 8, .indices = 12, .threshold = -1.f},
+            {.name = "Crate_LOD1", .lod_id = 1, .vertices = 16, .indices = 24, .threshold = 5.f},
+            {.name = "Crate_LOD1", .lod_id = 1, .vertices = 8, .indices = 12, .threshold = 5.f},
+            {.name = "Crate_LOD2", .lod_id = 2, .vertices = 9, .indices = 15, .threshold = 20.f}};
         const ExpectedMesh panel_expected[]{
-            {"Panel", 0, 16, 24, -1.f}, {"Panel", 0, 8, 12, -1.f}, {"Fan", 0, 9, 15, -1.f}};
+            {.name = "Panel", .lod_id = 0, .vertices = 16, .indices = 24, .threshold = -1.f},
+            {.name = "Panel", .lod_id = 0, .vertices = 8, .indices = 12, .threshold = -1.f},
+            {.name = "Fan", .lod_id = 0, .vertices = 9, .indices = 15, .threshold = -1.f}};
 
         REQUIRE(result->lod_groups.size() == 2);
         const LodGroup &crate{result->lod_groups[0]};
@@ -227,7 +230,7 @@ TEST_SUITE("FBX import")
         REQUIRE_FALSE(not_found);
         CHECK(not_found.error() == FbxImportError::file_not_found);
 
-        TemporaryDirectory temp{};
+        const TemporaryDirectory temp{};
         const std::filesystem::path malformed_file{temp.path() / "not-an-fbx.fbx"};
         std::ofstream malformed_stream{malformed_file};
         REQUIRE(malformed_stream.is_open());
@@ -241,7 +244,7 @@ TEST_SUITE("FBX import")
 
     TEST_CASE("a path with spaces and non-ASCII characters imports")
     {
-        TemporaryDirectory temp{};
+        const TemporaryDirectory temp{};
         const std::filesystem::path directory{temp.path() / std::u8string{u8"fbx test Zoë"}};
         const std::filesystem::path file{directory / std::u8string{u8"a b.fbx"}};
         std::filesystem::create_directories(directory);
@@ -333,5 +336,32 @@ TEST_SUITE("FBX import")
             CHECK(summaries[i].vertex_count == vertex_count);
             CHECK(summaries[i].index_count == index_count);
         }
+    }
+
+    TEST_CASE("benchmark: FBX import of LabScene" * doctest::skip())
+    {
+        const char *const source_directory{std::getenv("PRIMAL_TEST_ASSET_SOURCES")};
+        if (source_directory == nullptr || source_directory[0] == '\0')
+        {
+            MESSAGE("Set PRIMAL_TEST_ASSET_SOURCES to the local test asset folder to benchmark LabScene.fbx");
+            return;
+        }
+
+        const std::filesystem::path file{std::filesystem::path{source_directory} / "LabScene.fbx"};
+        if (!std::filesystem::is_regular_file(file))
+        {
+            MESSAGE("LabScene benchmark asset is missing: " << file.string());
+            return;
+        }
+
+        const GeometryImportSettings settings{import_settings()};
+        const auto start{std::chrono::steady_clock::now()};
+        auto scene{load_fbx(file, settings, nullptr)};
+        REQUIRE(scene);
+        process_scene(*scene, settings, nullptr);
+        const auto elapsed{
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start)};
+        MESSAGE("LabScene import and processing: " << elapsed.count() << " ms");
+        CHECK_FALSE(scene->lod_groups.empty());
     }
 }

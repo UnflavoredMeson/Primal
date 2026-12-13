@@ -73,11 +73,11 @@ auto append_block(std::vector<u8> &buffer, const std::span<const u8> data) -> vo
         const u32 slice_pitch{read_u32()};
         assert(slice_pitch <= data.subresource_data.size() - offset);
         subresources.push_back(
-        {.width = width,
-         .height = height,
-         .row_pitch = row_pitch,
-         .slice_pitch = slice_pitch,
-         .bytes = std::span<const u8>{data.subresource_data}.subspan(offset, slice_pitch)});
+            {.width = width,
+             .height = height,
+             .row_pitch = row_pitch,
+             .slice_pitch = slice_pitch,
+             .bytes = std::span<const u8>{data.subresource_data}.subspan(offset, slice_pitch)});
         offset += slice_pitch;
     }
     return subresources;
@@ -100,7 +100,7 @@ auto pack_geometry_for_engine(const LodGroup &lod_group) -> std::vector<u8>
         lod_count = lod_id + 1 > lod_count ? lod_id + 1 : lod_count;
     }
 
-    std::vector<std::vector<const Mesh *> > lod_meshes(lod_count);
+    std::vector<std::vector<const Mesh *>> lod_meshes(lod_count);
     std::vector<f32> thresholds(lod_count, -1.f);
     std::vector<bool> has_threshold(lod_count, false);
     for (const Mesh &mesh : lod_group.meshes)
