@@ -20,12 +20,18 @@
     <ClCompile Include="Import.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Batch.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Arguments.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Import.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Batch.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

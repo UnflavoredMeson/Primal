@@ -78,10 +78,12 @@
     <ClCompile Include="Main.cpp" />
     <ClCompile Include="Arguments.cpp" />
     <ClCompile Include="Import.cpp" />
+    <ClCompile Include="Batch.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Arguments.h" />
     <ClInclude Include="Import.h" />
+    <ClInclude Include="Batch.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\ContentTools\ContentTools.vcxproj">

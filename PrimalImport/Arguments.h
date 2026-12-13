@@ -73,6 +73,13 @@ struct Command
     Options options;
 };
 
+struct BatchArguments
+{
+    std::filesystem::path manifest;
+    std::filesystem::path source_dir;
+    std::filesystem::path output_dir;
+};
+
 enum class ArgumentError : u32
 {
     usage,
@@ -82,5 +89,7 @@ enum class ArgumentError : u32
 };
 
 [[nodiscard]] auto parse_arguments(std::span<const std::string_view> args) -> std::expected<Command, ArgumentError>;
+[[nodiscard]] auto parse_batch_arguments(std::span<const std::string_view> args)
+    -> std::expected<BatchArguments, ArgumentError>;
 
 }

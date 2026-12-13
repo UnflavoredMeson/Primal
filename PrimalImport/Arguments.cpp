@@ -438,4 +438,13 @@ auto parse_arguments(const std::span<const std::string_view> args) -> std::expec
     return command;
 }
 
+auto parse_batch_arguments(const std::span<const std::string_view> args) -> std::expected<BatchArguments, ArgumentError>
+{
+    if (args.size() != 4 || args[0] != "--batch")
+    {
+        return std::unexpected{ArgumentError::usage};
+    }
+    return BatchArguments{.manifest = to_path(args[1]), .source_dir = to_path(args[2]), .output_dir = to_path(args[3])};
+}
+
 }

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Charles Smith
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Arguments.h"
+#include "Batch.h"
 #include "ContentTools.h"
 #include "Core/Log.h"
 #include "Import.h"
@@ -39,7 +40,8 @@ auto shutdown() -> void
     switch (error)
     {
         case primal::import::ArgumentError::usage:
-            return "Usage: PrimalImport <input> <output> [options] | --list <fbx>";
+            return "Usage: PrimalImport <input> <output> [options] | --list <fbx> | --batch <manifest> <source dir> "
+                   "<output dir>";
         case primal::import::ArgumentError::unknown_option: return "Unknown option.";
         case primal::import::ArgumentError::bad_value: return "Invalid option value for this input.";
         case primal::import::ArgumentError::unknown_input: return "Unknown input type or file extension.";
@@ -49,6 +51,23 @@ auto shutdown() -> void
 
 [[nodiscard]] auto run(const std::span<const std::string_view> arguments) -> int
 {
+    if (!arguments.empty() && arguments.front() == "--batch")
+    {
+        const auto batch{primal::import::parse_batch_arguments(arguments)};
+        if (!batch)
+        {
+            primal::log::error(primal::log::Category::tools, "{}", argument_error_text(batch.error()));
+            return 2;
+        }
+        const auto result{primal::import::run_batch(batch->manifest, batch->source_dir, batch->output_dir)};
+        if (!result)
+        {
+            primal::log::error(primal::log::Category::tools, "Batch failed at manifest line {}.", result.error());
+            return 1;
+        }
+        return 0;
+    }
+
     const auto command{primal::import::parse_arguments(arguments)};
     if (!command)
     {

@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Charles Smith
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Arguments.h"
+#include "Batch.h"
+#include "ContentTools.h"
 #include "EngineFormatReader.h"
 
 #include <DirectXTex.h>
@@ -23,6 +25,8 @@
 #if !defined(_WIN32)
 #include <sys/wait.h>
 #endif
+
+import primal.jobs;
 
 using namespace primal;
 using namespace primal::import;
@@ -58,6 +62,27 @@ class TempFolder
 
   private:
     std::filesystem::path _path;
+};
+
+class BatchRuntime
+{
+  public:
+    BatchRuntime()
+    {
+        if (!jobs::initialize(2))
+        {
+            throw std::runtime_error{"Could not initialize the job system."};
+        }
+    }
+
+    ~BatchRuntime()
+    {
+        tools::shutdown_content_tools();
+        jobs::shutdown();
+    }
+
+    BatchRuntime(const BatchRuntime &) = delete;
+    auto operator=(const BatchRuntime &) -> BatchRuntime & = delete;
 };
 
 [[nodiscard]] auto parse(const std::initializer_list<std::string_view> args) -> std::expected<Command, ArgumentError>
@@ -298,5 +323,81 @@ TEST_SUITE("PrimalImport")
         const std::string text{listing.begin(), listing.end()};
         CHECK(text.find("Crate") != std::string::npos);
         CHECK(text.find("Panel") != std::string::npos);
+    }
+
+    TEST_CASE("manifests skip comments and blank lines")
+    {
+        const auto lines{read_manifest("# c\nprimitive:cube cube.model\n\nbrdf-lut ibl/brdf_lut.texture\n")};
+        REQUIRE(lines);
+        REQUIRE(lines->size() == 2);
+        CHECK(lines->at(0).line_number == 2);
+        CHECK(lines->at(1).line_number == 4);
+        REQUIRE(lines->at(0).arguments.size() == 2);
+        CHECK(lines->at(0).arguments[0] == "primitive:cube");
+        CHECK(lines->at(0).arguments[1] == "cube.model");
+        REQUIRE(lines->at(1).arguments.size() == 2);
+        CHECK(lines->at(1).arguments[0] == "brdf-lut");
+        CHECK(lines->at(1).arguments[1] == "ibl/brdf_lut.texture");
+    }
+
+    TEST_CASE("a manifest line needs an input and an output")
+    {
+        const auto lines{read_manifest("primitive:cube\n")};
+        REQUIRE_FALSE(lines);
+        CHECK(lines.error() == 1);
+    }
+
+    TEST_CASE("a batch imports every line, then skips them all")
+    {
+        const BatchRuntime runtime;
+        const TempFolder folder;
+        const auto source_dir{folder.path() / "sources"};
+        const auto output_dir{folder.path() / "output"};
+        std::filesystem::create_directories(source_dir);
+        const auto manifest{folder.path() / "assets.import"};
+        {
+            std::ofstream file{manifest};
+            file << "primitive:cube cube.model\n";
+            file << "brdf-lut ibl/brdf_lut.texture\n";
+        }
+
+        const auto first{run_batch(manifest, source_dir, output_dir)};
+        REQUIRE(first);
+        CHECK(*first == 2);
+
+        const auto second{run_batch(manifest, source_dir, output_dir)};
+        REQUIRE(second);
+        CHECK(*second == 0);
+
+        const auto output_time{std::filesystem::last_write_time(output_dir / "cube.model")};
+        std::filesystem::last_write_time(manifest, output_time + std::chrono::seconds{2});
+        const auto after_manifest_change{run_batch(manifest, source_dir, output_dir)};
+        REQUIRE(after_manifest_change);
+        CHECK(*after_manifest_change == 2);
+    }
+
+    TEST_CASE("the first failing batch line stops with its number")
+    {
+        const TempFolder folder;
+        const auto source_dir{folder.path() / "sources"};
+        const auto output_dir{folder.path() / "output"};
+        std::filesystem::create_directories(source_dir);
+        const auto manifest{folder.path() / "assets.import"};
+        {
+            std::ofstream file{manifest};
+            file << "primitive:cube cube.model\n";
+            file << "missing.fbx missing.model\n";
+        }
+        const auto error_output{folder.path() / "stderr.txt"};
+        const std::string command{
+            tool_command() + " --batch " + quote(path_utf8(manifest)) + " " + quote(path_utf8(source_dir)) + " " +
+            quote(path_utf8(output_dir)) + " 2> " + quote(path_utf8(error_output))};
+
+        CHECK(exit_code(command) == 1);
+        CHECK(std::filesystem::exists(output_dir / "cube.model"));
+        const auto error_bytes{read_file(error_output)};
+        const std::string error_text{error_bytes.begin(), error_bytes.end()};
+        CHECK(error_text.find("line 2") != std::string::npos);
+        CHECK_FALSE(std::filesystem::exists(output_dir / "missing.model"));
     }
 }

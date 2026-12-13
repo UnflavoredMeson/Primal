@@ -101,6 +101,7 @@
     <ClInclude Include="EcsTestTypes.h" />
     <ClInclude Include="DynamicLibrary.h" />
     <ClInclude Include="..\PrimalImport\Arguments.h" />
+    <ClInclude Include="..\PrimalImport\Batch.h" />
     <ClInclude Include="TypeRegistryTests.h" />
   </ItemGroup>
   <ItemGroup>
@@ -115,6 +116,8 @@
      <ClCompile Include="TextureImportTests.cpp" />
      <ClCompile Include="PrimalImportTests.cpp" />
      <ClCompile Include="..\PrimalImport\Arguments.cpp" />
+     <ClCompile Include="..\PrimalImport\Batch.cpp" />
+     <ClCompile Include="..\PrimalImport\Import.cpp" />
      <ClCompile Include="FreeListTests.cpp" />
      <ClCompile Include="FrameTests.cpp" />
      <ClCompile Include="JobTests.cpp" />

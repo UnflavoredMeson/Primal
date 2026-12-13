@@ -18,6 +18,8 @@ add_executable(UnitTests
         TextureImportTests.cpp
         PrimalImportTests.cpp
         ../PrimalImport/Arguments.cpp
+        ../PrimalImport/Batch.cpp
+        ../PrimalImport/Import.cpp
         FreeListTests.cpp
         FrameTests.cpp
         JobTests.cpp
