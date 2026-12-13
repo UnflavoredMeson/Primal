@@ -6,9 +6,18 @@
     <ClInclude Include="GpuTestHelpers.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\ContentTools\VulkanCompute.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ContentTools\ContentTools.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="VulkanLoaderTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="IblTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="PlatformTests.cpp">

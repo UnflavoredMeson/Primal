@@ -25,6 +25,7 @@ set_target_properties(ShaderCompilerTool PROPERTIES
 add_custom_target(EngineShaders ALL
         COMMAND ShaderCompilerTool vulkan
         COMMAND ShaderCompilerTool --pack ../../EngineTest/TestShader.shaders shaders/TestShader.shaderpack
+        COMMAND ShaderCompilerTool --pack ../../ContentTools/ContentTools.shaders shaders/ContentTools.shaderpack vulkan
         COMMENT "Compiling engine shaders (when changed)"
         VERBATIM
 )

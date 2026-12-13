@@ -4,20 +4,25 @@ const static float PI = 3.1415926535897932f;
 const static float SAMPLE_OFFSET = 0.5f;
 
 
-cbuffer Constants : register(b0)
+struct ShaderConstants
 {
-    uint  g_CubeMapInSize;
-    uint  g_CubeMapOutSize;
-    uint  g_SampleCount;
-    float g_Roughness;
+    uint CubeMapInSize;
+    uint CubeMapOutSize;
+    uint SampleCount;
+    float Roughness;
 };
 
-Texture2D<float4>               EnvMap                  : register(t0);
-TextureCube<float4>             CubeMapIn               : register(t0);
+[[vk::push_constant]] ConstantBuffer<ShaderConstants> Constants;
 
-RWTexture2DArray<float4>        Output                  : register(u0);
+[[vk::binding(0)]] Texture2D<float4> EnvMap;
+[[vk::binding(3)]] TextureCube<float4> CubeMapIn;
+[[vk::binding(1)]] [[vk::image_format("rgba32f")]] RWTexture2DArray<float4> Output;
+[[vk::binding(2)]] SamplerState LinearSampler;
 
-SamplerState                    LinearSampler           : register(s0);
+#define g_CubeMapInSize Constants.CubeMapInSize
+#define g_CubeMapOutSize Constants.CubeMapOutSize
+#define g_SampleCount Constants.SampleCount
+#define g_Roughness Constants.Roughness
 
 float RadicalInverse_VdC(uint bits)
 {
@@ -242,6 +247,7 @@ float3 SampleHemisphereDiscrete(float3 normal)
 float3 SampleHemisphereRandom(float3 normal)
 {
     float3 irradiance = 0.f;
+    float totalWeight = 0.f;
     float3x3 tangentFrame = GetTangentFrame(normal);
     uint sampleCount = g_SampleCount;
 
@@ -258,9 +264,10 @@ float3 SampleHemisphereRandom(float3 normal)
         float3 sampleDir = mul(transform, tangentFrame);
 
         irradiance += CubeMapIn.SampleLevel(LinearSampler, sampleDir, 0).rgb * cosTheta;
+        totalWeight += cosTheta;
     }
 
-    irradiance *= (1.f / float(sampleCount));
+    irradiance /= totalWeight;
     return irradiance;
 }
 
@@ -322,8 +329,7 @@ void PrefilterDiffuseEnvMapCS(uint3 DispatchThreadID : SV_DispatchThreadID, uint
     float2 uv = (float2(DispatchThreadID.xy) + SAMPLE_OFFSET) / size;
     float2 pos = 2.f * uv - 1.f;
     float3 sampleDirection = GetSampleDirectionCubemap(face, pos.x, pos.y);
-    float3 irradiance = SampleHemisphereBrute(sampleDirection);
-    //float3 irradiance = SampleHemisphereRandom(sampleDirection);
+    float3 irradiance = SampleHemisphereRandom(sampleDirection);
     //float3 irradiance = SampleHemisphereDiscrete(sampleDirection);
 
     Output[uint3(DispatchThreadID.x, DispatchThreadID.y, face)] = float4(irradiance, 1.f);

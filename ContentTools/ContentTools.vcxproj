@@ -20,12 +20,14 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="FbxImporter.h" />
+    <ClInclude Include="ContentTools.h" />
     <ClInclude Include="EnginePacking.h" />
     <ClInclude Include="EnvMapProcessing.h" />
     <ClInclude Include="Geometry.h" />
     <ClInclude Include="ImageLoading.h" />
     <ClInclude Include="PrimitiveMesh.h" />
     <ClInclude Include="TextureImporter.h" />
+    <ClInclude Include="VulkanCompute.h" />
     <ClInclude Include="ToolsCommon.h" />
     <ClInclude Include="$(PrimalUfbxDir)ufbx.h" />
     <ClInclude Include="$(PrimalMikkTSpaceDir)mikktspace.h" />
@@ -40,6 +42,8 @@
     <ClCompile Include="NormalMapIdentification.cpp" />
     <ClCompile Include="PrimitiveMesh.cpp" />
     <ClCompile Include="TextureImporter.cpp" />
+    <ClCompile Include="VulkanCompute.cpp" />
+    <ClCompile Include="ContentTools.cpp" />
     <ClCompile Include="..\Engine\Graphics\Vulkan\VulkanLoader.cpp" />
     <ClCompile Include="$(PrimalUfbxDir)ufbx.c">
       <CompileAs>CompileAsC</CompileAs>
@@ -127,6 +131,7 @@
       <ConformanceMode>true</ConformanceMode>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <LanguageStandard>stdcpp23</LanguageStandard>
+      <DisableSpecificWarnings>5050;%(DisableSpecificWarnings)</DisableSpecificWarnings>
       <AdditionalIncludeDirectories>$(SolutionDir)Engine;$(SolutionDir)Engine\Common;$(ProjectDir);$(PrimalUfbxDir);$(PrimalMikkTSpaceDir);$(PrimalDirectXTexDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
@@ -141,6 +146,7 @@
       <ConformanceMode>true</ConformanceMode>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <LanguageStandard>stdcpp23</LanguageStandard>
+      <DisableSpecificWarnings>5050;%(DisableSpecificWarnings)</DisableSpecificWarnings>
       <AdditionalIncludeDirectories>$(SolutionDir)Engine;$(SolutionDir)Engine\Common;$(ProjectDir);$(PrimalUfbxDir);$(PrimalMikkTSpaceDir);$(PrimalDirectXTexDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>

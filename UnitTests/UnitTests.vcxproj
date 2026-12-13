@@ -96,6 +96,8 @@
 	  </ItemDefinitionGroup>
    <ItemGroup>
     <ClInclude Include="GpuTestHelpers.h" />
+    <ClInclude Include="..\ContentTools\VulkanCompute.h" />
+    <ClInclude Include="..\ContentTools\ContentTools.h" />
     <ClInclude Include="EcsTestTypes.h" />
     <ClInclude Include="DynamicLibrary.h" />
     <ClInclude Include="TypeRegistryTests.h" />
@@ -105,6 +107,7 @@
      <ClCompile Include="MathTests.cpp" />
      <ClCompile Include="PlatformTests.cpp" />
      <ClCompile Include="VulkanLoaderTests.cpp" />
+     <ClCompile Include="IblTests.cpp" />
      <ClCompile Include="PrimitiveMeshTests.cpp" />
      <ClCompile Include="FbxImportTests.cpp" />
      <ClCompile Include="EnginePackingTests.cpp" />

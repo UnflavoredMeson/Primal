@@ -107,5 +107,6 @@
   <Target Name="CompileEngineShaders" AfterTargets="Build">
     <Exec Command="&quot;$(TargetPath)&quot; d3d12 vulkan" />
     <Exec Command="&quot;$(TargetPath)&quot; --pack ../../EngineTest/TestShader.shaders shaders/TestShader.shaderpack" />
+    <Exec Command="&quot;$(TargetPath)&quot; --pack ../../ContentTools/ContentTools.shaders shaders/ContentTools.shaderpack vulkan" />
   </Target>
 </Project>

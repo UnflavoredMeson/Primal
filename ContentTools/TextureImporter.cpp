@@ -1052,6 +1052,7 @@ EDITOR_INTERFACE auto Import(TextureData *const data) -> void
 #include "ImageLoading.h"
 #include "TextureImporter.h"
 #include "ToolsCommon.h"
+#include "VulkanCompute.h"
 
 #include <algorithm>
 #include <atomic>
@@ -1311,6 +1312,57 @@ auto copy_subresources(const ScratchImage &scratch, TextureData &data) -> void
         return std::nullopt;
     }
     return images;
+}
+
+[[nodiscard]] auto scratch_image_from_data(const TextureData &data, ScratchImage &scratch) -> bool
+{
+    const std::optional<std::vector<Image>> images{subresource_images(data)};
+    if (!images || data.info.width == 0 || data.info.height == 0 || data.info.array_size == 0 ||
+        data.info.mip_levels == 0 || data.info.array_size > std::numeric_limits<size_t>::max() / data.info.mip_levels ||
+        images->size() != size_t{data.info.array_size} * data.info.mip_levels)
+    {
+        return false;
+    }
+    TexMetadata metadata{};
+    metadata.width = data.info.width;
+    metadata.height = data.info.height;
+    metadata.depth = 1;
+    metadata.arraySize = data.info.array_size;
+    metadata.mipLevels = data.info.mip_levels;
+    metadata.format = static_cast<DXGI_FORMAT>(data.info.format);
+    metadata.dimension = TEX_DIMENSION_TEXTURE2D;
+    metadata.miscFlags = (data.info.flags & content::TextureFlags::is_cube_map) != 0 ? TEX_MISC_TEXTURECUBE : 0;
+    metadata.miscFlags2 = (data.info.flags & content::TextureFlags::is_premultiplied_alpha) != 0
+                              ? TEX_ALPHA_MODE_PREMULTIPLIED
+                          : (data.info.flags & content::TextureFlags::has_alpha) != 0 ? TEX_ALPHA_MODE_STRAIGHT
+                                                                                      : TEX_ALPHA_MODE_OPAQUE;
+    if (FAILED(scratch.Initialize(metadata)))
+    {
+        return false;
+    }
+    for (size_t index{}; index < images->size(); ++index)
+    {
+        const Image &source{(*images)[index]};
+        const Image &destination{scratch.GetImages()[index]};
+        if (source.pixels == nullptr || source.width != destination.width || source.height != destination.height ||
+            source.format != destination.format || source.rowPitch != destination.rowPitch ||
+            source.slicePitch != destination.slicePitch)
+        {
+            return false;
+        }
+        std::memcpy(scratch.GetImages()[index].pixels, source.pixels, source.slicePitch);
+    }
+    return true;
+}
+
+auto update_texture_from_scratch(const ScratchImage &scratch, TextureData &data) -> void
+{
+    data.info.import_error = ImportError::succeeded;
+    copy_subresources(scratch, data);
+    if (data.info.import_error == ImportError::succeeded)
+    {
+        texture_info_from_metadata(scratch.GetMetadata(), data.info);
+    }
 }
 
 auto copy_icon(const Image &compressed, TextureData &data) -> void
@@ -1760,24 +1812,54 @@ auto decompress(TextureData &data) -> void
 auto prefilter_diffuse_ibl(TextureData &data) -> void
 {
     data.info.import_error = ImportError::unknown;
-    log::error(
-        log::Category::content,
-        "Diffuse IBL prefiltering is unavailable until the Vulkan compute backend is initialized.");
+    ScratchImage source;
+    if (!scratch_image_from_data(data, source))
+    {
+        log::error(log::Category::content, "Diffuse IBL prefiltering received invalid texture subresources");
+        return;
+    }
+    const auto result{ibl::prefilter_diffuse(source, 1024)};
+    if (!result)
+    {
+        log::error(
+            log::Category::content,
+            "Diffuse IBL prefiltering failed with error {}",
+            std::to_underlying(result.error()));
+        return;
+    }
+    update_texture_from_scratch(*result, data);
 }
 
 auto prefilter_specular_ibl(TextureData &data) -> void
 {
     data.info.import_error = ImportError::unknown;
-    log::error(
-        log::Category::content,
-        "Specular IBL prefiltering is unavailable until the Vulkan compute backend is initialized.");
+    ScratchImage source;
+    if (!scratch_image_from_data(data, source))
+    {
+        log::error(log::Category::content, "Specular IBL prefiltering received invalid texture subresources");
+        return;
+    }
+    const auto result{ibl::prefilter_specular(source, 1024)};
+    if (!result)
+    {
+        log::error(
+            log::Category::content,
+            "Specular IBL prefiltering failed with error {}",
+            std::to_underlying(result.error()));
+        return;
+    }
+    update_texture_from_scratch(*result, data);
 }
 
 auto compute_brdf_integration_lut(TextureData &data) -> void
 {
     data.info.import_error = ImportError::unknown;
-    log::error(
-        log::Category::content, "BRDF integration is unavailable until the Vulkan compute backend is initialized.");
+    const auto result{ibl::brdf_integration_lut(1024)};
+    if (!result)
+    {
+        log::error(log::Category::content, "BRDF integration failed with error {}", std::to_underlying(result.error()));
+        return;
+    }
+    update_texture_from_scratch(*result, data);
 }
-
 }
