@@ -80,14 +80,15 @@ tidy() {
 
 sanitizers() {
     local build_dir=build/ci-sanitizers
+    local lsan_options="${LSAN_OPTIONS:+${LSAN_OPTIONS}:}suppressions=$PWD/Tools/CI/lsan.supp"
 
     cmake -S . -B "$build_dir" -G Ninja \
         -DCMAKE_BUILD_TYPE=Debug \
         -DCMAKE_CXX_COMPILER=clang++ \
         -DPRIMAL_ENABLE_SANITIZERS=ON
     cmake --build "$build_dir" --parallel "$jobs"
-    PRIMAL_REQUIRE_GPU=1 ctest --test-dir "$build_dir" --output-on-failure
-    printf 'q\n' | x64/Debug/EngineTest
+    PRIMAL_REQUIRE_GPU=1 LSAN_OPTIONS="$lsan_options" ctest --test-dir "$build_dir" --output-on-failure
+    printf 'q\n' | PRIMAL_REQUIRE_GPU=1 LSAN_OPTIONS="$lsan_options" x64/Debug/EngineTest
 }
 
 tsan() {
