@@ -9,6 +9,7 @@
 add_executable(UnitTests
         Main.cpp
         MathTests.cpp
+        PlatformTests.cpp
         PrimitiveMeshTests.cpp
         FbxImportTests.cpp
         EnginePackingTests.cpp

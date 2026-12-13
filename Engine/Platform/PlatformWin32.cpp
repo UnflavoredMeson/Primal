@@ -2,13 +2,16 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "CommonHeaders.h"
 #if PRIMAL_PLATFORM_WINDOWS
+#include "Core/Log.h"
 #include "Input/InputWin32.h"
 #include "Platform.h"
 #include "PlatformTypes.h"
 #include "Utilities/FreeList.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace primal::platform
 {
@@ -386,18 +389,59 @@ auto remove_window(const WindowId id) -> void
     windows.remove(id);
 }
 
+auto executable_directory() -> std::filesystem::path
+{
+    constexpr size_t max_path_size{32768};
+    std::vector<wchar_t> path_buffer(static_cast<size_t>(MAX_PATH));
+    while (true)
+    {
+        ::SetLastError(ERROR_SUCCESS);
+        const DWORD length{::GetModuleFileNameW(nullptr, path_buffer.data(), static_cast<DWORD>(path_buffer.size()))};
+        const DWORD error{::GetLastError()};
+        if (length == 0)
+        {
+            log::error(log::Category::core, "GetModuleFileNameW failed with error {}.", error);
+            return {};
+        }
+        if (static_cast<size_t>(length) >= path_buffer.size() || error == ERROR_INSUFFICIENT_BUFFER)
+        {
+            if (path_buffer.size() >= max_path_size)
+            {
+                log::error(
+                    log::Category::core,
+                    "GetModuleFileNameW could not fit the executable path in {} characters (error {}).",
+                    path_buffer.size(),
+                    error);
+                return {};
+            }
+            path_buffer.resize(std::min(path_buffer.size() * 2, max_path_size));
+            continue;
+        }
+        const std::filesystem::path executable_path{std::wstring{path_buffer.data(), static_cast<size_t>(length)}};
+        if (!executable_path.is_absolute())
+        {
+            log::error(log::Category::core, "The executable path is not absolute.");
+            return {};
+        }
+        return executable_path.parent_path();
+    }
+}
+
 auto set_current_directory_to_executable_path() -> bool
 {
-    constexpr u32 path_buffer_size{static_cast<u32>(MAX_PATH)};
-    wchar_t path[path_buffer_size]{};
-    const u32 length{::GetModuleFileNameW(nullptr, &path[0], path_buffer_size)};
-    if (!length || length >= path_buffer_size)
+    const std::filesystem::path directory{executable_directory()};
+    if (directory.empty())
     {
         return false;
     }
     std::error_code ec;
-    std::filesystem::current_path(std::filesystem::path{path}.parent_path(), ec);
-    return !ec;
+    std::filesystem::current_path(directory, ec);
+    if (ec)
+    {
+        log::error(log::Category::core, "Could not set the working directory: {}", ec.message());
+        return false;
+    }
+    return true;
 }
 
 auto pump_events() -> bool
