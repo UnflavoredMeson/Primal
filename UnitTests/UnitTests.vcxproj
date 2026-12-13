@@ -39,7 +39,8 @@
 	    <WholeProgramOptimization>true</WholeProgramOptimization>
 	    <CharacterSet>Unicode</CharacterSet>
 	  </PropertyGroup>
-	  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+   <Import Project="$(SolutionDir)msbuild\PrimalDependencies.targets" />
 	  <ImportGroup Label="PropertySheets">
 	    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
 	  </ImportGroup>
@@ -62,18 +63,19 @@
 	      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
 	      <SDLCheck>true</SDLCheck>
 	      <ConformanceMode>true</ConformanceMode>
-       <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)EngineDLL\;$(SolutionDir)ReflectionTool\;$(SolutionDir)ShaderCompilerTool\;$(SolutionDir)ContentTools\</AdditionalIncludeDirectories>
+       <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)EngineDLL\;$(SolutionDir)ReflectionTool\;$(SolutionDir)ShaderCompilerTool\;$(SolutionDir)ContentTools\;$(PrimalDirectXTexDir)</AdditionalIncludeDirectories>
        <PreprocessorDefinitions>PRIMAL_TEST_DATA_DIR="$(ProjectDir.Replace('\','/'))Data/";%(PreprocessorDefinitions)</PreprocessorDefinitions>
 	      <LanguageStandard>stdcpp23</LanguageStandard>
 	      <MultiProcessorCompilation>true</MultiProcessorCompilation>
 	      <FloatingPointModel>Fast</FloatingPointModel>
 	      <EnableEnhancedInstructionSet>AdvancedVectorExtensions2</EnableEnhancedInstructionSet>
 	    </ClCompile>
-	    <Link>
-	      <SubSystem>Console</SubSystem>
-	      <GenerateDebugInformation>true</GenerateDebugInformation>
-	      <AdditionalLibraryDirectories>$(OutDir)</AdditionalLibraryDirectories>
-	    </Link>
+     <Link>
+       <SubSystem>Console</SubSystem>
+       <GenerateDebugInformation>true</GenerateDebugInformation>
+       <AdditionalLibraryDirectories>$(OutDir)</AdditionalLibraryDirectories>
+       <AdditionalDependencies>windowscodecs.lib;ole32.lib;uuid.lib;shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+     </Link>
 	  </ItemDefinitionGroup>
 	  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
 	    <ClCompile>
@@ -102,6 +104,7 @@
      <ClCompile Include="PrimitiveMeshTests.cpp" />
      <ClCompile Include="FbxImportTests.cpp" />
      <ClCompile Include="EnginePackingTests.cpp" />
+     <ClCompile Include="TextureImportTests.cpp" />
      <ClCompile Include="FreeListTests.cpp" />
      <ClCompile Include="FrameTests.cpp" />
      <ClCompile Include="JobTests.cpp" />

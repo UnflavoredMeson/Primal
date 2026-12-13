@@ -4,9 +4,12 @@
 #include "EnginePacking.h"
 #include "FbxImporter.h"
 #include "PrimitiveMesh.h"
+#include "TextureImporter.h"
 
+#include <DirectXTex.h>
 #include <doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -178,5 +181,41 @@ TEST_SUITE("engine packing")
         REQUIRE_FALSE(blob.empty());
         blob.pop_back();
         CHECK_FALSE(test::engine_format::read_geometry(blob));
+    }
+
+    TEST_CASE("a texture packs its header and every mip")
+    {
+        TextureData data{};
+        data.import_settings = {
+            .sources = {std::filesystem::path{PRIMAL_TEST_DATA_DIR} / "Textures" / "pattern_srgb.png"},
+            .dimension = TextureDimension::texture_2d,
+            .mip_levels = 0,
+            .prefer_bc7 = 1,
+            .compress = 1,
+        };
+        import_texture(data);
+        REQUIRE(data.info.import_error == ImportError::succeeded);
+
+        const std::vector<u8> blob{pack_texture_for_engine(data)};
+        const std::optional<test::engine_format::Texture> texture{test::engine_format::read_texture(blob)};
+        REQUIRE(texture);
+        CHECK(texture->width == 64);
+        CHECK(texture->height == 64);
+        CHECK(texture->mip_levels == 7);
+        CHECK(texture->format == DXGI_FORMAT_BC7_UNORM_SRGB);
+        CHECK((texture->flags & content::TextureFlags::is_srgb) != 0);
+        REQUIRE(texture->slices.size() == 1);
+        REQUIRE(texture->slices[0].size() == 7);
+        for (u32 mip{}; mip < texture->mip_levels; ++mip)
+        {
+            size_t row_pitch{};
+            size_t slice_pitch{};
+            const u32 width{std::max(64u >> mip, 1u)};
+            REQUIRE(SUCCEEDED(
+                DirectX::ComputePitch(
+                    static_cast<DXGI_FORMAT>(texture->format), width, width, row_pitch, slice_pitch)));
+            CHECK(texture->slices[0][mip].row_pitch == row_pitch);
+            CHECK(texture->slices[0][mip].slice_pitch == slice_pitch);
+        }
     }
 }

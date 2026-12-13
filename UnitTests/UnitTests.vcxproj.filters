@@ -9,6 +9,9 @@
     <ClCompile Include="EnginePackingTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="TextureImportTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClInclude Include="EngineFormatReader.h">
       <Filter>Header Files</Filter>
     </ClInclude>

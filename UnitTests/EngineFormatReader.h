@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CommonHeaders.h"
+#include "Content/ContentToEngine.h"
 
 #include <bit>
 #include <cstddef>
@@ -31,6 +32,24 @@ struct Geometry
 {
     std::vector<f32> thresholds;
     std::vector<std::vector<Submesh> > lods;
+};
+
+struct TextureMip
+{
+    u32 row_pitch;
+    u32 slice_pitch;
+    std::span<const u8> bytes;
+};
+
+struct Texture
+{
+    u32 width;
+    u32 height;
+    u32 array_size;
+    u32 flags;
+    u32 mip_levels;
+    u32 format;
+    std::vector<std::vector<TextureMip> > slices;
 };
 
 namespace detail
@@ -194,8 +213,12 @@ struct Metadata
         }
         expected_data_size = *new_total;
         metadata.push_back(
-        {.elements_size = *elements_size, .vertex_count = *vertex_count, .index_count = *index_count,
-         .elements_type = *elements_type, .primitive_topology = *primitive_topology, .index_size = index_size});
+        {.elements_size = *elements_size,
+         .vertex_count = *vertex_count,
+         .index_count = *index_count,
+         .elements_type = *elements_type,
+         .primitive_topology = *primitive_topology,
+         .index_size = index_size});
     }
     if (offset != blob.size() || expected_data_size != data_size)
     {
@@ -238,6 +261,59 @@ struct Metadata
     }
 
     return geometry;
+}
+
+[[nodiscard]] inline auto read_texture(const std::span<const u8> blob) -> std::optional<Texture>
+{
+    size_t offset{};
+    const std::optional<u32> width{detail::read_u32(blob, offset)};
+    const std::optional<u32> height{detail::read_u32(blob, offset)};
+    const std::optional<u32> array_size{detail::read_u32(blob, offset)};
+    const std::optional<u32> flags{detail::read_u32(blob, offset)};
+    const std::optional<u32> mip_levels{detail::read_u32(blob, offset)};
+    const std::optional<u32> format{detail::read_u32(blob, offset)};
+    if (!width || !height || !array_size || !flags || !mip_levels || !format || *width == 0 || *height == 0 ||
+        *array_size == 0 || *mip_levels == 0)
+    {
+        return std::nullopt;
+    }
+
+    Texture texture{
+        .width = *width,
+        .height = *height,
+        .array_size = *array_size,
+        .flags = *flags,
+        .mip_levels = *mip_levels,
+        .format = *format,
+    };
+    const bool is_volume{(*flags & primal::content::TextureFlags::is_volume_map) != 0};
+    texture.slices.resize(is_volume ? 1 : *array_size);
+    u32 depth{*array_size};
+    for (std::vector<TextureMip> &slice : texture.slices)
+    {
+        slice.reserve(*mip_levels);
+        for (u32 mip{}; mip < *mip_levels; ++mip)
+        {
+            const std::optional<u32> row_pitch{detail::read_u32(blob, offset)};
+            const std::optional<u32> slice_pitch{detail::read_u32(blob, offset)};
+            const size_t depth_slices{is_volume ? depth : 1};
+            if (!row_pitch || !slice_pitch || *slice_pitch > (blob.size() - offset) / depth_slices)
+            {
+                return std::nullopt;
+            }
+            const size_t data_size{static_cast<size_t>(*slice_pitch) * depth_slices};
+            slice.push_back(
+                {.row_pitch = *row_pitch, .slice_pitch = *slice_pitch, .bytes = blob.subspan(offset, data_size)});
+            offset += data_size;
+            depth = std::max(depth >> 1, 1u);
+        }
+    }
+
+    if (offset != blob.size())
+    {
+        return std::nullopt;
+    }
+    return texture;
 }
 
 }

@@ -7,6 +7,7 @@
     <Platform Name="x64" />
   </Configurations>
   <Project Path="ContentTools/ContentTools.vcxproj" Id="ad87587b-3b3b-4c1f-9439-95da956f5bf3">
+    <BuildDependency Project="Engine/Engine.vcxproj" />
     <BuildType Solution="Debug|*" Project="Debug" />
     <BuildType Solution="Release|*" Project="Release" />
     <BuildType Solution="DebugEditor|*" Project="DebugEditor" />

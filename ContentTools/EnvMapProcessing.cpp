@@ -1,5 +1,6 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
+#if 0
 #include "ToolsCommon.h"
 #include "Utilities/Math.h"
 #include "Utilities/MathSimd.h"
@@ -35,7 +36,7 @@ struct ShaderConstants
     u32 SampleCount;
     f32 Roughness;
 
-  private:
+private:
     //    u32 _pad[1];
 };
 
@@ -112,13 +113,18 @@ void reset_d3d11_context(ID3D11DeviceContext *ctx)
     memset(&zero_mem_block, 0, sizeof(zero_mem_block));
 
     ctx->CSSetUnorderedAccessViews(
-        0, D3D11_1_UAV_SLOT_COUNT, reinterpret_cast<ID3D11UnorderedAccessView **>(&zero_mem_block[0]), nullptr);
+        0,
+        D3D11_1_UAV_SLOT_COUNT,
+        reinterpret_cast<ID3D11UnorderedAccessView **>(&zero_mem_block[0]),
+        nullptr);
     ctx->CSSetShaderResources(
         0,
         D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT,
         reinterpret_cast<ID3D11ShaderResourceView **>(&zero_mem_block[0]));
     ctx->CSSetConstantBuffers(
-        0, D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT, reinterpret_cast<ID3D11Buffer **>(&zero_mem_block[0]));
+        0,
+        D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT,
+        reinterpret_cast<ID3D11Buffer **>(&zero_mem_block[0]));
 }
 
 HRESULT
@@ -221,8 +227,9 @@ download_texture_2d(
     ctx->CopyResource(cpu_resource, gpu_resource);
 
     HRESULT hr{
-        is_cubemap ? result.InitializeCube(format, width, height, array_size / 6, mip_levels)
-                   : result.Initialize2D(format, width, height, array_size, mip_levels)};
+        is_cubemap
+            ? result.InitializeCube(format, width, height, array_size / 6, mip_levels)
+            : result.Initialize2D(format, width, height, array_size, mip_levels)};
 
     if (FAILED(hr))
     {
@@ -261,12 +268,12 @@ download_texture_2d(
 }
 
 void dispatch(
-    ID3D11DeviceContext *ctx,
-    ID3D11ShaderResourceView **const srv_array,
-    ID3D11UnorderedAccessView **const uav_array,
-    ID3D11Buffer **const buffers_array,
-    ID3D11SamplerState **const samplers_array,
-    ID3D11ComputeShader *shader,
+    ID3D11DeviceContext * ctx,
+    ID3D11ShaderResourceView * *const srv_array,
+    ID3D11UnorderedAccessView * *const uav_array,
+    ID3D11Buffer * *const buffers_array,
+    ID3D11SamplerState * *const samplers_array,
+    ID3D11ComputeShader * shader,
     math::u32v3 group_count)
 {
     ctx->CSSetShaderResources(0, 1, srv_array);
@@ -316,7 +323,11 @@ equirectangular_to_cubemap(
         if (env_maps[0].format != DXGI_FORMAT_R32G32B32A32_FLOAT)
         {
             hr = Convert(
-                env_map, DXGI_FORMAT_R32G32B32A32_FLOAT, TEX_FILTER_DEFAULT, TEX_THRESHOLD_DEFAULT, f32_env_map);
+                env_map,
+                DXGI_FORMAT_R32G32B32A32_FLOAT,
+                TEX_FILTER_DEFAULT,
+                TEX_THRESHOLD_DEFAULT,
+                f32_env_map);
             if (FAILED(hr))
             {
                 return hr;
@@ -333,11 +344,26 @@ equirectangular_to_cubemap(
         const bool mirror{mirror_cubemap};
 
         std::thread threads[]{
-            std::thread{[&] { sample_cube_face(env_map_image, dst_images[0], 0, mirror); }},
-            std::thread{[&] { sample_cube_face(env_map_image, dst_images[1], 1, mirror); }},
-            std::thread{[&] { sample_cube_face(env_map_image, dst_images[2], 2, mirror); }},
-            std::thread{[&] { sample_cube_face(env_map_image, dst_images[3], 3, mirror); }},
-            std::thread{[&] { sample_cube_face(env_map_image, dst_images[4], 4, mirror); }},
+            std::thread{[&]
+            {
+                sample_cube_face(env_map_image, dst_images[0], 0, mirror);
+            }},
+            std::thread{[&]
+            {
+                sample_cube_face(env_map_image, dst_images[1], 1, mirror);
+            }},
+            std::thread{[&]
+            {
+                sample_cube_face(env_map_image, dst_images[2], 2, mirror);
+            }},
+            std::thread{[&]
+            {
+                sample_cube_face(env_map_image, dst_images[3], 3, mirror);
+            }},
+            std::thread{[&]
+            {
+                sample_cube_face(env_map_image, dst_images[4], 4, mirror);
+            }},
         };
 
         sample_cube_face(f32_env_map.GetImages()[i], dst_images[5], 5, mirror);
@@ -466,7 +492,13 @@ equirectangular_to_cubemap(
     {
         ComPtr<ID3D11UnorderedAccessView> cubemap_uav{};
         hr = create_texture_2d_uav(
-            device, env_maps[0].format, 6, i * 6, 0, cubemaps.Get(), cubemap_uav.ReleaseAndGetAddressOf());
+            device,
+            env_maps[0].format,
+            6,
+            i * 6,
+            0,
+            cubemaps.Get(),
+            cubemap_uav.ReleaseAndGetAddressOf());
         if (FAILED(hr))
         {
             return hr;
@@ -646,7 +678,12 @@ prefilter_diffuse(
     {
         ComPtr<ID3D11ShaderResourceView> cubemap_in_srv{};
         hr = create_cubemap_srv(
-            device, meta_data.format, i * 6, 1, cubemaps_in.Get(), cubemap_in_srv.ReleaseAndGetAddressOf());
+            device,
+            meta_data.format,
+            i * 6,
+            1,
+            cubemaps_in.Get(),
+            cubemap_in_srv.ReleaseAndGetAddressOf());
         if (FAILED(hr))
         {
             return hr;
@@ -654,7 +691,13 @@ prefilter_diffuse(
 
         ComPtr<ID3D11UnorderedAccessView> cubemap_out_uav{};
         hr = create_texture_2d_uav(
-            device, meta_data.format, 6, i * 6, 0, cubemaps_out.Get(), cubemap_out_uav.ReleaseAndGetAddressOf());
+            device,
+            meta_data.format,
+            6,
+            i * 6,
+            0,
+            cubemaps_out.Get(),
+            cubemap_out_uav.ReleaseAndGetAddressOf());
         if (FAILED(hr))
         {
             return hr;
@@ -807,7 +850,13 @@ prefilter_specular(
         {
             ComPtr<ID3D11UnorderedAccessView> cubemap_out_uav{};
             hr = create_texture_2d_uav(
-                device, meta_data.format, 6, i * 6, mip, cubemaps_out.Get(), cubemap_out_uav.ReleaseAndGetAddressOf());
+                device,
+                meta_data.format,
+                6,
+                i * 6,
+                mip,
+                cubemaps_out.Get(),
+                cubemap_out_uav.ReleaseAndGetAddressOf());
             if (FAILED(hr))
             {
                 return hr;
@@ -970,6 +1019,216 @@ brdf_integration_lut(ID3D11Device *device, u32 sample_count, ScratchImage &brdf_
     reset_d3d11_context(ctx.Get());
 
     return download_texture_2d(
-        ctx.Get(), lut_size, lut_size, 1, 1, format, false, output.Get(), output_cpu.Get(), brdf_lut);
+        ctx.Get(),
+        lut_size,
+        lut_size,
+        1,
+        1,
+        format,
+        false,
+        output.Get(),
+        output_cpu.Get(),
+        brdf_lut);
 }
+}
+#endif
+
+#include "EnvMapProcessing.h"
+#include "Utilities/Math.h"
+#include "Utilities/MathSimd.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+import primal.jobs;
+
+namespace primal::tools::ibl
+{
+namespace
+{
+
+[[nodiscard]] auto cube_face_direction(const u32 face, const f32 u, const f32 v) -> math::v3
+{
+    const math::v3 directions[6]{
+        {.x = -u, .y = 1.f, .z = -v},
+        {.x = u, .y = -1.f, .z = -v},
+        {.x = v, .y = u, .z = 1.f},
+        {.x = -v, .y = u, .z = -1.f},
+        {.x = 1.f, .y = u, .z = -v},
+        {.x = -1.f, .y = -u, .z = -v},
+    };
+    math::v3 normalized{};
+    math::store(normalized, math::normalize3(math::load(directions[face])));
+    return normalized;
+}
+
+[[nodiscard]] auto direction_to_uv(const math::v3 &direction) -> math::v2
+{
+    const f32 phi{std::atan2(direction.y, direction.x)};
+    const f32 theta{math::acos(direction.z)};
+    return {.x = phi * math::inv_two_pi + 0.5f, .y = theta * math::inv_pi};
+}
+
+auto sample_cube_face(
+    const DirectX::Image &environment,
+    const DirectX::Image &face_image,
+    const u32 face,
+    const bool mirror) -> void
+{
+    const f32 inverse_width{1.f / static_cast<f32>(face_image.width)};
+    const f32 inverse_height{1.f / static_cast<f32>(face_image.height)};
+    const u32 environment_width{static_cast<u32>(environment.width) - 1};
+    const u32 environment_height{static_cast<u32>(environment.height) - 1};
+    constexpr size_t pixel_size{sizeof(f32) * 4};
+    for (u32 y{}; y < face_image.height; ++y)
+    {
+        const f32 v{static_cast<f32>(y) * inverse_height * 2.f - 1.f};
+        for (u32 x{}; x < face_image.width; ++x)
+        {
+            const f32 u{static_cast<f32>(x) * inverse_width * 2.f - 1.f};
+            math::v2 uv{direction_to_uv(cube_face_direction(face, u, v))};
+            if (mirror)
+            {
+                uv.x = 1.f - uv.x;
+            }
+            const u32 source_x{std::min(static_cast<u32>(uv.x * environment_width), environment_width)};
+            const u32 source_y{std::min(static_cast<u32>(uv.y * environment_height), environment_height)};
+            std::memcpy(
+                face_image.pixels + y * face_image.rowPitch + x * pixel_size,
+                environment.pixels + source_y * environment.rowPitch + source_x * pixel_size,
+                pixel_size);
+        }
+    }
+}
+
+}
+
+auto equirectangular_to_cubemap(
+    const std::span<const DirectX::Image> env_maps,
+    const u32 cubemap_size,
+    const bool use_prefilter_size,
+    const bool mirror) -> std::expected<DirectX::ScratchImage, IblError>
+{
+    (void)env_maps;
+    (void)cubemap_size;
+    (void)use_prefilter_size;
+    (void)mirror;
+    return std::unexpected{IblError::no_device};
+}
+
+auto equirectangular_to_cubemap_cpu(
+    const std::span<const DirectX::Image> env_maps,
+    u32 cubemap_size,
+    const bool use_prefilter_size,
+    const bool mirror) -> std::expected<DirectX::ScratchImage, IblError>
+{
+    using namespace DirectX;
+    if (env_maps.empty() || env_maps.front().height == 0 || env_maps.front().width != env_maps.front().height * 2 ||
+        env_maps.front().pixels == nullptr)
+    {
+        return std::unexpected{IblError::bad_input};
+    }
+    const Image &first{env_maps.front()};
+    for (const Image &image : env_maps)
+    {
+        if (image.width != first.width || image.height != first.height || image.format != first.format ||
+            image.pixels == nullptr)
+        {
+            return std::unexpected{IblError::bad_input};
+        }
+    }
+    cubemap_size = use_prefilter_size ? specular_cubemap_size : cubemap_size;
+    if (cubemap_size == 0)
+    {
+        return std::unexpected{IblError::bad_input};
+    }
+
+    ScratchImage cube_float;
+    if (FAILED(
+        cube_float.InitializeCube(DXGI_FORMAT_R32G32B32A32_FLOAT, cubemap_size, cubemap_size, env_maps.size(), 1)))
+    {
+        return std::unexpected{IblError::bad_input};
+    }
+    for (size_t map_index{}; map_index < env_maps.size(); ++map_index)
+    {
+        ScratchImage map_scratch;
+        const Image *map_source{&env_maps[map_index]};
+        if (map_source->format != DXGI_FORMAT_R32G32B32A32_FLOAT)
+        {
+            if (FAILED(
+                Convert(
+                    *map_source,
+                    DXGI_FORMAT_R32G32B32A32_FLOAT,
+                    TEX_FILTER_DEFAULT,
+                    TEX_THRESHOLD_DEFAULT,
+                    map_scratch)))
+            {
+                return std::unexpected{IblError::bad_input};
+            }
+            map_source = map_scratch.GetImage(0, 0, 0);
+        }
+        const Image *const first_face{cube_float.GetImages() + map_index * 6};
+        jobs::parallel_for(
+            6,
+            1,
+            [map_source, first_face, mirror](const u32 begin, const u32 end)
+            {
+                for (u32 face{begin}; face < end; ++face)
+                {
+                    sample_cube_face(*map_source, first_face[face], face, mirror);
+                }
+            });
+    }
+
+    if (first.format == DXGI_FORMAT_R32G32B32A32_FLOAT)
+    {
+        return cube_float;
+    }
+    ScratchImage result;
+    if (FAILED(
+        Convert(
+            cube_float.GetImages(),
+            cube_float.GetImageCount(),
+            cube_float.GetMetadata(),
+            first.format,
+            TEX_FILTER_DEFAULT,
+            TEX_THRESHOLD_DEFAULT,
+            result)))
+    {
+        return std::unexpected{IblError::bad_input};
+    }
+    return result;
+}
+
+auto prefilter_diffuse(
+    const DirectX::ScratchImage &cubemaps,
+    const u32 sample_count)
+    -> std::expected<DirectX::ScratchImage, IblError>
+{
+    (void)cubemaps;
+    (void)sample_count;
+    return std::unexpected{IblError::no_device};
+}
+
+auto prefilter_specular(
+    const DirectX::ScratchImage &cubemaps,
+    const u32 sample_count)
+    -> std::expected<DirectX::ScratchImage, IblError>
+{
+    (void)cubemaps;
+    (void)sample_count;
+    return std::unexpected{IblError::no_device};
+}
+
+auto brdf_integration_lut(const u32 sample_count) -> std::expected<DirectX::ScratchImage, IblError>
+{
+    (void)sample_count;
+    return std::unexpected{IblError::no_device};
+}
+
+auto shutdown() -> void
+{
+}
+
 }

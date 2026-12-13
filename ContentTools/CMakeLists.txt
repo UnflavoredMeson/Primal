@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Charles Smith
 # Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #
-# Geometry is built now; the remaining ContentTools library is added in a later task.
+# Geometry and platform-independent texture tools are built as separate static libraries.
 
 # ufbx and MikkTSpace are compiled as C and inherit the project's sanitizer and build settings, but not third-party
 # warnings.
@@ -64,3 +64,14 @@ target_include_directories(primal_stb_image SYSTEM PUBLIC "${stb_image_SOURCE_DI
 target_link_libraries(primal_stb_image PRIVATE primal::build_settings)
 target_compile_options(primal_stb_image PRIVATE -w)
 set_target_properties(primal_stb_image PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+if (WIN32)
+    target_sources(primal_directxtex PRIVATE "${directxtex_SOURCE_DIR}/DirectXTex/DirectXTexWIC.cpp")
+    target_link_libraries(primal_directxtex PUBLIC windowscodecs ole32 uuid shlwapi)
+endif ()
+
+target_link_libraries(ContentToolsGeometry PRIVATE primal::directxtex)
+
+add_library(ContentTools STATIC TextureImporter.cpp ImageLoading.cpp EnvMapProcessing.cpp NormalMapIdentification.cpp)
+target_include_directories(ContentTools PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(ContentTools PUBLIC ContentToolsGeometry primal::directxtex PRIVATE primal::stb_image)

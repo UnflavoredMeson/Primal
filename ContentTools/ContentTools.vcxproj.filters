@@ -23,6 +23,9 @@
     <ClInclude Include="PrimitiveMesh.h" />
     <ClInclude Include="FbxImporter.h" />
     <ClInclude Include="EnginePacking.h" />
+    <ClInclude Include="EnvMapProcessing.h" />
+    <ClInclude Include="ImageLoading.h" />
+    <ClInclude Include="TextureImporter.h" />
     <ClInclude Include="$(PrimalUfbxDir)ufbx.h">
       <Filter>ThirdParty\ufbx</Filter>
     </ClInclude>
@@ -40,10 +43,22 @@
     <ClCompile Include="EnginePacking.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="EnvMapProcessing.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Geometry.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ImageLoading.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="NormalMapIdentification.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="PrimitiveMesh.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="TextureImporter.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="$(PrimalUfbxDir)ufbx.c">
