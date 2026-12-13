@@ -16,6 +16,8 @@ add_executable(UnitTests
         FbxImportTests.cpp
         EnginePackingTests.cpp
         TextureImportTests.cpp
+        PrimalImportTests.cpp
+        ../PrimalImport/Arguments.cpp
         FreeListTests.cpp
         FrameTests.cpp
         JobTests.cpp
@@ -43,10 +45,15 @@ add_executable(UnitTests
         ReflectionToolTests.cpp
 )
 add_dependencies(UnitTests EngineShaders)
+add_dependencies(UnitTests PrimalImport)
 
 # doctest is downloaded at configure time (cmake/PrimalDependencies.cmake).
 target_link_libraries(UnitTests PRIVATE Engine ContentTools ShaderCompiler PrimalReflectTool primal::doctest ${CMAKE_DL_LIBS})
-target_compile_definitions(UnitTests PRIVATE PRIMAL_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Data")
+target_include_directories(UnitTests PRIVATE "${PROJECT_SOURCE_DIR}/PrimalImport")
+target_compile_definitions(UnitTests PRIVATE
+        PRIMAL_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Data"
+        PRIMAL_IMPORT_PATH="$<TARGET_FILE:PrimalImport>"
+)
 primal_reflect(UnitTests PRIVATE GameScriptTests.cpp)
 
 add_library(EngineStateTestPlugin MODULE EngineStateTestPlugin.cpp)

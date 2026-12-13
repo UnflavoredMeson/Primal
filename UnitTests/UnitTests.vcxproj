@@ -64,8 +64,8 @@
 	      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
 	      <SDLCheck>true</SDLCheck>
 	      <ConformanceMode>true</ConformanceMode>
-       <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)EngineDLL\;$(SolutionDir)ReflectionTool\;$(SolutionDir)ShaderCompilerTool\;$(SolutionDir)ContentTools\;$(PrimalDirectXTexDir)</AdditionalIncludeDirectories>
-       <PreprocessorDefinitions>PRIMAL_TEST_DATA_DIR="$(ProjectDir.Replace('\','/'))Data/";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+       <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)EngineDLL\;$(SolutionDir)ReflectionTool\;$(SolutionDir)ShaderCompilerTool\;$(SolutionDir)ContentTools\;$(SolutionDir)PrimalImport\;$(PrimalDirectXTexDir)</AdditionalIncludeDirectories>
+       <PreprocessorDefinitions>PRIMAL_TEST_DATA_DIR="$(ProjectDir.Replace('\','/'))Data/";PRIMAL_IMPORT_PATH="$(SolutionDir.Replace('\','/'))x64/$(Configuration)/PrimalImport.exe";%(PreprocessorDefinitions)</PreprocessorDefinitions>
 	      <LanguageStandard>stdcpp23</LanguageStandard>
 	      <MultiProcessorCompilation>true</MultiProcessorCompilation>
 	      <FloatingPointModel>Fast</FloatingPointModel>
@@ -100,6 +100,7 @@
     <ClInclude Include="..\ContentTools\ContentTools.h" />
     <ClInclude Include="EcsTestTypes.h" />
     <ClInclude Include="DynamicLibrary.h" />
+    <ClInclude Include="..\PrimalImport\Arguments.h" />
     <ClInclude Include="TypeRegistryTests.h" />
   </ItemGroup>
   <ItemGroup>
@@ -112,6 +113,8 @@
      <ClCompile Include="FbxImportTests.cpp" />
      <ClCompile Include="EnginePackingTests.cpp" />
      <ClCompile Include="TextureImportTests.cpp" />
+     <ClCompile Include="PrimalImportTests.cpp" />
+     <ClCompile Include="..\PrimalImport\Arguments.cpp" />
      <ClCompile Include="FreeListTests.cpp" />
      <ClCompile Include="FrameTests.cpp" />
      <ClCompile Include="JobTests.cpp" />
@@ -166,6 +169,11 @@
        <Project>{ad87587b-3b3b-4c1f-9439-95da956f5bf3}</Project>
        <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
        <LinkLibraryDependencies>true</LinkLibraryDependencies>
+     </ProjectReference>
+     <ProjectReference Include="..\PrimalImport\PrimalImport.vcxproj">
+       <Project>{8c63d69a-299d-4c53-9a9f-d54df615c0d3}</Project>
+       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+       <LinkLibraryDependencies>false</LinkLibraryDependencies>
      </ProjectReference>
      <ProjectReference Include="TestGameLibrary.vcxproj">
        <Project>{67A5E98D-AB95-4B6D-96AF-4BE242684D58}</Project>

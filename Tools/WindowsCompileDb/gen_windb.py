@@ -19,6 +19,7 @@ PROJECTS = {
     "EngineDLL": Path("EngineDLL/EngineDLL.vcxproj"),
     "EngineTest": Path("EngineTest/EngineTest.vcxproj"),
     "ContentTools": Path("ContentTools/ContentTools.vcxproj"),
+    "PrimalImport": Path("PrimalImport/PrimalImport.vcxproj"),
     "UnitTests": Path("UnitTests/UnitTests.vcxproj"),
 }
 HEADER_ROOTS = ("Engine", "EngineDLL", "EngineTest", "ContentTools")
@@ -233,7 +234,7 @@ def project_extra_includes(
     project_name: str, repo: Path, xwin: Path, packages: dict[str, Path]
 ) -> list[Path]:
     extras: list[Path] = []
-    if project_name in {"Engine", "EngineDLL", "EngineTest", "UnitTests"}:
+    if project_name in {"Engine", "EngineDLL", "EngineTest", "PrimalImport", "UnitTests"}:
         extras.append(repo / "build" / "linux-debug" / "Engine" / "reflection" / "Engine")
     if project_name in {"Engine", "EngineDLL", "EngineTest"}:
         for package in ("D3D12", "DXC"):
@@ -244,6 +245,8 @@ def project_extra_includes(
         extras.extend([repo / "EngineDLL", repo / "ContentTools"])
     if project_name == "ContentTools":
         extras.extend([xwin / "directxtex", xwin / "contenttools-inc"])
+    if project_name == "PrimalImport":
+        extras.append(xwin / "vk-include")
     if project_name == "UnitTests":
         extras.append(repo / "build" / "linux-debug" / "_deps" / "doctest-src")
     return extras
@@ -267,7 +270,15 @@ def expand_include(
 def expand_definition(definition: str, properties: dict[str, str]) -> str:
     project_dir_expression = r"$(ProjectDir.Replace('\','/'))"
     project_dir = properties["ProjectDir"].replace("\\", "/")
-    return definition.replace(project_dir_expression, project_dir)
+    solution_dir_expression = r"$(SolutionDir.Replace('\','/'))"
+    solution_dir = properties["SolutionDir"].replace("\\", "/")
+    expanded = definition.replace(project_dir_expression, project_dir).replace(solution_dir_expression, solution_dir)
+    return (
+        expanded.replace("$(SolutionDir)", solution_dir)
+        .replace("$(ProjectDir)", project_dir)
+        .replace("$(Configuration)", properties["Configuration"])
+        .replace("$(Platform)", properties["Platform"])
+    )
 
 
 def per_file_values(

@@ -52,14 +52,14 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
 
             self.assertEqual(result, 0)
             databases = sorted(output.glob("*/compile_commands.json"))
-            self.assertEqual(len(databases), 15)
+            self.assertEqual(len(databases), 17)
             database_names = json.loads((output / "databases.json").read_text(encoding="utf-8"))
             self.assertEqual(set(database_names), {database.parent.name for database in databases})
             self.assertIn("headers", database_names)
             entries = [(database, json.loads(database.read_text(encoding="utf-8"))) for database in databases]
             self.assertEqual(
                 sum(len(items) for database, items in entries if database.parent.name != "headers"),
-                266,
+                276,
             )
 
             for _, items in entries:
@@ -119,10 +119,24 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
             )[0]["arguments"]
             self.assertIn(f"-I{xwin / 'contenttools-inc'}", contenttools)
 
+            primalimport_debug = json.loads(
+                (output / "primalimport-debug" / "compile_commands.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                {Path(entry["file"]).name for entry in primalimport_debug},
+                {"Main.cpp", "Arguments.cpp", "Import.cpp"},
+            )
+            for entry in primalimport_debug:
+                self.assertIn(f"-I{REPO / 'PrimalImport'}", entry["arguments"])
+                self.assertIn(f"-I{xwin / 'directxtex'}", entry["arguments"])
+                self.assertIn(f"-I{xwin / 'vk-include'}", entry["arguments"])
+
+            primal_import_define = f'/DPRIMAL_IMPORT_PATH="{REPO}/x64/Debug/PrimalImport.exe"'
+
             unittests_debug = json.loads(
                 (output / "unittests-debug" / "compile_commands.json").read_text(encoding="utf-8")
             )
-            self.assertEqual(len(unittests_debug), 40)
+            self.assertEqual(len(unittests_debug), 42)
             data_directory_define = f'/DPRIMAL_TEST_DATA_DIR="{REPO / "UnitTests" / "Data"}/"'
             self.assertTrue(
                 any(entry["file"].endswith("/ReflectionTool/ReflectParser.cpp") for entry in unittests_debug)
@@ -133,6 +147,7 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
                 self.assertIn(f"-I{REPO / 'build' / 'linux-debug' / '_deps' / 'doctest-src'}", entry["arguments"])
                 self.assertIn(generated_include, entry["arguments"])
                 self.assertIn(data_directory_define, entry["arguments"])
+                self.assertIn(primal_import_define, entry["arguments"])
 
             self.assertTrue(
                 all(generated_include in entry["arguments"] for entry in header_entries),
