@@ -1,14 +1,24 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
-#include "ToolsCommon.h"
+#include "ContentTools.h"
 
-namespace primal::tools
+#include "Common/PlatformDetection.h"
+#include "EnvMapProcessing.h"
+#include "VulkanCompute.h"
+
+#if PRIMAL_PLATFORM_WINDOWS
+#define PRIMAL_CONTENT_TOOLS_INTERFACE extern "C" __declspec(dllexport)
+#else
+#define PRIMAL_CONTENT_TOOLS_INTERFACE extern "C"
+#endif
+
+PRIMAL_CONTENT_TOOLS_INTERFACE void ShutDownContentTools()
 {
-extern void ShutDownTextureTools();
+    primal::tools::shutdown_content_tools();
 }
 
-EDITOR_INTERFACE void ShutDownContentTools()
+auto primal::tools::shutdown_content_tools() -> void
 {
-    using namespace primal::tools;
-    ShutDownTextureTools();
+    primal::tools::ibl::shutdown();
+    primal::tools::gpu::shutdown();
 }

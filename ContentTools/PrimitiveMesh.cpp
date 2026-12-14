@@ -2,10 +2,11 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "PrimitiveMesh.h"
 
-#include "Geometry.h"
 #include "Utilities/Math.h"
 #include "Utilities/MathSimd.h"
 
+#include <cmath>
+#include <iterator>
 #include <utility>
 
 namespace primal::tools
@@ -31,7 +32,7 @@ primitive_mesh_creator creators[]{
     create_capsule,
 };
 
-static_assert(_countof(creators) == std::to_underlying(PrimitiveMeshType::count));
+static_assert(std::size(creators) == std::to_underlying(PrimitiveMeshType::count));
 
 enum class Axis : u32
 {
@@ -39,6 +40,16 @@ enum class Axis : u32
     y = 1,
     z = 2
 };
+
+auto add_to_axis(math::v3 &position, const u32 axis, const f32 amount) -> void
+{
+    switch (static_cast<Axis>(axis))
+    {
+        case Axis::x: position.x += amount; break;
+        case Axis::y: position.y += amount; break;
+        case Axis::z: position.z += amount; break;
+    }
+}
 
 auto create_plane(
     const PrimitiveInitInfo &info,
@@ -54,10 +65,10 @@ auto create_plane(
 
     const u32 horizontal_count{math::clamp(info.segments[horizontal_index], 1u, 10u)};
     const u32 vertical_count{math::clamp(info.segments[vertical_index], 1u, 10u)};
-    const f32 horizontal_step{1.f / horizontal_count};
-    const f32 vertical_step{1.f / vertical_count};
-    const f32 u_step{(u_range.y - u_range.x) / horizontal_count};
-    const f32 v_step{(v_range.y - v_range.x) / vertical_count};
+    const f32 horizontal_step{1.f / static_cast<f32>(horizontal_count)};
+    const f32 vertical_step{1.f / static_cast<f32>(vertical_count)};
+    const f32 u_step{(u_range.y - u_range.x) / static_cast<f32>(horizontal_count)};
+    const f32 v_step{(v_range.y - v_range.x) / static_cast<f32>(vertical_count)};
 
     Mesh m{};
     utl::vector<math::v2> uvs;
@@ -67,14 +78,13 @@ auto create_plane(
         for (u32 i{0}; i <= horizontal_count; ++i)
         {
             math::v3 position{offset};
-            f32 *const as_array{&position.x};
-            as_array[horizontal_index] += i * horizontal_step;
-            as_array[vertical_index] += j * vertical_step;
+            add_to_axis(position, horizontal_index, static_cast<f32>(i) * horizontal_step);
+            add_to_axis(position, vertical_index, static_cast<f32>(j) * vertical_step);
             m.positions.emplace_back(position.x * info.size.x, position.y * info.size.y, position.z * info.size.z);
 
             math::v2 uv{.x = u_range.x, .y = 1.f - v_range.x};
-            uv.x += i * u_step;
-            uv.y -= j * v_step;
+            uv.x += static_cast<f32>(i) * u_step;
+            uv.y -= static_cast<f32>(j) * v_step;
             uvs.emplace_back(uv);
         }
     }
@@ -114,7 +124,7 @@ auto create_plane(
 
 constexpr auto get_face_vertex(const u32 face, const f32 x, const f32 y) -> math::v3
 {
-    math::v3 face_vertex[6] = {
+    const math::v3 face_vertex[6]{
         {.x = -1.f, .y = -y, .z = x},  // X- Right
         {.x = 1.f, .y = -y, .z = -x},  // X+ Left
         {.x = x, .y = 1.f, .z = y},    // Y+ Bottom
@@ -145,10 +155,10 @@ auto create_cube(const PrimitiveInitInfo &info) -> Mesh
         const auto &[x_axis, y_axis]{axes[axes_index]};
         const u32 x_count{math::clamp(segments[x_axis], u32{1}, u32{10})};
         const u32 y_count{math::clamp(segments[y_axis], u32{1}, u32{10})};
-        const f32 x_step{1.f / x_count};
-        const f32 y_step{1.f / y_count};
-        const f32 u_step{0.25f / x_count};
-        const f32 v_step{0.25f / y_count};
+        const f32 x_step{1.f / static_cast<f32>(x_count)};
+        const f32 y_step{1.f / static_cast<f32>(y_count)};
+        const f32 u_step{0.25f / static_cast<f32>(x_count)};
+        const f32 v_step{0.25f / static_cast<f32>(y_count)};
 
         const u32 raw_index_offset{static_cast<u32>(m.positions.size())};
 
@@ -156,13 +166,14 @@ auto create_cube(const PrimitiveInitInfo &info) -> Mesh
         {
             for (u32 x{0}; x <= x_count; ++x)
             {
-                math::v2 const pos{.x = 2.f * x * x_step - 1.f, .y = 2.f * y * y_step - 1.f};
+                math::v2 const pos{
+                    .x = 2.f * static_cast<f32>(x) * x_step - 1.f, .y = 2.f * static_cast<f32>(y) * y_step - 1.f};
                 math::v3 const position{get_face_vertex(face, pos.x, pos.y)};
                 m.positions.emplace_back(position.x * info.size.x, position.y * info.size.y, position.z * info.size.z);
 #if 1
                 math::v2 uv{.x = u_range[face], .y = 1.f - v_range[face]};
-                uv.x += x * u_step;
-                uv.y -= y * v_step;
+                uv.x += static_cast<f32>(x) * u_step;
+                uv.y -= static_cast<f32>(y) * v_step;
 #else
                 math::v2 uv{0.f, 1.f};
                 uv.x += static_cast<f32>(x % 2);
@@ -200,6 +211,7 @@ auto create_cube(const PrimitiveInitInfo &info) -> Mesh
         m.uv_sets[0].emplace_back(uvs[m.raw_indices[i]]);
     }
 
+    m.name = "cube";
     return m;
 }
 
@@ -207,8 +219,8 @@ auto create_uv_sphere(const PrimitiveInitInfo &info) -> Mesh
 {
     const u32 phi_count{math::clamp(info.segments[std::to_underlying(Axis::x)], 3u, 64u)};
     const u32 theta_count{math::clamp(info.segments[std::to_underlying(Axis::y)], 2u, 64u)};
-    const f32 theta_step{math::pi / theta_count};
-    const f32 phi_step{math::two_pi / phi_count};
+    const f32 theta_step{math::pi / static_cast<f32>(theta_count)};
+    const f32 phi_step{math::two_pi / static_cast<f32>(phi_count)};
     const u32 num_indices{2 * 3 * phi_count + 2 * 3 * phi_count * (theta_count - 2)};
     const u32 num_vertices{2 + phi_count * (theta_count - 1)};
 
@@ -222,10 +234,10 @@ auto create_uv_sphere(const PrimitiveInitInfo &info) -> Mesh
 
     for (u32 j{1}; j <= (theta_count - 1); ++j)
     {
-        const f32 theta{j * theta_step};
+        const f32 theta{static_cast<f32>(j) * theta_step};
         for (u32 i{0}; i < phi_count; ++i)
         {
-            const f32 phi{i * phi_step};
+            const f32 phi{static_cast<f32>(i) * phi_step};
             m.positions[c++] = {
                 .x = info.size.x * math::sin(theta) * math::cos(phi),
                 .y = info.size.y * math::cos(theta),
@@ -240,17 +252,17 @@ auto create_uv_sphere(const PrimitiveInitInfo &info) -> Mesh
     c = 0;
     m.raw_indices.resize(num_indices);
     utl::vector<math::v2> uvs(num_indices);
-    const f32 inv_theta_count{1.f / theta_count};
-    const f32 inv_phi_count{1.f / phi_count};
+    const f32 inv_theta_count{1.f / static_cast<f32>(theta_count)};
+    const f32 inv_phi_count{1.f / static_cast<f32>(phi_count)};
 
     // Indices for the top cap, connecting the north pole to the first ring
     for (u32 i{0}; i < phi_count - 1; ++i)
     {
-        uvs[c] = {.x = (2 * i + 1) * 0.5f * inv_phi_count, .y = 1.f};
+        uvs[c] = {.x = static_cast<f32>(2 * i + 1) * 0.5f * inv_phi_count, .y = 1.f};
         m.raw_indices[c++] = 0;
-        uvs[c] = {.x = i * inv_phi_count, .y = 1.f - inv_theta_count};
+        uvs[c] = {.x = static_cast<f32>(i) * inv_phi_count, .y = 1.f - inv_theta_count};
         m.raw_indices[c++] = i + 1;
-        uvs[c] = {.x = (i + 1) * inv_phi_count, .y = 1.f - inv_theta_count};
+        uvs[c] = {.x = static_cast<f32>(i + 1) * inv_phi_count, .y = 1.f - inv_theta_count};
         m.raw_indices[c++] = i + 2;
     }
 
@@ -272,36 +284,39 @@ auto create_uv_sphere(const PrimitiveInitInfo &info) -> Mesh
                 1 + (i + 1) + (j + 1) * phi_count,
                 1 + (i + 1) + j * phi_count};
 
-            uvs[c] = {.x = i * inv_phi_count, .y = 1.f - (j + 1) * inv_theta_count};
+            uvs[c] = {.x = static_cast<f32>(i) * inv_phi_count, .y = 1.f - static_cast<f32>(j + 1) * inv_theta_count};
             m.raw_indices[c++] = index[0];
-            uvs[c] = {.x = i * inv_phi_count, .y = 1.f - (j + 2) * inv_theta_count};
+            uvs[c] = {.x = static_cast<f32>(i) * inv_phi_count, .y = 1.f - static_cast<f32>(j + 2) * inv_theta_count};
             m.raw_indices[c++] = index[1];
-            uvs[c] = {.x = (i + 1) * inv_phi_count, .y = 1.f - (j + 2) * inv_theta_count};
+            uvs[c] = {
+                .x = static_cast<f32>(i + 1) * inv_phi_count, .y = 1.f - static_cast<f32>(j + 2) * inv_theta_count};
             m.raw_indices[c++] = index[2];
 
-            uvs[c] = {.x = i * inv_phi_count, .y = 1.f - (j + 1) * inv_theta_count};
+            uvs[c] = {.x = static_cast<f32>(i) * inv_phi_count, .y = 1.f - static_cast<f32>(j + 1) * inv_theta_count};
             m.raw_indices[c++] = index[0];
-            uvs[c] = {.x = (i + 1) * inv_phi_count, .y = 1.f - (j + 2) * inv_theta_count};
+            uvs[c] = {
+                .x = static_cast<f32>(i + 1) * inv_phi_count, .y = 1.f - static_cast<f32>(j + 2) * inv_theta_count};
             m.raw_indices[c++] = index[2];
-            uvs[c] = {.x = (i + 1) * inv_phi_count, .y = 1.f - (j + 1) * inv_theta_count};
+            uvs[c] = {
+                .x = static_cast<f32>(i + 1) * inv_phi_count, .y = 1.f - static_cast<f32>(j + 1) * inv_theta_count};
             m.raw_indices[c++] = index[3];
         }
 
         const u32 index[4]{
             phi_count + j * phi_count, phi_count + (j + 1) * phi_count, 1 + (j + 1) * phi_count, 1 + j * phi_count};
 
-        uvs[c] = {.x = 1.f - inv_phi_count, .y = 1.f - (j + 1) * inv_theta_count};
+        uvs[c] = {.x = 1.f - inv_phi_count, .y = 1.f - static_cast<f32>(j + 1) * inv_theta_count};
         m.raw_indices[c++] = index[0];
-        uvs[c] = {.x = 1.f - inv_phi_count, .y = 1.f - (j + 2) * inv_theta_count};
+        uvs[c] = {.x = 1.f - inv_phi_count, .y = 1.f - static_cast<f32>(j + 2) * inv_theta_count};
         m.raw_indices[c++] = index[1];
-        uvs[c] = {.x = 1.f, .y = 1.f - (j + 2) * inv_theta_count};
+        uvs[c] = {.x = 1.f, .y = 1.f - static_cast<f32>(j + 2) * inv_theta_count};
         m.raw_indices[c++] = index[2];
 
-        uvs[c] = {.x = 1.f - inv_phi_count, .y = 1.f - (j + 1) * inv_theta_count};
+        uvs[c] = {.x = 1.f - inv_phi_count, .y = 1.f - static_cast<f32>(j + 1) * inv_theta_count};
         m.raw_indices[c++] = index[0];
-        uvs[c] = {.x = 1.f, .y = 1.f - (j + 2) * inv_theta_count};
+        uvs[c] = {.x = 1.f, .y = 1.f - static_cast<f32>(j + 2) * inv_theta_count};
         m.raw_indices[c++] = index[2];
-        uvs[c] = {.x = 1.f, .y = 1.f - (j + 1) * inv_theta_count};
+        uvs[c] = {.x = 1.f, .y = 1.f - static_cast<f32>(j + 1) * inv_theta_count};
         m.raw_indices[c++] = index[3];
     }
 
@@ -309,11 +324,11 @@ auto create_uv_sphere(const PrimitiveInitInfo &info) -> Mesh
     const u32 south_pole_index{static_cast<u32>(m.positions.size()) - 1};
     for (u32 i{0}; i < (phi_count - 1); ++i)
     {
-        uvs[c] = {.x = (2 * i + 1) * 0.5f * inv_phi_count, .y = 0.f};
+        uvs[c] = {.x = static_cast<f32>(2 * i + 1) * 0.5f * inv_phi_count, .y = 0.f};
         m.raw_indices[c++] = south_pole_index;
-        uvs[c] = {.x = (i + 1) * inv_phi_count, .y = inv_theta_count};
+        uvs[c] = {.x = static_cast<f32>(i + 1) * inv_phi_count, .y = inv_theta_count};
         m.raw_indices[c++] = south_pole_index - phi_count + i + 1;
-        uvs[c] = {.x = i * inv_phi_count, .y = inv_theta_count};
+        uvs[c] = {.x = static_cast<f32>(i) * inv_phi_count, .y = inv_theta_count};
         m.raw_indices[c++] = south_pole_index - phi_count + i;
     }
 
@@ -341,10 +356,6 @@ auto create_plane(Scene &scene, const PrimitiveInitInfo &info) -> void
 
 auto create_cube(Scene &scene, const PrimitiveInitInfo &info) -> void
 {
-    Mesh cube{};
-    cube.name = "cube";
-    cube.uv_sets.resize(1);
-
     LodGroup lod{};
     lod.name = "cube";
     lod.meshes.emplace_back(create_cube(info));
@@ -373,16 +384,23 @@ auto create_capsule(Scene &, const PrimitiveInitInfo &) -> void
 
 }
 
-EDITOR_INTERFACE auto CreatePrimitiveMesh(SceneData *data, PrimitiveInitInfo *info) -> void
+auto create_primitive_mesh(const PrimitiveInitInfo &info) -> std::expected<Scene, PrimitiveError>
 {
-    assert(data && info);
-    assert(info->type < PrimitiveMeshType::count);
-    Scene scene{};
-    creators[std::to_underlying(info->type)](scene, *info);
+    const u32 type{std::to_underlying(info.type)};
+    if (type >= std::to_underlying(PrimitiveMeshType::ico_sphere))
+    {
+        return std::unexpected{PrimitiveError::not_implemented};
+    }
 
-    Progression progression{};
-    process_scene(scene, data->settings, &progression);
-    pack_data(scene, *data);
+    if (!(info.size.x > 0.f) || !(info.size.y > 0.f) || !(info.size.z > 0.f) || !std::isfinite(info.size.x) ||
+        !std::isfinite(info.size.y) || !std::isfinite(info.size.z))
+    {
+        return std::unexpected{PrimitiveError::bad_size};
+    }
+
+    Scene scene{};
+    creators[type](scene, info);
+    return scene;
 }
 
 }

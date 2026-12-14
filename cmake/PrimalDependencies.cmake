@@ -43,9 +43,64 @@ add_library(primal::doctest ALIAS primal_doctest)
 # SYSTEM: no warnings from it.
 target_include_directories(primal_doctest SYSTEM INTERFACE "${doctest_SOURCE_DIR}")
 
+# ufbx (one C file and its header) for ContentTools' FBX import. Downloaded, not vendored. Keep these pins in sync
+# with msbuild/PrimalDependencies.targets.
+FetchContent_Declare(ufbx_header
+        URL      https://raw.githubusercontent.com/ufbx/ufbx/v0.23.1/ufbx.h
+        URL_HASH SHA256=f787be529af577efc04f3e3e735844a08556718dbb613d1211c2b313d72895dc
+        DOWNLOAD_NO_EXTRACT TRUE
+)
+FetchContent_Declare(ufbx_source
+        URL      https://raw.githubusercontent.com/ufbx/ufbx/v0.23.1/ufbx.c
+        URL_HASH SHA256=4a956c26a708e40d82ecb0aeaee54da709d5ba7c144c9642174970059bda7e1d
+        DOWNLOAD_NO_EXTRACT TRUE
+)
+FetchContent_MakeAvailable(ufbx_header ufbx_source)
+
+# MikkTSpace (one C file and its header) for ContentTools' tangents. Its repository has no release tags, so pin the
+# commit. Keep these pins in sync with msbuild/PrimalDependencies.targets.
+FetchContent_Declare(mikktspace_header
+        URL      https://raw.githubusercontent.com/mmikk/MikkTSpace/3e895b49d05ea07e4c2133156cfa94369e19e409/mikktspace.h
+        URL_HASH SHA256=17fc433894f24c73753d548086cc4d8c5c0379f4a6edfb98b5da243e4f0bc3d0
+        DOWNLOAD_NO_EXTRACT TRUE
+)
+FetchContent_Declare(mikktspace_source
+        URL      https://raw.githubusercontent.com/mmikk/MikkTSpace/3e895b49d05ea07e4c2133156cfa94369e19e409/mikktspace.c
+        URL_HASH SHA256=de87e74107df766ce68108801262bd8d53899414236b59810509a8fc2a51e288
+        DOWNLOAD_NO_EXTRACT TRUE
+)
+FetchContent_MakeAvailable(mikktspace_header mikktspace_source)
+
+# DirectXTex supplies CPU image loading, mip generation and BC compression. Its own CMake project is not used.
+FetchContent_Declare(directxtex
+        URL      https://github.com/microsoft/DirectXTex/archive/refs/tags/may2026.tar.gz
+        URL_HASH SHA256=204ae68a66fb15d87867d836efbac9ae5aa799ca2a1867024d96a8168fa3651f
+        SOURCE_SUBDIR not-built
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_MakeAvailable(directxtex)
+
+# These are only needed by the Linux build. Windows gets DirectX headers from its SDK and uses WIC instead of stb.
+if (NOT WIN32)
+    FetchContent_Declare(directx_headers
+            URL      https://github.com/microsoft/DirectX-Headers/archive/refs/tags/v1.721.2.tar.gz
+            URL_HASH SHA256=b736c311057f2b426eb465d4e7867da4eb4e76d69be27f45bfa359189f97c0b0
+            SOURCE_SUBDIR not-built
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+    FetchContent_Declare(stb_image
+            URL      https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_image.h
+            URL_HASH SHA256=dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020
+            DOWNLOAD_NO_EXTRACT TRUE
+    )
+    FetchContent_MakeAvailable(directx_headers stb_image)
+endif ()
 
 # SDL3 (system package) for standalone windows, input and the event loop.
 find_package(SDL3 3.2 REQUIRED CONFIG COMPONENTS SDL3-shared)
+
+# Vulkan functions are loaded at runtime; only the headers are linked by ContentTools.
+find_package(Vulkan 1.3 REQUIRED)
 
 # DirectXMath includes <sal.h>, which only exists on Windows. Provide a minimal stub elsewhere.
 add_library(primal_sal_stub INTERFACE)

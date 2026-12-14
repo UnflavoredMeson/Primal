@@ -22,7 +22,7 @@ PROJECTS = {
     "UnitTests": Path("UnitTests/UnitTests.vcxproj"),
 }
 HEADER_ROOTS = ("Engine", "EngineDLL", "EngineTest", "ContentTools")
-HEADER_EXCLUDE_PATTERN = re.compile(r"ThirdParty/|MikkTSpace/|FbxImporter\.h$|IncludeWindowCpp\.h$")
+HEADER_EXCLUDE_PATTERN = re.compile(r"ThirdParty/|MikkTSpace/|IncludeWindowCpp\.h$")
 TEST_NAMES = ("ENTITY_COMPONENTS", "WINDOW", "RENDERER")
 CLANG_CL_FLAGS = [
     "clang-cl",
@@ -254,6 +254,8 @@ def expand_include(
 ) -> Path:
     if re.fullmatch(r"\$\(FBXSDKDir\)[\\/]include", include, re.I):
         return xwin / "contenttools-inc"
+    if re.fullmatch(r"\$\(PrimalDirectXTexDir\)", include, re.I):
+        return xwin / "directxtex"
     expanded = expand_properties(include, properties).strip().replace("\\", "/")
     if re.match(r"^[A-Za-z]:/", expanded):
         if "autodesk/fbx" in expanded.casefold():
@@ -387,10 +389,10 @@ def build_header_database(repo: Path, xwin: Path, packages: dict[str, Path], out
         for item in [*shared_includes, *project_includes]
     ]
     includes.extend(project_extra_includes("EngineTest", repo, xwin, packages))
-    includes.extend([repo / "ContentTools", xwin / "directxtex", xwin / "contenttools-inc"])
+    includes.extend([repo / "ContentTools", xwin / "directxtex", xwin / "contenttools-inc", xwin / "vk-include"])
     includes = list(dict.fromkeys(str(path) for path in includes))
 
-    header_defines = ["_DEBUG", "_LIB", "USE_WITH_EDITOR", *(f"TEST_{name}=0" for name in TEST_NAMES)]
+    header_defines = ["_DEBUG", "_LIB", "USE_WITH_EDITOR", "VK_NO_PROTOTYPES", *(f"TEST_{name}=0" for name in TEST_NAMES)]
     base_arguments = [
         *CLANG_CL_FLAGS,
         "/winsysroot",

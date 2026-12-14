@@ -16,7 +16,7 @@ RUN echo "Server = https://archive.archlinux.org/repos/${ARCH_SNAPSHOT}/\$repo/o
         # C++ toolchains, CMake/Ninja, and clang tools used by the build and tidy jobs
         clang compiler-rt gcc cmake ninja llvm \
         # Engine dependencies and DXC/SPIR-V validation for the shader pipeline
-        sdl3 vulkan-headers vulkan-icd-loader directx-shader-compiler spirv-tools \
+        sdl3 vulkan-headers vulkan-icd-loader vulkan-swrast vulkan-validation-layers directx-shader-compiler spirv-tools \
         # Python checks, Git-based source enumeration, and JavaScript workflow actions
         python git nodejs \
     && pacman -Scc --noconfirm \

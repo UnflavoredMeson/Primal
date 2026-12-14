@@ -1,0 +1,9 @@
+# Shader pack manifest for the ContentTools Vulkan compute shaders.
+group EquirectangularToCubeMapCS compute EnvMapProcessing.hlsl EquirectangularToCubeMapCS
+    variant none
+group PrefilterDiffuseEnvMapCS compute EnvMapProcessing.hlsl PrefilterDiffuseEnvMapCS
+    variant none
+group PrefilterSpecularEnvMapCS compute EnvMapProcessing.hlsl PrefilterSpecularEnvMapCS
+    variant none
+group ComputeBrdfIntegrationLutCS compute EnvMapProcessing.hlsl ComputeBrdfIntegrationLutCS
+    variant none

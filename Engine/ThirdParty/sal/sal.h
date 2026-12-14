@@ -3,7 +3,7 @@
 //
 // Minimal stand-in for Microsoft's <sal.h> on non-Windows platforms.
 // DirectXMath includes <sal.h>; on Linux these annotations have no meaning, so they expand to nothing.
-// Only the annotations used by DirectXMath are defined here.
+// Only the annotations used by DirectXMath and DirectXTex are defined here.
 #pragma once
 
 #ifndef _WIN32
@@ -32,8 +32,26 @@
 #ifndef _Out_writes_bytes_
 #define _Out_writes_bytes_(size)
 #endif
+#ifndef _Out_writes_bytes_to_opt_
+#define _Out_writes_bytes_to_opt_(size, count)
+#endif
 #ifndef _Inout_
 #define _Inout_
+#endif
+#ifndef _Inout_updates_bytes_
+#define _Inout_updates_bytes_(size)
+#endif
+#ifndef _Inout_updates_all_
+#define _Inout_updates_all_(size)
+#endif
+#ifndef _Inout_updates_all_opt_
+#define _Inout_updates_all_opt_(size)
+#endif
+#ifndef _When_
+#define _When_(condition, annotation)
+#endif
+#ifndef _Reserved_
+#define _Reserved_
 #endif
 #ifndef _Success_
 #define _Success_(expr)

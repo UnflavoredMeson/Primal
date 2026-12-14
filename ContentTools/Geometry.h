@@ -4,7 +4,9 @@
 #include "ToolsCommon.h"
 #include "Utilities/MathTypes.h"
 
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace primal::tools
 {
@@ -176,8 +178,7 @@ struct GeometryImportSettings
 
 struct SceneData
 {
-    u8 *buffer;
-    u32 buffer_size;
+    std::vector<u8> buffer;
     GeometryImportSettings settings;
 };
 

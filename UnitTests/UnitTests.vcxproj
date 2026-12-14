@@ -39,7 +39,9 @@
 	    <WholeProgramOptimization>true</WholeProgramOptimization>
 	    <CharacterSet>Unicode</CharacterSet>
 	  </PropertyGroup>
-	  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+   <Import Project="$(SolutionDir)Engine\Vulkan.props" />
+   <Import Project="$(SolutionDir)msbuild\PrimalDependencies.targets" />
 	  <ImportGroup Label="PropertySheets">
 	    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
 	  </ImportGroup>
@@ -62,18 +64,19 @@
 	      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
 	      <SDLCheck>true</SDLCheck>
 	      <ConformanceMode>true</ConformanceMode>
-       <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)EngineDLL\;$(SolutionDir)ReflectionTool\;$(SolutionDir)ShaderCompilerTool\</AdditionalIncludeDirectories>
+       <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)EngineDLL\;$(SolutionDir)ReflectionTool\;$(SolutionDir)ShaderCompilerTool\;$(SolutionDir)ContentTools\;$(PrimalDirectXTexDir)</AdditionalIncludeDirectories>
        <PreprocessorDefinitions>PRIMAL_TEST_DATA_DIR="$(ProjectDir.Replace('\','/'))Data/";%(PreprocessorDefinitions)</PreprocessorDefinitions>
 	      <LanguageStandard>stdcpp23</LanguageStandard>
 	      <MultiProcessorCompilation>true</MultiProcessorCompilation>
 	      <FloatingPointModel>Fast</FloatingPointModel>
 	      <EnableEnhancedInstructionSet>AdvancedVectorExtensions2</EnableEnhancedInstructionSet>
 	    </ClCompile>
-	    <Link>
-	      <SubSystem>Console</SubSystem>
-	      <GenerateDebugInformation>true</GenerateDebugInformation>
-	      <AdditionalLibraryDirectories>$(OutDir)</AdditionalLibraryDirectories>
-	    </Link>
+     <Link>
+       <SubSystem>Console</SubSystem>
+       <GenerateDebugInformation>true</GenerateDebugInformation>
+       <AdditionalLibraryDirectories>$(OutDir)</AdditionalLibraryDirectories>
+       <AdditionalDependencies>windowscodecs.lib;ole32.lib;uuid.lib;shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+     </Link>
 	  </ItemDefinitionGroup>
 	  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
 	    <ClCompile>
@@ -92,6 +95,9 @@
 	    </Link>
 	  </ItemDefinitionGroup>
    <ItemGroup>
+    <ClInclude Include="GpuTestHelpers.h" />
+    <ClInclude Include="..\ContentTools\VulkanCompute.h" />
+    <ClInclude Include="..\ContentTools\ContentTools.h" />
     <ClInclude Include="EcsTestTypes.h" />
     <ClInclude Include="DynamicLibrary.h" />
     <ClInclude Include="TypeRegistryTests.h" />
@@ -99,6 +105,13 @@
   <ItemGroup>
      <ClCompile Include="Main.cpp" />
      <ClCompile Include="MathTests.cpp" />
+     <ClCompile Include="PlatformTests.cpp" />
+     <ClCompile Include="VulkanLoaderTests.cpp" />
+     <ClCompile Include="IblTests.cpp" />
+     <ClCompile Include="PrimitiveMeshTests.cpp" />
+     <ClCompile Include="FbxImportTests.cpp" />
+     <ClCompile Include="EnginePackingTests.cpp" />
+     <ClCompile Include="TextureImportTests.cpp" />
      <ClCompile Include="FreeListTests.cpp" />
      <ClCompile Include="FrameTests.cpp" />
      <ClCompile Include="JobTests.cpp" />
@@ -139,7 +152,7 @@
 	    <ClInclude Include="..\ShaderCompilerTool\Spirv.h" />
 	    <ClInclude Include="..\ShaderCompilerTool\ShaderLayoutCheck.h" />
 	    <None Include="packages.config" />
-	    <ProjectReference Include="..\Engine\Engine.vcxproj">
+     <ProjectReference Include="..\Engine\Engine.vcxproj">
 	      <Project>{fca0e998-f996-4f06-b797-b2aa744845d9}</Project>
 	      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
 	      <LinkLibraryDependencies>true</LinkLibraryDependencies>
@@ -148,6 +161,11 @@
 	      <Project>{9b6ec563-f71b-4e16-bcde-7f833de06670}</Project>
 	      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
        <LinkLibraryDependencies>false</LinkLibraryDependencies>
+     </ProjectReference>
+     <ProjectReference Include="..\ContentTools\ContentTools.vcxproj">
+       <Project>{ad87587b-3b3b-4c1f-9439-95da956f5bf3}</Project>
+       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+       <LinkLibraryDependencies>true</LinkLibraryDependencies>
      </ProjectReference>
      <ProjectReference Include="TestGameLibrary.vcxproj">
        <Project>{67A5E98D-AB95-4B6D-96AF-4BE242684D58}</Project>

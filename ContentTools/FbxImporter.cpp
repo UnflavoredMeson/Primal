@@ -1,410 +1,351 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
+// Ported from the FBX SDK importer to ufbx by Charles Smith (2026).
 #include "FbxImporter.h"
 
-#include "Geometry.h"
+#include "Core/Log.h"
 
-// LNK4099 PDB not found warnings can be resolved either by installing FBX SDK PDBs (separate download) or
-// by disabling this warning in linker options (Linker command line: /ignore:4099).
+#include <ufbx.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <memory>
+#include <set>
+#include <string>
+#include <utility>
 
 namespace primal::tools
 {
 namespace
 {
 
-std::mutex fbx_mutex{};
+struct SceneDeleter
+{
+    auto operator()(ufbx_scene *scene) const -> void
+    {
+        ::ufbx_free_scene(scene);
+    }
+};
 
+using scene_ptr = std::unique_ptr<ufbx_scene, SceneDeleter>;
+
+auto to_string(const ufbx_string &value) -> std::string
+{
+    return {value.data, value.length};
 }
 
-auto FbxContext::initialize_fbx() -> bool
+auto normalize(const ufbx_vec3 &value) -> ufbx_vec3
 {
-    assert(!is_valid());
-
-    _fbx_manager = FbxManager::Create();
-    if (!_fbx_manager)
+    const ufbx_real length{std::sqrt(value.x * value.x + value.y * value.y + value.z * value.z)};
+    if (length == 0.0)
     {
-        return false;
+        return value;
     }
-
-    FbxIOSettings *ios{FbxIOSettings::Create(_fbx_manager, IOSROOT)};
-    assert(ios);
-    _fbx_manager->SetIOSettings(ios);
-
-    return true;
+    return {.x = value.x / length, .y = value.y / length, .z = value.z / length};
 }
 
-auto FbxContext::load_fbx_file(const char *const file) -> void
+auto to_v3(const ufbx_vec3 &value, const ufbx_real scale = 1.0) -> math::v3
 {
-    assert(_fbx_manager && !_fbx_scene);
-    _fbx_scene = FbxScene::Create(_fbx_manager, "Importer Scene");
-    if (!_fbx_scene)
-    {
-        return;
-    }
-
-    FbxImporter *importer{FbxImporter::Create(_fbx_manager, "Importer")};
-    if (!(importer && importer->Initialize(file, -1, _fbx_manager->GetIOSettings()) && importer->Import(_fbx_scene)))
-    {
-        return;
-    }
-
-    importer->Destroy();
-
-    // Get scene scale in meters.
-    _scene_scale =
-        static_cast<f32>(_fbx_scene->GetGlobalSettings().GetSystemUnit().GetConversionFactorTo(FbxSystemUnit::m));
+    return {
+        .x = static_cast<f32>(value.x * scale),
+        .y = static_cast<f32>(value.y * scale),
+        .z = static_cast<f32>(value.z * scale),
+    };
 }
 
-auto FbxContext::get_scene(FbxNode *root) -> void
+class SceneBuilder
 {
-    assert(is_valid());
-
-    if (!root)
+  public:
+    SceneBuilder(const ufbx_scene &source, const GeometryImportSettings &settings, Progression *const progress)
+        : _source{source}
+        , _settings{settings}
+        , _progress{progress}
+        , _meters_per_unit{source.settings.unit_meters}
     {
-        root = _fbx_scene->GetRootNode();
+    }
+
+    [[nodiscard]] auto build() -> Scene
+    {
+        const ufbx_node *const root{_source.root_node};
         if (!root)
+        {
+            return {};
+        }
+
+        if (_settings.coalesce_meshes)
+        {
+            LodGroup group{};
+            for (const ufbx_node *const child : root->children)
+            {
+                collect_meshes(*child, group.meshes, 0, -1.f);
+            }
+            if (!group.meshes.empty())
+            {
+                group.name = group.meshes.front().name;
+                _scene.lod_groups.emplace_back(std::move(group));
+            }
+        }
+        else
+        {
+            for (const ufbx_node *const child : root->children)
+            {
+                LodGroup group{};
+                collect_meshes(*child, group.meshes, 0, -1.f);
+                if (!group.meshes.empty())
+                {
+                    group.name = group.meshes.front().name;
+                    _scene.lod_groups.emplace_back(std::move(group));
+                }
+            }
+        }
+        return std::move(_scene);
+    }
+
+  private:
+    auto collect_meshes(const ufbx_node &node, utl::vector<Mesh> &meshes, const u32 lod_id, const f32 threshold) -> void
+    {
+        bool contains_lod_group{};
+        for (const ufbx_element *const attribute : node.all_attribs)
+        {
+            if (const ufbx_mesh *const mesh{::ufbx_as_mesh(attribute)})
+            {
+                collect_mesh(node, *mesh, meshes, lod_id, threshold);
+            }
+            else if (const ufbx_lod_group *const lod_group{::ufbx_as_lod_group(attribute)})
+            {
+                collect_lod_group(node, *lod_group);
+                contains_lod_group = true;
+            }
+        }
+
+        if (!contains_lod_group)
+        {
+            for (const ufbx_node *const child : node.children)
+            {
+                collect_meshes(*child, meshes, lod_id, threshold);
+            }
+        }
+    }
+
+    auto collect_lod_group(const ufbx_node &node, const ufbx_lod_group &source_group) -> void
+    {
+        LodGroup group{};
+        group.name = node.name.length > 0 ? to_string(node.name) : to_string(source_group.name);
+        for (size_t level{0}; level < node.children.count; ++level)
+        {
+            f32 threshold{-1.f};
+            if (level > 0 && level < source_group.lod_levels.count)
+            {
+                threshold = static_cast<f32>(source_group.lod_levels[level].distance * _meters_per_unit);
+            }
+            const u32 lod_id{static_cast<u32>(level)};
+            collect_meshes(*node.children[level], group.meshes, lod_id, threshold);
+        }
+
+        if (!group.meshes.empty())
+        {
+            _scene.lod_groups.emplace_back(std::move(group));
+        }
+    }
+
+    auto collect_mesh(
+        const ufbx_node &node,
+        const ufbx_mesh &source_mesh,
+        utl::vector<Mesh> &meshes,
+        const u32 lod_id,
+        const f32 threshold) -> void
+    {
+        Mesh mesh{};
+        mesh.lod_id = lod_id;
+        mesh.lod_threshold = threshold;
+        mesh.name = node.name.length > 0 ? to_string(node.name) : to_string(source_mesh.name);
+        if (!read_mesh_data(node, source_mesh, mesh))
         {
             return;
         }
+
+        meshes.emplace_back(std::move(mesh));
+        if (_progress)
+        {
+            _progress->callback(_progress->value(), _progress->max_value() + 1);
+        }
     }
 
-    const s32 num_nodes{root->GetChildCount()};
-
-    if (_scene_data->settings.coalesce_meshes)
+    [[nodiscard]] auto read_mesh_data(const ufbx_node &node, const ufbx_mesh &source_mesh, Mesh &mesh) const -> bool
     {
-        LodGroup lod{};
-        for (s32 i{0}; i < num_nodes; ++i)
+        if (source_mesh.num_faces == 0 || !source_mesh.vertex_position.exists)
         {
-            FbxNode *node{root->GetChild(i)};
-            if (!node)
-            {
-                continue;
-            }
-
-            get_meshes(node, lod.meshes, 0, -1.f);
+            return false;
         }
 
-        if (!lod.meshes.empty())
+        const ufbx_matrix &world_transform{node.geometry_to_world};
+        const ufbx_matrix normal_transform{::ufbx_matrix_for_normals(&world_transform)};
+        utl::vector<u32> triangle_corners(source_mesh.max_face_triangles * 3);
+        utl::vector<u32> corners;
+        corners.reserve(source_mesh.num_triangles * 3);
+        utl::vector<u32> vertex_map(source_mesh.vertex_position.values.count, u32_invalid_id);
+        const bool has_materials{source_mesh.face_material.count == source_mesh.num_faces};
+
+        for (size_t face_index{0}; face_index < source_mesh.num_faces; ++face_index)
         {
-            lod.name = lod.meshes[0].name;
-#if 0
-            Mesh combined_mesh{};
-            if (coalesce_meshes(lod, combined_mesh, _progression))
+            const ufbx_face face{source_mesh.faces[face_index]};
+            const u32 triangle_count{
+                ::ufbx_triangulate_face(triangle_corners.data(), triangle_corners.size(), &source_mesh, face)};
+            const u32 corner_count{triangle_count * 3};
+            for (u32 i{0}; i < corner_count; ++i)
             {
-                lod.meshes.clear();
-                lod.meshes.emplace_back(combined_mesh);
+                const u32 corner{triangle_corners[i]};
+                const u32 source_vertex{source_mesh.vertex_position.indices[corner]};
+                if (vertex_map[source_vertex] == u32_invalid_id)
+                {
+                    vertex_map[source_vertex] = static_cast<u32>(mesh.positions.size());
+                    mesh.positions.emplace_back(to_v3(
+                        ::ufbx_transform_position(&world_transform, source_mesh.vertex_position.values[source_vertex]),
+                        _meters_per_unit));
+                }
+                mesh.raw_indices.emplace_back(vertex_map[source_vertex]);
+                corners.emplace_back(corner);
             }
-#endif
-            _scene->lod_groups.emplace_back(lod);
+
+            if (has_materials)
+            {
+                const u32 material_index{source_mesh.face_material[face_index]};
+                for (u32 i{0}; i < triangle_count; ++i)
+                {
+                    mesh.material_indices.emplace_back(material_index);
+                }
+                if (triangle_count > 0 &&
+                    std::find(mesh.material_used.begin(), mesh.material_used.end(), material_index) ==
+                        mesh.material_used.end())
+                {
+                    mesh.material_used.emplace_back(material_index);
+                }
+            }
         }
+
+        if (mesh.raw_indices.empty())
+        {
+            return false;
+        }
+
+        if (!_settings.calculate_normals && source_mesh.vertex_normal.exists)
+        {
+            for (const u32 corner : corners)
+            {
+                const ufbx_vec3 normal{
+                    ::ufbx_transform_direction(&normal_transform, source_mesh.vertex_normal[corner])};
+                mesh.normals.emplace_back(to_v3(normalize(normal)));
+            }
+        }
+
+        if (!_settings.calculate_tangents && source_mesh.vertex_tangent.exists && source_mesh.vertex_bitangent.exists &&
+            source_mesh.vertex_normal.exists)
+        {
+            for (const u32 corner : corners)
+            {
+                const ufbx_vec3 normal{source_mesh.vertex_normal[corner]};
+                const ufbx_vec3 tangent{source_mesh.vertex_tangent[corner]};
+                const ufbx_vec3 bitangent{source_mesh.vertex_bitangent[corner]};
+                const ufbx_vec3 normal_cross_tangent{
+                    .x = normal.y * tangent.z - normal.z * tangent.y,
+                    .y = normal.z * tangent.x - normal.x * tangent.z,
+                    .z = normal.x * tangent.y - normal.y * tangent.x,
+                };
+                const f32 handedness{
+                    normal_cross_tangent.x * bitangent.x + normal_cross_tangent.y * bitangent.y +
+                                normal_cross_tangent.z * bitangent.z <
+                            0.0
+                        ? -1.f
+                        : 1.f};
+                const math::v3 transformed_tangent{
+                    to_v3(normalize(::ufbx_transform_direction(&world_transform, tangent)))};
+                mesh.tangents.emplace_back(
+                    transformed_tangent.x, transformed_tangent.y, transformed_tangent.z, -handedness);
+            }
+        }
+
+        mesh.uv_sets.resize(source_mesh.uv_sets.count);
+        for (size_t uv_set_index{0}; uv_set_index < source_mesh.uv_sets.count; ++uv_set_index)
+        {
+            const ufbx_vertex_vec2 &uv_set{source_mesh.uv_sets[uv_set_index].vertex_uv};
+            for (const u32 corner : corners)
+            {
+                const ufbx_vec2 uv{uv_set[corner]};
+                mesh.uv_sets[uv_set_index].emplace_back(static_cast<f32>(uv.x), 1.f - static_cast<f32>(uv.y));
+            }
+        }
+        return true;
     }
-    else
-    {
-        for (s32 i{0}; i < num_nodes; ++i)
-        {
-            FbxNode *node{root->GetChild(i)};
-            if (!node)
-            {
-                continue;
-            }
 
-            LodGroup lod{};
-            get_meshes(node, lod.meshes, 0, -1.f);
-            if (!lod.meshes.empty())
-            {
-                lod.name = lod.meshes[0].name;
-                _scene->lod_groups.emplace_back(lod);
-            }
-        }
-    }
-}
+    const ufbx_scene &_source;
+    const GeometryImportSettings &_settings;
+    Progression *_progress;
+    const ufbx_real _meters_per_unit;
+    Scene _scene{};
+};
 
-auto FbxContext::get_meshes(FbxNode *const node, utl::vector<Mesh> &meshes, const u32 lod_id, const f32 lod_threshold)
-    -> void
+auto utf8_path(const std::filesystem::path &path) -> std::string
 {
-    assert(node && lod_id != u32_invalid_id);
-    bool is_lod_group{false};
-
-    if (const s32 num_attributes{node->GetNodeAttributeCount()})
+    const std::u8string value{path.u8string()};
+    std::string result;
+    result.reserve(value.size());
+    for (const char8_t character : value)
     {
-        for (s32 i{0}; i < num_attributes; ++i)
-        {
-            FbxNodeAttribute *attribute{node->GetNodeAttributeByIndex(i)};
-            const FbxNodeAttribute::EType attribute_type{attribute->GetAttributeType()};
-            if (attribute_type == FbxNodeAttribute::eMesh)
-            {
-                get_mesh(attribute, meshes, lod_id, lod_threshold);
-            }
-            else if (attribute_type == FbxNodeAttribute::eLODGroup)
-            {
-                get_lod_group(attribute);
-                is_lod_group = true;
-            }
-        }
+        result.push_back(static_cast<char>(character));
     }
-
-    if (!is_lod_group)
-    {
-        if (const s32 num_children{node->GetChildCount()})
-        {
-            for (s32 i{0}; i < num_children; ++i)
-            {
-                get_meshes(node->GetChild(i), meshes, lod_id, lod_threshold);
-            }
-        }
-    }
+    return result;
 }
 
-auto FbxContext::get_mesh(
-    FbxNodeAttribute *const attribute,
-    utl::vector<Mesh> &meshes,
-    const u32 lod_id,
-    const f32 lod_threshold) -> void
+}
+
+auto load_fbx(const std::filesystem::path &file, const GeometryImportSettings &settings, Progression *const progress)
+    -> std::expected<Scene, FbxImportError>
 {
-    assert(attribute);
+    const std::string file_name{utf8_path(file)};
+    ufbx_load_opts options{};
+    options.generate_missing_normals = true;
+    options.ignore_animation = !settings.import_animations;
+    options.ignore_embedded = !settings.import_embedded_textures;
 
-    FbxMesh *fbx_mesh{static_cast<FbxMesh *>(attribute)};
-    if (fbx_mesh->RemoveBadPolygons() < 0)
+    ufbx_error error{};
+    const scene_ptr loaded{::ufbx_load_file_len(file_name.data(), file_name.size(), &options, &error)};
+    if (!loaded)
     {
-        return;
+        std::array<char, 1024> description{};
+        ::ufbx_format_error(description.data(), description.size(), &error);
+        log::error(log::Category::content, "Could not load FBX '{}': {}", file_name, description.data());
+        return std::unexpected{
+            error.type == UFBX_ERROR_FILE_NOT_FOUND ? FbxImportError::file_not_found : FbxImportError::bad_file};
     }
 
-    // Triangulate the mesh if needed.
-    FbxGeometryConverter gc{_fbx_manager};
-    fbx_mesh = static_cast<FbxMesh *>(gc.Triangulate(fbx_mesh, true));
-    if (!fbx_mesh || fbx_mesh->RemoveBadPolygons() < 0)
+    Scene result{SceneBuilder{*loaded, settings, progress}.build()};
+    if (result.lod_groups.empty())
     {
-        return;
+        log::error(log::Category::content, "FBX file '{}' contains no meshes", file_name);
+        return std::unexpected{FbxImportError::no_meshes};
     }
-
-    FbxNode *const node{fbx_mesh->GetNode()};
-
-    Mesh m;
-    m.lod_id = lod_id;
-    m.lod_threshold = lod_threshold;
-    m.name = (node->GetName()[0] != '\0') ? node->GetName() : fbx_mesh->GetName();
-
-    if (get_mesh_data(fbx_mesh, m))
-    {
-        meshes.emplace_back(m);
-        _progression->callback(_progression->value(), _progression->max_value() + 1);
-    }
+    return result;
 }
 
-auto FbxContext::get_lod_group(FbxNodeAttribute *const attribute) -> void
+auto summarize(const Scene &scene) -> std::vector<LodGroupSummary>
 {
-    assert(attribute);
-
-    FbxLODGroup *lod_grp{static_cast<FbxLODGroup *>(attribute)};
-    FbxNode *const node{lod_grp->GetNode()};
-    LodGroup lod{};
-    lod.name = (node->GetName()[0] != '\0') ? node->GetName() : lod_grp->GetName();
-    // NOTE: number of LODs is exclusive the base mesh (LOD 0)
-    const s32 num_nodes{node->GetChildCount()};
-    assert(num_nodes > 0 && lod_grp->GetNumThresholds() == (num_nodes - 1));
-
-    for (s32 i{0}; i < num_nodes; ++i)
+    std::vector<LodGroupSummary> result;
+    result.reserve(scene.lod_groups.size());
+    for (const LodGroup &group : scene.lod_groups)
     {
-        f32 lod_threshold{-1.f};
-        if (i > 0)
+        LodGroupSummary &summary{result.emplace_back()};
+        summary.name = group.name;
+        std::set<std::pair<u32, std::string>> logical_meshes;
+        for (const Mesh &mesh : group.meshes)
         {
-            FbxDistance threshold;
-            lod_grp->GetThreshold(i - 1, threshold);
-            lod_threshold = threshold.value() * _scene_scale;
+            logical_meshes.emplace(mesh.lod_id, mesh.name);
+            summary.vertex_count += static_cast<u32>(mesh.vertices.size());
+            summary.index_count += static_cast<u32>(mesh.indices.size());
         }
-
-        get_meshes(node->GetChild(i), lod.meshes, static_cast<u32>(lod.meshes.size()), lod_threshold);
+        summary.mesh_count = static_cast<u32>(logical_meshes.size());
     }
-
-    if (!lod.meshes.empty())
-    {
-        _scene->lod_groups.emplace_back(lod);
-    }
+    return result;
 }
 
-auto FbxContext::get_mesh_data(FbxMesh *const fbx_mesh, Mesh &m) -> bool
-{
-    assert(fbx_mesh);
-
-    FbxNode *const node{fbx_mesh->GetNode()};
-    FbxAMatrix geometricTransform;
-
-    geometricTransform.SetT(node->GetGeometricTranslation(FbxNode::eSourcePivot));
-    geometricTransform.SetR(node->GetGeometricRotation(FbxNode::eSourcePivot));
-    geometricTransform.SetS(node->GetGeometricScaling(FbxNode::eSourcePivot));
-
-    FbxAMatrix transform{node->EvaluateGlobalTransform() * geometricTransform};
-    FbxAMatrix inverse_transpose{transform.Inverse().Transpose()};
-
-    const s32 num_polys{fbx_mesh->GetPolygonCount()};
-    if (num_polys <= 0)
-    {
-        return false;
-    }
-
-    // Get vertices
-    const s32 num_vertices{fbx_mesh->GetControlPointsCount()};
-    FbxVector4 *vertices{fbx_mesh->GetControlPoints()};
-    const s32 num_indices{fbx_mesh->GetPolygonVertexCount()};
-    s32 *indices{fbx_mesh->GetPolygonVertices()};
-
-    assert(num_vertices > 0 && vertices && num_indices > 0 && indices);
-    if (!(num_vertices > 0 && vertices && num_indices > 0 && indices))
-    {
-        return false;
-    }
-
-    m.raw_indices.resize(num_indices);
-    utl::vector vertex_ref(num_vertices, u32_invalid_id);
-
-    for (s32 i{0}; i < num_indices; ++i)
-    {
-        const u32 v_idx{static_cast<u32>(indices[i])};
-        // Did we encounter this vertex before? If so, just add its index.
-        // If not, add the vertex and a new index.
-        if (vertex_ref[v_idx] != u32_invalid_id)
-        {
-            m.raw_indices[i] = vertex_ref[v_idx];
-        }
-        else
-        {
-            FbxVector4 v = transform.MultT(vertices[v_idx]) * _scene_scale;
-            m.raw_indices[i] = static_cast<u32>(m.positions.size());
-            vertex_ref[v_idx] = m.raw_indices[i];
-            m.positions.emplace_back(static_cast<f32>(v[0]), static_cast<f32>(v[1]), static_cast<f32>(v[2]));
-        }
-    }
-
-    assert(m.raw_indices.size() % 3 == 0);
-
-    // Get material index per polygon
-    assert(num_polys > 0);
-    FbxLayerElementArrayTemplate<s32> *mtl_indices;
-    if (fbx_mesh->GetMaterialIndices(&mtl_indices))
-    {
-        for (s32 i{0}; i < num_polys; ++i)
-        {
-            const s32 mtl_index{mtl_indices->GetAt(i)};
-            assert(mtl_index >= 0);
-            m.material_indices.emplace_back(static_cast<u32>(mtl_index));
-            if (std::find(m.material_used.begin(), m.material_used.end(), static_cast<u32>(mtl_index)) ==
-                m.material_used.end())
-            {
-                m.material_used.emplace_back(static_cast<u32>(mtl_index));
-            }
-        }
-    }
-
-    // Importing normals is ON by default
-    const bool import_normals{!_scene_data->settings.calculate_normals};
-    // Importing tangents is OFF by default
-    const bool import_tangents{!_scene_data->settings.calculate_tangents};
-
-    // Import normals
-    if (import_normals)
-    {
-        FbxArray<FbxVector4> normals;
-        // Calculate normals using FBX's built-in method, but only if no normal data is already there.
-        if (fbx_mesh->GenerateNormals() && fbx_mesh->GetPolygonVertexNormals(normals) && normals.Size() > 0)
-        {
-            const s32 num_normals{static_cast<s32>(normals.Size())};
-            for (s32 i{0}; i < num_normals; ++i)
-            {
-                FbxVector4 n{inverse_transpose.MultT(normals[i])};
-                n.Normalize();
-                m.normals.emplace_back(static_cast<f32>(n[0]), static_cast<f32>(n[1]), static_cast<f32>(n[2]));
-            }
-        }
-        else
-        {
-            // something went wrong with importing normals from FBX.
-            // Fall back to our own normal calculation method.
-            _scene_data->settings.calculate_normals = true;
-        }
-    }
-
-    // Import tangents
-    if (import_tangents)
-    {
-        FbxLayerElementArrayTemplate<FbxVector4> *tangents{nullptr};
-        // Calculate tangents using FBX's built-in method, but only if no tangent data is already there.
-        // NOTE: the documentation states that the function returns true if tangent data is already there
-        //       and pOverwrite == false. This seeps to be wrong (i.e. it return false in that case)!
-        fbx_mesh->GenerateTangentsData();
-
-        if (fbx_mesh->GetTangents(&tangents) && tangents && tangents->GetCount() == m.raw_indices.size())
-        {
-            const s32 num_tangent{static_cast<s32>(tangents->GetCount())};
-            for (s32 i{0}; i < num_tangent; ++i)
-            {
-                // TODO: not sure if this transformation is correct.
-                FbxVector4 t{tangents->GetAt(i)};
-                const f32 handedness{static_cast<f32>(t[3])};
-                t[3] = 0.0;
-                t = transform.MultT(t);
-                t.Normalize();
-                m.tangents.emplace_back(
-                    static_cast<f32>(t[0]), static_cast<f32>(t[1]), static_cast<f32>(t[2]), -handedness);
-            }
-        }
-        else
-        {
-            // something went wrong with importing tangents from FBX.
-            // Fall back to our own tangent calculation method.
-            _scene_data->settings.calculate_tangents = true;
-        }
-    }
-
-    // Get UVs
-    FbxStringList uv_names;
-    fbx_mesh->GetUVSetNames(uv_names);
-    const s32 uv_set_count{uv_names.GetCount()};
-    // NOTE: it's ok if we don't have a uv set. For example, some emissive objects don't need a uv map
-    m.uv_sets.resize(uv_set_count);
-
-    for (s32 i{0}; i < uv_set_count; ++i)
-    {
-        FbxArray<FbxVector2> uvs;
-        if (fbx_mesh->GetPolygonVertexUVs(uv_names.GetStringAt(i), uvs))
-        {
-            const s32 num_uvs{uvs.Size()};
-            for (s32 j{0}; j < num_uvs; ++j)
-            {
-                // Assuming FBX UVs always have their origin at the bottom-left, the V-axis
-                // should be flipped, since DirectX uses the upper-left corner as the origin.
-                m.uv_sets[i].emplace_back(static_cast<f32>(uvs[j][0]), 1.f - static_cast<f32>(uvs[j][1]));
-            }
-        }
-    }
-
-    return true;
-}
-
-EDITOR_INTERFACE auto ImportFbx(
-    const char *const file,
-    SceneData *const data,
-    const Progression::progress_callback callback) -> void
-{
-    assert(file && data);
-    Scene scene{};
-    Progression progression{callback};
-    // NOTE: anything that involves using the FBX SDK should be single-threaded
-    {
-        const std::scoped_lock lock{fbx_mutex};
-        FbxContext fbx_context{file, &scene, data, &progression};
-        if (fbx_context.is_valid())
-        {
-            fbx_context.get_scene();
-        }
-    }
-
-    if (scene.lod_groups.empty())
-    {
-        // TODO: send failure log message to editor
-        return;
-    }
-
-    process_scene(scene, data->settings, &progression);
-    pack_data(scene, *data);
-}
 }

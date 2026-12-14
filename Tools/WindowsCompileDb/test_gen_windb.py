@@ -32,7 +32,13 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
 
             self.assertEqual(
                 gen_windb.discover_headers(repo),
-                ["ContentTools/Tool.h", "Engine/Engine.h", "EngineDLL/Dll.h", "EngineTest/Test.h"],
+                [
+                    "ContentTools/FbxImporter.h",
+                    "ContentTools/Tool.h",
+                    "Engine/Engine.h",
+                    "EngineDLL/Dll.h",
+                    "EngineTest/Test.h",
+                ],
             )
 
     def test_generates_all_project_configuration_databases(self):
@@ -46,14 +52,14 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
 
             self.assertEqual(result, 0)
             databases = sorted(output.glob("*/compile_commands.json"))
-            self.assertEqual(len(databases), 13)
+            self.assertEqual(len(databases), 15)
             database_names = json.loads((output / "databases.json").read_text(encoding="utf-8"))
             self.assertEqual(set(database_names), {database.parent.name for database in databases})
             self.assertIn("headers", database_names)
             entries = [(database, json.loads(database.read_text(encoding="utf-8"))) for database in databases]
             self.assertEqual(
                 sum(len(items) for database, items in entries if database.parent.name != "headers"),
-                184,
+                266,
             )
 
             for _, items in entries:
@@ -79,9 +85,15 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
                     "/DTEST_ENTITY_COMPONENTS=0",
                     "/DTEST_WINDOW=0",
                     "/DTEST_RENDERER=0",
+                    "/DVK_NO_PROTOTYPES",
                 ):
                     self.assertIn(define, entry["arguments"])
-                for include in (REPO / "ContentTools", xwin / "directxtex", xwin / "contenttools-inc"):
+                for include in (
+                    REPO / "ContentTools",
+                    xwin / "directxtex",
+                    xwin / "contenttools-inc",
+                    xwin / "vk-include",
+                ):
                     self.assertIn(f"-I{include}", entry["arguments"])
             self.assertEqual(
                 generated_headers,
@@ -110,7 +122,7 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
             unittests_debug = json.loads(
                 (output / "unittests-debug" / "compile_commands.json").read_text(encoding="utf-8")
             )
-            self.assertEqual(len(unittests_debug), 18)
+            self.assertEqual(len(unittests_debug), 40)
             data_directory_define = f'/DPRIMAL_TEST_DATA_DIR="{REPO / "UnitTests" / "Data"}/"'
             self.assertTrue(
                 any(entry["file"].endswith("/ReflectionTool/ReflectParser.cpp") for entry in unittests_debug)

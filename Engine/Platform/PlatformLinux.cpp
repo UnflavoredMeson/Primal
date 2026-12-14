@@ -360,16 +360,39 @@ auto remove_window(const WindowId id) -> void
     shutdown_video();
 }
 
-auto set_current_directory_to_executable_path() -> bool
+auto executable_directory() -> std::filesystem::path
 {
     std::error_code ec;
-    const std::filesystem::path path{std::filesystem::read_symlink("/proc/self/exe", ec)};
+    const std::filesystem::path executable_path{std::filesystem::read_symlink("/proc/self/exe", ec)};
     if (ec)
+    {
+        log::error(log::Category::core, "Could not get the executable path: {}", ec.message());
+        return {};
+    }
+    if (!executable_path.is_absolute())
+    {
+        log::error(log::Category::core, "The executable path is not absolute: {}", executable_path.string());
+        return {};
+    }
+    return executable_path.parent_path();
+}
+
+auto set_current_directory_to_executable_path() -> bool
+{
+    const std::filesystem::path directory{executable_directory()};
+    if (directory.empty())
     {
         return false;
     }
-    std::filesystem::current_path(path.parent_path(), ec);
-    return !ec;
+    std::error_code ec;
+    std::filesystem::current_path(directory, ec);
+    if (ec)
+    {
+        log::error(
+            log::Category::core, "Could not set the working directory to '{}': {}", directory.string(), ec.message());
+        return false;
+    }
+    return true;
 }
 
 auto pump_events() -> bool

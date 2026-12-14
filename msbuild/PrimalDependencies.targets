@@ -16,6 +16,25 @@
     <PrimalDirectXMathArchive>$(PrimalDepsDir)DirectXMath-$(PrimalDirectXMathVersion).zip</PrimalDirectXMathArchive>
     <PrimalDirectXMathDir>$(PrimalDepsDir)DirectXMath-$(PrimalDirectXMathVersion)\</PrimalDirectXMathDir>
     <PrimalDirectXMathStamp>$(PrimalDirectXMathDir).primal-sha256-$(PrimalDirectXMathSha256)</PrimalDirectXMathStamp>
+
+    <PrimalUfbxVersion>0.23.1</PrimalUfbxVersion>
+    <PrimalUfbxHeaderSha256>f787be529af577efc04f3e3e735844a08556718dbb613d1211c2b313d72895dc</PrimalUfbxHeaderSha256>
+    <PrimalUfbxSourceSha256>4a956c26a708e40d82ecb0aeaee54da709d5ba7c144c9642174970059bda7e1d</PrimalUfbxSourceSha256>
+    <PrimalUfbxDir>$(PrimalDepsDir)ufbx-$(PrimalUfbxVersion)\</PrimalUfbxDir>
+    <PrimalUfbxStamp>$(PrimalUfbxDir).primal-sha256-$(PrimalUfbxHeaderSha256)-$(PrimalUfbxSourceSha256)</PrimalUfbxStamp>
+
+    <PrimalMikkTSpaceCommit>3e895b49d05ea07e4c2133156cfa94369e19e409</PrimalMikkTSpaceCommit>
+    <PrimalMikkTSpaceHeaderSha256>17fc433894f24c73753d548086cc4d8c5c0379f4a6edfb98b5da243e4f0bc3d0</PrimalMikkTSpaceHeaderSha256>
+    <PrimalMikkTSpaceSourceSha256>de87e74107df766ce68108801262bd8d53899414236b59810509a8fc2a51e288</PrimalMikkTSpaceSourceSha256>
+    <PrimalMikkTSpaceDir>$(PrimalDepsDir)mikktspace-$(PrimalMikkTSpaceCommit)\</PrimalMikkTSpaceDir>
+    <PrimalMikkTSpaceStamp>$(PrimalMikkTSpaceDir).primal-sha256-$(PrimalMikkTSpaceHeaderSha256)-$(PrimalMikkTSpaceSourceSha256)</PrimalMikkTSpaceStamp>
+
+    <PrimalDirectXTexVersion>may2026</PrimalDirectXTexVersion>
+    <PrimalDirectXTexSha256>7bc5591f0faec970e71019775bb3ae1dd525e26895f022f39088c0eacf819436</PrimalDirectXTexSha256>
+    <PrimalDirectXTexPackageDir>$(PrimalDepsDir)DirectXTex-$(PrimalDirectXTexVersion)\</PrimalDirectXTexPackageDir>
+    <PrimalDirectXTexArchive>$(PrimalDirectXTexPackageDir)DirectXTex-$(PrimalDirectXTexVersion).zip</PrimalDirectXTexArchive>
+    <PrimalDirectXTexDir>$(PrimalDirectXTexPackageDir)DirectXTex-$(PrimalDirectXTexVersion)\DirectXTex\</PrimalDirectXTexDir>
+    <PrimalDirectXTexStamp>$(PrimalDirectXTexDir).primal-sha256-$(PrimalDirectXTexSha256)</PrimalDirectXTexStamp>
   </PropertyGroup>
 
   <!-- The downloaded DirectXMath comes before the Windows SDK's copy on the include path. -->
@@ -35,5 +54,46 @@
     <RemoveDir Directories="$(PrimalDirectXMathDir)" />
     <Unzip SourceFiles="$(PrimalDirectXMathArchive)" DestinationFolder="$(PrimalDepsDir)" />
     <Touch Files="$(PrimalDirectXMathStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="PrimalFetchUfbx" BeforeTargets="PrepareForBuild" Condition="!Exists('$(PrimalUfbxStamp)')">
+    <MakeDir Directories="$(PrimalUfbxDir)" />
+    <DownloadFile SourceUrl="https://raw.githubusercontent.com/ufbx/ufbx/v$(PrimalUfbxVersion)/ufbx.h" DestinationFolder="$(PrimalUfbxDir)" DestinationFileName="ufbx.h" />
+    <DownloadFile SourceUrl="https://raw.githubusercontent.com/ufbx/ufbx/v$(PrimalUfbxVersion)/ufbx.c" DestinationFolder="$(PrimalUfbxDir)" DestinationFileName="ufbx.c" />
+    <GetFileHash Files="$(PrimalUfbxDir)ufbx.h" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimalUfbxHeaderHash" />
+    </GetFileHash>
+    <GetFileHash Files="$(PrimalUfbxDir)ufbx.c" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimalUfbxSourceHash" />
+    </GetFileHash>
+    <Error Condition="'$(_PrimalUfbxHeaderHash)' != '$(PrimalUfbxHeaderSha256)'" Text="ufbx $(PrimalUfbxVersion) ufbx.h: SHA-256 is $(_PrimalUfbxHeaderHash), expected $(PrimalUfbxHeaderSha256)." />
+    <Error Condition="'$(_PrimalUfbxSourceHash)' != '$(PrimalUfbxSourceSha256)'" Text="ufbx $(PrimalUfbxVersion) ufbx.c: SHA-256 is $(_PrimalUfbxSourceHash), expected $(PrimalUfbxSourceSha256)." />
+    <Touch Files="$(PrimalUfbxStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="PrimalFetchMikkTSpace" BeforeTargets="PrepareForBuild" Condition="!Exists('$(PrimalMikkTSpaceStamp)')">
+    <MakeDir Directories="$(PrimalMikkTSpaceDir)" />
+    <DownloadFile SourceUrl="https://raw.githubusercontent.com/mmikk/MikkTSpace/$(PrimalMikkTSpaceCommit)/mikktspace.h" DestinationFolder="$(PrimalMikkTSpaceDir)" DestinationFileName="mikktspace.h" />
+    <DownloadFile SourceUrl="https://raw.githubusercontent.com/mmikk/MikkTSpace/$(PrimalMikkTSpaceCommit)/mikktspace.c" DestinationFolder="$(PrimalMikkTSpaceDir)" DestinationFileName="mikktspace.c" />
+    <GetFileHash Files="$(PrimalMikkTSpaceDir)mikktspace.h" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimalMikkTSpaceHeaderHash" />
+    </GetFileHash>
+    <GetFileHash Files="$(PrimalMikkTSpaceDir)mikktspace.c" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimalMikkTSpaceSourceHash" />
+    </GetFileHash>
+    <Error Condition="'$(_PrimalMikkTSpaceHeaderHash)' != '$(PrimalMikkTSpaceHeaderSha256)'" Text="MikkTSpace mikktspace.h: SHA-256 is $(_PrimalMikkTSpaceHeaderHash), expected $(PrimalMikkTSpaceHeaderSha256)." />
+    <Error Condition="'$(_PrimalMikkTSpaceSourceHash)' != '$(PrimalMikkTSpaceSourceSha256)'" Text="MikkTSpace mikktspace.c: SHA-256 is $(_PrimalMikkTSpaceSourceHash), expected $(PrimalMikkTSpaceSourceSha256)." />
+    <Touch Files="$(PrimalMikkTSpaceStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="PrimalFetchDirectXTex" BeforeTargets="PrepareForBuild" Condition="!Exists('$(PrimalDirectXTexStamp)')">
+    <MakeDir Directories="$(PrimalDirectXTexPackageDir)" />
+    <DownloadFile SourceUrl="https://github.com/microsoft/DirectXTex/archive/refs/tags/$(PrimalDirectXTexVersion).zip" DestinationFolder="$(PrimalDirectXTexPackageDir)" DestinationFileName="DirectXTex-$(PrimalDirectXTexVersion).zip" />
+    <GetFileHash Files="$(PrimalDirectXTexArchive)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimalDirectXTexHash" />
+    </GetFileHash>
+    <Error Condition="'$(_PrimalDirectXTexHash)' != '$(PrimalDirectXTexSha256)'" Text="DirectXTex $(PrimalDirectXTexVersion): SHA-256 is $(_PrimalDirectXTexHash), expected $(PrimalDirectXTexSha256)." />
+    <Unzip SourceFiles="$(PrimalDirectXTexArchive)" DestinationFolder="$(PrimalDirectXTexPackageDir)" />
+    <Touch Files="$(PrimalDirectXTexStamp)" AlwaysCreate="true" />
   </Target>
 </Project>

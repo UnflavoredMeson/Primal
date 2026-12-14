@@ -24,7 +24,8 @@ class BlobStreamReader
     [[nodiscard]] constexpr auto read() -> T
     {
         static_assert(std::is_arithmetic_v<T>, "Template argument should be a primitve type.");
-        T value{*reinterpret_cast<const T *>(_position)};
+        T value{};
+        memcpy(&value, _position, sizeof(T));
         _position += sizeof(T);
         return value;
     }
@@ -79,7 +80,7 @@ class BlobStreamWriter
     {
         static_assert(std::is_arithmetic_v<T>, "Template argument should be a primitve type.");
         assert(&_position[sizeof(T)] <= &_buffer[_buffer_size]);
-        *reinterpret_cast<T *>(_position) = value;
+        memcpy(_position, &value, sizeof(T));
         _position += sizeof(T);
     }
 

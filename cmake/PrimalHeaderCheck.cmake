@@ -30,7 +30,8 @@ set_target_properties(header_check PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
 # These generated translation units only include headers; scanning them for C++ module dependencies triggers a Ninja
 # dyndep assertion with the standard-library module sources.
 set_property(TARGET header_check PROPERTY CXX_SCAN_FOR_MODULES OFF)
-target_link_libraries(header_check PRIVATE Engine ShaderCompiler)
+target_link_libraries(header_check PRIVATE Engine ShaderCompiler Vulkan::Headers)
+target_compile_definitions(header_check PRIVATE VK_NO_PROTOTYPES)
 add_dependencies(header_check Engine)
 target_include_directories(header_check SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/Engine/ThirdParty/vma)
 # The test headers are written for one test at a time; any one of them will do here.

@@ -2,10 +2,11 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Geometry.h"
 
-#include "MikkTSpace/mikktspace.h"
 #include "Utilities/IOStream.h"
 #include "Utilities/Math.h"
 #include "Utilities/MathSimd.h"
+
+#include <mikktspace.h>
 
 #include <cmath>
 #include <cstring>
@@ -97,77 +98,6 @@ auto calculate_mikk_tspace(Mesh &m) -> void
     mikk_context.m_pUserData = &m;
 
     genTangSpaceDefault(&mikk_context);
-}
-
-auto calculate_tangents(Mesh &m) -> void
-{
-    // Don't use any imported tangents
-    m.tangents.clear();
-
-    const u32 num_indices{static_cast<u32>(m.raw_indices.size())};
-    utl::vector<math::vec> tangents(num_indices, math::vec_zero());
-    utl::vector<math::vec> bitangents(num_indices, math::vec_zero());
-    utl::vector<math::vec> positions(num_indices);
-
-    for (u32 i{0}; i < num_indices; ++i)
-    {
-        positions[i] = math::load(m.vertices[m.indices[i]].position);
-    }
-
-    for (u32 i{0}; i < num_indices; i += 3)
-    {
-        const u32 i0{i + 0};
-        const u32 i1{i + 1};
-        const u32 i2{i + 2};
-
-        const math::vec &p0{positions[i0]};
-        const math::vec &p1{positions[i1]};
-        const math::vec &p2{positions[i2]};
-
-        const math::v2 &uv0{m.vertices[m.indices[i0]].uv};
-        const math::v2 &uv1{m.vertices[m.indices[i1]].uv};
-        const math::v2 &uv2{m.vertices[m.indices[i2]].uv};
-
-        const math::v2 duv1{.x = uv1.x - uv0.x, .y = uv1.y - uv0.y};
-        const math::v2 duv2{.x = uv2.x - uv0.x, .y = uv2.y - uv0.y};
-
-        const math::vec dp1{math::subtract(p1, p0)};
-        const math::vec dp2{math::subtract(p2, p0)};
-
-        f32 det{duv1.x * duv2.y - duv1.y * duv2.x};
-        if (std::abs(det) < math::epsilon)
-        {
-            det = math::epsilon;
-        }
-
-        const f32 inv_det{1.f / det};
-        const math::vec t{math::scale(math::subtract(math::scale(dp1, duv2.y), math::scale(dp2, duv1.y)), inv_det)};
-        const math::vec b{math::scale(math::subtract(math::scale(dp2, duv1.x), math::scale(dp1, duv2.x)), inv_det)};
-
-        tangents[i0] = math::add(tangents[i0], t);
-        tangents[i1] = math::add(tangents[i1], t);
-        tangents[i2] = math::add(tangents[i2], t);
-        bitangents[i0] = math::add(bitangents[i0], b);
-        bitangents[i1] = math::add(bitangents[i1], b);
-        bitangents[i2] = math::add(bitangents[i2], b);
-    }
-
-    // Orthonormalize and calculate handedness
-    for (u32 i{0}; i < num_indices; ++i)
-    {
-        const math::vec &t{tangents[i]};
-        const math::vec &b{bitangents[i]};
-        const math::vec n{math::load(m.vertices[m.indices[i]].normal)};
-
-        math::v3 tangent;
-        const math::vec projected_tangent{math::scale(n, math::get_x(math::dot3(n, t)))};
-        math::store(tangent, math::normalize3(math::subtract(t, projected_tangent)));
-        f32 handedness{math::get_x(math::dot3(math::cross3(t, b), n))};
-
-        handedness = handedness > 0.f ? 1.f : -1.f;
-
-        m.vertices[m.indices[i]].tangent = {.x = tangent.x, .y = tangent.y, .z = tangent.z, .w = handedness};
-    }
 }
 
 auto recalculate_normals(Mesh &m) -> void
@@ -355,6 +285,7 @@ auto get_vertex_elements_size(const elements::ElementType elements_type) -> u64
     using namespace elements;
     switch (elements_type)
     {
+        case ElementType::position_only: return 0;
         case ElementType::static_normal: return sizeof(StaticNormal);
         case ElementType::static_normal_texture: return sizeof(StaticNormalTexture);
         case ElementType::static_color: return sizeof(StaticColor);
@@ -442,6 +373,7 @@ auto pack_vertices(Mesh &m) -> void
 
     switch (m.elements_type)
     {
+        case ElementType::position_only: break;
         case ElementType::static_color:
         {
             StaticColor *const element_buffer{reinterpret_cast<StaticColor *>(m.element_buffer.data())};
@@ -648,7 +580,6 @@ auto process_vertices(Mesh &m, const GeometryImportSettings &settings) -> void
     if ((settings.calculate_tangents || m.tangents.empty()) && !m.uv_sets.empty())
     {
         calculate_mikk_tspace(m);
-        // calculate_tangents(m);
     }
 
     // NOTE: m.tangents contains values of the imported tangent vectors. It will be empty
@@ -733,7 +664,7 @@ auto pack_mesh_data(const Mesh &m, utl::BlobStreamWriter &blob) -> void
     const u32 num_vertices{static_cast<u32>(m.vertices.size())};
     blob.write(num_vertices);
     // index size (16 bit or 32 bit)
-    const u32 index_size{(num_vertices < (1 << 16)) ? sizeof(u16) : sizeof(u32)};
+    const u32 index_size{static_cast<u32>((num_vertices < (1 << 16)) ? sizeof(u16) : sizeof(u32))};
     blob.write(index_size);
     // number of indices
     const u32 num_indices{static_cast<u32>(m.indices.size())};
@@ -823,8 +754,10 @@ auto split_meshes_by_material(const u32 material_idx, const Mesh &m, Mesh &subme
 
 auto split_meshes_by_material(Scene &scene, Progression *const progress) -> void
 {
-    assert(progress);
-    progress->callback(0, 0);
+    if (progress)
+    {
+        progress->callback(0, 0);
+    }
 
     for (auto &lod : scene.lod_groups)
     {
@@ -852,7 +785,10 @@ auto split_meshes_by_material(Scene &scene, Progression *const progress) -> void
             }
         }
 
-        progress->callback(progress->value(), progress->max_value() + static_cast<u32>(new_meshes.size()));
+        if (progress)
+        {
+            progress->callback(progress->value(), progress->max_value() + static_cast<u32>(new_meshes.size()));
+        }
         new_meshes.swap(lod.meshes);
     }
 }
@@ -873,7 +809,6 @@ auto append_to_vector_pod(utl::vector<T> &dst, const utl::vector<T> &src) -> voi
 
 auto process_scene(Scene &scene, const GeometryImportSettings &settings, Progression *const progress) -> void
 {
-    assert(progress);
     split_meshes_by_material(scene, progress);
 
     for (auto &lod : scene.lod_groups)
@@ -881,7 +816,10 @@ auto process_scene(Scene &scene, const GeometryImportSettings &settings, Progres
         for (auto &m : lod.meshes)
         {
             process_vertices(m, settings);
-            progress->callback(progress->value() + 1, progress->max_value());
+            if (progress)
+            {
+                progress->callback(progress->value() + 1, progress->max_value());
+            }
         }
     }
 }
@@ -889,11 +827,9 @@ auto process_scene(Scene &scene, const GeometryImportSettings &settings, Progres
 auto pack_data(const Scene &scene, SceneData &data) -> void
 {
     const u64 scene_size{get_scene_size(scene)};
-    data.buffer_size = static_cast<u32>(scene_size);
-    data.buffer = static_cast<u8 *>(CoTaskMemAlloc(scene_size));
-    assert(data.buffer);
+    data.buffer.resize(static_cast<std::size_t>(scene_size));
 
-    utl::BlobStreamWriter blob{data.buffer, data.buffer_size};
+    utl::BlobStreamWriter blob{data.buffer.data(), data.buffer.size()};
 
     // scene name
     blob.write(static_cast<u32>(scene.name.size()));
@@ -966,7 +902,10 @@ auto coalesce_meshes(const LodGroup &lod, Mesh &combined_mesh, Progression *cons
             combined_mesh.raw_indices[i] += position_count;
         }
 
-        progress->callback(progress->value(), progress->max_value() > 1 ? progress->max_value() - 1 : 1);
+        if (progress)
+        {
+            progress->callback(progress->value(), progress->max_value() > 1 ? progress->max_value() - 1 : 1);
+        }
     }
 
     for (const u32 mtl_idx : combined_mesh.material_indices)

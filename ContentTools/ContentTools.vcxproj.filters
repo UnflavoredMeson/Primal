@@ -1,20 +1,130 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{a8555610-92e2-40c1-bc18-708e0e333c2d}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ThirdParty">
+      <UniqueIdentifier>{e343ae5c-1d1b-4a80-9f48-11cb9fb6178c}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ThirdParty\ufbx">
+      <UniqueIdentifier>{3096e780-ecee-49db-a88b-bbc5e4d31459}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ThirdParty\MikkTSpace">
+      <UniqueIdentifier>{373035c7-179d-4913-80ed-c9e5717fb72b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ThirdParty\DirectXTex">
+      <UniqueIdentifier>{1590f652-b796-47b2-9c4c-f7a1fe799705}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
     <ClInclude Include="ToolsCommon.h" />
     <ClInclude Include="Geometry.h" />
     <ClInclude Include="PrimitiveMesh.h" />
     <ClInclude Include="FbxImporter.h" />
-    <ClInclude Include="MikkTSpace\mikktspace.h" />
+    <ClInclude Include="ContentTools.h" />
+    <ClInclude Include="EnginePacking.h" />
+    <ClInclude Include="EnvMapProcessing.h" />
+    <ClInclude Include="ImageLoading.h" />
+    <ClInclude Include="TextureImporter.h" />
+    <ClInclude Include="VulkanCompute.h" />
+    <ClInclude Include="$(PrimalUfbxDir)ufbx.h">
+      <Filter>ThirdParty\ufbx</Filter>
+    </ClInclude>
+    <ClInclude Include="$(PrimalMikkTSpaceDir)mikktspace.h">
+      <Filter>ThirdParty\MikkTSpace</Filter>
+    </ClInclude>
+    <ClInclude Include="$(PrimalDirectXTexDir)DirectXTex.h">
+      <Filter>ThirdParty\DirectXTex</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="PrimitiveMesh.cpp" />
-    <ClCompile Include="Geometry.cpp" />
-    <ClCompile Include="FbxImporter.cpp" />
-    <ClCompile Include="TextureImporter.cpp" />
-    <ClCompile Include="NormalMapIdentification.cpp" />
-    <ClCompile Include="ContentTools.cpp" />
-    <ClCompile Include="MikkTSpace\mikktspace.c" />
-    <ClCompile Include="EnvMapProcessing.cpp" />
+    <ClCompile Include="FbxImporter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="EnginePacking.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="EnvMapProcessing.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Geometry.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ImageLoading.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="NormalMapIdentification.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="PrimitiveMesh.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="TextureImporter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="VulkanCompute.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ContentTools.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Engine\Graphics\Vulkan\VulkanLoader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalUfbxDir)ufbx.c">
+      <Filter>ThirdParty\ufbx</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalMikkTSpaceDir)mikktspace.c">
+      <Filter>ThirdParty\MikkTSpace</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalDirectXTexDir)BC.cpp">
+      <Filter>ThirdParty\DirectXTex</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalDirectXTexDir)BC4BC5.cpp">
+      <Filter>ThirdParty\DirectXTex</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalDirectXTexDir)BC6HBC7.cpp">
+      <Filter>ThirdParty\DirectXTex</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalDirectXTexDir)DirectXTexCompress.cpp">
+      <Filter>ThirdParty\DirectXTex</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalDirectXTexDir)DirectXTexConvert.cpp">
+      <Filter>ThirdParty\DirectXTex</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalDirectXTexDir)DirectXTexDDS.cpp">
+      <Filter>ThirdParty\DirectXTex</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalDirectXTexDir)DirectXTexHDR.cpp">
+      <Filter>ThirdParty\DirectXTex</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalDirectXTexDir)DirectXTexImage.cpp">
+      <Filter>ThirdParty\DirectXTex</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalDirectXTexDir)DirectXTexMipmaps.cpp">
+      <Filter>ThirdParty\DirectXTex</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalDirectXTexDir)DirectXTexMisc.cpp">
+      <Filter>ThirdParty\DirectXTex</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalDirectXTexDir)DirectXTexNormalMaps.cpp">
+      <Filter>ThirdParty\DirectXTex</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalDirectXTexDir)DirectXTexPMAlpha.cpp">
+      <Filter>ThirdParty\DirectXTex</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalDirectXTexDir)DirectXTexResize.cpp">
+      <Filter>ThirdParty\DirectXTex</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalDirectXTexDir)DirectXTexTGA.cpp">
+      <Filter>ThirdParty\DirectXTex</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalDirectXTexDir)DirectXTexUtil.cpp">
+      <Filter>ThirdParty\DirectXTex</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalDirectXTexDir)DirectXTexWIC.cpp">
+      <Filter>ThirdParty\DirectXTex</Filter>
+    </ClCompile>
   </ItemGroup>
 </Project>
