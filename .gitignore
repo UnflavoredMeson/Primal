@@ -360,3 +360,6 @@ healthchecksdb
 # CMake (Linux build) / clangd
 /build/
 .cache/
+
+# graphify knowledge graph (generated, rebuild with `graphify update .`)
+/graphify-out/

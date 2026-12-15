@@ -20,6 +20,7 @@
   </PropertyGroup>
   <PropertyGroup>
     <PRIMAL_ENGINE_TEST Condition="'$(PRIMAL_ENGINE_TEST)' == ''">RENDERER</PRIMAL_ENGINE_TEST>
+    <PrimalTestAssetSources Condition="'$(PrimalTestAssetSources)' == ''">$(PRIMAL_TEST_ASSET_SOURCES)</PrimalTestAssetSources>
   </PropertyGroup>
   <PropertyGroup Condition="'$(PRIMAL_ENGINE_TEST)' == 'ENTITY_COMPONENTS'">
     <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=1;TEST_WINDOW=0;TEST_RENDERER=0</EngineTestDefinitions>
@@ -52,7 +53,7 @@
   </ImportGroup>
   <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
-  </ImportGroup>  
+  </ImportGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
       <WarningLevel>Level4</WarningLevel>
@@ -135,6 +136,11 @@
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <LinkLibraryDependencies>true</LinkLibraryDependencies>
     </ProjectReference>
+    <ProjectReference Include="..\PrimalImport\PrimalImport.vcxproj" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'">
+      <Project>{8c63d69a-299d-4c53-9a9f-d54df615c0d3}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(MSBuildProjectDirectory)\..\Engine\Modules.props" />
   <Import Project="$(MSBuildProjectDirectory)\..\msbuild\PrimalBuildSettings.targets" />
@@ -144,29 +150,34 @@
   <ImportGroup Label="ExtensionTargets">
     <Import Project="..\packages\Microsoft.Direct3D.DXC.1.9.2602.24\build\native\Microsoft.Direct3D.DXC.targets" Condition="Exists('..\packages\Microsoft.Direct3D.DXC.1.9.2602.24\build\native\Microsoft.Direct3D.DXC.targets')" />
   </ImportGroup>
-  <!-- Download and unpack asset binaries -->
   <PropertyGroup>
     <DropboxZipUrl>https://www.dropbox.com/scl/fi/hdjgbdjo09nb76ni7ef1h/EngineTestAssets.zip?rlkey=iovobxovyosktny6t85vfkiwa&amp;st=42q50fbx&amp;dl=1</DropboxZipUrl>
-	<ZipHash>5D130987004C874CA465FBD56E84DD04B95F3BAE53B97A08E64C3F11E1637D4A</ZipHash>
-	<ZipFile>$(SolutionDir)x64\engine-test-assets.zip</ZipFile>
-	<ExtractDir>$(SolutionDir)x64</ExtractDir>
-	<!-- A file that only exists after a successful extract – used for incremental builds -->
-	<ExtractMarker>$(ExtractDir)\.extracted</ExtractMarker>
+    <ZipHash>5D130987004C874CA465FBD56E84DD04B95F3BAE53B97A08E64C3F11E1637D4A</ZipHash>
+    <ExtractDir>$(OutDir)assets\</ExtractDir>
+    <ZipFile>$(ExtractDir)engine-test-assets.zip</ZipFile>
+    <ExtractMarker>$(ExtractDir).extracted</ExtractMarker>
   </PropertyGroup>
-  <Target Name="DownloadAndUnpackDropbox" BeforeTargets="PrepareForBuild" Condition="!Exists('$(ExtractMarker)')">
+  <Target Name="EngineTestAssets" BeforeTargets="Build" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'">
+    <Message Text="PrimalTestAssetSources is unset; EngineTestAssets will use the finished-asset archive."
+             Importance="high" Condition="'$(PrimalTestAssetSources)' == ''" />
+    <MakeDir Directories="$(OutDir)" Condition="'$(PrimalTestAssetSources)' != ''" />
+    <Exec Command="&quot;$(OutDir)PrimalImport.exe&quot; --batch &quot;$(ProjectDir)TestAssets.import&quot; &quot;$(PrimalTestAssetSources)&quot; assets"
+          WorkingDirectory="$(OutDir)" Condition="'$(PrimalTestAssetSources)' != ''" />
+  </Target>
+  <Target Name="DownloadAndUnpackDropbox" BeforeTargets="PrepareForBuild"
+          Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER' and '$(PrimalTestAssetSources)' == '' and !Exists('$(ExtractMarker)')">
+    <MakeDir Directories="$(ExtractDir)" />
     <Message Text="Downloading models and textures for EngineTest ..." Importance="high" />
     <Message Text="This may take a minute. Please wait ..." Importance="high" />
-	<DownloadFile SourceUrl="$(DropboxZipUrl)" DestinationFolder="$(ExtractDir)" DestinationFileName="engine-test-assets.zip">
+    <DownloadFile SourceUrl="$(DropboxZipUrl)" DestinationFolder="$(ExtractDir)" DestinationFileName="engine-test-assets.zip">
       <Output TaskParameter="DownloadedFile" PropertyName="ZipFile" />
     </DownloadFile>
     <Message Text="Verifying SHA-256 hash..." Importance="high" />
     <VerifyFileHash File="$(ZipFile)" Hash="$(ZipHash)" Algorithm="SHA256" HashEncoding="hex" />
     <Message Text="Hash OK – unpacking..." Importance="high" />
-    <MakeDir Directories="$(ExtractDir)" />
     <Unzip SourceFiles="$(ZipFile)" DestinationFolder="$(ExtractDir)" OverwriteReadOnlyFiles="true" SkipUnchangedFiles="true" />
     <Message Text="Done." Importance="high" />
     <Delete Files="$(ZipFile)" />
-    <!-- Create the marker so the target is skipped on subsequent builds -->
     <Touch Files="$(ExtractMarker)" AlwaysCreate="true" />
-</Target>
+  </Target>
 </Project>

@@ -12,6 +12,12 @@
     <ClInclude Include="..\ContentTools\ContentTools.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\PrimalImport\Arguments.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\PrimalImport\Batch.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="VulkanLoaderTests.cpp">
@@ -30,6 +36,18 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="TextureImportTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="PrimalImportTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\PrimalImport\Arguments.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\PrimalImport\Batch.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\PrimalImport\Import.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClInclude Include="EngineFormatReader.h">

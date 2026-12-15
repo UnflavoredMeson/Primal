@@ -49,6 +49,7 @@ checks() {
     python3 Tools/test_check_log_usage.py
     python3 Tools/test_check_math_usage.py
     python3 -I Tools/test_shader_blob.py
+    python3 Tools/WindowsCompileDb/test_gen_windb.py
 }
 
 build() {
@@ -75,7 +76,7 @@ tidy() {
     cmake --preset linux-debug
     cmake --build --preset linux-debug --target Engine EngineTest ShaderCompilerTool UnitTests --parallel "$jobs"
     run-clang-tidy -p build/linux-debug -j "$jobs" '-warnings-as-errors=*' \
-        'Engine/(?!CMakeFiles/)|Engine/Graphics/Vulkan/|ContentTools/(?!ThirdParty/)|PrimalImport/|EngineTest/|ReflectionTool/|ShaderCompilerTool/|EngineDLL/Shader(Compilation|Manifest|HotReload)\.cpp$|UnitTests/(ShaderCompiler|ShaderLayout|ShaderSharedTypes|ShaderManifest|ShaderPack|ShaderHotReload|Ibl|TextureImport|FbxImport)Tests\.cpp$'
+        'Engine/(?!CMakeFiles/)|Engine/Graphics/Vulkan/|ContentTools/(?!ThirdParty/)|PrimalImport/|EngineTest/|ReflectionTool/|ShaderCompilerTool/|EngineDLL/Shader(Compilation|Manifest|HotReload)\.cpp$|UnitTests/(ShaderCompiler|ShaderLayout|ShaderSharedTypes|ShaderManifest|ShaderPack|ShaderHotReload|Ibl|TextureImport|FbxImport|PrimitiveMesh|Platform|VulkanLoader|EnginePacking|PrimalImport)Tests\.cpp$'
 }
 
 sanitizers() {

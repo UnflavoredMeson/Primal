@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Charles Smith
+# Distributed under the MIT license. See the LICENSE file in the project root for more information.
 """Generate the small deterministic texture fixtures used by TextureImportTests.cpp."""
 
 from __future__ import annotations

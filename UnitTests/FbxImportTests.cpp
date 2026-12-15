@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Charles Smith
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
+#include "Common/PlatformDetection.h"
 #include "FbxImporter.h"
 
 #include <doctest.h>
@@ -222,6 +223,58 @@ TEST_SUITE("FBX import")
         check_meshes(panel, panel_expected, std::size(panel_expected));
     }
 
+    TEST_CASE("reversing handedness mirrors z and reverses winding")
+    {
+        GeometryImportSettings settings{import_settings()};
+        settings.reverse_handedness = 1;
+        std::expected<Scene, FbxImportError> result{load_fbx(test_file, settings, nullptr)};
+        REQUIRE(result);
+        REQUIRE(result->lod_groups.size() == 2);
+        const Bounds panel_bounds{bounds_of(result->lod_groups[1].meshes[0])};
+        check_near(panel_bounds.min, math::v3{.x = 2.6024f, .y = -0.3619f, .z = 0.4813f});
+        check_near(panel_bounds.max, math::v3{.x = 3.6762f, .y = 1.4314f, .z = 1.7972f});
+
+        std::expected<Scene, FbxImportError> normal_result{load_fbx(test_file, import_settings(), nullptr)};
+        REQUIRE(normal_result);
+        process_scene(*result, settings, nullptr);
+        process_scene(*normal_result, import_settings(), nullptr);
+        const Mesh &reversed{result->lod_groups[1].meshes[0]};
+        const Mesh &normal{normal_result->lod_groups[1].meshes[0]};
+        REQUIRE(reversed.indices.size() == normal.indices.size());
+        const math::v3 &a{reversed.vertices[reversed.indices[0]].position};
+        const math::v3 &b{reversed.vertices[reversed.indices[1]].position};
+        const math::v3 &c{reversed.vertices[reversed.indices[2]].position};
+        const math::v3 &na{normal.vertices[normal.indices[0]].position};
+        const math::v3 &nb{normal.vertices[normal.indices[1]].position};
+        const math::v3 &nc{normal.vertices[normal.indices[2]].position};
+        const math::v3 reversed_normal{
+            .x = (b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y),
+            .y = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z),
+            .z = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x),
+        };
+        const math::v3 normal_value{
+            .x = (nb.y - na.y) * (nc.z - na.z) - (nb.z - na.z) * (nc.y - na.y),
+            .y = (nb.z - na.z) * (nc.x - na.x) - (nb.x - na.x) * (nc.z - na.z),
+            .z = (nb.x - na.x) * (nc.y - na.y) - (nb.y - na.y) * (nc.x - na.x),
+        };
+        CHECK(reversed_normal.x == doctest::Approx(normal_value.x));
+        CHECK(reversed_normal.y == doctest::Approx(normal_value.y));
+        CHECK(reversed_normal.z == doctest::Approx(-normal_value.z));
+    }
+
+    TEST_CASE("coalescing keeps the root groups and their meshes")
+    {
+        GeometryImportSettings settings{import_settings()};
+        settings.coalesce_meshes = 1;
+        const std::expected<Scene, FbxImportError> result{load_fbx(test_file, settings, nullptr)};
+        REQUIRE(result);
+        REQUIRE(result->lod_groups.size() == 2);
+        CHECK(result->lod_groups[0].name == "Crate");
+        CHECK(result->lod_groups[0].meshes.size() == 3);
+        CHECK(result->lod_groups[1].name == "Panel");
+        CHECK(result->lod_groups[1].meshes.size() == 2);
+    }
+
     TEST_CASE("a missing or malformed file returns a typed error")
     {
         const GeometryImportSettings settings{import_settings()};
@@ -340,8 +393,23 @@ TEST_SUITE("FBX import")
 
     TEST_CASE("benchmark: FBX import of LabScene" * doctest::skip())
     {
-        const char *const source_directory{std::getenv("PRIMAL_TEST_ASSET_SOURCES")};
-        if (source_directory == nullptr || source_directory[0] == '\0')
+        std::string source_directory;
+#if PRIMAL_PLATFORM_WINDOWS
+        char *source_directory_value{nullptr};
+        size_t source_directory_size{};
+        if (_dupenv_s(&source_directory_value, &source_directory_size, "PRIMAL_TEST_ASSET_SOURCES") == 0 &&
+            source_directory_value != nullptr)
+        {
+            source_directory = source_directory_value;
+        }
+        std::free(source_directory_value);
+#else
+        if (const char *const value{std::getenv("PRIMAL_TEST_ASSET_SOURCES")})
+        {
+            source_directory = value;
+        }
+#endif
+        if (source_directory.empty())
         {
             MESSAGE("Set PRIMAL_TEST_ASSET_SOURCES to the local test asset folder to benchmark LabScene.fbx");
             return;

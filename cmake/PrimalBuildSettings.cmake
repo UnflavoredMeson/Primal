@@ -31,6 +31,7 @@ if(PRIMAL_WARNINGS_AS_ERRORS)
 endif()
 
 target_compile_definitions(primal_build_settings INTERFACE
+        $<$<PLATFORM_ID:Windows>:NOMINMAX>
         $<$<CONFIG:Debug>:_DEBUG>
 )
 

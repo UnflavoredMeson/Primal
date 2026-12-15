@@ -2,7 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 
-#include "CommonHeaders.h"
+#include "Common/PrimitiveTypes.h"
 
 #include <DirectXTex.h>
 
@@ -83,7 +83,10 @@ auto prefilter_diffuse_ibl(TextureData &data) -> void;
 auto prefilter_specular_ibl(TextureData &data) -> void;
 auto compute_brdf_integration_lut(TextureData &data) -> void;
 
-[[nodiscard]] auto compress_strips(const DirectX::Image &source, DXGI_FORMAT format, DirectX::ScratchImage &destination)
-    -> HRESULT;
+[[nodiscard]] auto compress_strips(
+    const DirectX::Image &source,
+    DXGI_FORMAT format,
+    DirectX::ScratchImage &destination,
+    f32 alpha_threshold = 0.5f) -> HRESULT;
 
 }

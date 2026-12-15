@@ -3,6 +3,8 @@
 #pragma once
 #include "CommonHeaders.h"
 
+#include <cstring>
+
 namespace primal::utl
 {
 
@@ -25,7 +27,7 @@ class BlobStreamReader
     {
         static_assert(std::is_arithmetic_v<T>, "Template argument should be a primitve type.");
         T value{};
-        memcpy(&value, _position, sizeof(T));
+        std::memcpy(&value, _position, sizeof(T));
         _position += sizeof(T);
         return value;
     }
@@ -33,7 +35,7 @@ class BlobStreamReader
     // reads 'length' bytes into 'buffer'. The caller is responsible to allocate enough memory in buffer.
     void read(u8 *buffer, size_t length)
     {
-        memcpy(buffer, _position, length);
+        std::memcpy(buffer, _position, length);
         _position += length;
     }
 
@@ -80,7 +82,7 @@ class BlobStreamWriter
     {
         static_assert(std::is_arithmetic_v<T>, "Template argument should be a primitve type.");
         assert(&_position[sizeof(T)] <= &_buffer[_buffer_size]);
-        memcpy(_position, &value, sizeof(T));
+        std::memcpy(_position, &value, sizeof(T));
         _position += sizeof(T);
     }
 
@@ -88,7 +90,7 @@ class BlobStreamWriter
     void write(const char *buffer, size_t length)
     {
         assert(&_position[length] <= &_buffer[_buffer_size]);
-        memcpy(_position, buffer, length);
+        std::memcpy(_position, buffer, length);
         _position += length;
     }
 
@@ -96,7 +98,7 @@ class BlobStreamWriter
     void write(const u8 *buffer, size_t length)
     {
         assert(&_position[length] <= &_buffer[_buffer_size]);
-        memcpy(_position, buffer, length);
+        std::memcpy(_position, buffer, length);
         _position += length;
     }
 

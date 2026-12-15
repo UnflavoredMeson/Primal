@@ -39,5 +39,25 @@ endforeach ()
 
 target_link_libraries(EngineTest PRIVATE Engine)
 
-# EngineTest goes to x64/<Config>/ (set in the root CMakeLists.txt), like the Windows build, so the relative
-# paths used by the tests (../../x64/<assets>, ../../Engine/Graphics/...) resolve the same way.
+# EngineTest goes to x64/<Config>/ (set in the root CMakeLists.txt), like the Windows build. Assets live beside the
+# executable; paths into the source tree (../../Engine/Graphics/...) resolve the same way as on Windows.
+
+set(PrimalTestAssetSources "$ENV{PRIMAL_TEST_ASSET_SOURCES}" CACHE PATH "Local source assets for EngineTest")
+if (PrimalTestAssetSources)
+    add_custom_target(EngineTestAssets
+            COMMAND "$<TARGET_FILE:PrimalImport>" --batch "${CMAKE_CURRENT_SOURCE_DIR}/TestAssets.import"
+                    "${PrimalTestAssetSources}" assets
+            WORKING_DIRECTORY "$<TARGET_FILE_DIR:EngineTest>"
+            VERBATIM
+    )
+    add_dependencies(EngineTestAssets PrimalImport)
+else ()
+    add_custom_target(EngineTestAssets
+            COMMAND "${CMAKE_COMMAND}"
+                    "-DFETCHCONTENT_BASE_DIR=${CMAKE_BINARY_DIR}/_deps"
+                    "-DPRIMAL_TEST_ASSET_OUTPUT_DIR=$<TARGET_FILE_DIR:EngineTest>/assets"
+                    -S "${CMAKE_CURRENT_SOURCE_DIR}/FetchTestAssets"
+                    -B "${CMAKE_BINARY_DIR}/EngineTestAssetFetch"
+            VERBATIM
+    )
+endif ()

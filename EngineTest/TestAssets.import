@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Charles Smith
+# Distributed under the MIT license. See the LICENSE file in the project root for more information.
+#
+# One input, output, and optional arguments per line. Paths are whitespace-delimited; quotes are not supported.
+Fembot/BaseColor.png base_color.texture
+Fembot/Emissive.png emissive.texture
+Fembot/AmbientOcclusion.png ambient_occlusion.texture --format bc4 --linear
+Fembot/MetalRough.png metal_rough.texture --format bc5 --linear
+Fembot/Normal.png normal.texture --normal-map
+Fembot/Fembot_v1.fbx fembot_model.model --coalesce
+brdf-lut ibl/brdf_lut.texture
+LabScene.fbx lab_model.model --lod-group BFScene
+LabScene.fbx fan_model.model --lod-group Fan
+LabScene.fbx int_model.model --lod-group polySurface258
+primitive:uv_sphere sphere_model.model --segments 63,31,1
+Ibl/kloppenheim_06_1k.hdr ibl/set4/diffuse.texture --ibl diffuse --mirror
+Ibl/kloppenheim_06_1k.hdr ibl/set4/specular.texture --ibl specular --mirror

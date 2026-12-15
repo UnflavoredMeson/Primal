@@ -138,10 +138,13 @@ auto load_instance_functions(const VkInstance instance) -> std::expected<void, L
 
     if (!loaded)
     {
+        const PFN_vkDestroyInstance destroy_instance{::vkDestroyInstance};
 #define PRIMAL_VK_CLEAR_FUNCTION(type, name) ::name = nullptr;
         FOR_VULKAN_INSTANCE_FUNCTIONS(PRIMAL_VK_CLEAR_FUNCTION)
 #undef PRIMAL_VK_CLEAR_FUNCTION
-        return std::unexpected(LoaderError::missing_function);
+        // Keep the instance destructor available so callers can clean up the instance they created.
+        ::vkDestroyInstance = destroy_instance;
+        return std::unexpected{LoaderError::missing_function};
     }
     return {};
 }
@@ -167,10 +170,13 @@ auto load_device_functions(const VkDevice device) -> std::expected<void, LoaderE
 
     if (!loaded)
     {
+        const PFN_vkDestroyDevice destroy_device{::vkDestroyDevice};
 #define PRIMAL_VK_CLEAR_FUNCTION(type, name) ::name = nullptr;
         FOR_VULKAN_DEVICE_FUNCTIONS(PRIMAL_VK_CLEAR_FUNCTION)
 #undef PRIMAL_VK_CLEAR_FUNCTION
-        return std::unexpected(LoaderError::missing_function);
+        // Keep the device destructor available so callers can clean up the device they created.
+        ::vkDestroyDevice = destroy_device;
+        return std::unexpected{LoaderError::missing_function};
     }
     return {};
 }

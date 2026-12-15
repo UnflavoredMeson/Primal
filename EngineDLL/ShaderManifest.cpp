@@ -109,7 +109,8 @@ auto parse_shader_manifest(std::string_view text, const std::filesystem::path &m
 {
     std::vector<ShaderManifestGroup> groups;
     std::unordered_set<std::string> names;
-    std::optional<GroupState> current;
+    GroupState current{};
+    bool has_current{false};
     bool has_errors{false};
 
     const auto report_error = [&](const std::size_t line, const std::string_view message)
@@ -119,20 +120,21 @@ auto parse_shader_manifest(std::string_view text, const std::filesystem::path &m
     };
     const auto finish_group = [&]
     {
-        if (!current)
+        if (!has_current)
         {
             return;
         }
-        if (current->group.variants.empty())
+        if (current.group.variants.empty())
         {
-            report_error(current->line, "group has no variants");
-            current->valid = false;
+            report_error(current.line, "group has no variants");
+            current.valid = false;
         }
-        if (current->valid)
+        if (current.valid)
         {
-            groups.emplace_back(std::move(current->group));
+            groups.emplace_back(std::move(current.group));
         }
-        current.reset();
+        current = GroupState{};
+        has_current = false;
     };
 
     std::size_t line_number{0};
@@ -147,44 +149,45 @@ auto parse_shader_manifest(std::string_view text, const std::filesystem::path &m
             if (parsed.words[0] == "group")
             {
                 finish_group();
-                current.emplace();
-                current->line = line_number;
+                current = GroupState{};
+                has_current = true;
+                current.line = line_number;
                 if (parsed.words.size() != 5)
                 {
-                    current->valid = false;
+                    current.valid = false;
                     report_error(line_number, "group requires a name, stage, file and entry point");
                 }
                 else
                 {
-                    current->group.name = parsed.words[1];
-                    current->group.function = parsed.words[4];
-                    current->group.file = manifest_path.parent_path() / std::filesystem::path{parsed.words[3]};
+                    current.group.name = parsed.words[1];
+                    current.group.function = parsed.words[4];
+                    current.group.file = manifest_path.parent_path() / std::filesystem::path{parsed.words[3]};
                     if (const auto type{shader_type(parsed.words[2])})
                     {
-                        current->group.type = *type;
-                        current->stage_known = true;
+                        current.group.type = *type;
+                        current.stage_known = true;
                     }
                     else
                     {
-                        current->valid = false;
+                        current.valid = false;
                         report_error(line_number, "unknown shader stage");
                     }
-                    if (!names.emplace(current->group.name).second)
+                    if (!names.emplace(current.group.name).second)
                     {
-                        current->valid = false;
+                        current.valid = false;
                         report_error(line_number, "duplicate group name");
                     }
                 }
             }
             else if (parsed.words[0] == "variant")
             {
-                if (!current)
+                if (!has_current)
                 {
                     report_error(line_number, "variant appears before the first group");
                 }
                 else if (parsed.words.size() < 2)
                 {
-                    current->valid = false;
+                    current.valid = false;
                     report_error(line_number, "variant requires a key");
                 }
                 else
@@ -200,44 +203,44 @@ auto parse_shader_manifest(std::string_view text, const std::filesystem::path &m
                         if (error != std::errc{} || end != key_text.data() + key_text.size())
                         {
                             key_valid = false;
-                            current->valid = false;
+                            current.valid = false;
                             report_error(line_number, "variant key must be a u32 or none");
                         }
                         else if (key == u32_invalid_id)
                         {
                             key_valid = false;
-                            current->valid = false;
+                            current.valid = false;
                             report_error(line_number, "u32_invalid_id must be written as none");
                         }
                     }
 
-                    if (current->stage_known)
+                    if (current.stage_known)
                     {
-                        const bool vertex{current->group.type == primal::graphics::ShaderType::vertex};
+                        const bool vertex{current.group.type == primal::graphics::ShaderType::vertex};
                         if (vertex && key_none)
                         {
-                            current->valid = false;
+                            current.valid = false;
                             report_error(line_number, "vertex variants require numeric keys");
                         }
                         else if (!vertex && !key_none)
                         {
-                            current->valid = false;
+                            current.valid = false;
                             report_error(line_number, "non-vertex variants require the none key");
                         }
-                        else if (!vertex && !current->group.variants.empty())
+                        else if (!vertex && !current.group.variants.empty())
                         {
-                            current->valid = false;
+                            current.valid = false;
                             report_error(line_number, "non-vertex groups have exactly one variant");
                         }
                     }
 
                     if (key_valid)
                     {
-                        for (const ShaderManifestGroup::Variant &variant : current->group.variants)
+                        for (const ShaderManifestGroup::Variant &variant : current.group.variants)
                         {
                             if (variant.key == key)
                             {
-                                current->valid = false;
+                                current.valid = false;
                                 report_error(line_number, "duplicate variant key");
                                 break;
                             }
@@ -252,14 +255,14 @@ auto parse_shader_manifest(std::string_view text, const std::filesystem::path &m
                         if (define.find('=') == std::string_view::npos)
                         {
                             variant_valid = false;
-                            current->valid = false;
+                            current.valid = false;
                             report_error(line_number, "variant define must be NAME=VALUE");
                         }
                         variant.defines.emplace_back(define);
                     }
                     if (variant_valid)
                     {
-                        current->group.variants.emplace_back(std::move(variant));
+                        current.group.variants.emplace_back(std::move(variant));
                     }
                 }
             }

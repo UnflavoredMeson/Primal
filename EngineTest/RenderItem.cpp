@@ -5,7 +5,9 @@
 #include "Components/Entity.h"
 #include "Components/Geometry.h"
 #include "Content/ContentToEngine.h"
+#include "Core/Log.h"
 #include "Graphics/Renderer.h"
+#include "Platform/Platform.h"
 #include "Scripts.h"
 #include "Test.h"
 #include "Utilities/Math.h"
@@ -71,24 +73,28 @@ id::id_type pbr_mtl_ids[12];
 
 graphics::Light ibl_light{};
 
-[[nodiscard]] auto load_asset(const char *const path, const content::AssetType type) -> id::id_type
+[[nodiscard]] auto load_asset(const std::filesystem::path &path, const content::AssetType type) -> id::id_type
 {
     std::unique_ptr<u8[]> buffer;
     u64 size{0};
-    read_file(path, buffer, size);
+    if (!read_file(path, buffer, size))
+    {
+        log::error(log::Category::test, "Could not read EngineTest asset '{}'.", path.generic_string());
+        return id::invalid_id;
+    }
 
     const id::id_type asset_id{content::create_resource(buffer.get(), type)};
     assert(id::is_valid(asset_id));
     return asset_id;
 }
 
-[[nodiscard]] auto load_model(const char *const path) -> id::id_type
+[[nodiscard]] auto load_model(const std::filesystem::path &path) -> id::id_type
 {
     // load test model
     return load_asset(path, content::AssetType::mesh);
 }
 
-[[nodiscard]] auto load_texture(const char *const path) -> id::id_type
+[[nodiscard]] auto load_texture(const std::filesystem::path &path) -> id::id_type
 {
     // load test texture
     return load_asset(path, content::AssetType::texture);
@@ -220,55 +226,84 @@ auto get_shader_pack_groups() -> std::span<const content::ShaderPackGroup>
 
 auto create_render_items() -> bool
 {
-    // NOTE: you can get these models if you're a patreon or ko-fi supporter of Primal Engine.
-    //       https://www.patreon.com/collection/270663
-    //       https://ko-fi.com/gameengineseries/shop
-    //       Use the editor to import the scene and put the 3 models in this location.
-    //       You can replace them with any model that's available to you.
-    assert(std::filesystem::exists("..\\..\\x64\\lab_model.model"));
-    assert(std::filesystem::exists("..\\..\\x64\\fan_model.model"));
-    assert(std::filesystem::exists("..\\..\\x64\\int_model.model"));
-    assert(std::filesystem::exists("..\\..\\x64\\fembot_model.model"));
+    const std::filesystem::path asset_directory{platform::executable_directory() / "assets"};
+    constexpr std::string_view required_assets[]{
+        "lab_model.model",
+        "fan_model.model",
+        "int_model.model",
+        "fembot_model.model",
+        "sphere_model.model",
+        "ambient_occlusion.texture",
+        "base_color.texture",
+        "emissive.texture",
+        "metal_rough.texture",
+        "normal.texture",
+        "ibl/brdf_lut.texture",
+        "ibl/set4/diffuse.texture",
+        "ibl/set4/specular.texture"};
+    bool missing_assets{};
+    for (const std::string_view asset : required_assets)
+    {
+        const std::filesystem::path path{asset_directory / asset};
+        std::error_code error{};
+        if (!std::filesystem::exists(path, error) || error)
+        {
+            log::error(
+                log::Category::test,
+                "Missing EngineTest asset '{}'. Build with PRIMAL_TEST_ASSET_SOURCES set to import local assets, or "
+                "unset to download the finished-asset archive.",
+                path.generic_string());
+            missing_assets = true;
+        }
+    }
+    if (missing_assets)
+    {
+        return false;
+    }
 
     std::memset(&texture_ids[0], 0xff, sizeof(id::id_type) * _countof(texture_ids));
     std::memset(pbr_mtl_ids, 0xff, sizeof(pbr_mtl_ids));
     bool shaders_loaded{false};
 
     std::thread threads[]{
-        std::thread{[]
+        std::thread{[&asset_directory]
                     {
                         texture_ids[std::to_underlying(TextureUsage::ambient_occlusion)] =
-                            load_texture(R"(..\..\x64\ambient_occlusion.texture)");
+                            load_texture(asset_directory / "ambient_occlusion.texture");
                     }},
-        std::thread{[]
+        std::thread{[&asset_directory]
                     {
                         texture_ids[std::to_underlying(TextureUsage::base_color)] =
-                            load_texture(R"(..\..\x64\base_color.texture)");
+                            load_texture(asset_directory / "base_color.texture");
                     }},
-        std::thread{[]
+        std::thread{[&asset_directory]
                     {
                         texture_ids[std::to_underlying(TextureUsage::emissive)] =
-                            load_texture(R"(..\..\x64\emissive.texture)");
+                            load_texture(asset_directory / "emissive.texture");
                     }},
-        std::thread{[]
+        std::thread{[&asset_directory]
                     {
                         texture_ids[std::to_underlying(TextureUsage::metal_rough)] =
-                            load_texture(R"(..\..\x64\metal_rough.texture)");
+                            load_texture(asset_directory / "metal_rough.texture");
                     }},
-        std::thread{
-            []
-            { texture_ids[std::to_underlying(TextureUsage::normal)] = load_texture(R"(..\..\x64\normal.texture)"); }},
+        std::thread{[&asset_directory]
+                    {
+                        texture_ids[std::to_underlying(TextureUsage::normal)] =
+                            load_texture(asset_directory / "normal.texture");
+                    }},
 
-        std::thread{[] { ibl_brdf_lut_id = load_texture(R"(..\..\x64\ibl\brdf_lut.texture)"); }},
+        std::thread{[&asset_directory] { ibl_brdf_lut_id = load_texture(asset_directory / "ibl/brdf_lut.texture"); }},
 
-        std::thread{[] { ibl_diffuse_id = load_texture(R"(..\..\x64\ibl\set4\diffuse.texture)"); }},
-        std::thread{[] { ibl_specular_id = load_texture(R"(..\..\x64\ibl\set4\specular.texture)"); }},
+        std::thread{[&asset_directory]
+                    { ibl_diffuse_id = load_texture(asset_directory / "ibl/set4/diffuse.texture"); }},
+        std::thread{[&asset_directory]
+                    { ibl_specular_id = load_texture(asset_directory / "ibl/set4/specular.texture"); }},
 
-        std::thread{[] { lab_model_id = load_model(R"(..\..\x64\lab_model.model)"); }},
-        std::thread{[] { fan_model_id = load_model(R"(..\..\x64\fan_model.model)"); }},
-        std::thread{[] { int_model_id = load_model(R"(..\..\x64\int_model.model)"); }},
-        std::thread{[] { fembot_model_id = load_model(R"(..\..\x64\fembot_model.model)"); }},
-        std::thread{[] { sphere_model_id = load_model(R"(..\..\x64\sphere_model.model)"); }},
+        std::thread{[&asset_directory] { lab_model_id = load_model(asset_directory / "lab_model.model"); }},
+        std::thread{[&asset_directory] { fan_model_id = load_model(asset_directory / "fan_model.model"); }},
+        std::thread{[&asset_directory] { int_model_id = load_model(asset_directory / "int_model.model"); }},
+        std::thread{[&asset_directory] { fembot_model_id = load_model(asset_directory / "fembot_model.model"); }},
+        std::thread{[&asset_directory] { sphere_model_id = load_model(asset_directory / "sphere_model.model"); }},
         std::thread{[&shaders_loaded] { shaders_loaded = load_shaders(); }},
     };
 

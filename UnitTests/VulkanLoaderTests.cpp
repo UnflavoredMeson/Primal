@@ -50,12 +50,10 @@ TEST_CASE("an instance resolves every instance function [gpu]")
     create_info.pApplicationInfo = &application_info;
 
     VkInstance instance{VK_NULL_HANDLE};
-    if (::vkCreateInstance(&create_info, nullptr, &instance) != VK_SUCCESS)
+    if (::vkCreateInstance(&create_info, nullptr, &instance) != VK_SUCCESS &&
+        gpu_unavailable("vkCreateInstance could not find a compatible Vulkan driver"))
     {
-        if (gpu_unavailable("vkCreateInstance could not find a compatible Vulkan driver"))
-        {
-            return;
-        }
+        return;
     }
 
     const auto instance_functions{loader::load_instance_functions(instance)};
