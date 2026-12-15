@@ -42,7 +42,7 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
             )
 
     def test_generates_all_project_configuration_databases(self):
-        with tempfile.TemporaryDirectory(dir=REPO / "build") as temporary_directory:
+        with tempfile.TemporaryDirectory() as temporary_directory:
             temporary_root = Path(temporary_directory)
             xwin = temporary_root / "xwin"
             output = temporary_root / "compile-db"
@@ -59,7 +59,7 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
             entries = [(database, json.loads(database.read_text(encoding="utf-8"))) for database in databases]
             self.assertEqual(
                 sum(len(items) for database, items in entries if database.parent.name != "headers"),
-                282,
+                288,
             )
 
             for _, items in entries:
@@ -118,6 +118,10 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
                 (output / "contenttools-debugeditor" / "compile_commands.json").read_text(encoding="utf-8")
             )[0]["arguments"]
             self.assertIn(f"-I{xwin / 'contenttools-inc'}", contenttools)
+            self.assertIn(f"-I{REPO / 'ContentTools'}", contenttools)
+            self.assertIn(f"-I{REPO / 'Engine'}", contenttools)
+            self.assertIn("/D_DEBUG", contenttools)
+            self.assertIn("/DVK_NO_PROTOTYPES", contenttools)
 
             primalimport_debug = json.loads(
                 (output / "primalimport-debug" / "compile_commands.json").read_text(encoding="utf-8")
@@ -130,6 +134,7 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
                 self.assertIn(f"-I{REPO / 'PrimalImport'}", entry["arguments"])
                 self.assertIn(f"-I{xwin / 'directxtex'}", entry["arguments"])
                 self.assertIn(f"-I{xwin / 'vk-include'}", entry["arguments"])
+                self.assertIn("/DVK_NO_PROTOTYPES", entry["arguments"])
 
             primal_import_define = f'/DPRIMAL_IMPORT_PATH="{REPO}/x64/Debug/PrimalImport.exe"'
 
@@ -148,6 +153,7 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
                 self.assertIn(generated_include, entry["arguments"])
                 self.assertIn(data_directory_define, entry["arguments"])
                 self.assertIn(primal_import_define, entry["arguments"])
+                self.assertIn("/DVK_NO_PROTOTYPES", entry["arguments"])
 
             self.assertTrue(
                 all(generated_include in entry["arguments"] for entry in header_entries),

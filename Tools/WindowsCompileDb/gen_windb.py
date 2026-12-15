@@ -22,7 +22,7 @@ PROJECTS = {
     "PrimalImport": Path("PrimalImport/PrimalImport.vcxproj"),
     "UnitTests": Path("UnitTests/UnitTests.vcxproj"),
 }
-HEADER_ROOTS = ("Engine", "EngineDLL", "EngineTest", "ContentTools")
+HEADER_ROOTS = ("Engine", "EngineDLL", "EngineTest", "ContentTools", "PrimalImport")
 HEADER_EXCLUDE_PATTERN = re.compile(r"ThirdParty/|MikkTSpace/|IncludeWindowCpp\.h$")
 TEST_NAMES = ("ENTITY_COMPONENTS", "WINDOW", "RENDERER")
 CLANG_CL_FLAGS = [
@@ -183,9 +183,29 @@ def shared_target_data(
         "Configuration": configuration,
     }
     includes: list[str] = []
+
+    def collect_properties(groups: list[ET.Element], base: Path) -> None:
+        for group in groups:
+            if not condition_matches(group.get("Condition"), configuration, platform):
+                continue
+            for prop in group:
+                name = local_name(prop.tag)
+                if not prop.text:
+                    continue
+                try:
+                    expanded = expand_properties(prop.text.strip(), properties)
+                except GenerationError:
+                    continue
+                if name.endswith("Dir"):
+                    expanded = str(normalized_path(expanded, base)) + "/"
+                properties[name] = expanded
+
+    collect_properties(project_file_root(project_file).findall("m:PropertyGroup", MSBUILD_NS), repo)
     for import_node in project_file_root(project_file).findall("m:Import", MSBUILD_NS):
-        import_value = import_node.get("Project", "")
-        if "$(" in import_value:
+        raw_import = import_node.get("Project", "")
+        try:
+            import_value = expand_properties(raw_import, properties)
+        except GenerationError:
             continue
         target_path = normalized_path(import_value, project_file.parent)
         if not target_path.is_file():
@@ -193,16 +213,7 @@ def shared_target_data(
 
         target_root = ET.parse(target_path).getroot()
         properties["MSBuildThisFileDirectory"] = f"{target_path.parent}/"
-        for group in target_root.findall("m:PropertyGroup", MSBUILD_NS):
-            if not condition_matches(group.get("Condition"), configuration, platform):
-                continue
-            for prop in group:
-                name = local_name(prop.tag)
-                if name in {"PrimalDepsDir", "PrimalDirectXMathVersion", "PrimalDirectXMathDir"} and prop.text:
-                    expanded = expand_properties(prop.text.strip(), properties)
-                    if name.endswith("Dir"):
-                        expanded = str(normalized_path(expanded, target_path.parent)) + "/"
-                    properties[name] = expanded
+        collect_properties(target_root.findall("m:PropertyGroup", MSBUILD_NS), target_path.parent)
 
         for group in target_root.findall("m:ItemDefinitionGroup", MSBUILD_NS):
             if not condition_matches(group.get("Condition"), configuration, platform):
@@ -244,12 +255,21 @@ def project_extra_includes(
     if project_name == "EngineTest":
         extras.extend([repo / "EngineDLL", repo / "ContentTools"])
     if project_name == "ContentTools":
-        extras.extend([xwin / "directxtex", xwin / "contenttools-inc"])
+        extras.extend([xwin / "directxtex", xwin / "contenttools-inc", xwin / "vk-include"])
     if project_name == "PrimalImport":
+        extras.append(xwin / "vk-include")
+    if project_name == "UnitTests":
         extras.append(xwin / "vk-include")
     if project_name == "UnitTests":
         extras.append(repo / "build" / "linux-debug" / "_deps" / "doctest-src")
     return extras
+
+
+def uses_vulkan_props(root: ET.Element) -> bool:
+    return any(
+        "Vulkan.props" in import_node.get("Project", "")
+        for import_node in root.findall("m:Import", MSBUILD_NS)
+    )
 
 
 def expand_include(
@@ -259,6 +279,8 @@ def expand_include(
         return xwin / "contenttools-inc"
     if re.fullmatch(r"\$\(PrimalDirectXTexDir\)", include, re.I):
         return xwin / "directxtex"
+    if re.fullmatch(r"\$\(VULKAN_SDK\)[\\/]Include", include, re.I):
+        return xwin / "vk-include"
     expanded = expand_properties(include, properties).strip().replace("\\", "/")
     if re.match(r"^[A-Za-z]:/", expanded):
         if "autodesk/fbx" in expanded.casefold():
@@ -352,10 +374,14 @@ def build_database(
     properties, shared_includes = shared_target_data(project_file, configuration, platform, repo)
     definitions, project_includes, project_options = definition_values(root, configuration, platform)
     definitions = [expand_definition(value, properties) for value in definitions if not value.startswith("%(")]
-    includes = [
-        expand_include(item, properties, project_dir, xwin)
-        for item in [*shared_includes, *project_includes]
-    ]
+    if uses_vulkan_props(root) and "VK_NO_PROTOTYPES" not in definitions:
+        definitions.append("VK_NO_PROTOTYPES")
+    includes = []
+    for item in [*shared_includes, *project_includes]:
+        try:
+            includes.append(expand_include(item, properties, project_dir, xwin))
+        except GenerationError:
+            continue
     includes.extend(project_extra_includes(project_name, repo, xwin, packages))
     includes = list(dict.fromkeys(str(path) for path in includes))
     config_flags = project_flags(root, configuration, platform)
@@ -395,12 +421,22 @@ def build_header_database(repo: Path, xwin: Path, packages: dict[str, Path], out
     project_dir = project_file.parent
     properties, shared_includes = shared_target_data(project_file, configuration, platform, repo)
     _, project_includes, project_options = definition_values(root, configuration, platform)
-    includes = [
-        expand_include(item, properties, project_dir, xwin)
-        for item in [*shared_includes, *project_includes]
-    ]
+    includes = []
+    for item in [*shared_includes, *project_includes]:
+        try:
+            includes.append(expand_include(item, properties, project_dir, xwin))
+        except GenerationError:
+            continue
     includes.extend(project_extra_includes("EngineTest", repo, xwin, packages))
-    includes.extend([repo / "ContentTools", xwin / "directxtex", xwin / "contenttools-inc", xwin / "vk-include"])
+    includes.extend(
+        [
+            repo / "ContentTools",
+            repo / "PrimalImport",
+            xwin / "directxtex",
+            xwin / "contenttools-inc",
+            xwin / "vk-include",
+        ]
+    )
     includes = list(dict.fromkeys(str(path) for path in includes))
 
     header_defines = ["_DEBUG", "_LIB", "USE_WITH_EDITOR", "VK_NO_PROTOTYPES", *(f"TEST_{name}=0" for name in TEST_NAMES)]

@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Import.h"
 
+#include "Common/PlatformDetection.h"
 #include "Content/ContentToEngine.h"
 #include "ContentTools.h"
 #include "Core/Log.h"
@@ -27,9 +28,10 @@
 #include <span>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
-#if defined(_WIN32)
+#if PRIMAL_PLATFORM_WINDOWS
 #include <Windows.h>
 #endif
 
@@ -91,7 +93,7 @@ auto write_u32(std::vector<u8> &bytes, const u32 value) -> void
     metadata.format = static_cast<DXGI_FORMAT>(info.format);
     metadata.dimension = DirectX::TEX_DIMENSION_TEXTURE2D;
     metadata.miscFlags =
-        (info.flags & content::TextureFlags::is_cube_map) != 0 ? static_cast<u32>(DirectX::TEX_MISC_TEXTURECUBE) : 0u;
+        (info.flags & content::TextureFlags::is_cube_map) != 0 ? std::to_underlying(DirectX::TEX_MISC_TEXTURECUBE) : 0u;
 
     DirectX::ScratchImage source;
     if (FAILED(source.Initialize(metadata)) || source.GetImageCount() != info.array_size * info.mip_levels)
@@ -156,7 +158,7 @@ auto write_u32(std::vector<u8> &bytes, const u32 value) -> void
         data.subresource_data.insert(data.subresource_data.end(), image.pixels, image.pixels + image.slicePitch);
     }
     const DirectX::TexMetadata &converted_metadata{converted.GetMetadata()};
-    data.info.format = static_cast<u32>(converted_metadata.format);
+    data.info.format = std::to_underlying(converted_metadata.format);
     if (converted_metadata.format == DXGI_FORMAT_R16G16B16A16_FLOAT ||
         converted_metadata.format == DXGI_FORMAT_R32G32B32A32_FLOAT)
     {
@@ -258,7 +260,7 @@ auto write_u32(std::vector<u8> &bytes, const u32 value) -> void
         const DXGI_FORMAT requested_format{selected_output_format(command.options, command.input)};
         if (requested_format == DXGI_FORMAT_UNKNOWN || DirectX::IsCompressed(requested_format))
         {
-            data.import_settings.output_format = static_cast<u32>(requested_format);
+            data.import_settings.output_format = std::to_underlying(requested_format);
             data.import_settings.prefer_bc7 = 1;
             data.import_settings.compress = 1;
         }
@@ -286,10 +288,6 @@ auto write_u32(std::vector<u8> &bytes, const u32 value) -> void
             {
                 data.info.flags |= content::TextureFlags::is_imported_as_normal_map;
             }
-            else if (command.options.format == TextureFormat::bc5)
-            {
-                data.info.flags &= ~content::TextureFlags::is_imported_as_normal_map;
-            }
         }
     }
 
@@ -314,7 +312,7 @@ auto write_u32(std::vector<u8> &bytes, const u32 value) -> void
     if (command.kind == InputKind::image && !DirectX::IsCompressed(static_cast<DXGI_FORMAT>(data.info.format)))
     {
         const DXGI_FORMAT requested_format{selected_output_format(command.options, command.input)};
-        if (requested_format != DXGI_FORMAT_UNKNOWN && data.info.format != static_cast<u32>(requested_format) &&
+        if (requested_format != DXGI_FORMAT_UNKNOWN && data.info.format != std::to_underlying(requested_format) &&
             !convert_texture_format(data, requested_format, command.options.alpha_threshold))
         {
             return std::unexpected{ImportError::processing};
@@ -420,6 +418,7 @@ auto write_u32(std::vector<u8> &bytes, const u32 value) -> void
         return std::unexpected{ImportError::input};
     }
     tools::process_scene(*scene, settings, nullptr);
+    // --list is command output consumed by scripts, not a log message.
     for (const tools::LodGroupSummary &group : tools::summarize(*scene))
     {
         std::cout << group.name << "  meshes " << group.mesh_count << "  vertices " << group.vertex_count
@@ -462,7 +461,7 @@ auto write_u32(std::vector<u8> &bytes, const u32 value) -> void
         return std::unexpected{ImportError::output};
     }
 
-#if defined(_WIN32)
+#if PRIMAL_PLATFORM_WINDOWS
     if (!MoveFileExW(temporary.c_str(), output.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
     {
         const DWORD error_code{GetLastError()};
@@ -495,6 +494,10 @@ auto run_import(const Command &command) -> std::expected<void, ImportError>
     {
         log::error(log::Category::tools, "The output path is empty.");
         return std::unexpected{ImportError::output};
+    }
+    if (command.kind == InputKind::fbx && command.options.reverse_handedness)
+    {
+        log::warning(log::Category::tools, "Reverse handedness is not implemented and is ignored.");
     }
 
     std::expected<std::vector<u8>, ImportError> blob{

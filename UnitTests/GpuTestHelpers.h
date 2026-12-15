@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 
+#include "Common/PlatformDetection.h"
 #include "Core/Log.h"
 
 #include <doctest.h>
@@ -15,7 +16,7 @@
     primal::log::warning(primal::log::Category::test, "GPU test unavailable: {}", why);
     MESSAGE("GPU test unavailable: " << why);
     bool require_gpu{};
-#if defined(_MSC_VER)
+#if PRIMAL_PLATFORM_WINDOWS
     char *required{nullptr};
     size_t required_size{};
     if (_dupenv_s(&required, &required_size, "PRIMAL_REQUIRE_GPU") == 0 && required != nullptr)

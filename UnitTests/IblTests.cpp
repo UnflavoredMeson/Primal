@@ -24,7 +24,11 @@
 namespace
 {
 
-using namespace DirectX;
+using DirectX::Convert;
+using DirectX::Image;
+using DirectX::ScratchImage;
+using DirectX::TEX_FILTER_DEFAULT;
+using DirectX::TEX_THRESHOLD_DEFAULT;
 using namespace primal;
 
 constexpr f32 tolerance{1.0e-3f};

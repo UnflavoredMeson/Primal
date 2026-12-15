@@ -83,6 +83,12 @@ class SceneBuilder
             if (!group.meshes.empty())
             {
                 group.name = group.meshes.front().name;
+                Mesh combined{};
+                if (coalesce_meshes(group, combined, _progress))
+                {
+                    group.meshes.clear();
+                    group.meshes.emplace_back(std::move(combined));
+                }
                 _scene.lod_groups.emplace_back(std::move(group));
             }
         }

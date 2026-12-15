@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Arguments.h"
 #include "Batch.h"
+#include "Common/PlatformDetection.h"
 #include "ContentTools.h"
 #include "EngineFormatReader.h"
 
@@ -22,7 +23,7 @@
 #include <string_view>
 #include <vector>
 
-#if defined(_WIN32)
+#if PRIMAL_PLATFORM_WINDOWS
 #include <Windows.h>
 #else
 #include <sys/wait.h>
@@ -100,7 +101,7 @@ class BatchRuntime
 
 [[nodiscard]] auto quote(const std::string &value) -> std::string
 {
-#if defined(_WIN32)
+#if PRIMAL_PLATFORM_WINDOWS
     std::string result{"\""};
     for (const char character : value)
     {
@@ -133,14 +134,14 @@ class BatchRuntime
 [[nodiscard]] auto exit_code(const std::string &command) -> int
 {
     const int result{std::system(command.c_str())}; // NOLINT(bugprone-command-processor)
-#if defined(_WIN32)
+#if PRIMAL_PLATFORM_WINDOWS
     return result;
 #else
     return WIFEXITED(result) ? WEXITSTATUS(result) : 128;
 #endif
 }
 
-#if defined(_WIN32)
+#if PRIMAL_PLATFORM_WINDOWS
 [[nodiscard]] auto utf8_to_wide(const std::string_view value) -> std::optional<std::wstring>
 {
     if (value.empty())
@@ -255,7 +256,7 @@ class BatchRuntime
 
 [[nodiscard]] auto tool_command() -> std::string
 {
-#if defined(_WIN32)
+#if PRIMAL_PLATFORM_WINDOWS
     return "call " + quote(PRIMAL_IMPORT_PATH);
 #else
     return quote(PRIMAL_IMPORT_PATH);
@@ -429,7 +430,7 @@ TEST_SUITE("PrimalImport")
     {
         const TempFolder folder;
         const std::filesystem::path output{folder.path() / std::filesystem::path{u8"out Zoë"} / "cube.model"};
-#if defined(_WIN32)
+#if PRIMAL_PLATFORM_WINDOWS
         const std::string output_utf8{path_utf8(output)};
         const std::array<std::string_view, 2> arguments{"primitive:cube", output_utf8};
         CHECK(exit_code_utf8(arguments) == 0);

@@ -4,12 +4,14 @@
 #pragma warning(disable : 4530)
 #endif
 
-#if defined(_WIN32)
+#if PRIMAL_PLATFORM_WINDOWS
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <Windows.h>
 #endif
+
+#include "Common/PlatformDetection.h"
 
 #include <doctest.h>
 
@@ -33,7 +35,7 @@ namespace
 
 auto process_cpu_seconds() -> double
 {
-#if defined(_WIN32)
+#if PRIMAL_PLATFORM_WINDOWS
     FILETIME creation_time{};
     FILETIME exit_time{};
     FILETIME kernel_time{};
@@ -59,7 +61,7 @@ class ScopedJobsEnvironment
   public:
     explicit ScopedJobsEnvironment(const char *worker_count)
     {
-#ifdef _MSC_VER
+#if PRIMAL_PLATFORM_WINDOWS
         char *value{nullptr};
         size_t size{0};
         if (_dupenv_s(&value, &size, "PRIMAL_JOBS") != 0)
@@ -89,7 +91,7 @@ class ScopedJobsEnvironment
 
     ~ScopedJobsEnvironment()
     {
-#ifdef _MSC_VER
+#if PRIMAL_PLATFORM_WINDOWS
         if (_original)
         {
             _putenv_s("PRIMAL_JOBS", _original->c_str());

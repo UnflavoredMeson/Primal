@@ -136,7 +136,7 @@
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <LinkLibraryDependencies>true</LinkLibraryDependencies>
     </ProjectReference>
-    <ProjectReference Include="..\PrimalImport\PrimalImport.vcxproj">
+    <ProjectReference Include="..\PrimalImport\PrimalImport.vcxproj" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'">
       <Project>{8c63d69a-299d-4c53-9a9f-d54df615c0d3}</Project>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <LinkLibraryDependencies>false</LinkLibraryDependencies>

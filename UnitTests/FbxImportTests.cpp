@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Charles Smith
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
+#include "Common/PlatformDetection.h"
 #include "FbxImporter.h"
 
 #include <doctest.h>
@@ -341,7 +342,7 @@ TEST_SUITE("FBX import")
     TEST_CASE("benchmark: FBX import of LabScene" * doctest::skip())
     {
         std::string source_directory;
-#if defined(_MSC_VER)
+#if PRIMAL_PLATFORM_WINDOWS
         char *source_directory_value{nullptr};
         size_t source_directory_size{};
         if (_dupenv_s(&source_directory_value, &source_directory_size, "PRIMAL_TEST_ASSET_SOURCES") == 0 &&

@@ -102,6 +102,7 @@
     <ClInclude Include="DynamicLibrary.h" />
     <ClInclude Include="..\PrimalImport\Arguments.h" />
     <ClInclude Include="..\PrimalImport\Batch.h" />
+    <ClInclude Include="EngineFormatReader.h" />
     <ClInclude Include="TypeRegistryTests.h" />
   </ItemGroup>
   <ItemGroup>

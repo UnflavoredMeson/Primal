@@ -23,7 +23,19 @@
 
 using namespace primal;
 using namespace primal::tools;
-using namespace DirectX;
+using DirectX::Compress;
+using DirectX::Convert;
+using DirectX::DDS_FLAGS_NONE;
+using DirectX::Image;
+using DirectX::SaveToDDSFile;
+using DirectX::SaveToHDRFile;
+using DirectX::SaveToTGAFile;
+using DirectX::ScratchImage;
+using DirectX::TEX_COMPRESS_BC7_QUICK;
+using DirectX::TEX_COMPRESS_DEFAULT;
+using DirectX::TEX_COMPRESS_FLAGS;
+using DirectX::TEX_FILTER_DEFAULT;
+using DirectX::TEX_THRESHOLD_DEFAULT;
 
 namespace
 {
@@ -58,6 +70,11 @@ class TempFolder
     {
         std::error_code error{};
         std::filesystem::remove_all(_path, error);
+    }
+
+    [[nodiscard]] auto path() const -> const std::filesystem::path &
+    {
+        return _path;
     }
 
     [[nodiscard]] auto file(const std::string &name) const -> std::filesystem::path
@@ -361,11 +378,19 @@ TEST_SUITE("texture import")
         }
         const std::filesystem::path normal_file{folder.file("normals.tga")};
         REQUIRE(SUCCEEDED(SaveToTGAFile(normals, to_wide(normal_file).c_str())));
-        const TextureData bc5{import_file(normal_file, 1, true)};
+        TextureData bc5{import_file(normal_file, 1, true)};
         REQUIRE(bc5.info.import_error == ImportError::succeeded);
         CHECK(bc5.info.format == DXGI_FORMAT_BC5_UNORM);
         CHECK((bc5.info.flags & content::TextureFlags::is_imported_as_normal_map) != 0);
         CHECK((bc5.info.flags & content::TextureFlags::is_srgb) == 0);
+        decompress(bc5);
+        REQUIRE(bc5.info.import_error == ImportError::succeeded);
+        CHECK((bc5.info.flags & content::TextureFlags::is_imported_as_normal_map) != 0);
+
+        const TextureData explicit_bc5{import_file(data_file("pattern_linear.png"), 1, true, DXGI_FORMAT_BC5_UNORM)};
+        REQUIRE(explicit_bc5.info.import_error == ImportError::succeeded);
+        CHECK(explicit_bc5.info.format == DXGI_FORMAT_BC5_UNORM);
+        CHECK((explicit_bc5.info.flags & content::TextureFlags::is_imported_as_normal_map) == 0);
 
         const TextureData requested{import_file(data_file("pattern.bmp"), 1, true, DXGI_FORMAT_BC3_UNORM)};
         REQUIRE(requested.info.import_error == ImportError::succeeded);
@@ -438,7 +463,8 @@ TEST_SUITE("texture import")
     {
         const TempFolder folder;
         const std::filesystem::path source{data_file("pattern_linear.png")};
-        const std::filesystem::path destination{folder.file("Zoë's assets/image 1.png")};
+        const std::filesystem::path destination{
+            folder.path() / std::filesystem::path{u8"Zoë's assets"} / "image 1.png"};
         std::filesystem::create_directories(destination.parent_path());
         std::filesystem::copy_file(source, destination);
         const TextureData data{import_file(destination)};

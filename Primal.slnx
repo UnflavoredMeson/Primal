@@ -53,7 +53,6 @@
     <BuildDependency Project="Engine/Engine.vcxproj" />
     <BuildDependency Project="ReflectionTool/ReflectionTool.vcxproj" />
     <BuildDependency Project="ShaderCompilerTool/ShaderCompilerTool.vcxproj" />
-    <BuildDependency Project="PrimalImport/PrimalImport.vcxproj" />
     <BuildDependency Project="UnitTests/EngineStateTestPlugin.vcxproj" />
     <BuildDependency Project="UnitTests/TestGameLibrary.vcxproj" />
   	<BuildType Solution="DebugEditor|*" Project="Debug" />

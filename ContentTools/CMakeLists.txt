@@ -70,10 +70,9 @@ if (WIN32)
     target_link_libraries(primal_directxtex PUBLIC windowscodecs ole32 uuid shlwapi)
 endif ()
 
-target_link_libraries(ContentToolsGeometry PRIVATE primal::directxtex)
-
 add_library(ContentTools STATIC
         ContentTools.cpp
+        TexturePacking.cpp
         TextureImporter.cpp
         ImageLoading.cpp
         EnvMapProcessing.cpp

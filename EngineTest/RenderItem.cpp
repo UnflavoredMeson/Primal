@@ -5,6 +5,7 @@
 #include "Components/Entity.h"
 #include "Components/Geometry.h"
 #include "Content/ContentToEngine.h"
+#include "Core/Log.h"
 #include "Graphics/Renderer.h"
 #include "Platform/Platform.h"
 #include "Scripts.h"
@@ -76,7 +77,11 @@ graphics::Light ibl_light{};
 {
     std::unique_ptr<u8[]> buffer;
     u64 size{0};
-    read_file(path, buffer, size);
+    if (!read_file(path, buffer, size))
+    {
+        log::error(log::Category::test, "Could not read EngineTest asset '{}'.", path.generic_string());
+        return id::invalid_id;
+    }
 
     const id::id_type asset_id{content::create_resource(buffer.get(), type)};
     assert(id::is_valid(asset_id));
@@ -222,12 +227,24 @@ auto get_shader_pack_groups() -> std::span<const content::ShaderPackGroup>
 auto create_render_items() -> bool
 {
     const std::filesystem::path asset_directory{platform::executable_directory() / "assets"};
-    constexpr std::string_view required_models[]{
-        "lab_model.model", "fan_model.model", "int_model.model", "fembot_model.model"};
+    constexpr std::string_view required_assets[]{
+        "lab_model.model",
+        "fan_model.model",
+        "int_model.model",
+        "fembot_model.model",
+        "sphere_model.model",
+        "ambient_occlusion.texture",
+        "base_color.texture",
+        "emissive.texture",
+        "metal_rough.texture",
+        "normal.texture",
+        "ibl/brdf_lut.texture",
+        "ibl/set4/diffuse.texture",
+        "ibl/set4/specular.texture"};
     bool missing_assets{};
-    for (const std::string_view model : required_models)
+    for (const std::string_view asset : required_assets)
     {
-        const std::filesystem::path path{asset_directory / model};
+        const std::filesystem::path path{asset_directory / asset};
         std::error_code error{};
         if (!std::filesystem::exists(path, error) || error)
         {

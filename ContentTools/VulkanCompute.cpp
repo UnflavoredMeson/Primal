@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "VulkanCompute.h"
 
+#include "Common/PlatformDetection.h"
 #include "Content/ContentToEngine.h"
 #include "Core/Log.h"
 #include "Graphics/Renderer.h"
@@ -31,7 +32,6 @@ namespace
 {
 
 namespace loader = primal::graphics::vulkan::loader;
-using namespace DirectX;
 
 constexpr u32 group_size{16};
 constexpr VkFormat output_format{VK_FORMAT_R32G32B32A32_SFLOAT};
@@ -78,7 +78,7 @@ GpuError creation_error{GpuError::no_device};
     {
         return true;
     }
-    log::error(log::Category::vulkan, "{} failed with VkResult {}", operation, static_cast<int>(result));
+    log::error(log::Category::vulkan, "{} failed with VkResult {}", operation, std::to_underlying(result));
     return false;
 }
 
@@ -104,7 +104,7 @@ auto validation_callback(
 {
 #if defined(_DEBUG)
     constexpr const char *name{"PRIMAL_VULKAN_VALIDATION"};
-#ifdef _MSC_VER
+#if PRIMAL_PLATFORM_WINDOWS
     char *value{nullptr};
     size_t size{};
     if (_dupenv_s(&value, &size, name) != 0 || value == nullptr)
@@ -848,7 +848,7 @@ auto image_barrier(
     {
         for (u32 mip{}; mip < input.mip_levels; ++mip)
         {
-            const Image &image{input.images[size_t{layer} * input.mip_levels + mip]};
+            const DirectX::Image &image{input.images[size_t{layer} * input.mip_levels + mip]};
             const u32 width{std::max(input.width >> mip, 1u)};
             const u32 height{std::max(input.height >> mip, 1u)};
             if (image.pixels == nullptr || image.width != width || image.height != height ||
@@ -919,19 +919,20 @@ auto image_barrier(
     {
         for (u32 mip{}; mip < input.mip_levels; ++mip, ++index)
         {
-            const Image &source{input.images[index]};
+            const DirectX::Image &source{input.images[index]};
             const u32 width{std::max(input.width >> mip, 1u)};
             const u32 height{std::max(input.height >> mip, 1u)};
-            ScratchImage converted;
-            const Image *image{&source};
+            DirectX::ScratchImage converted;
+            const DirectX::Image *image{&source};
             if (source.format != staging_format)
             {
-                if (FAILED(Convert(
-                        source,
-                        staging_format,
-                        DirectX::TEX_FILTER_DEFAULT,
-                        DirectX::TEX_THRESHOLD_DEFAULT,
-                        converted)))
+                if (FAILED(
+                        DirectX::Convert(
+                            source,
+                            staging_format,
+                            DirectX::TEX_FILTER_DEFAULT,
+                            DirectX::TEX_THRESHOLD_DEFAULT,
+                            converted)))
                 {
                     log::error(log::Category::tools, "DirectXTex failed to convert an IBL input image");
                     return std::unexpected{GpuError::bad_input};
@@ -1066,7 +1067,7 @@ auto image_barrier(
     Context &current,
     const Input *const input,
     const Output &output,
-    const std::span<const Dispatch> dispatches) -> std::expected<ScratchImage, GpuError>
+    const std::span<const Dispatch> dispatches) -> std::expected<DirectX::ScratchImage, GpuError>
 {
     if (output.width > current.max_image_size || output.height > current.max_image_size ||
         (input != nullptr && (input->width > current.max_image_size || input->height > current.max_image_size)))
@@ -1310,7 +1311,7 @@ auto image_barrier(
         return std::unexpected{GpuError::gpu_failure};
     }
 
-    ScratchImage result;
+    DirectX::ScratchImage result;
     const HRESULT initialized{
         output.is_cubemap
             ? result.InitializeCube(
@@ -1326,7 +1327,7 @@ auto image_barrier(
         for (u32 mip{}; mip < output.mip_levels; ++mip)
         {
             const VkBufferImageCopy &region{regions[size_t{layer} * output.mip_levels + mip]};
-            const Image &image{*result.GetImage(mip, layer, 0)};
+            const DirectX::Image &image{*result.GetImage(mip, layer, 0)};
             const size_t row_size{size_t{region.imageExtent.width} * 16};
             for (size_t row{}; row < image.height; ++row)
             {

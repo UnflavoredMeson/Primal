@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Arguments.h"
 #include "Batch.h"
+#include "Common/PlatformDetection.h"
 #include "ContentTools.h"
 #include "Core/Log.h"
 #include "Import.h"
@@ -12,7 +13,7 @@
 #include <string_view>
 #include <vector>
 
-#if defined(_WIN32)
+#if PRIMAL_PLATFORM_WINDOWS
 #include <Windows.h>
 #include <objbase.h>
 #endif
@@ -22,7 +23,7 @@ import primal.jobs;
 namespace
 {
 
-#if defined(_WIN32)
+#if PRIMAL_PLATFORM_WINDOWS
 bool com_initialized{};
 #endif
 
@@ -30,7 +31,7 @@ auto initialize() -> bool
 {
     primal::log::set_console_style(primal::log::ConsoleStyle::plain);
     primal::log::initialize();
-#if defined(_WIN32)
+#if PRIMAL_PLATFORM_WINDOWS
     const HRESULT com_result{CoInitializeEx(nullptr, COINIT_MULTITHREADED)};
     if (FAILED(com_result) && com_result != RPC_E_CHANGED_MODE)
     {
@@ -47,7 +48,7 @@ auto shutdown() -> void
 {
     primal::tools::shutdown_content_tools();
     primal::jobs::shutdown();
-#if defined(_WIN32)
+#if PRIMAL_PLATFORM_WINDOWS
     if (com_initialized)
     {
         CoUninitialize();
@@ -100,7 +101,7 @@ auto shutdown() -> void
     return result ? 0 : 1;
 }
 
-#if defined(_WIN32)
+#if PRIMAL_PLATFORM_WINDOWS
 [[nodiscard]] auto to_utf8(const std::wstring_view value) -> std::optional<std::string>
 {
     if (value.empty())
@@ -132,7 +133,7 @@ auto shutdown() -> void
 
 }
 
-#if defined(_WIN32)
+#if PRIMAL_PLATFORM_WINDOWS
 auto wmain(const int argc, wchar_t **argv) -> int // NOLINT(bugprone-exception-escape)
 {
     if (!initialize())

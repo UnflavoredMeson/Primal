@@ -7,11 +7,11 @@
 #include "Platform.h"
 #include "PlatformTypes.h"
 #include "Utilities/FreeList.h"
+#include "Utilities/Vector.h"
 
 #include <algorithm>
 #include <filesystem>
 #include <string>
-#include <vector>
 
 namespace primal::platform
 {
@@ -392,7 +392,7 @@ auto remove_window(const WindowId id) -> void
 auto executable_directory() -> std::filesystem::path
 {
     constexpr size_t max_path_size{32768};
-    std::vector<wchar_t> path_buffer(static_cast<size_t>(MAX_PATH));
+    utl::vector<wchar_t> path_buffer(static_cast<u64>(MAX_PATH));
     while (true)
     {
         ::SetLastError(ERROR_SUCCESS);
