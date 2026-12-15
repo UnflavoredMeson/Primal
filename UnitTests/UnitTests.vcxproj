@@ -64,8 +64,8 @@
 	      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
 	      <SDLCheck>true</SDLCheck>
 	      <ConformanceMode>true</ConformanceMode>
-       <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)EngineDLL\;$(SolutionDir)ReflectionTool\;$(SolutionDir)ShaderCompilerTool\;$(SolutionDir)ContentTools\;$(SolutionDir)PrimalImport\;$(PrimalDirectXTexDir)</AdditionalIncludeDirectories>
-       <PreprocessorDefinitions>PRIMAL_TEST_DATA_DIR="$(ProjectDir.Replace('\','/'))Data/";PRIMAL_IMPORT_PATH="$(SolutionDir.Replace('\','/'))x64/$(Configuration)/PrimalImport.exe";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+       <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)EngineDLL\;$(SolutionDir)ReflectionTool\;$(SolutionDir)ShaderCompilerTool\;$(SolutionDir)ContentTools\;$(SolutionDir)PrimalImport\;$(PrimalDirectXTexDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+       <PreprocessorDefinitions>NOMINMAX;PRIMAL_TEST_DATA_DIR="$(ProjectDir.Replace('\','/'))Data/";PRIMAL_IMPORT_PATH="$(SolutionDir.Replace('\','/'))x64/$(Configuration)/PrimalImport.exe";%(PreprocessorDefinitions)</PreprocessorDefinitions>
 	      <LanguageStandard>stdcpp23</LanguageStandard>
 	      <MultiProcessorCompilation>true</MultiProcessorCompilation>
 	      <FloatingPointModel>Fast</FloatingPointModel>

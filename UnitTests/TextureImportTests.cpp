@@ -137,7 +137,7 @@ class TempFolder
         .mip_levels = mip_levels,
         .alpha_threshold = 0.5f,
         .prefer_bc7 = prefer_bc7,
-        .output_format = output_format,
+        .output_format = static_cast<u32>(output_format),
         .compress = compress,
         .cubemap_size = 16,
         .mirror_cubemap = 0,

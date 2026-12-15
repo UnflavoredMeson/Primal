@@ -23,6 +23,7 @@
 #endif
 
 #include <Windows.h>
+#include <objbase.h>
 
 #include <cstring>
 #include <mutex>

@@ -280,9 +280,16 @@ auto write_u32(std::vector<u8> &bytes, const u32 value) -> void
                 data.info.import_error);
             return std::unexpected{ImportError::input};
         }
-        if (command.kind == InputKind::image && command.options.normal_map)
+        if (command.kind == InputKind::image)
         {
-            data.info.flags |= content::TextureFlags::is_imported_as_normal_map;
+            if (command.options.normal_map)
+            {
+                data.info.flags |= content::TextureFlags::is_imported_as_normal_map;
+            }
+            else if (command.options.format == TextureFormat::bc5)
+            {
+                data.info.flags &= ~content::TextureFlags::is_imported_as_normal_map;
+            }
         }
     }
 

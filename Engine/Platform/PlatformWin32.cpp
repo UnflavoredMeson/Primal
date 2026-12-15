@@ -414,7 +414,7 @@ auto executable_directory() -> std::filesystem::path
                     error);
                 return {};
             }
-            path_buffer.resize(std::min(path_buffer.size() * 2, max_path_size));
+            path_buffer.resize((std::min)(path_buffer.size() * 2, max_path_size));
             continue;
         }
         const std::filesystem::path executable_path{std::wstring{path_buffer.data(), static_cast<size_t>(length)}};

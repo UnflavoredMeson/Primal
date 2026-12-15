@@ -22,7 +22,9 @@
 #include <string_view>
 #include <vector>
 
-#if !defined(_WIN32)
+#if defined(_WIN32)
+#include <Windows.h>
+#else
 #include <sys/wait.h>
 #endif
 
@@ -138,6 +140,113 @@ class BatchRuntime
 #endif
 }
 
+#if defined(_WIN32)
+[[nodiscard]] auto utf8_to_wide(const std::string_view value) -> std::optional<std::wstring>
+{
+    if (value.empty())
+    {
+        return std::wstring{};
+    }
+    const int size{
+        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()), nullptr, 0)};
+    if (size == 0)
+    {
+        return std::nullopt;
+    }
+    std::wstring result(static_cast<size_t>(size), L'\0');
+    if (MultiByteToWideChar(
+            CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()), result.data(), size) != size)
+    {
+        return std::nullopt;
+    }
+    return result;
+}
+
+[[nodiscard]] auto quote_windows_argument(const std::wstring_view value) -> std::wstring
+{
+    std::wstring result{L"\""};
+    size_t backslash_count{};
+    for (const wchar_t character : value)
+    {
+        if (character == L'\\')
+        {
+            ++backslash_count;
+        }
+        else if (character == L'\"')
+        {
+            result.append(backslash_count * 2 + 1, L'\\');
+            result.push_back(character);
+            backslash_count = 0;
+        }
+        else
+        {
+            result.append(backslash_count, L'\\');
+            result.push_back(character);
+            backslash_count = 0;
+        }
+    }
+    result.append(backslash_count * 2, L'\\');
+    result.push_back(L'\"');
+    return result;
+}
+
+[[nodiscard]] auto exit_code_utf8(const std::span<const std::string_view> arguments) -> int
+{
+    const auto executable{utf8_to_wide(PRIMAL_IMPORT_PATH)};
+    if (!executable)
+    {
+        return -1;
+    }
+    std::vector<std::wstring> wide_arguments;
+    wide_arguments.reserve(arguments.size() + 1);
+    wide_arguments.emplace_back(*executable);
+    for (const std::string_view argument : arguments)
+    {
+        const auto wide_argument{utf8_to_wide(argument)};
+        if (!wide_argument)
+        {
+            return -1;
+        }
+        wide_arguments.emplace_back(*wide_argument);
+    }
+    std::wstring command_line;
+    for (const std::wstring &argument : wide_arguments)
+    {
+        if (!command_line.empty())
+        {
+            command_line.push_back(L' ');
+        }
+        command_line += quote_windows_argument(argument);
+    }
+
+    STARTUPINFOW startup_info{};
+    startup_info.cb = static_cast<DWORD>(sizeof(startup_info));
+    PROCESS_INFORMATION process_info{};
+    if (!CreateProcessW(
+            executable->c_str(),
+            command_line.data(),
+            nullptr,
+            nullptr,
+            TRUE,
+            0,
+            nullptr,
+            nullptr,
+            &startup_info,
+            &process_info))
+    {
+        return -1;
+    }
+
+    CloseHandle(process_info.hThread);
+    const DWORD wait_result{WaitForSingleObject(process_info.hProcess, INFINITE)};
+    DWORD exit_status{};
+    const bool exit_status_available{
+        wait_result == WAIT_OBJECT_0 && GetExitCodeProcess(process_info.hProcess, &exit_status) != 0};
+    CloseHandle(process_info.hProcess);
+    return exit_status_available ? static_cast<int>(exit_status) : -1;
+}
+#endif
+
 [[nodiscard]] auto read_file(const std::filesystem::path &path) -> std::vector<u8>
 {
     std::ifstream file{path, std::ios::binary};
@@ -146,7 +255,11 @@ class BatchRuntime
 
 [[nodiscard]] auto tool_command() -> std::string
 {
+#if defined(_WIN32)
+    return "call " + quote(PRIMAL_IMPORT_PATH);
+#else
     return quote(PRIMAL_IMPORT_PATH);
+#endif
 }
 
 [[nodiscard]] auto test_data(const std::string_view name) -> std::filesystem::path
@@ -272,6 +385,16 @@ TEST_SUITE("PrimalImport")
         CHECK((normal.flags & content::TextureFlags::is_imported_as_normal_map) != 0);
         CHECK((normal.flags & content::TextureFlags::is_srgb) == 0);
 
+        const auto bc5_output{folder.path() / "bc5.texture"};
+        REQUIRE(
+            exit_code(
+                tool_command() + " " + quote(path_utf8(texture)) + " " + quote(path_utf8(bc5_output)) +
+                " --format bc5 --linear") == 0);
+        const auto bc5_bytes{read_file(bc5_output)};
+        const auto bc5{require_value(test::engine_format::read_texture(bc5_bytes))};
+        CHECK(bc5.format == DXGI_FORMAT_BC5_UNORM);
+        CHECK((bc5.flags & content::TextureFlags::is_imported_as_normal_map) == 0);
+
         const auto lut_output{folder.path() / "brdf.texture"};
         REQUIRE(exit_code(tool_command() + " brdf-lut " + quote(path_utf8(lut_output))) == 0);
         const auto lut_bytes{read_file(lut_output)};
@@ -306,7 +429,13 @@ TEST_SUITE("PrimalImport")
     {
         const TempFolder folder;
         const std::filesystem::path output{folder.path() / std::filesystem::path{u8"out Zoë"} / "cube.model"};
+#if defined(_WIN32)
+        const std::string output_utf8{path_utf8(output)};
+        const std::array<std::string_view, 2> arguments{"primitive:cube", output_utf8};
+        CHECK(exit_code_utf8(arguments) == 0);
+#else
         CHECK(exit_code(tool_command() + " primitive:cube " + quote(path_utf8(output))) == 0);
+#endif
         const auto bytes{read_file(output)};
         const auto geometry{require_value(test::engine_format::read_geometry(bytes))};
         REQUIRE(geometry.lods.size() == 1);

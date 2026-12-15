@@ -1076,7 +1076,7 @@ using namespace DirectX;
 namespace primal::tools
 {
 
-auto is_normal_map(const DirectX::Image *image) -> bool;
+auto is_normal_map(const DirectX::Image *const image) -> bool;
 
 namespace
 {

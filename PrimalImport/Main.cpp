@@ -14,6 +14,7 @@
 
 #if defined(_WIN32)
 #include <Windows.h>
+#include <objbase.h>
 #endif
 
 import primal.jobs;
@@ -21,17 +22,38 @@ import primal.jobs;
 namespace
 {
 
-auto initialize() -> void
+#if defined(_WIN32)
+bool com_initialized{};
+#endif
+
+auto initialize() -> bool
 {
     primal::log::set_console_style(primal::log::ConsoleStyle::plain);
     primal::log::initialize();
+#if defined(_WIN32)
+    const HRESULT com_result{CoInitializeEx(nullptr, COINIT_MULTITHREADED)};
+    if (FAILED(com_result) && com_result != RPC_E_CHANGED_MODE)
+    {
+        primal::log::error(primal::log::Category::tools, "Could not initialize COM for Windows Imaging Component.");
+        return false;
+    }
+    com_initialized = SUCCEEDED(com_result);
+#endif
     primal::jobs::initialize();
+    return true;
 }
 
 auto shutdown() -> void
 {
     primal::tools::shutdown_content_tools();
     primal::jobs::shutdown();
+#if defined(_WIN32)
+    if (com_initialized)
+    {
+        CoUninitialize();
+        com_initialized = false;
+    }
+#endif
     primal::log::shutdown();
 }
 
@@ -113,7 +135,11 @@ auto shutdown() -> void
 #if defined(_WIN32)
 auto wmain(const int argc, wchar_t **argv) -> int // NOLINT(bugprone-exception-escape)
 {
-    initialize();
+    if (!initialize())
+    {
+        primal::log::shutdown();
+        return 1;
+    }
     std::vector<std::string> storage;
     std::vector<std::string_view> arguments;
     storage.reserve(static_cast<size_t>(argc > 1 ? argc - 1 : 0));
@@ -140,7 +166,11 @@ auto wmain(const int argc, wchar_t **argv) -> int // NOLINT(bugprone-exception-e
 #else
 auto main(const int argc, char **argv) -> int
 {
-    initialize();
+    if (!initialize())
+    {
+        primal::log::shutdown();
+        return 1;
+    }
     std::vector<std::string_view> arguments;
     arguments.reserve(static_cast<size_t>(argc > 1 ? argc - 1 : 0));
     for (int index{1}; index < argc; ++index)

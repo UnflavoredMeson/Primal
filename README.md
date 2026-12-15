@@ -78,8 +78,9 @@ through June 15, 2026.
 
 EngineTest is a minimal game that demonstrates and validates the engine’s capabilities.
 1. Build with the Debug or Release configuration.
-   - **Note:** On the first build of the EngineTest project, MSBuild automatically downloads and unpacks a zip file into the `\Primal\x64\` folder. These files contain the binary assets
-	 (models and textures) required by the test scene.
+   - **Note:** On the first renderer build, EngineTest downloads and verifies the finished-asset archive into
+     `x64\<Config>\assets`. To use local source files instead, set `PRIMAL_TEST_ASSET_SOURCES` and build the optional
+     `EngineTestAssets` target.
 2. Set `EngineTest` as the startup project and run it from Visual Studio (press F5), or run `EngineTest.exe` from the build-output directory.
    - Use **WASD** to move the camera and the mouse (while holding the left button) to look around.
    - **Alt-Enter** toggles fullscreen mode.

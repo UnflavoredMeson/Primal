@@ -340,8 +340,23 @@ TEST_SUITE("FBX import")
 
     TEST_CASE("benchmark: FBX import of LabScene" * doctest::skip())
     {
-        const char *const source_directory{std::getenv("PRIMAL_TEST_ASSET_SOURCES")};
-        if (source_directory == nullptr || source_directory[0] == '\0')
+        std::string source_directory;
+#if defined(_MSC_VER)
+        char *source_directory_value{nullptr};
+        size_t source_directory_size{};
+        if (_dupenv_s(&source_directory_value, &source_directory_size, "PRIMAL_TEST_ASSET_SOURCES") == 0 &&
+            source_directory_value != nullptr)
+        {
+            source_directory = source_directory_value;
+        }
+        std::free(source_directory_value);
+#else
+        if (const char *const value{std::getenv("PRIMAL_TEST_ASSET_SOURCES")})
+        {
+            source_directory = value;
+        }
+#endif
+        if (source_directory.empty())
         {
             MESSAGE("Set PRIMAL_TEST_ASSET_SOURCES to the local test asset folder to benchmark LabScene.fbx");
             return;
