@@ -650,6 +650,7 @@ auto compress_strips(
 
 auto import_texture(TextureData &data) -> void
 {
+    initialize_com_on_this_thread();
     data.info = {};
     data.subresource_data.clear();
     data.icon.clear();

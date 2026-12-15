@@ -294,6 +294,28 @@ TEST_SUITE("texture import")
         CHECK(data.info.import_error == ImportError::file_not_found);
     }
 
+    TEST_CASE("the alpha threshold reaches block compression")
+    {
+        ScratchImage source;
+        REQUIRE(SUCCEEDED(source.Initialize2D(DXGI_FORMAT_R8G8B8A8_UNORM, 8, 8, 1, 1)));
+        const Image &image{*source.GetImage(0, 0, 0)};
+        for (size_t offset{}; offset < image.slicePitch; offset += 4)
+        {
+            image.pixels[offset] = 100;
+            image.pixels[offset + 1] = 100;
+            image.pixels[offset + 2] = 100;
+            image.pixels[offset + 3] = 128;
+        }
+        ScratchImage opaque;
+        ScratchImage transparent;
+        REQUIRE(SUCCEEDED(compress_strips(image, DXGI_FORMAT_BC1_UNORM, opaque, 0.f)));
+        REQUIRE(SUCCEEDED(compress_strips(image, DXGI_FORMAT_BC1_UNORM, transparent, 0.6f)));
+        const Image &opaque_image{*opaque.GetImage(0, 0, 0)};
+        const Image &transparent_image{*transparent.GetImage(0, 0, 0)};
+        REQUIRE(opaque_image.slicePitch == transparent_image.slicePitch);
+        CHECK(std::memcmp(opaque_image.pixels, transparent_image.pixels, opaque_image.slicePitch) != 0);
+    }
+
     TEST_CASE("a full mip chain")
     {
         const TextureData data{import_file(data_file("pattern_linear.png"), 0)};
@@ -470,6 +492,38 @@ TEST_SUITE("texture import")
         const TextureData data{import_file(destination)};
         CHECK(data.info.import_error == ImportError::succeeded);
         CHECK(data.info.width == texture_size);
+    }
+
+    TEST_CASE("TGA, HDR and DDS import from a non-ASCII path")
+    {
+        const TempFolder folder;
+        const ScratchImage source{noise_image(8, 8)};
+        const Image &image{*source.GetImage(0, 0, 0)};
+        const std::filesystem::path tga_ascii{folder.file("tga.tga")};
+        const std::filesystem::path dds_ascii{folder.file("dds.dds")};
+        REQUIRE(SUCCEEDED(SaveToTGAFile(image, to_wide(tga_ascii).c_str())));
+        REQUIRE(SUCCEEDED(SaveToDDSFile(image, DDS_FLAGS_NONE, to_wide(dds_ascii).c_str())));
+        ScratchImage hdr_source;
+        REQUIRE(SUCCEEDED(Convert(image, DXGI_FORMAT_R32G32B32A32_FLOAT, TEX_FILTER_DEFAULT, 0.5f, hdr_source)));
+        const std::filesystem::path hdr_ascii{folder.file("hdr.hdr")};
+        REQUIRE(SUCCEEDED(SaveToHDRFile(*hdr_source.GetImage(0, 0, 0), to_wide(hdr_ascii).c_str())));
+
+        const std::filesystem::path unicode_dir{folder.path() / std::filesystem::path{u8"Zoë's assets"}};
+        std::filesystem::create_directories(unicode_dir);
+        const std::array<std::pair<std::filesystem::path, std::filesystem::path>, 3> files{{
+            {tga_ascii, unicode_dir / "noise.tga"},
+            {dds_ascii, unicode_dir / "noise.dds"},
+            {hdr_ascii, unicode_dir / "noise.hdr"},
+        }};
+        for (const auto &[source_path, destination] : files)
+        {
+            CAPTURE(destination.string());
+            std::filesystem::copy_file(source_path, destination);
+            const TextureData data{import_file(destination)};
+            CHECK(data.info.import_error == ImportError::succeeded);
+            CHECK(data.info.width == 8);
+            CHECK(data.info.height == 8);
+        }
     }
 
     TEST_CASE("benchmark: block compression of 2048x2048 textures" * doctest::skip())

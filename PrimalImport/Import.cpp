@@ -282,12 +282,9 @@ auto write_u32(std::vector<u8> &bytes, const u32 value) -> void
                 data.info.import_error);
             return std::unexpected{ImportError::input};
         }
-        if (command.kind == InputKind::image)
+        if (command.kind == InputKind::image && command.options.normal_map)
         {
-            if (command.options.normal_map)
-            {
-                data.info.flags |= content::TextureFlags::is_imported_as_normal_map;
-            }
+            data.info.flags |= content::TextureFlags::is_imported_as_normal_map;
         }
     }
 
@@ -495,11 +492,6 @@ auto run_import(const Command &command) -> std::expected<void, ImportError>
         log::error(log::Category::tools, "The output path is empty.");
         return std::unexpected{ImportError::output};
     }
-    if (command.kind == InputKind::fbx && command.options.reverse_handedness)
-    {
-        log::warning(log::Category::tools, "Reverse handedness is not implemented and is ignored.");
-    }
-
     std::expected<std::vector<u8>, ImportError> blob{
         command.kind == InputKind::fbx || command.kind == InputKind::primitive ? import_geometry_blob(command)
                                                                                : import_texture_blob(command)};

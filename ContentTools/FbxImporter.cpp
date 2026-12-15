@@ -83,12 +83,6 @@ class SceneBuilder
             if (!group.meshes.empty())
             {
                 group.name = group.meshes.front().name;
-                Mesh combined{};
-                if (coalesce_meshes(group, combined, _progress))
-                {
-                    group.meshes.clear();
-                    group.meshes.emplace_back(std::move(combined));
-                }
                 _scene.lod_groups.emplace_back(std::move(group));
             }
         }
@@ -185,6 +179,7 @@ class SceneBuilder
             return false;
         }
 
+        const bool reverse_handedness{_settings.reverse_handedness != 0};
         const ufbx_matrix &world_transform{node.geometry_to_world};
         const ufbx_matrix normal_transform{::ufbx_matrix_for_normals(&world_transform)};
         utl::vector<u32> triangle_corners(source_mesh.max_face_triangles * 3);
@@ -192,26 +187,38 @@ class SceneBuilder
         corners.reserve(source_mesh.num_triangles * 3);
         utl::vector<u32> vertex_map(source_mesh.vertex_position.values.count, u32_invalid_id);
         const bool has_materials{source_mesh.face_material.count == source_mesh.num_faces};
+        constexpr std::array<u32, 3> forward_corners{0, 1, 2};
+        constexpr std::array<u32, 3> reversed_corners{0, 2, 1};
+        const std::array<u32, 3> &corner_order{reverse_handedness ? reversed_corners : forward_corners};
 
         for (size_t face_index{0}; face_index < source_mesh.num_faces; ++face_index)
         {
             const ufbx_face face{source_mesh.faces[face_index]};
             const u32 triangle_count{
                 ::ufbx_triangulate_face(triangle_corners.data(), triangle_corners.size(), &source_mesh, face)};
-            const u32 corner_count{triangle_count * 3};
-            for (u32 i{0}; i < corner_count; ++i)
+            for (u32 triangle{}; triangle < triangle_count; ++triangle)
             {
-                const u32 corner{triangle_corners[i]};
-                const u32 source_vertex{source_mesh.vertex_position.indices[corner]};
-                if (vertex_map[source_vertex] == u32_invalid_id)
+                const u32 base{triangle * 3};
+                for (const u32 offset : corner_order)
                 {
-                    vertex_map[source_vertex] = static_cast<u32>(mesh.positions.size());
-                    mesh.positions.emplace_back(to_v3(
-                        ::ufbx_transform_position(&world_transform, source_mesh.vertex_position.values[source_vertex]),
-                        _meters_per_unit));
+                    const u32 corner{triangle_corners[base + offset]};
+                    const u32 source_vertex{source_mesh.vertex_position.indices[corner]};
+                    if (vertex_map[source_vertex] == u32_invalid_id)
+                    {
+                        vertex_map[source_vertex] = static_cast<u32>(mesh.positions.size());
+                        math::v3 position{to_v3(
+                            ::ufbx_transform_position(
+                                &world_transform, source_mesh.vertex_position.values[source_vertex]),
+                            _meters_per_unit)};
+                        if (reverse_handedness)
+                        {
+                            position.z = -position.z;
+                        }
+                        mesh.positions.emplace_back(position);
+                    }
+                    mesh.raw_indices.emplace_back(vertex_map[source_vertex]);
+                    corners.emplace_back(corner);
                 }
-                mesh.raw_indices.emplace_back(vertex_map[source_vertex]);
-                corners.emplace_back(corner);
             }
 
             if (has_materials)
@@ -235,13 +242,21 @@ class SceneBuilder
             return false;
         }
 
+        const auto mirror = [reverse_handedness](const ufbx_vec3 &value) -> ufbx_vec3
+        { return reverse_handedness ? ufbx_vec3{.x = value.x, .y = value.y, .z = -value.z} : value; };
+
         if (!_settings.calculate_normals && source_mesh.vertex_normal.exists)
         {
             for (const u32 corner : corners)
             {
                 const ufbx_vec3 normal{
                     ::ufbx_transform_direction(&normal_transform, source_mesh.vertex_normal[corner])};
-                mesh.normals.emplace_back(to_v3(normalize(normal)));
+                math::v3 transformed{to_v3(normalize(normal))};
+                if (reverse_handedness)
+                {
+                    transformed.z = -transformed.z;
+                }
+                mesh.normals.emplace_back(transformed);
             }
         }
 
@@ -250,9 +265,9 @@ class SceneBuilder
         {
             for (const u32 corner : corners)
             {
-                const ufbx_vec3 normal{source_mesh.vertex_normal[corner]};
-                const ufbx_vec3 tangent{source_mesh.vertex_tangent[corner]};
-                const ufbx_vec3 bitangent{source_mesh.vertex_bitangent[corner]};
+                const ufbx_vec3 normal{mirror(source_mesh.vertex_normal[corner])};
+                const ufbx_vec3 tangent{mirror(source_mesh.vertex_tangent[corner])};
+                const ufbx_vec3 bitangent{mirror(source_mesh.vertex_bitangent[corner])};
                 const ufbx_vec3 normal_cross_tangent{
                     .x = normal.y * tangent.z - normal.z * tangent.y,
                     .y = normal.z * tangent.x - normal.x * tangent.z,
@@ -264,8 +279,11 @@ class SceneBuilder
                             0.0
                         ? -1.f
                         : 1.f};
-                const math::v3 transformed_tangent{
-                    to_v3(normalize(::ufbx_transform_direction(&world_transform, tangent)))};
+                math::v3 transformed_tangent{to_v3(normalize(::ufbx_transform_direction(&world_transform, tangent)))};
+                if (reverse_handedness)
+                {
+                    transformed_tangent.z = -transformed_tangent.z;
+                }
                 mesh.tangents.emplace_back(
                     transformed_tangent.x, transformed_tangent.y, transformed_tangent.z, -handedness);
             }

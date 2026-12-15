@@ -91,6 +91,11 @@
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <LinkLibraryDependencies>true</LinkLibraryDependencies>
     </ProjectReference>
+    <ProjectReference Include="..\ContentTools\ContentToolsGeometry.vcxproj">
+      <Project>{6d1a4e2b-8f3c-4a91-b6d2-3f7c9e5a1b24}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
     <ProjectReference Include="..\Engine\Engine.vcxproj">
       <Project>{fca0e998-f996-4f06-b797-b2aa744845d9}</Project>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>

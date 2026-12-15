@@ -19,6 +19,7 @@ PROJECTS = {
     "EngineDLL": Path("EngineDLL/EngineDLL.vcxproj"),
     "EngineTest": Path("EngineTest/EngineTest.vcxproj"),
     "ContentTools": Path("ContentTools/ContentTools.vcxproj"),
+    "ContentToolsGeometry": Path("ContentTools/ContentToolsGeometry.vcxproj"),
     "PrimalImport": Path("PrimalImport/PrimalImport.vcxproj"),
     "UnitTests": Path("UnitTests/UnitTests.vcxproj"),
 }
@@ -203,10 +204,9 @@ def shared_target_data(
     collect_properties(project_file_root(project_file).findall("m:PropertyGroup", MSBUILD_NS), repo)
     for import_node in project_file_root(project_file).findall("m:Import", MSBUILD_NS):
         raw_import = import_node.get("Project", "")
-        try:
-            import_value = expand_properties(raw_import, properties)
-        except GenerationError:
+        if "$(VCTargetsPath)" in raw_import or "$(UserRootDir)" in raw_import:
             continue
+        import_value = expand_properties(raw_import, properties)
         target_path = normalized_path(import_value, project_file.parent)
         if not target_path.is_file():
             continue
@@ -378,10 +378,9 @@ def build_database(
         definitions.append("VK_NO_PROTOTYPES")
     includes = []
     for item in [*shared_includes, *project_includes]:
-        try:
-            includes.append(expand_include(item, properties, project_dir, xwin))
-        except GenerationError:
+        if item.strip() in {"$(PrimalReflectDir)", "$(PrimalEngineReflectDir)"}:
             continue
+        includes.append(expand_include(item, properties, project_dir, xwin))
     includes.extend(project_extra_includes(project_name, repo, xwin, packages))
     includes = list(dict.fromkeys(str(path) for path in includes))
     config_flags = project_flags(root, configuration, platform)
@@ -423,10 +422,9 @@ def build_header_database(repo: Path, xwin: Path, packages: dict[str, Path], out
     _, project_includes, project_options = definition_values(root, configuration, platform)
     includes = []
     for item in [*shared_includes, *project_includes]:
-        try:
-            includes.append(expand_include(item, properties, project_dir, xwin))
-        except GenerationError:
+        if item.strip() in {"$(PrimalReflectDir)", "$(PrimalEngineReflectDir)"}:
             continue
+        includes.append(expand_include(item, properties, project_dir, xwin))
     includes.extend(project_extra_includes("EngineTest", repo, xwin, packages))
     includes.extend(
         [

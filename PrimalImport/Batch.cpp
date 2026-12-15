@@ -134,10 +134,6 @@ auto run_batch(
         const std::filesystem::path input{
             generated ? path_from_utf8(input_text) : source_dir / path_from_utf8(input_text)};
         const std::filesystem::path output{output_dir / path_from_utf8(line.arguments[1])};
-        if (is_up_to_date(output, input, manifest))
-        {
-            continue;
-        }
 
         std::vector<std::string> argument_storage;
         argument_storage.reserve(line.arguments.size());
@@ -155,6 +151,10 @@ auto run_batch(
         {
             log::error(log::Category::tools, "Invalid arguments in batch manifest at line {}.", line.line_number);
             return std::unexpected{line.line_number};
+        }
+        if (is_up_to_date(output, input, manifest))
+        {
+            continue;
         }
         if (!run_import(*command))
         {

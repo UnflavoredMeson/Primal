@@ -52,7 +52,7 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
 
             self.assertEqual(result, 0)
             databases = sorted(output.glob("*/compile_commands.json"))
-            self.assertEqual(len(databases), 17)
+            self.assertEqual(len(databases), 21)
             database_names = json.loads((output / "databases.json").read_text(encoding="utf-8"))
             self.assertEqual(set(database_names), {database.parent.name for database in databases})
             self.assertIn("headers", database_names)
@@ -116,12 +116,38 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
 
             contenttools = json.loads(
                 (output / "contenttools-debugeditor" / "compile_commands.json").read_text(encoding="utf-8")
-            )[0]["arguments"]
-            self.assertIn(f"-I{xwin / 'contenttools-inc'}", contenttools)
-            self.assertIn(f"-I{REPO / 'ContentTools'}", contenttools)
-            self.assertIn(f"-I{REPO / 'Engine'}", contenttools)
-            self.assertIn("/D_DEBUG", contenttools)
-            self.assertIn("/DVK_NO_PROTOTYPES", contenttools)
+            )
+            self.assertEqual(
+                {Path(entry["file"]).name for entry in contenttools},
+                {
+                    "ContentTools.cpp",
+                    "EnvMapProcessing.cpp",
+                    "ImageLoading.cpp",
+                    "NormalMapIdentification.cpp",
+                    "TextureImporter.cpp",
+                    "TexturePacking.cpp",
+                    "VulkanCompute.cpp",
+                    "VulkanLoader.cpp",
+                },
+            )
+            contenttools_args = contenttools[0]["arguments"]
+            self.assertIn(f"-I{xwin / 'contenttools-inc'}", contenttools_args)
+            self.assertIn(f"-I{REPO / 'ContentTools'}", contenttools_args)
+            self.assertIn(f"-I{REPO / 'Engine'}", contenttools_args)
+            self.assertIn("/D_DEBUG", contenttools_args)
+            self.assertIn("/DVK_NO_PROTOTYPES", contenttools_args)
+
+            contenttools_geometry = json.loads(
+                (output / "contenttoolsgeometry-debug" / "compile_commands.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                {Path(entry["file"]).name for entry in contenttools_geometry},
+                {"EnginePacking.cpp", "FbxImporter.cpp", "Geometry.cpp", "PrimitiveMesh.cpp"},
+            )
+            geometry_args = contenttools_geometry[0]["arguments"]
+            self.assertIn(f"-I{REPO / 'ContentTools'}", geometry_args)
+            self.assertNotIn("/DVK_NO_PROTOTYPES", geometry_args)
+            self.assertNotIn(f"-I{xwin / 'directxtex'}", " ".join(geometry_args))
 
             primalimport_debug = json.loads(
                 (output / "primalimport-debug" / "compile_commands.json").read_text(encoding="utf-8")

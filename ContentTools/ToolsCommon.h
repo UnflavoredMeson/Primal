@@ -2,8 +2,17 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "Common/CommonDefinitions.h"
+#include "Common/PlatformDetection.h"
 #include "Common/PrimitiveTypes.h"
 #include "Utilities/Vector.h"
+
+#if PRIMAL_PLATFORM_WINDOWS
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <Windows.h>
+#include <objbase.h>
+#endif
 
 #include <filesystem>
 #include <string>
@@ -56,6 +65,23 @@ inline auto to_wstring(const char *const cstr) -> std::wstring
 {
     std::string s{cstr};
     return {s.begin(), s.end()};
+}
+
+// COM on the calling thread (WIC needs it): the editor's threads have it already, a test's or a tool's may not. Once
+// per thread and never undone; the multithreaded apartment is also kept for the process so a WIC factory outlives
+// worker threads that end. Nothing on other platforms.
+inline auto initialize_com_on_this_thread() -> void
+{
+#if PRIMAL_PLATFORM_WINDOWS
+    static const bool keeps_mta{[]
+                                {
+                                    CO_MTA_USAGE_COOKIE cookie{};
+                                    return SUCCEEDED(::CoIncrementMTAUsage(&cookie));
+                                }()};
+    static_cast<void>(keeps_mta);
+    thread_local const HRESULT result{::CoInitializeEx(nullptr, COINIT_MULTITHREADED)};
+    static_cast<void>(result);
+#endif
 }
 
 inline auto split(const std::string &s, const char delimiter) -> primal::utl::vector<std::string>

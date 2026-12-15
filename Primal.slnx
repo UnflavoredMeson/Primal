@@ -6,6 +6,13 @@
     <BuildType Name="ReleaseEditor" />
     <Platform Name="x64" />
   </Configurations>
+  <Project Path="ContentTools/ContentToolsGeometry.vcxproj" Id="6d1a4e2b-8f3c-4a91-b6d2-3f7c9e5a1b24">
+    <BuildDependency Project="Engine/Engine.vcxproj" />
+    <BuildType Solution="Debug|*" Project="Debug" />
+    <BuildType Solution="Release|*" Project="Release" />
+    <BuildType Solution="DebugEditor|*" Project="DebugEditor" />
+    <BuildType Solution="ReleaseEditor|*" Project="ReleaseEditor" />
+  </Project>
   <Project Path="ContentTools/ContentTools.vcxproj" Id="ad87587b-3b3b-4c1f-9439-95da956f5bf3">
     <BuildDependency Project="Engine/Engine.vcxproj" />
     <BuildType Solution="Debug|*" Project="Debug" />
@@ -15,6 +22,7 @@
   </Project>
   <Project Path="PrimalImport/PrimalImport.vcxproj" Id="8c63d69a-299d-4c53-9a9f-d54df615c0d3">
     <BuildDependency Project="ContentTools/ContentTools.vcxproj" />
+    <BuildDependency Project="ContentTools/ContentToolsGeometry.vcxproj" />
     <BuildDependency Project="Engine/Engine.vcxproj" />
     <BuildType Solution="Debug|*" Project="Debug" />
     <BuildType Solution="Release|*" Project="Release" />

@@ -506,6 +506,30 @@ TEST_SUITE("PrimalImport")
         CHECK(*after_manifest_change == 2);
     }
 
+    TEST_CASE("an invalid batch line is reported even when its output is up to date")
+    {
+        const TempFolder folder;
+        const auto source_dir{folder.path() / "sources"};
+        const auto output_dir{folder.path() / "output"};
+        std::filesystem::create_directories(source_dir);
+        std::filesystem::create_directories(output_dir);
+        const auto manifest{folder.path() / "assets.import"};
+        {
+            std::ofstream file{manifest};
+            file << "primitive:cube cube.model --frobnicate\n";
+        }
+        const auto output{output_dir / "cube.model"};
+        {
+            std::ofstream file{output};
+            file << "existing";
+        }
+        const auto output_time{std::filesystem::last_write_time(output)};
+        std::filesystem::last_write_time(manifest, output_time - std::chrono::seconds{2});
+        const auto result{run_batch(manifest, source_dir, output_dir)};
+        REQUIRE_FALSE(result);
+        CHECK(result.error() == 1);
+    }
+
     TEST_CASE("the first failing batch line stops with its number")
     {
         const TempFolder folder;

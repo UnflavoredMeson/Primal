@@ -99,12 +99,12 @@ TEST_SUITE("primitive meshes")
     {
         using namespace tools;
 
-        const PrimitiveInitInfo zero_size{.type = PrimitiveMeshType::cube, .size = {0.f, 1.f, 1.f}};
+        const PrimitiveInitInfo zero_size{.type = PrimitiveMeshType::cube, .size = {.x = 0.f, .y = 1.f, .z = 1.f}};
         std::expected<Scene, PrimitiveError> zero_result{create_primitive_mesh(zero_size)};
         REQUIRE_FALSE(zero_result);
         CHECK(zero_result.error() == PrimitiveError::bad_size);
 
-        const PrimitiveInitInfo negative_size{.type = PrimitiveMeshType::cube, .size = {1.f, -1.f, 1.f}};
+        const PrimitiveInitInfo negative_size{.type = PrimitiveMeshType::cube, .size = {.x = 1.f, .y = -1.f, .z = 1.f}};
         std::expected<Scene, PrimitiveError> negative_result{create_primitive_mesh(negative_size)};
         REQUIRE_FALSE(negative_result);
         CHECK(negative_result.error() == PrimitiveError::bad_size);

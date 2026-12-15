@@ -1,8 +1,10 @@
 // Copyright (c) 2026 Charles Smith
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
+#include "Content/ContentToEngine.h"
 #include "ContentTools.h"
 #include "EnvMapProcessing.h"
 #include "GpuTestHelpers.h"
+#include "TextureImporter.h"
 #include "VulkanCompute.h"
 
 #include <DirectXTex.h>
@@ -327,6 +329,55 @@ TEST_CASE("the BRDF LUT matches a CPU integration [gpu]")
         CHECK(std::abs(actual[0] - expected[0]) <= 2.0e-3f);
         CHECK(std::abs(actual[1] - expected[1]) <= 2.0e-3f);
     }
+    check_validation_messages();
+}
+
+TEST_CASE("prefiltering can compress its result [gpu]")
+{
+    if (!gpu_ready())
+    {
+        return;
+    }
+    tools::TextureData data{};
+    data.import_settings.compress = 1;
+    data.import_settings.prefer_bc7 = 1;
+    data.info.width = 16;
+    data.info.height = 16;
+    data.info.array_size = 6;
+    data.info.mip_levels = 1;
+    data.info.format = DXGI_FORMAT_R32G32B32A32_FLOAT;
+    data.info.flags =
+        content::TextureFlags::is_hdr | content::TextureFlags::has_alpha | content::TextureFlags::is_cube_map;
+    constexpr u32 width{16};
+    constexpr u32 height{16};
+    constexpr u32 row_pitch{width * sizeof(f32) * 4};
+    constexpr u32 slice_pitch{row_pitch * height};
+    constexpr std::array<f32, 4> color{0.25f, 0.5f, 0.75f, 1.f};
+    const auto write_u32 = [&data](const u32 value)
+    {
+        for (u32 shift{}; shift < 32; shift += 8)
+        {
+            data.subresource_data.push_back(static_cast<u8>((value >> shift) & 0xff));
+        }
+    };
+    for (u32 face{}; face < 6; ++face)
+    {
+        write_u32(width);
+        write_u32(height);
+        write_u32(row_pitch);
+        write_u32(slice_pitch);
+        for (u32 pixel{}; pixel < width * height; ++pixel)
+        {
+            const u8 *const bytes{reinterpret_cast<const u8 *>(color.data())};
+            data.subresource_data.insert(data.subresource_data.end(), bytes, bytes + sizeof(color));
+        }
+    }
+    tools::prefilter_diffuse_ibl(data);
+    REQUIRE(data.info.import_error == tools::ImportError::succeeded);
+    CHECK(data.info.width == tools::ibl::diffuse_cubemap_size);
+    CHECK(data.info.format == DXGI_FORMAT_BC6H_UF16);
+    CHECK((data.info.flags & content::TextureFlags::is_cube_map) != 0);
+    CHECK((data.info.flags & content::TextureFlags::is_hdr) != 0);
     check_validation_messages();
 }
 

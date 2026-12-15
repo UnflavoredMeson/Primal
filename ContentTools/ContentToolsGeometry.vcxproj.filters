@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{7b2e5f4c-1d8a-4c36-9e91-5a3f7c2d8b15}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ThirdParty">
+      <UniqueIdentifier>{8c3f6a5d-2e9b-4d47-af02-6b4a8d3e9c26}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ThirdParty\ufbx">
+      <UniqueIdentifier>{9d4a7b6e-3fac-4e58-b013-7c5b9e4fad37}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ThirdParty\MikkTSpace">
+      <UniqueIdentifier>{ae5b8c7f-40bd-4f69-c124-8d6caf50be48}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="ToolsCommon.h" />
+    <ClInclude Include="Geometry.h" />
+    <ClInclude Include="PrimitiveMesh.h" />
+    <ClInclude Include="FbxImporter.h" />
+    <ClInclude Include="EnginePacking.h" />
+    <ClInclude Include="$(PrimalUfbxDir)ufbx.h">
+      <Filter>ThirdParty\ufbx</Filter>
+    </ClInclude>
+    <ClInclude Include="$(PrimalMikkTSpaceDir)mikktspace.h">
+      <Filter>ThirdParty\MikkTSpace</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="FbxImporter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="EnginePacking.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Geometry.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="PrimitiveMesh.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalUfbxDir)ufbx.c">
+      <Filter>ThirdParty\ufbx</Filter>
+    </ClCompile>
+    <ClCompile Include="$(PrimalMikkTSpaceDir)mikktspace.c">
+      <Filter>ThirdParty\MikkTSpace</Filter>
+    </ClCompile>
+  </ItemGroup>
+</Project>
