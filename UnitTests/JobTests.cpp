@@ -1,5 +1,7 @@
 // Copyright (c) 2026 Charles Smith
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
+#include "Common/PlatformDetection.h"
+
 #ifdef _MSC_VER
 #pragma warning(disable : 4530)
 #endif
@@ -10,8 +12,6 @@
 #endif
 #include <Windows.h>
 #endif
-
-#include "Common/PlatformDetection.h"
 
 #include <doctest.h>
 

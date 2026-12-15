@@ -312,7 +312,7 @@ auto write_u32(std::vector<u8> &bytes, const u32 value) -> void
     if (command.kind == InputKind::image && !DirectX::IsCompressed(static_cast<DXGI_FORMAT>(data.info.format)))
     {
         const DXGI_FORMAT requested_format{selected_output_format(command.options, command.input)};
-        if (requested_format != DXGI_FORMAT_UNKNOWN && data.info.format != std::to_underlying(requested_format) &&
+        if (requested_format != DXGI_FORMAT_UNKNOWN && static_cast<DXGI_FORMAT>(data.info.format) != requested_format &&
             !convert_texture_format(data, requested_format, command.options.alpha_threshold))
         {
             return std::unexpected{ImportError::processing};

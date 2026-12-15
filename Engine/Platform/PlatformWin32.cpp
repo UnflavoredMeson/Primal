@@ -391,7 +391,7 @@ auto remove_window(const WindowId id) -> void
 
 auto executable_directory() -> std::filesystem::path
 {
-    constexpr size_t max_path_size{32768};
+    constexpr u64 max_path_size{32768};
     utl::vector<wchar_t> path_buffer(static_cast<u64>(MAX_PATH));
     while (true)
     {

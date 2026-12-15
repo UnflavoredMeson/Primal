@@ -3,6 +3,7 @@
 // Ported to the cross-platform ContentTools by Charles Smith (2026).
 #include "TextureImporter.h"
 
+#include "Common/PlatformDetection.h"
 #include "Content/ContentToEngine.h"
 #include "Core/Log.h"
 #include "EnvMapProcessing.h"
