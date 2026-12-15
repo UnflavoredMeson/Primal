@@ -1,102 +1,54 @@
+# Primal_Plus_Plus
 
-# Primal Engine
+Primal_Plus_Plus is my rebuild of [Arash Khatami's Primal](https://github.com/TheGameEngineers/Primal) game engine. I started from his Windows-only Direct3D 12 engine and redoing it as a  Linux, Vulkan, cross-platform editor and engine. The main reason is to learn each system properly, so the code is built stage by stage with the rules and tests written down as I go.
 
-<img align="left" alt="Primal watermark" src="https://github.com/Rashmatash/ImageRepo/blob/master/watermark.png?raw=true" />
+- **Backlog:** [Forgejo issues](https://forgejo.unflavoredmeson.com/UnflavoredMeson/Primal_Plus_Plus/issues) and the pinned [Roadmap](https://forgejo.unflavoredmeson.com/UnflavoredMeson/Primal_Plus_Plus/issues/75)
+- **Wiki:** [project wiki](https://forgejo.unflavoredmeson.com/UnflavoredMeson/Primal_Plus_Plus/wiki) — current state, architecture, systems and history
+- **License:** MIT (Arash's original license and copyright headers stay on his files)
 
-<br/><br/>
-<br/><br/>
-<br/><br/>
-<br/>
+## Current state
 
-[![Discord chat](https://img.shields.io/discord/740606294846865549?logo=discord)](https://discord.gg/75ZmXwz)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![YouTube Channel Subscribers](https://img.shields.io/youtube/channel/subscribers/UCU0ZLgIv87jlqS6G58DKPyg)](https://www.youtube.com/gameengineseries?sub_confirmation=1)
-[![X (formerly Twitter) Follow](https://img.shields.io/twitter/follow/primalnippleman)](https://img.shields.io/twitter/follow/primalnippleman.svg?style=social)
+S0-S5 are done: Linux and Windows builds, one shared engine library, math, ECS/actors groundwork, reflection, build-time shaders, and ContentTools + `PrimalImport` on both OSes. S6 Renderer is next: shared renderer modules, D3D12 refit, Vulkan backend, graphics tests, UI pass and offscreen surfaces.
 
-### Overview
+The old WPF editor is frozen in `PrimalEditor/` as reference and is not part of the normal build. The new editor is C++ on Dear ImGui inside the engine; actor editing, content browser and game code building/run are later stages. The old `EngineDLL` remains only until S6 retires it.
 
-**Primal Engine** is an open-source 3D game engine and editor currently under active development. The core engine is implemented as a native C++ static library. Its level editor, **PrimalEditor**,
-is a managed WPF-based C#/.NET application that communicates with the native engine through an Engine DLL in editor-enabled builds. The repository also provides native tooling (**ContentTools**) for asset
-import and processing.
+## Repository layout
 
-The project’s full development history is documented on the [Game Engine Series](https://www.youtube.com/gameengineseries) YouTube channel, which walks through nearly every line of code committed
-through June 15, 2026.
+- `Engine/` — shared engine library (`PrimalEngine`): platform, jobs/frame, ECS, reflection, transforms, components, content, graphics, logging.
+- `EngineMain/` — small `main`/`WinMain` wrapper for game executables.
+- `EngineTest/` — interactive test program (entity components, window, renderer).
+- `UnitTests/` — doctest tests, including GPU IBL tests on Vulkan.
+- `ContentTools/` — static asset import/processing libraries: ufbx, MikkTSpace, DirectXTex/stb_image, Vulkan compute IBL, engine packing.
+- `PrimalImport/` — command-line importer and batch manifest runner.
+- `ShaderCompilerTool/` — `PrimalShaderCompiler`: DXC build of engine shaders and shader packs.
+- `ReflectionTool/` — `PrimalReflectGen` marker generator.
+- `EngineDLL/` — old WPF editor C API (retiring in S6).
+- `PrimalEditor/` — frozen WPF editor, reference only.
+- `Tools/` — CI, lint, Windows VM, compile-database and source-check scripts.
 
-### Key features
+## Building
 
-- Native C++ engine and renderer built on Direct3D 12 (using the DXC shader toolchain)
-- Managed WPF editor (PrimalEditor) written in C# / .NET
-- Content import and processing pipeline supporting 3D assets (FBX) and 2D textures (JPEG, PNG, TGA, TIFF, BMP, DDS, HDR)
-- Engine DLL that exposes a clean native API to the editor
-- Example/test native application (EngineTest)
+### Linux
 
+Need clang, GCC, CMake + Ninja, SDL3, Vulkan headers/loader/validation (lavapipe for tests), DXC and SPIR-V tools.
 
-### Requirements
+```sh
+cmake --preset linux-debug
+cmake --build --preset linux-debug
+x64/Debug/UnitTests
+x64/Debug/EngineTest
+```
 
-- Windows 10 or later
-- Visual Studio 2026 with the x64 C++ and .NET/WPF workloads
-- A DirectX 12-capable GPU supporting Shader Model 6.6 or higher
+Presets: `linux-debug`, `linux-release` (clang), `linux-gcc-debug`, `linux-gcc-release`; sanitizer and TSan presets are in `CMakePresets.json`. See the wiki [Building and testing](https://forgejo.unflavoredmeson.com/UnflavoredMeson/Primal_Plus_Plus/wiki/BuildingAndTesting) for details.
 
-### Dependencies
+### Windows
 
-- [FBX SDK 2020](https://www.autodesk.com/developer-network/platform-technologies/fbx-sdk-2020-0) (manual installation required). A typical install path looks like:
- `C:\Program Files\Autodesk\FBX\FBX SDK\2020.3.7`
-- MikkTSpace (already included with ContentTools)
-- doctest (downloaded automatically when UnitTests is built)
-- DirectXTex (automatically restored via vcpkg for ContentTools)
-- DXC and the D3D12 Agility SDK (automatically restored via NuGet packages for EngineDLL, Engine, and EngineTest)
-- EnvDTE and EnvDTE80 for Visual Studio automation (automatically restored via NuGet for PrimalEditor)
+Open `Primal.slnx` in Visual Studio/Rider with MSVC and x64. Configurations: `Debug`, `Release`, `DebugEditor`, `ReleaseEditor` (`Editor` ones are for the frozen WPF editor). `VULKAN_SDK` is needed for ContentTools and `PrimalImport`; `GetDXC.ps1 <folder>` downloads DXC. Dependencies are fetched by `msbuild/PrimalDependencies.targets`.
 
-### Repository layout (high level)
+### Test assets
 
-- `Engine/` — Core native static library (renderer, platform layer, input, components)
-- `EngineDLL/` — Thin DLL wrapper that exposes the native engine API to the editor
-- `ContentTools/` — Native tools for importing and processing FBX models and textures
-- `EngineTest/` — Stand-alone native application used to exercise and validate engine features
-- `PrimalEditor/` — WPF (C# / .NET) editor and tooling front-end
+`EngineTestAssets` imports `EngineTest/TestAssets.import` from local source assets when `PRIMAL_TEST_ASSET_SOURCES` is set, or downloads the hash-pinned finished-asset archive otherwise. Generated `assets/` files are build outputs, not source.
 
-### Quick start
+## License
 
-1. Clone the repository: `git clone https://github.com/TheGameEngineers/Primal.git`
-2. Open `Primal.slnx` in Visual Studio 2026.
-3. Restore NuGet packages and vcpkg ports (Visual Studio normally does this automatically).
-4. Install the FBX SDK and, if necessary, update the include/library paths in `ContentTools.vcxproj` and `FbxImporter.cpp` to match your installation location.
-5. Choose a solution configuration:
-   - **DebugEditor / ReleaseEditor** — builds with editor support
-   - **Debug / Release** — pure runtime / test builds
-6. Build the solution for the x64 platform. Building a DebugEditor or ReleaseEditor configuration also produces the PrimalEditor binaries under the configured
-   OutputPath (for example `\x64\DebugEditor`).
-
-### Running the editor
-
-1. Build using the DebugEditor or ReleaseEditor configuration.
-2. Set `PrimalEditor` as the startup project and launch it from Visual Studio (press F5), or run `PrimalEditor.exe` from the resulting build-output directory.
-
-### Running EngineTest
-
-<img align="right" src="https://github.com/Rashmatash/ImageRepo/blob/master/Animation.gif?raw=true" width="480px"/>
-
-EngineTest is a minimal game that demonstrates and validates the engine’s capabilities.
-1. Build with the Debug or Release configuration.
-   - **Note:** On the first renderer build, EngineTest downloads and verifies the finished-asset archive into
-     `x64\<Config>\assets`. To use local source files instead, set `PRIMAL_TEST_ASSET_SOURCES` and build the optional
-     `EngineTestAssets` target.
-2. Set `EngineTest` as the startup project and run it from Visual Studio (press F5), or run `EngineTest.exe` from the build-output directory.
-   - Use **WASD** to move the camera and the mouse (while holding the left button) to look around.
-   - **Alt-Enter** toggles fullscreen mode.
-   - **Esc** exits the application.
-
-### Reporting issues
-
-Please file bugs on the project’s [GitHub Issues](https://github.com/TheGameEngineers/Primal/issues) page.
-
-### License
-
-This repository is released under the [MIT License](LICENSE).<br/>
-All third-party licenses are included in the `Licenses` folder of the repository.
-
-### Troubleshooting & help
-
-- Join the [Discord](https://discord.gg/75ZmXwz) server for questions and community support.
-- Report bugs via [GitHub Issues](https://github.com/TheGameEngineers/Primal/issues).
-- Watch the [Game Engine Series](https://www.youtube.com/gameengineseries) YouTube channel for a complete development history and detailed code walkthroughs (through June 15, 2026).
+MIT. Third-party licenses are in `Licenses/`; downloaded dependencies are pinned by SHA-256 in the build files.
