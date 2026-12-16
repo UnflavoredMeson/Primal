@@ -84,6 +84,17 @@ Build all four Windows configurations and run the same `UnitTests` configuration
     Tools/WinVM/winvm.sh run 'x64\Debug\UnitTests.exe'
     Tools/WinVM/winvm.sh run 'x64\Release\UnitTests.exe'
 
+The same, shorter: `build` and `test` print the counts and the doctest summary instead of the whole build log.
+
+    Tools/WinVM/winvm.sh build Debug Release DebugEditor ReleaseEditor
+    Tools/WinVM/winvm.sh test Debug
+    Tools/WinVM/winvm.sh renderer 45      # the renderer test, the log's error count, the window captures
+
+`renderer` runs the renderer test in the desktop session, counts the errors and warnings in its log, and saves the
+render windows as `x64\Debug\window1.jpg` and `window2.jpg`. Copy them out with `fetch`:
+
+    Tools/WinVM/winvm.sh fetch C:/winvm/../primal/x64/Debug/window1.jpg ~/window1.jpg
+
 `Invoke-MSBuild` locates MSBuild with `vswhere` and returns a failure if MSBuild fails. The commands above match the
 restore/build matrix in `.forgejo/workflows/windows.yml`; GUI and renderer checks need `Invoke-Interactive` below.
 
