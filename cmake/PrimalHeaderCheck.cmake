@@ -33,6 +33,7 @@ set_property(TARGET header_check PROPERTY CXX_SCAN_FOR_MODULES OFF)
 target_link_libraries(header_check PRIVATE Engine ShaderCompiler Vulkan::Headers)
 target_compile_definitions(header_check PRIVATE VK_NO_PROTOTYPES)
 add_dependencies(header_check Engine)
-target_include_directories(header_check SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/Engine/ThirdParty/vma)
+# The Vulkan Memory Allocator is downloaded; the engine's Vulkan headers include it.
+target_link_libraries(header_check PRIVATE primal::vma)
 # The test headers are written for one test at a time; any one of them will do here.
 target_compile_definitions(header_check PRIVATE TEST_ENTITY_COMPONENTS=0 TEST_WINDOW=0 TEST_RENDERER=0 TEST_SURFACES=0)

@@ -23,13 +23,16 @@
     <PrimalTestAssetSources Condition="'$(PrimalTestAssetSources)' == ''">$(PRIMAL_TEST_ASSET_SOURCES)</PrimalTestAssetSources>
   </PropertyGroup>
   <PropertyGroup Condition="'$(PRIMAL_ENGINE_TEST)' == 'ENTITY_COMPONENTS'">
-    <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=1;TEST_WINDOW=0;TEST_RENDERER=0</EngineTestDefinitions>
+    <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=1;TEST_WINDOW=0;TEST_RENDERER=0;TEST_SURFACES=0</EngineTestDefinitions>
   </PropertyGroup>
   <PropertyGroup Condition="'$(PRIMAL_ENGINE_TEST)' == 'WINDOW'">
-    <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=0;TEST_WINDOW=1;TEST_RENDERER=0</EngineTestDefinitions>
+    <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=0;TEST_WINDOW=1;TEST_RENDERER=0;TEST_SURFACES=0</EngineTestDefinitions>
   </PropertyGroup>
   <PropertyGroup Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'">
-    <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=0;TEST_WINDOW=0;TEST_RENDERER=1</EngineTestDefinitions>
+    <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=0;TEST_WINDOW=0;TEST_RENDERER=1;TEST_SURFACES=0</EngineTestDefinitions>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PRIMAL_ENGINE_TEST)' == 'SURFACES'">
+    <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=0;TEST_WINDOW=0;TEST_RENDERER=0;TEST_SURFACES=1</EngineTestDefinitions>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
@@ -105,7 +108,7 @@
     </Manifest>
   </ItemDefinitionGroup>
   <Target Name="ValidateEngineTestSelection" BeforeTargets="PrepareForBuild">
-    <Error Condition="'$(EngineTestDefinitions)' == ''" Text="PRIMAL_ENGINE_TEST must be ENTITY_COMPONENTS, WINDOW, or RENDERER." />
+    <Error Condition="'$(EngineTestDefinitions)' == ''" Text="PRIMAL_ENGINE_TEST must be ENTITY_COMPONENTS, WINDOW, RENDERER, or SURFACES." />
   </Target>
   <ItemGroup>
     <None Include="Primal.manifest" />
@@ -118,6 +121,7 @@
     <ClCompile Include="RenderItem.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
     <ClCompile Include="Scripts.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
     <ClCompile Include="TestRenderer.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
+    <ClCompile Include="TestSurfaces.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'SURFACES'" />
     <ClCompile Include="..\EngineDLL\ShaderManifest.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
     <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
     <ClCompile Include="..\EngineDLL\ShaderHotReload.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
@@ -126,6 +130,7 @@
     <ClInclude Include="Test.h" />
     <ClInclude Include="TestEntityComponents.h" />
     <ClInclude Include="TestRenderer.h" />
+    <ClInclude Include="TestSurfaces.h" />
     <ClInclude Include="Scripts.h" />
     <ClInclude Include="..\EngineDLL\ShaderHotReload.h" />
     <ClInclude Include="TestWindow.h" />

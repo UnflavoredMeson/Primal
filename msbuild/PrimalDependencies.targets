@@ -35,12 +35,25 @@
     <PrimalDirectXTexArchive>$(PrimalDirectXTexPackageDir)DirectXTex-$(PrimalDirectXTexVersion).zip</PrimalDirectXTexArchive>
     <PrimalDirectXTexDir>$(PrimalDirectXTexPackageDir)DirectXTex-$(PrimalDirectXTexVersion)\DirectXTex\</PrimalDirectXTexDir>
     <PrimalDirectXTexStamp>$(PrimalDirectXTexDir).primal-sha256-$(PrimalDirectXTexSha256)</PrimalDirectXTexStamp>
+
+    <PrimalVmaVersion>3.5.0</PrimalVmaVersion>
+    <PrimalVmaSha256>9674db0a02fa45a55894c1d277d8474a4e0064459dc8b44afbbe83ce0a0dda46</PrimalVmaSha256>
+    <PrimalVmaArchive>$(PrimalDepsDir)VulkanMemoryAllocator-$(PrimalVmaVersion).zip</PrimalVmaArchive>
+    <PrimalVmaDir>$(PrimalDepsDir)VulkanMemoryAllocator-$(PrimalVmaVersion)\</PrimalVmaDir>
+    <PrimalVmaStamp>$(PrimalVmaDir).primal-sha256-$(PrimalVmaSha256)</PrimalVmaStamp>
   </PropertyGroup>
 
   <!-- The downloaded DirectXMath comes before the Windows SDK's copy on the include path. -->
   <ItemDefinitionGroup>
     <ClCompile>
       <AdditionalIncludeDirectories>$(PrimalDirectXMathDir)Inc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
+  <!-- The Vulkan Memory Allocator's header. -->
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(PrimalVmaDir)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
 
@@ -95,5 +108,17 @@
     <Error Condition="'$(_PrimalDirectXTexHash)' != '$(PrimalDirectXTexSha256)'" Text="DirectXTex $(PrimalDirectXTexVersion): SHA-256 is $(_PrimalDirectXTexHash), expected $(PrimalDirectXTexSha256)." />
     <Unzip SourceFiles="$(PrimalDirectXTexArchive)" DestinationFolder="$(PrimalDirectXTexPackageDir)" />
     <Touch Files="$(PrimalDirectXTexStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="PrimalFetchVma" BeforeTargets="PrepareForBuild" Condition="!Exists('$(PrimalVmaStamp)')">
+    <MakeDir Directories="$(PrimalDepsDir)" />
+    <DownloadFile SourceUrl="https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/archive/refs/tags/v$(PrimalVmaVersion).zip" DestinationFolder="$(PrimalDepsDir)" DestinationFileName="VulkanMemoryAllocator-$(PrimalVmaVersion).zip" />
+    <GetFileHash Files="$(PrimalVmaArchive)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimalVmaHash" />
+    </GetFileHash>
+    <Error Condition="'$(_PrimalVmaHash)' != '$(PrimalVmaSha256)'" Text="VulkanMemoryAllocator $(PrimalVmaVersion): SHA-256 is $(_PrimalVmaHash), expected $(PrimalVmaSha256)." />
+    <RemoveDir Directories="$(PrimalVmaDir)" />
+    <Unzip SourceFiles="$(PrimalVmaArchive)" DestinationFolder="$(PrimalDepsDir)" />
+    <Touch Files="$(PrimalVmaStamp)" AlwaysCreate="true" />
   </Target>
 </Project>

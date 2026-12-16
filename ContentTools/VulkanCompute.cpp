@@ -609,6 +609,12 @@ auto destroy_context(Context &current) -> void
     {
         return fail(GpuError::gpu_failure);
     }
+    loader::load_optional_device_functions(current.device);
+    if (::vkCmdPushDescriptorSetKHR == nullptr)
+    {
+        // The device was chosen for its VK_KHR_push_descriptor support, so the function must be there.
+        return fail(GpuError::no_device);
+    }
     ::vkGetDeviceQueue(current.device, *queue_family, 0, &current.queue);
     const VkCommandPoolCreateInfo pool_info{
         .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,

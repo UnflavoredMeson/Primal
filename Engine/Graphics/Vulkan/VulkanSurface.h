@@ -1,0 +1,112 @@
+// Copyright (c) 2026 Charles Smith
+// Distributed under the MIT license. See the LICENSE file in the project root for more information.
+#pragma once
+#include "Utilities/Vector.h"
+#include "VulkanCommonHeaders.h"
+
+namespace primal::graphics::vulkan
+{
+
+// What a surface needs to create its VkSurfaceKHR and its swapchain.
+struct SurfaceCreateInfo
+{
+    VkInstance instance{VK_NULL_HANDLE};
+    VkPhysicalDevice physical_device{VK_NULL_HANDLE};
+    VkDevice device{VK_NULL_HANDLE};
+    u32 queue_family{0};
+    bool vsync{true};
+};
+
+// A window's VkSurfaceKHR and swapchain (the counterpart of d3d12_surface).
+class VulkanSurface
+{
+  public:
+    // Upper bound for the number of swapchain images (three are asked for; drivers may give more).
+    constexpr static u32 max_image_count{8};
+
+    explicit VulkanSurface(platform::Window window)
+        : _window{window}
+    {
+        assert(_window.handle());
+    }
+    DISABLE_COPY_AND_MOVE(VulkanSurface);
+    ~VulkanSurface()
+    {
+        release();
+    }
+
+    // Creates the VkSurfaceKHR from the window's native handle and the swapchain.
+    auto create(const SurfaceCreateInfo &info) -> bool;
+    // Recreates the swapchain for the window's current size. The caller must have made sure the GPU is done with the
+    // old images.
+    auto resize(const SurfaceCreateInfo &info) -> bool;
+    // Makes the VkSurfaceKHR again (the compositor replaced it) and the swapchain with it.
+    auto recreate_surface(const SurfaceCreateInfo &info) -> bool;
+    // True when the swapchain doesn't match the window's size or the vsync option any more.
+    [[nodiscard]] auto needs_resize(const bool vsync) const -> bool;
+    // True when the compositor replaced the window's surface.
+    [[nodiscard]] auto surface_lost() const -> bool
+    {
+        return _surface_lost;
+    }
+    // Acquires the next image of the swapchain; the semaphore is signalled when the image can be rendered to. Returns
+    // false when there is nothing to render to (a minimized window, or a swapchain that has to be recreated).
+    [[nodiscard]] auto acquire_next_image(VkSemaphore semaphore, u32 &image_index) -> bool;
+    // What vkQueuePresentKHR returned for this surface.
+    auto present_result(VkResult result) -> void;
+
+    [[nodiscard]] auto image_view(const u32 index) const -> VkImageView
+    {
+        assert(index < _image_views.size());
+        return _image_views[index];
+    }
+    [[nodiscard]] auto image(const u32 index) const -> VkImage
+    {
+        assert(index < _images.size());
+        return _images[index];
+    }
+    [[nodiscard]] auto present_semaphore(const u32 index) const -> VkSemaphore
+    {
+        assert(index < _present_semaphores.size());
+        return _present_semaphores[index];
+    }
+    [[nodiscard]] auto swapchain() const -> VkSwapchainKHR
+    {
+        return _swapchain;
+    }
+    [[nodiscard]] auto format() const -> VkFormat
+    {
+        return _format;
+    }
+    [[nodiscard]] auto width() const -> u32
+    {
+        return _extent.width;
+    }
+    [[nodiscard]] auto height() const -> u32
+    {
+        return _extent.height;
+    }
+
+  private:
+    auto release() -> void;
+    auto release_swapchain() -> void;
+    auto create_swapchain(const SurfaceCreateInfo &info) -> bool;
+
+    platform::Window _window;
+    VkInstance _instance{VK_NULL_HANDLE};
+    VkDevice _device{VK_NULL_HANDLE};
+    VkSurfaceKHR _surface{VK_NULL_HANDLE};
+    VkSwapchainKHR _swapchain{VK_NULL_HANDLE};
+    VkFormat _format{VK_FORMAT_UNDEFINED};
+    VkExtent2D _extent{.width = 0, .height = 0};
+    // The extent the window asked for, before it was clamped to what the window system allows.
+    VkExtent2D _requested_extent{.width = 0, .height = 0};
+    utl::vector<VkImage> _images;
+    utl::vector<VkImageView> _image_views;
+    utl::vector<VkSemaphore> _present_semaphores;
+    u32 _create_failures{0};
+    bool _vsync{true};
+    bool _out_of_date{false};
+    bool _surface_lost{false};
+};
+}

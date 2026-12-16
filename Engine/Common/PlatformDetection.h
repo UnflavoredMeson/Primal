@@ -19,6 +19,7 @@
 #define PRIMAL_GRAPHICS_D3D12 PRIMAL_PLATFORM_WINDOWS
 #endif
 
+// The Vulkan backend is built on both platforms: the engine ships with D3D12 on Windows and with Vulkan everywhere.
 #ifndef PRIMAL_GRAPHICS_VULKAN
-#define PRIMAL_GRAPHICS_VULKAN 0
+#define PRIMAL_GRAPHICS_VULKAN 1
 #endif

@@ -17,6 +17,15 @@ enum class RendererOption : u64
     count
 };
 
+// What the running backend's validation layer reported. The counters are reset when the backend starts and stay
+// readable after it stops, so a test can check them at the end of its run.
+struct ValidationStats
+{
+    bool is_enabled{false};
+    u32 error_count{0};
+    u32 warning_count{0};
+};
+
 // One surface's view in a frame. The caller sets the light set, the camera and the frame times; the render items and
 // their LOD thresholds are filled in from the scene (graphics::scene::prepare(), Graphics/Scene.h) when the caller
 // leaves render_item_ids null.
@@ -174,6 +183,9 @@ enum class ShaderReloadResult : u8
 PRIMAL_API auto initialize(GraphicsPlatform platform) -> bool;
 PRIMAL_API auto shutdown() -> void;
 [[nodiscard]] PRIMAL_API auto reload_shaders() -> ShaderReloadResult;
+
+// The validation messages the running backend's validation layer reported.
+[[nodiscard]] PRIMAL_API auto validation_stats() -> ValidationStats;
 
 // The backend's interface (Graphics/GraphicsPlatformInterface.h). The engine picks the backend of the platform; a
 // test installs a fake one.
