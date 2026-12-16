@@ -43,6 +43,11 @@ constexpr VkSurfaceFormatKHR preferred_formats[]{
 // The number of swapchain images to ask for: one being presented, one queued, one to render to.
 constexpr u32 desired_image_count{3};
 
+// How many times in a row the swapchain may fail to be created before the backend gives up on that window. The
+// window system can refuse the size for a while (a minimized window, a compositor transition); a driver that keeps
+// refusing must not turn into a recreate and a log line every frame.
+constexpr u32 max_create_failures{3};
+
 auto choose_surface_format(const VkPhysicalDevice physical_device, const VkSurfaceKHR surface) -> VkSurfaceFormatKHR
 {
     u32 count{0};
@@ -167,11 +172,29 @@ auto VulkanSurface::create(const SurfaceCreateInfo &info) -> bool
 
     _instance = info.instance;
     _device = info.device;
-    _window.set_has_graphics_surface(true);
     _surface = create_platform_surface(info.instance, *_window.handle());
     if (_surface == VK_NULL_HANDLE)
     {
-        log::error(log::Category::vulkan, "The Vulkan surface could not be created");
+        log::error(
+            log::Category::vulkan,
+            "The Vulkan surface of window {} could not be created.",
+            static_cast<id::id_type>(_window.get_id()));
+        return false;
+    }
+    // The platform stops painting the window's background when a graphics surface presents to it.
+    _window.set_has_graphics_surface(true);
+
+    // The queue family must be able to present to this surface.
+    VkBool32 present_supported{VK_FALSE};
+    VK_CALL(
+        ::vkGetPhysicalDeviceSurfaceSupportKHR(info.physical_device, info.queue_family, _surface, &present_supported));
+    if (present_supported != VK_TRUE)
+    {
+        log::error(
+            log::Category::vulkan,
+            "The Vulkan queue family {} of window {} cannot present to its surface.",
+            info.queue_family,
+            static_cast<id::id_type>(_window.get_id()));
         return false;
     }
 
@@ -180,12 +203,60 @@ auto VulkanSurface::create(const SurfaceCreateInfo &info) -> bool
 
 auto VulkanSurface::resize(const SurfaceCreateInfo &info) -> bool
 {
+    if (_create_failures >= max_create_failures)
+    {
+        // The window has been refused too many times in a row; the error was logged then.
+        return false;
+    }
+
+    if (!create_swapchain(info))
+    {
+        ++_create_failures;
+        if (_create_failures == max_create_failures)
+        {
+            log::error(
+                log::Category::vulkan,
+                "The swapchain of window {} could not be created {} times in a row. It is not retried again.",
+                static_cast<id::id_type>(_window.get_id()),
+                _create_failures);
+        }
+        return false;
+    }
+
+    _create_failures = 0;
+    return true;
+}
+
+auto VulkanSurface::recreate_surface(const SurfaceCreateInfo &info) -> bool
+{
+    // The window is still there; only the Vulkan surface was lost (the compositor replaced it).
+    release_swapchain();
+    if (_surface != VK_NULL_HANDLE)
+    {
+        ::vkDestroySurfaceKHR(_instance, _surface, nullptr);
+        _surface = VK_NULL_HANDLE;
+    }
+
+    _surface = create_platform_surface(info.instance, *_window.handle());
+    if (_surface == VK_NULL_HANDLE)
+    {
+        log::error(
+            log::Category::vulkan,
+            "The Vulkan surface of window {} could not be recreated.",
+            static_cast<id::id_type>(_window.get_id()));
+        return false;
+    }
+    _window.set_has_graphics_surface(true);
+
     return create_swapchain(info);
 }
 
 auto VulkanSurface::needs_resize(const bool vsync) const -> bool
 {
-    return _out_of_date || _vsync != vsync || _window.width() != _extent.width || _window.height() != _extent.height;
+    // The requested extent, not the clamped one: a window system that fixes the size would otherwise be resized
+    // every frame.
+    return _out_of_date || _vsync != vsync || _window.width() != _requested_extent.width ||
+           _window.height() != _requested_extent.height;
 }
 
 auto VulkanSurface::acquire_next_image(const VkSemaphore semaphore, u32 &image_index) -> bool
@@ -204,7 +275,27 @@ auto VulkanSurface::acquire_next_image(const VkSemaphore semaphore, u32 &image_i
     }
     if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR)
     {
-        log::error(log::Category::vulkan, "vkAcquireNextImageKHR failed with result {}", std::to_underlying(result));
+        if (result == VK_ERROR_SURFACE_LOST_KHR)
+        {
+            // The compositor replaced the window's surface: the whole VkSurfaceKHR has to be made again.
+            _surface_lost = true;
+            log::error(
+                log::Category::vulkan,
+                "The Vulkan surface of window {} was lost.",
+                static_cast<id::id_type>(_window.get_id()));
+        }
+        else if (result == VK_ERROR_DEVICE_LOST)
+        {
+            log::error(log::Category::vulkan, "The Vulkan device was lost while acquiring an image.");
+        }
+        else
+        {
+            log::error(
+                log::Category::vulkan,
+                "vkAcquireNextImageKHR of window {} failed with {}.",
+                static_cast<id::id_type>(_window.get_id()),
+                vk_result_name(result));
+        }
         return false;
     }
     if (result == VK_SUBOPTIMAL_KHR)
@@ -220,13 +311,40 @@ auto VulkanSurface::present_result(const VkResult result) -> void
     {
         _out_of_date = true;
     }
+    else if (result == VK_ERROR_SURFACE_LOST_KHR)
+    {
+        _surface_lost = true;
+        log::error(
+            log::Category::vulkan,
+            "The Vulkan surface of window {} was lost.",
+            static_cast<id::id_type>(_window.get_id()));
+    }
+    else if (result == VK_ERROR_DEVICE_LOST)
+    {
+        log::error(log::Category::vulkan, "The Vulkan device was lost while presenting.");
+    }
     else if (result != VK_SUCCESS)
     {
-        log::error(log::Category::vulkan, "vkQueuePresentKHR failed with result {}", std::to_underlying(result));
+        log::error(
+            log::Category::vulkan,
+            "vkQueuePresentKHR of window {} failed with {}.",
+            static_cast<id::id_type>(_window.get_id()),
+            vk_result_name(result));
     }
 }
 
 auto VulkanSurface::release() -> void
+{
+    release_swapchain();
+    if (_surface != VK_NULL_HANDLE)
+    {
+        ::vkDestroySurfaceKHR(_instance, _surface, nullptr);
+        _surface = VK_NULL_HANDLE;
+        _window.set_has_graphics_surface(false);
+    }
+}
+
+auto VulkanSurface::release_swapchain() -> void
 {
     for (const VkImageView view : _image_views)
     {
@@ -239,24 +357,28 @@ auto VulkanSurface::release() -> void
         ::vkDestroySemaphore(_device, semaphore, nullptr);
     }
     _present_semaphores.clear();
+    _images.clear();
 
     if (_swapchain != VK_NULL_HANDLE)
     {
         ::vkDestroySwapchainKHR(_device, _swapchain, nullptr);
         _swapchain = VK_NULL_HANDLE;
     }
-    if (_surface != VK_NULL_HANDLE)
-    {
-        ::vkDestroySurfaceKHR(_instance, _surface, nullptr);
-        _surface = VK_NULL_HANDLE;
-        _window.set_has_graphics_surface(false);
-    }
 }
 
 auto VulkanSurface::create_swapchain(const SurfaceCreateInfo &info) -> bool
 {
     VkSurfaceCapabilitiesKHR capabilities{};
-    VK_CALL(::vkGetPhysicalDeviceSurfaceCapabilitiesKHR(info.physical_device, _surface, &capabilities));
+    if (::vkGetPhysicalDeviceSurfaceCapabilitiesKHR(info.physical_device, _surface, &capabilities) != VK_SUCCESS)
+    {
+        // Not a minimized window: the driver could not tell. The old swapchain is kept.
+        log::error(
+            log::Category::vulkan,
+            "vkGetPhysicalDeviceSurfaceCapabilitiesKHR of window {} failed.",
+            static_cast<id::id_type>(_window.get_id()));
+        _out_of_date = true;
+        return false;
+    }
 
     // The extent the window system wants. Wayland reports 0xFFFFFFFF (the window decides the size), so the window's
     // size is used then.
@@ -266,27 +388,35 @@ auto VulkanSurface::create_swapchain(const SurfaceCreateInfo &info) -> bool
         extent.width = _window.width();
         extent.height = _window.height();
     }
+    _requested_extent = extent;
+
     extent.width = std::clamp(extent.width, capabilities.minImageExtent.width, capabilities.maxImageExtent.width);
     extent.height = std::clamp(extent.height, capabilities.minImageExtent.height, capabilities.maxImageExtent.height);
 
     if (extent.width == 0 || extent.height == 0)
     {
         // A minimized window: there is nothing to render to, and the old swapchain is kept.
+        log::debug(
+            log::Category::vulkan,
+            "The window {} is minimized: nothing is rendered to it.",
+            static_cast<id::id_type>(_window.get_id()));
         return false;
     }
 
     const VkSurfaceFormatKHR format{choose_surface_format(info.physical_device, _surface)};
     if (format.format == VK_FORMAT_UNDEFINED)
     {
-        log::error(log::Category::vulkan, "The window system offers no surface format");
+        log::error(log::Category::vulkan, "The window system offers no surface format.");
+        _out_of_date = true;
         return false;
     }
     const VkPresentModeKHR present_mode{choose_present_mode(info.physical_device, _surface, info.vsync)};
 
-    u32 image_count{desired_image_count};
+    // The driver may ask for more images than the engine wants, and may allow more than it asks for. A
+    // maxImageCount of 0 means there is no limit.
     const u32 device_max_image_count{
-        capabilities.maxImageCount == 0 ? desired_image_count : std::min(capabilities.maxImageCount, max_image_count)};
-    image_count = std::clamp(image_count, capabilities.minImageCount, device_max_image_count);
+        capabilities.maxImageCount == 0 ? max_image_count : std::min(capabilities.maxImageCount, max_image_count)};
+    const u32 image_count{std::max(capabilities.minImageCount, std::min(desired_image_count, device_max_image_count))};
 
     VkSwapchainCreateInfoKHR swapchain_info{.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
     swapchain_info.surface = _surface;
@@ -310,45 +440,40 @@ auto VulkanSurface::create_swapchain(const SurfaceCreateInfo &info) -> bool
     if (create_result != VK_SUCCESS)
     {
         log::error(
-            log::Category::vulkan, "vkCreateSwapchainKHR failed with result {}", std::to_underlying(create_result));
+            log::Category::vulkan,
+            "vkCreateSwapchainKHR of window {} failed with {}.",
+            static_cast<id::id_type>(_window.get_id()),
+            vk_result_name(create_result));
+        _out_of_date = true;
         return false;
     }
 
     u32 image_count_created{0};
-    VK_CALL(::vkGetSwapchainImagesKHR(info.device, swapchain, &image_count_created, nullptr));
+    if (::vkGetSwapchainImagesKHR(info.device, swapchain, &image_count_created, nullptr) != VK_SUCCESS ||
+        !image_count_created)
+    {
+        log::error(
+            log::Category::vulkan,
+            "The swapchain of window {} has no images.",
+            static_cast<id::id_type>(_window.get_id()));
+        ::vkDestroySwapchainKHR(info.device, swapchain, nullptr);
+        _out_of_date = true;
+        return false;
+    }
+
     utl::vector<VkImage> images(image_count_created);
-    if (image_count_created)
+    if (::vkGetSwapchainImagesKHR(info.device, swapchain, &image_count_created, images.data()) != VK_SUCCESS)
     {
-        VK_CALL(::vkGetSwapchainImagesKHR(info.device, swapchain, &image_count_created, images.data()));
+        log::error(
+            log::Category::vulkan,
+            "The swapchain images of window {} could not be read.",
+            static_cast<id::id_type>(_window.get_id()));
+        ::vkDestroySwapchainKHR(info.device, swapchain, nullptr);
+        return false;
     }
 
-    // The old swapchain's images are handed over to the new one.
-    for (const VkImageView view : _image_views)
-    {
-        ::vkDestroyImageView(info.device, view, nullptr);
-    }
-    _image_views.clear();
-    for (const VkSemaphore semaphore : _present_semaphores)
-    {
-        ::vkDestroySemaphore(info.device, semaphore, nullptr);
-    }
-    _present_semaphores.clear();
-    if (_swapchain != VK_NULL_HANDLE)
-    {
-        ::vkDestroySwapchainKHR(info.device, _swapchain, nullptr);
-    }
-    _swapchain = swapchain;
-    _format = format.format;
-    _extent = extent;
-    _vsync = info.vsync;
-    _out_of_date = false;
-
-    _images.clear();
-    for (const VkImage image : images)
-    {
-        _images.push_back(image);
-    }
-
+    utl::vector<VkImageView> new_views;
+    utl::vector<VkSemaphore> new_semaphores;
     for (const VkImage image : images)
     {
         VkImageViewCreateInfo view_info{.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
@@ -360,21 +485,72 @@ auto VulkanSurface::create_swapchain(const SurfaceCreateInfo &info) -> bool
         view_info.subresourceRange.layerCount = 1;
 
         VkImageView view{VK_NULL_HANDLE};
-        VK_CALL(::vkCreateImageView(info.device, &view_info, nullptr, &view));
-        _image_views.push_back(view);
+        if (::vkCreateImageView(info.device, &view_info, nullptr, &view) != VK_SUCCESS)
+        {
+            log::error(
+                log::Category::vulkan,
+                "An image view of window {} could not be created.",
+                static_cast<id::id_type>(_window.get_id()));
+            for (const VkImageView created : new_views)
+            {
+                ::vkDestroyImageView(info.device, created, nullptr);
+            }
+            ::vkDestroySwapchainKHR(info.device, swapchain, nullptr);
+            return false;
+        }
+        new_views.push_back(view);
     }
 
     for (u32 i{0}; i < image_count_created; ++i)
     {
         const VkSemaphoreCreateInfo semaphore_info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
         VkSemaphore semaphore{VK_NULL_HANDLE};
-        VK_CALL(::vkCreateSemaphore(info.device, &semaphore_info, nullptr, &semaphore));
+        if (::vkCreateSemaphore(info.device, &semaphore_info, nullptr, &semaphore) != VK_SUCCESS)
+        {
+            log::error(
+                log::Category::vulkan,
+                "A present semaphore of window {} could not be created.",
+                static_cast<id::id_type>(_window.get_id()));
+            for (const VkImageView created : new_views)
+            {
+                ::vkDestroyImageView(info.device, created, nullptr);
+            }
+            for (const VkSemaphore created : new_semaphores)
+            {
+                ::vkDestroySemaphore(info.device, created, nullptr);
+            }
+            ::vkDestroySwapchainKHR(info.device, swapchain, nullptr);
+            return false;
+        }
+        new_semaphores.push_back(semaphore);
+    }
+
+    // The old swapchain's images are handed over to the new one.
+    release_swapchain();
+    _swapchain = swapchain;
+    _format = format.format;
+    _extent = extent;
+    _vsync = info.vsync;
+    _out_of_date = false;
+    _surface_lost = false;
+
+    for (const VkImage image : images)
+    {
+        _images.push_back(image);
+    }
+    for (const VkImageView view : new_views)
+    {
+        _image_views.push_back(view);
+    }
+    for (const VkSemaphore semaphore : new_semaphores)
+    {
         _present_semaphores.push_back(semaphore);
     }
 
     log::info(
         log::Category::vulkan,
-        "Swapchain created: {}x{}, {} images, format {}, present mode {}",
+        "Swapchain created for window {}: {}x{}, {} images, format {}, present mode {}",
+        static_cast<id::id_type>(_window.get_id()),
         extent.width,
         extent.height,
         image_count_created,

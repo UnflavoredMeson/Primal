@@ -98,7 +98,6 @@
     DO(PFN_vkCmdCopyImageToBuffer, vkCmdCopyImageToBuffer)                                                             \
     DO(PFN_vkCmdBindPipeline, vkCmdBindPipeline)                                                                       \
     DO(PFN_vkCmdPushConstants, vkCmdPushConstants)                                                                     \
-    DO(PFN_vkCmdPushDescriptorSetKHR, vkCmdPushDescriptorSetKHR)                                                       \
     DO(PFN_vkCmdDispatch, vkCmdDispatch)                                                                               \
     DO(PFN_vkCmdBeginRendering, vkCmdBeginRendering)                                                                   \
     DO(PFN_vkCmdEndRendering, vkCmdEndRendering)                                                                       \
@@ -106,6 +105,7 @@
     DO(PFN_vkCmdSetScissor, vkCmdSetScissor)
 // The swapchain functions. They need the VK_KHR_swapchain extension, so a device without it doesn't have them.
 #define FOR_VULKAN_OPTIONAL_DEVICE_FUNCTIONS(DO)                                                                       \
+    DO(PFN_vkCmdPushDescriptorSetKHR, vkCmdPushDescriptorSetKHR)                                                       \
     DO(PFN_vkQueuePresentKHR, vkQueuePresentKHR)                                                                       \
     DO(PFN_vkCreateSwapchainKHR, vkCreateSwapchainKHR)                                                                 \
     DO(PFN_vkDestroySwapchainKHR, vkDestroySwapchainKHR)                                                               \

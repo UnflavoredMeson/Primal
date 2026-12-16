@@ -7,6 +7,6 @@ struct PlatformInterface;
 
 namespace vulkan
 {
-void get_platform_interface(PlatformInterface &pi);
+auto get_platform_interface(PlatformInterface &pi) -> void;
 }
 }

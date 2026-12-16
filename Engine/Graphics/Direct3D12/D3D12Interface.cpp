@@ -38,7 +38,7 @@ auto validation_stats() -> ValidationStats
     return {};
 }
 
-void get_platform_interface(PlatformInterface &pi)
+auto get_platform_interface(PlatformInterface &pi) -> void
 {
     pi.initialize = core::initialize;
     pi.shutdown = core::shutdown;

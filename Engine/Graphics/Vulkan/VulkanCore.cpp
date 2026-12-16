@@ -97,17 +97,17 @@ auto use_validation() -> bool
     {
         return true;
     }
-    const std::string_view value{env};
+    const bool enabled{std::string_view{env} != "0"};
     std::free(env);
+    return enabled;
 #else
     const char *const env{std::getenv(name)};
     if (!env)
     {
         return true;
     }
-    const std::string_view value{env};
+    return std::string_view{env} != "0";
 #endif
-    return value != "0";
 #else
     return false;
 #endif
@@ -203,7 +203,8 @@ auto create_instance() -> bool
         return false;
     }
 
-    // The extra swapchain color spaces (FP16 scRGB, the D3D12 back buffer). Optional.
+    // The extra swapchain color spaces (FP16 scRGB, the D3D12 back buffer). Optional. The loader's instance
+    // extension list is the source of truth: the extension is only enabled when the loader reports it here.
     if (has_extension(extensions, VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME))
     {
         enabled_extensions.push_back(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME);
@@ -730,7 +731,12 @@ auto create_surface(const platform::Window window) -> Surface
     const SurfaceId id{surfaces.add(window)};
     if (!surfaces[id].create(surface_create_info()))
     {
-        log::error(log::Category::vulkan, "The swapchain could not be created.");
+        log::error(
+            log::Category::vulkan,
+            "The Vulkan surface of window {} could not be created.",
+            static_cast<id::id_type>(window.get_id()));
+        surfaces.remove(id);
+        return Surface{};
     }
     return Surface{id};
 }
@@ -752,7 +758,11 @@ auto resize_surface(const SurfaceId id, const u32, const u32) -> void
         return;
     }
     flush();
-    surfaces[id].resize(surface_create_info());
+    if (!surfaces[id].resize(surface_create_info()))
+    {
+        log::error(
+            log::Category::vulkan, "The swapchain of surface {} could not be resized.", static_cast<id::id_type>(id));
+    }
 }
 
 auto surface_width(const SurfaceId id) -> u32
@@ -792,6 +802,14 @@ auto render_surface(const SurfaceId id, const FrameInfo) -> void
         surface.resize(surface_create_info());
     }
 
+    if (surface.surface_lost())
+    {
+        // The compositor replaced the window's surface: the VkSurfaceKHR and the swapchain are made again.
+        flush();
+        surface.recreate_surface(surface_create_info());
+        return;
+    }
+
     u32 image_index{0};
     if (!surface.acquire_next_image(frame.image_acquired, image_index))
     {
@@ -799,7 +817,7 @@ auto render_surface(const SurfaceId id, const FrameInfo) -> void
         return;
     }
 
-    ::vkResetCommandPool(device, frame.pool, 0);
+    VK_CALL(::vkResetCommandPool(device, frame.pool, 0));
 
     VkCommandBufferBeginInfo begin_info{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
@@ -891,7 +909,15 @@ auto render_surface(const SurfaceId id, const FrameInfo) -> void
     submit_info.commandBufferCount = 1;
     submit_info.pCommandBuffers = &frame.buffer;
 
-    VK_CALL(::vkQueueSubmit(queue, 1, &submit_info, VK_NULL_HANDLE));
+    const VkResult submit_result{::vkQueueSubmit(queue, 1, &submit_info, VK_NULL_HANDLE)};
+    if (submit_result != VK_SUCCESS)
+    {
+        // The frame's semaphores were not signalled: the present would wait for them forever, and the next use of
+        // this frame slot would wait for a timeline value that never comes. The frame is dropped.
+        log::error(log::Category::vulkan, "vkQueueSubmit failed with {}.", vk_result_name(submit_result));
+        --frame.fence_value;
+        return;
+    }
 
     VkPresentInfoKHR present_info{.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
     const VkSwapchainKHR swapchain{surface.swapchain()};
