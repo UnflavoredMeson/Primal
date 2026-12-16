@@ -1,10 +1,10 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
-#include "Components/Geometry.h"
+#include "Components/Entity.h"
+#include "ECS/Ecs.h"
 #include "EngineAPI/GameEntity.h"
-#include "EngineAPI/Light.h"
+#include "EngineAPI/RenderComponents.h"
 #include "EngineAPI/TransformComponent.h"
-#include "Graphics/Renderer.h"
 #include "Utilities/Math.h"
 #include "Utilities/Utilities.h"
 
@@ -16,8 +16,7 @@ constexpr bool random_lights{true};
 
 using namespace primal;
 
-auto create_one_game_entity(const math::v3 position, const math::v3 rotation, geometry::InitInfo *const geometry_info)
-    -> game_entity::Entity;
+auto create_one_game_entity(const math::v3 position, const math::v3 rotation) -> game_entity::Entity;
 auto remove_game_entity(const game_entity::EntityId id) -> void;
 
 namespace
@@ -26,8 +25,21 @@ constexpr u64 left_set{0};
 constexpr u64 right_set{1};
 constexpr f32 inv_rand_max{1.f / RAND_MAX};
 
-utl::vector<graphics::Light> lights;
-utl::vector<graphics::Light> disabled_lights;
+enum class LightType : u8
+{
+    directional,
+    point,
+    spot,
+};
+
+struct LightEntry
+{
+    game_entity::EntityId entity{id::invalid_id};
+    LightType type{LightType::directional};
+};
+
+utl::vector<LightEntry> lights;
+utl::vector<LightEntry> disabled_lights;
 
 constexpr auto rgb_to_color(const u8 r, const u8 g, const u8 b) -> math::v3
 {
@@ -39,103 +51,138 @@ auto random_float(const f32 min = 0.f) -> f32
     return std::max(min, static_cast<f32>(std::rand()) * inv_rand_max);
 }
 
-auto create_light(
-    const math::v3 position,
-    const math::v3 rotation,
-    const graphics::Light::Type type,
-    const u64 light_set_key) -> void
+auto set_light_enabled(const LightEntry &light, const bool enabled) -> void
 {
-    const game_entity::EntityId entity_id{create_one_game_entity(position, rotation, nullptr).get_id()};
+    ecs::World &world{game_entity::world()};
+    switch (light.type)
+    {
+        case LightType::directional:
+        {
+            render::DirectionalLight *const component{world.write<render::DirectionalLight>(light.entity)};
+            if (component != nullptr)
+            {
+                component->enabled = enabled;
+            }
+            break;
+        }
+        case LightType::point:
+        {
+            render::PointLight *const component{world.write<render::PointLight>(light.entity)};
+            if (component != nullptr)
+            {
+                component->enabled = enabled;
+            }
+            break;
+        }
+        case LightType::spot:
+        {
+            render::SpotLight *const component{world.write<render::SpotLight>(light.entity)};
+            if (component != nullptr)
+            {
+                component->enabled = enabled;
+            }
+            break;
+        }
+    }
+}
 
-    graphics::LightInitInfo info{};
-    info.entity_id = entity_id;
-    info.type = type;
-    info.light_set_key = light_set_key;
-    info.intensity = 1.f;
+auto create_directional_light(const math::v3 rotation, const math::v3 color, const u64 light_set_key) -> void
+{
+    const game_entity::EntityId entity_id{create_one_game_entity({}, rotation).get_id()};
+    game_entity::world().add<render::DirectionalLight>(
+        entity_id, render::DirectionalLight{.color = color, .intensity = 1.f, .light_set = light_set_key});
+    lights.push_back(LightEntry{.entity = entity_id, .type = LightType::directional});
+}
 
-    info.color = {.x = random_float(0.2f), .y = random_float(0.2f), .z = random_float(0.2f)};
+auto create_light(const math::v3 position, const math::v3 rotation, const LightType type, const u64 light_set_key)
+    -> void
+{
+    const game_entity::EntityId entity_id{create_one_game_entity(position, rotation).get_id()};
+
+    const math::v3 color{.x = random_float(0.2f), .y = random_float(0.2f), .z = random_float(0.2f)};
+    f32 range{1.f};
+    f32 umbra{0.1f * math::pi};
+    f32 penumbra{umbra + (0.1f * math::pi)};
+    const math::v3 attenuation{.x = 1.f, .y = 1.f, .z = 1.f};
 
     if constexpr (random_lights)
     {
-        if (type == graphics::Light::Type::point)
+        if (type == LightType::point)
         {
-            info.point_params.range = random_float(0.5f) * 2.f;
-            info.point_params.attenuation = {.x = 1, .y = 1, .z = 1};
+            range = random_float(0.5f) * 2.f;
         }
-        else if (type == graphics::Light::Type::spot)
+        else if (type == LightType::spot)
         {
-            info.spot_params.range = random_float(0.5f) * 2.f;
-            info.spot_params.umbra = (random_float(0.5f) - 0.4f) * math::pi;
-            info.spot_params.penumbra = info.spot_params.umbra + (0.1f * math::pi);
-            info.spot_params.attenuation = {.x = 1, .y = 1, .z = 1};
+            range = random_float(0.5f) * 2.f;
+            umbra = (random_float(0.5f) - 0.4f) * math::pi;
+            penumbra = umbra + (0.1f * math::pi);
         }
     }
     else
     {
-        if (type == graphics::Light::Type::point)
+        if (type == LightType::point)
         {
-            info.point_params.range = 1.f;
-            info.point_params.attenuation = {.x = 1, .y = 1, .z = 1};
+            range = 1.f;
         }
-        else if (type == graphics::Light::Type::spot)
+        else if (type == LightType::spot)
         {
-            info.spot_params.range = 2.f;
-            info.spot_params.umbra = 0.1f * math::pi;
-            info.spot_params.penumbra = info.spot_params.umbra + (0.1f * math::pi);
-            info.spot_params.attenuation = {.x = 1, .y = 1, .z = 1};
+            range = 2.f;
         }
     }
 
-    const graphics::Light light{graphics::create_light(info)};
-    assert(light.is_valid());
-    lights.push_back(light);
+    ecs::World &world{game_entity::world()};
+    if (type == LightType::point)
+    {
+        world.add<render::PointLight>(
+            entity_id,
+            render::PointLight{
+                .color = color,
+                .intensity = 1.f,
+                .attenuation = attenuation,
+                .range = range,
+                .light_set = light_set_key});
+    }
+    else if (type == LightType::spot)
+    {
+        world.add<render::SpotLight>(
+            entity_id,
+            render::SpotLight{
+                .color = color,
+                .intensity = 1.f,
+                .attenuation = attenuation,
+                .range = range,
+                .umbra = umbra,
+                .penumbra = penumbra,
+                .light_set = light_set_key});
+    }
+    else
+    {
+        world.add<render::DirectionalLight>(
+            entity_id, render::DirectionalLight{.color = color, .intensity = 1.f, .light_set = light_set_key});
+    }
+    lights.push_back(LightEntry{.entity = entity_id, .type = type});
 }
 
 }
 
 auto generate_lights() -> void
 {
-    graphics::create_light_set(left_set);
-    graphics::create_light_set(right_set);
-
     // LEFT_SET
-    graphics::LightInitInfo info{};
-    info.entity_id = create_one_game_entity({}, {.x = 0, .y = 0, .z = 0}, nullptr).get_id();
-    info.type = graphics::Light::Type::directional;
-    info.light_set_key = left_set;
-    info.intensity = 1.f;
-    info.color = rgb_to_color(174, 174, 174);
-
-    lights.emplace_back(graphics::create_light(info));
-
-    info.entity_id = create_one_game_entity({}, {.x = math::pi * 0.5f, .y = 0, .z = 0}, nullptr).get_id();
-    info.color = rgb_to_color(17, 27, 48);
-    lights.emplace_back(graphics::create_light(info));
-
-    info.entity_id = create_one_game_entity({}, {.x = -math::pi * 0.5f, .y = 0, .z = 0}, nullptr).get_id();
-    info.color = rgb_to_color(63, 47, 30);
-    lights.emplace_back(graphics::create_light(info));
+    create_directional_light({.x = 0, .y = 0, .z = 0}, rgb_to_color(174, 174, 174), left_set);
+    create_directional_light({.x = math::pi * 0.5f, .y = 0, .z = 0}, rgb_to_color(17, 27, 48), left_set);
+    create_directional_light({.x = -math::pi * 0.5f, .y = 0, .z = 0}, rgb_to_color(63, 47, 30), left_set);
 
     // RIGHT_SET
-    info.entity_id = create_one_game_entity({}, {.x = 0, .y = 0, .z = 0}, nullptr).get_id();
-    info.light_set_key = right_set;
-    info.color = rgb_to_color(150, 100, 200);
-    lights.emplace_back(graphics::create_light(info));
-
-    info.entity_id = create_one_game_entity({}, {.x = math::pi * 0.5f, .y = 0, .z = 0}, nullptr).get_id();
-    info.color = rgb_to_color(17, 27, 48);
-    lights.emplace_back(graphics::create_light(info));
-
-    info.entity_id = create_one_game_entity({}, {.x = -math::pi * 0.5f, .y = 0, .z = 0}, nullptr).get_id();
-    info.color = rgb_to_color(163, 47, 30);
-    lights.emplace_back(graphics::create_light(info));
+    create_directional_light({.x = 0, .y = 0, .z = 0}, rgb_to_color(150, 100, 200), right_set);
+    create_directional_light({.x = math::pi * 0.5f, .y = 0, .z = 0}, rgb_to_color(17, 27, 48), right_set);
+    create_directional_light({.x = -math::pi * 0.5f, .y = 0, .z = 0}, rgb_to_color(163, 47, 30), right_set);
 
     if constexpr (!random_lights)
     {
-        create_light({.x = 0, .y = -3, .z = 0}, {}, graphics::Light::Type::point, left_set);
-        create_light({.x = 0, .y = 0.2f, .z = 1.f}, {}, graphics::Light::Type::point, left_set);
-        create_light({.x = 0, .y = 3, .z = 2.5f}, {}, graphics::Light::Type::point, left_set);
-        create_light({.x = 0, .y = 0.1f, .z = 7}, {.x = 0, .y = 3.14f, .z = 0}, graphics::Light::Type::spot, left_set);
+        create_light({.x = 0, .y = -3, .z = 0}, {}, LightType::point, left_set);
+        create_light({.x = 0, .y = 0.2f, .z = 1.f}, {}, LightType::point, left_set);
+        create_light({.x = 0, .y = 3, .z = 2.5f}, {}, LightType::point, left_set);
+        create_light({.x = 0, .y = 0.1f, .z = 7}, {.x = 0, .y = 3.14f, .z = 0}, LightType::spot, left_set);
     }
     else
     {
@@ -155,14 +202,14 @@ auto generate_lights() -> void
                          .y = static_cast<f32>(y) * scale.y,
                          .z = static_cast<f32>(z) * scale.z},
                         {.x = random_float() * 3.14f, .y = random_float() * 3.14f, .z = random_float() * 3.14f},
-                        random_float() > 0.5f ? graphics::Light::Type::spot : graphics::Light::Type::point,
+                        random_float() > 0.5f ? LightType::spot : LightType::point,
                         left_set);
                     create_light(
                         {.x = static_cast<f32>(x) * scale.x,
                          .y = static_cast<f32>(y) * scale.y,
                          .z = static_cast<f32>(z) * scale.z},
                         {.x = random_float() * 3.14f, .y = random_float() * 3.14f, .z = random_float() * 3.14f},
-                        random_float() > 0.5f ? graphics::Light::Type::spot : graphics::Light::Type::point,
+                        random_float() > 0.5f ? LightType::spot : LightType::point,
                         right_set);
                 }
             }
@@ -172,25 +219,18 @@ auto generate_lights() -> void
 
 auto remove_lights() -> void
 {
-    for (const auto &light : lights)
+    for (const LightEntry &light : lights)
     {
-        const game_entity::EntityId id{light.entity_id()};
-        graphics::remove_light(light.get_id(), light.light_set_key());
-        remove_game_entity(id);
+        remove_game_entity(light.entity);
     }
 
-    for (const auto &light : disabled_lights)
+    for (const LightEntry &light : disabled_lights)
     {
-        const game_entity::EntityId id{light.entity_id()};
-        graphics::remove_light(light.get_id(), light.light_set_key());
-        remove_game_entity(id);
+        remove_game_entity(light.entity);
     }
 
     lights.clear();
     disabled_lights.clear();
-
-    graphics::remove_light_set(left_set);
-    graphics::remove_light_set(right_set);
 }
 
 auto test_lights(const f32) -> void
@@ -198,11 +238,38 @@ auto test_lights(const f32) -> void
 #if 0
     static f32 t{0};
     t += 0.05f;
-    for (u32 i{ 0 }; i < static_cast<u32>(lights.size()); ++i)
+    for (u32 i{0}; i < static_cast<u32>(lights.size()); ++i)
     {
-        f32 sine{std::sin(t + lights[i].get_id())};
+        f32 sine{std::sin(t + lights[i].entity)};
         sine *= sine;
-        lights[i].intensity(2.f * sine);
+        ecs::World &world{game_entity::world()};
+        switch (lights[i].type)
+        {
+            case LightType::directional:
+            {
+                if (render::DirectionalLight *const light{world.write<render::DirectionalLight>(lights[i].entity)})
+                {
+                    light->intensity = 2.f * sine;
+                }
+                break;
+            }
+            case LightType::point:
+            {
+                if (render::PointLight *const light{world.write<render::PointLight>(lights[i].entity)})
+                {
+                    light->intensity = 2.f * sine;
+                }
+                break;
+            }
+            case LightType::spot:
+            {
+                if (render::SpotLight *const light{world.write<render::SpotLight>(lights[i].entity)})
+                {
+                    light->intensity = 2.f * sine;
+                }
+                break;
+            }
+        }
     }
 #else
     u32 count{static_cast<u32>(random_float(0.1f) * 100)};
@@ -213,8 +280,8 @@ auto test_lights(const f32) -> void
             break;
         }
         const u32 index{static_cast<u32>(random_float() * static_cast<f32>(lights.size() - 1))};
-        const graphics::Light light{lights[index]};
-        light.is_enabled(false);
+        const LightEntry light{lights[index]};
+        set_light_enabled(light, false);
         utl::erase_unordered(lights, index);
         disabled_lights.emplace_back(light);
     }
@@ -227,10 +294,8 @@ auto test_lights(const f32) -> void
             break;
         }
         const u32 index{static_cast<u32>(random_float() * static_cast<f32>(lights.size() - 1))};
-        const graphics::Light light{lights[index]};
-        const game_entity::EntityId id{light.entity_id()};
-        graphics::remove_light(light.get_id(), light.light_set_key());
-        remove_game_entity(id);
+        const LightEntry light{lights[index]};
+        remove_game_entity(light.entity);
         utl::erase_unordered(lights, index);
     }
 
@@ -242,10 +307,8 @@ auto test_lights(const f32) -> void
             break;
         }
         const u32 index{static_cast<u32>(random_float() * static_cast<f32>(disabled_lights.size() - 1))};
-        const graphics::Light light{disabled_lights[index]};
-        const game_entity::EntityId id{light.entity_id()};
-        graphics::remove_light(light.get_id(), light.light_set_key());
-        remove_game_entity(id);
+        const LightEntry light{disabled_lights[index]};
+        remove_game_entity(light.entity);
         utl::erase_unordered(disabled_lights, index);
     }
 
@@ -257,8 +320,8 @@ auto test_lights(const f32) -> void
             break;
         }
         const u32 index{static_cast<u32>(random_float() * static_cast<f32>(disabled_lights.size() - 1))};
-        const graphics::Light light{disabled_lights[index]};
-        light.is_enabled(true);
+        const LightEntry light{disabled_lights[index]};
+        set_light_enabled(light, true);
         utl::erase_unordered(disabled_lights, index);
         lights.emplace_back(light);
     }
@@ -280,12 +343,12 @@ auto test_lights(const f32) -> void
         create_light(
             p1,
             {.x = random_float() * 3.14f, .y = random_float() * 3.14f, .z = random_float() * 3.14f},
-            random_float() > 0.5f ? graphics::Light::Type::spot : graphics::Light::Type::point,
+            random_float() > 0.5f ? LightType::spot : LightType::point,
             left_set);
         create_light(
             p2,
             {.x = random_float() * 3.14f, .y = random_float() * 3.14f, .z = random_float() * 3.14f},
-            random_float() > 0.5f ? graphics::Light::Type::spot : graphics::Light::Type::point,
+            random_float() > 0.5f ? LightType::spot : LightType::point,
             right_set);
     }
 

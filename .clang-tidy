@@ -112,8 +112,8 @@ CheckOptions:
   # Win32-style function pointer aliases (PFN_CreateDXGIFactory1) ...
   # ... and the typed ids, which DEFINE_TYPED_ID makes aliases in Release (structs in Debug): EntityId, SurfaceId.
   readability-identifier-naming.TypeAliasIgnoredRegexp: '^(PFN_[A-Za-z0-9_]+|[A-Z][A-Za-z0-9]*Id)$'
-  readability-identifier-naming.ClassIgnoredRegexp: '^(vector|deque|free_list|com_ptr|u16v2|u8v3)$'
-  readability-identifier-naming.StructIgnoredRegexp: '^(vector|deque|free_list|com_ptr|u16v2|u8v3)$'
+  readability-identifier-naming.ClassIgnoredRegexp: '^(vector|deque|free_list|com_ptr|u16v2|u8v3|ticket_mutex)$'
+  readability-identifier-naming.StructIgnoredRegexp: '^(vector|deque|free_list|com_ptr|u16v2|u8v3|ticket_mutex)$'
 
   # --- Other checks ---
   bugprone-assert-side-effect.AssertMacros: 'assert'

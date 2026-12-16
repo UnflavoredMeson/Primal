@@ -2,8 +2,6 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "CommonHeaders.h"
-#include "EngineAPI/Camera.h"
-#include "EngineAPI/Light.h"
 #include "Platform/Window.h"
 #include "Utilities/MathTypes.h"
 
@@ -19,6 +17,9 @@ enum class RendererOption : u64
     count
 };
 
+// One surface's view in a frame. The caller sets the light set, the camera and the frame times; the render items and
+// their LOD thresholds are filled in from the scene (graphics::scene::prepare(), Graphics/Scene.h) when the caller
+// leaves render_item_ids null.
 struct FrameInfo
 {
     id::id_type *render_item_ids{nullptr};
@@ -27,7 +28,8 @@ struct FrameInfo
     f32 last_frame_time{16.7f};
     f32 average_frame_time{16.7f};
     u32 render_item_count{0};
-    graphics::CameraId camera_id{id::invalid_id};
+    // The entity (game_entity::EntityId) whose render::Camera the surface renders from; an invalid id draws nothing.
+    id::id_type camera_entity{id::invalid_id};
 };
 
 DEFINE_TYPED_ID(SurfaceId);
@@ -52,7 +54,8 @@ class Surface
     PRIMAL_API auto resize(u32 width, u32 height) const -> void;
     PRIMAL_API auto width() const -> u32;
     PRIMAL_API auto height() const -> u32;
-    PRIMAL_API auto render(FrameInfo info) const -> void;
+    // Renders the surface. The frame info is filled in from the scene (the render items and their LOD thresholds).
+    PRIMAL_API auto render(FrameInfo &info) const -> void;
 
   private:
     SurfaceId _id{id::invalid_id};
@@ -62,140 +65,6 @@ struct RenderSurface
 {
     platform::Window window;
     primal::graphics::Surface surface;
-};
-
-struct DirectionalLightParams
-{
-};
-
-struct PointLightParams
-{
-    math::v3 attenuation;
-    f32 range;
-};
-
-struct SpotLightParams
-{
-    math::v3 attenuation;
-    f32 range;
-    // Umbra angle in radians [0, pi)
-    f32 umbra;
-    // Penumbra angle in radians [umbra, pi)
-    f32 penumbra;
-};
-
-struct AmbientParams
-{
-    id::id_type diffuse_texture_id;
-    id::id_type specular_texture_id;
-    id::id_type brdf_lut_texture_id;
-};
-
-struct LightInitInfo
-{
-    u64 light_set_key{0};
-    id::id_type entity_id{id::invalid_id};
-    Light::Type type{};
-    f32 intensity{1.f};
-    math::v3 color{.x = 1.f, .y = 1.f, .z = 1.f};
-    union
-    {
-        DirectionalLightParams directional_params;
-        PointLightParams point_params;
-        SpotLightParams spot_params;
-        graphics::AmbientParams ambient_params;
-    };
-    bool is_enabled{true};
-};
-
-struct LightParameter
-{
-    enum Parameter : u32
-    {
-        is_enabled,
-        intensity,
-        color,
-        attenuation,
-        range,
-        umbra,
-        penumbra,
-        type,
-        entity_id,
-
-        count
-    };
-};
-
-struct CameraParameter
-{
-    enum Parameter : u32
-    {
-        up_vector,
-        field_of_view,
-        aspect_ratio,
-        view_width,
-        view_height,
-        near_z,
-        far_z,
-        view,
-        projection,
-        inverse_projection,
-        view_projection,
-        inverse_view_projection,
-        type,
-        entity_id,
-
-        count
-    };
-};
-
-struct CameraInitInfo
-{
-    id::id_type entity_id{id::invalid_id};
-    Camera::Type type{};
-    math::v3 up;
-    union
-    {
-        f32 field_of_view;
-        f32 view_width;
-    };
-    union
-    {
-        f32 aspect_ratio;
-        f32 view_height;
-    };
-    f32 near_z;
-    f32 far_z;
-};
-
-struct PerspectiveCameraInitInfo : public CameraInitInfo
-{
-    explicit PerspectiveCameraInitInfo(id::id_type id)
-    {
-        assert(id::is_valid(id));
-        entity_id = id;
-        type = Camera::Type::perspective;
-        up = {.x = 0.f, .y = 1.f, .z = 0.f};
-        field_of_view = 0.25f;
-        aspect_ratio = 16.f / 10.f;
-        near_z = 0.1f;
-        far_z = 100.f;
-    }
-};
-
-struct OrthographicCameraInitInfo : public CameraInitInfo
-{
-    explicit OrthographicCameraInitInfo(id::id_type id)
-    {
-        assert(id::is_valid(id));
-        entity_id = id;
-        type = Camera::Type::orthographic;
-        up = {.x = 0.f, .y = 1.f, .z = 0.f};
-        view_width = 1920;
-        view_height = 1080;
-        near_z = 0.01f;
-        far_z = 1000.f;
-    }
 };
 
 struct ShaderFlags
@@ -306,6 +175,11 @@ PRIMAL_API auto initialize(GraphicsPlatform platform) -> bool;
 PRIMAL_API auto shutdown() -> void;
 [[nodiscard]] PRIMAL_API auto reload_shaders() -> ShaderReloadResult;
 
+// The backend's interface (Graphics/GraphicsPlatformInterface.h). The engine picks the backend of the platform; a
+// test installs a fake one.
+struct PlatformInterface;
+PRIMAL_API auto set_platform_interface(const PlatformInterface &backend) -> bool;
+
 PRIMAL_API auto set_option(RendererOption option, const void *const parameter, u32 parameter_size) -> void;
 PRIMAL_API auto get_option(RendererOption option, void *const parameter, u32 parameter_size) -> void;
 
@@ -319,15 +193,6 @@ PRIMAL_API auto get_engine_shaders_path(GraphicsPlatform platform) -> const char
 
 PRIMAL_API auto create_surface(platform::Window window) -> Surface;
 PRIMAL_API auto remove_surface(SurfaceId id) -> void;
-
-PRIMAL_API auto create_light_set(u64 light_set_key) -> void;
-PRIMAL_API auto remove_light_set(u64 light_set_key) -> void;
-
-PRIMAL_API auto create_light(LightInitInfo info) -> Light;
-PRIMAL_API auto remove_light(LightId id, u64 light_set_key) -> void;
-
-PRIMAL_API auto create_camera(CameraInitInfo info) -> Camera;
-PRIMAL_API auto remove_camera(CameraId id) -> void;
 
 PRIMAL_API auto add_mesh(const u8 *const data, id::id_type *const ids, u32 count) -> void;
 PRIMAL_API auto remove_mesh(const id::id_type *const ids, u32 count) -> void;

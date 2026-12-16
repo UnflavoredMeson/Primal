@@ -9,7 +9,6 @@ target_sources(Engine PRIVATE
         ECS/World.cpp
         Reflection/Reflection.cpp
         Components/Entity.cpp
-        Components/Geometry.cpp
         Components/Script.cpp
         Components/Transform.cpp
         Content/ContentToEngine.cpp
@@ -17,7 +16,10 @@ target_sources(Engine PRIVATE
         Content/ShaderPack.cpp
         Core/Frame.cpp
         Core/Jobs.cpp
+        Graphics/Camera.cpp
+        Graphics/Lights.cpp
         Graphics/Renderer.cpp
+        Graphics/Scene.cpp
         Input/Input.cpp
         Utilities/Math.cpp
 )

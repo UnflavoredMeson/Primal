@@ -116,7 +116,7 @@ auto recreate_pipelines() -> bool
 
 auto post_process(
     id3d12_graphics_command_list *const cmd_list,
-    const d3d12_frame_info &d3d12_info,
+    const D3D12FrameInfo &d3d12_info,
     const D3D12_CPU_DESCRIPTOR_HANDLE target_rtv) -> void
 {
     const u32 frame_index{d3d12_info.frame_index};

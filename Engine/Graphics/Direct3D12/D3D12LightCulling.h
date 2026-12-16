@@ -6,7 +6,7 @@
 
 namespace primal::graphics::d3d12
 {
-struct d3d12_frame_info;
+struct D3D12FrameInfo;
 }
 
 namespace primal::graphics::d3d12::delight
@@ -21,7 +21,7 @@ auto remove_culler(id::id_type id) -> void;
 
 auto cull_lights(
     id3d12_graphics_command_list *const cmd_list,
-    const d3d12_frame_info &d3d12_info,
+    const D3D12FrameInfo &d3d12_info,
     d3dx::d3d12_resource_barrier &barriers) -> void;
 
 // TODO: temporary for visualizing light culling. Remove later.

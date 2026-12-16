@@ -92,6 +92,13 @@ runs a command there through a one-off scheduled task, waits, and prints its out
 
     Tools/WinVM/winvm.sh run 'Invoke-Interactive { $env:PRIMAL_GRAPHICS = "d3d12"; Start-Process -Wait -NoNewWindow -RedirectStandardError x64\Debug\renderer.log x64\Debug\EngineTest.exe; Get-Content x64\Debug\renderer.log }'
 
+For a picture check without a human at the VM: `capture-render-window.ps1` starts the renderer test and saves the
+first two render windows as `x64\Debug\window1.jpg` and `window2.jpg`. The test places its windows off-screen, so
+the script renders them into bitmaps instead of copying the screen:
+
+    Tools/WinVM/winvm.sh sync
+    Tools/WinVM/winvm.sh run 'Invoke-Interactive { & Tools\WinVM\capture-render-window.ps1 }'
+
 For the S4 shader hot-reload check, first sync the working tree, then run the temporary WARP edit sequence:
 
     Tools/WinVM/winvm.sh sync

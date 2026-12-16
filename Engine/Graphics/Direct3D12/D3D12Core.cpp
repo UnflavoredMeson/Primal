@@ -4,7 +4,6 @@
 
 #include "D3D12Core.h"
 
-#include "D3D12Camera.h"
 #include "D3D12Content.h"
 #include "D3D12GPass.h"
 #include "D3D12Helpers.h"
@@ -17,6 +16,7 @@
 #include "Graphics/Shaders/SharedTypes.h"
 
 #include <cstring>
+#include <optional>
 
 using namespace Microsoft::WRL;
 
@@ -334,14 +334,13 @@ PRIMAL_NOINLINE auto process_deferred_releases(const u32 frame_idx, const bool f
     }
 }
 
-auto get_d3d12_frame_info(
+auto get_D3D12FrameInfo(
     const FrameInfo &info,
+    const camera::RenderCamera &camera,
     constant_buffer &cbuffer,
     const d3d12_surface &surface,
-    const u32 frame_idx) -> d3d12_frame_info
+    const u32 frame_idx) -> D3D12FrameInfo
 {
-    camera::D3D12Camera &camera{camera::get(info.camera_id)};
-    camera.update();
     hlsl::GlobalShaderData data{};
 
     math::store(data.View, camera.view());
@@ -362,7 +361,7 @@ auto get_d3d12_frame_info(
     // TODO: handle the case when cbuffer is full.
     std::memcpy(shader_data, &data, sizeof(hlsl::GlobalShaderData));
 
-    const d3d12_frame_info d3d12_info{
+    const D3D12FrameInfo d3d12_info{
         .info = &info,
         .camera = &camera,
         .global_shader_data = cbuffer.gpu_address(shader_data),
@@ -833,7 +832,17 @@ auto render_surface(const SurfaceId id, const FrameInfo info) -> void
     const d3d12_surface &surface{surfaces[id]};
     ID3D12Resource *const current_back_buffer{surface.back_buffer()};
 
-    const d3d12_frame_info d3d12_info{get_d3d12_frame_info(info, cbuffer, surface, frame_idx)};
+    camera::RenderCamera frame_camera{
+        render::Camera{},
+        {.x = 0.f, .y = 0.f, .z = 0.f},
+        {.x = 0.f, .y = 0.f, .z = 1.f},
+        {.x = 0.f, .y = 1.f, .z = 0.f}};
+    if (const std::optional<camera::RenderCamera> found_camera{camera::camera_of(info.camera_entity)})
+    {
+        frame_camera = *found_camera;
+    }
+
+    const D3D12FrameInfo d3d12_info{get_D3D12FrameInfo(info, frame_camera, cbuffer, surface, frame_idx)};
 
     gpass::set_size({.x = d3d12_info.surface_width, .y = d3d12_info.surface_height});
     d3dx::d3d12_resource_barrier &barriers{resource_barriers};

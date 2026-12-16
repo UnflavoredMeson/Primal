@@ -144,6 +144,9 @@
      <ClCompile Include="GameScriptTests.cpp" />
      <ClCompile Include="GameLibraryTests.cpp" />
      <ClCompile Include="RenderComponentTests.cpp" />
+     <ClCompile Include="CameraTests.cpp" />
+     <ClCompile Include="LightSetTests.cpp" />
+     <ClCompile Include="SceneTests.cpp" />
      <ClCompile Include="TypeRegistryTests.cpp" />
      <ClCompile Include="TypeRegistryOtherFile.cpp" />
      <ClCompile Include="ReflectionToolTests.cpp" />

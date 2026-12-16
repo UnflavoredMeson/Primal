@@ -17,22 +17,16 @@ struct ComponentType
     };
 };
 
-namespace geometry
-{
-struct InitInfo;
-}
-
 namespace game_entity
 {
 
 // ECS entities from this world are removed only through remove() or queue_remove(); direct World::destroy() bypasses
-// hierarchy and geometry bookkeeping.
+// hierarchy bookkeeping.
 [[nodiscard]] PRIMAL_API auto world() -> ecs::World &;
 
 struct EntityInfo
 {
     transform::InitInfo *transform{nullptr};
-    geometry::InitInfo *geometry{nullptr};
     EntityId parent{id::invalid_id};
 };
 
@@ -51,15 +45,14 @@ PRIMAL_API auto set_parent(EntityId child, EntityId parent, transform::KeepWorld
     -> bool;
 PRIMAL_API auto queue_set_parent(EntityId child, EntityId parent, transform::KeepWorld keep = transform::KeepWorld::yes)
     -> void;
-PRIMAL_API auto update_component(const EntityId id, const EntityInfo info, const ComponentType::Type type) -> bool;
 PRIMAL_API auto is_alive(const EntityId id) -> bool;
 
 // Called on the frame thread when a queued entity has been created. user_data is what was passed to queue_create().
 using created_callback = void (*)(Entity entity, void *user_data);
 
 // Deferred: from any thread at any time (scripts, jobs). The entity is created or removed at the next sync point
-// (phase 2 of frame::run()), in the order the commands were queued. queue_create() copies the init infos, also the
-// geometry's material ids. An entity that is already gone when its removal runs is skipped.
+// (phase 2 of frame::run()), in the order the commands were queued. queue_create() copies the transform init info. An
+// entity that is already gone when its removal runs is skipped.
 PRIMAL_API auto queue_create(EntityInfo info, created_callback on_created = nullptr, void *user_data = nullptr) -> void;
 
 PRIMAL_API auto queue_remove(EntityId id) -> void;

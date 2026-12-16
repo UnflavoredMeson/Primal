@@ -8,7 +8,7 @@
 
 namespace primal::graphics::d3d12
 {
-struct d3d12_frame_info;
+struct D3D12FrameInfo;
 }
 namespace primal::graphics::d3d12::gpass
 {
@@ -56,10 +56,10 @@ auto shutdown() -> void;
 
 // NOTE: call this every frame before rendering anything in gpass.
 auto set_size(const math::u32v2 size) -> void;
-auto depth_prepass(id3d12_graphics_command_list *const cmd_list, const d3d12_frame_info &d3d12_info) -> void;
-auto render(id3d12_graphics_command_list *const cmd_list, const d3d12_frame_info &d3d12_info) -> void;
-auto depth_prepass_indirect(id3d12_graphics_command_list *const cmd_list, const d3d12_frame_info &d3d12_info) -> void;
-auto render_indirect(id3d12_graphics_command_list *const cmd_list, const d3d12_frame_info &d3d12_info) -> void;
+auto depth_prepass(id3d12_graphics_command_list *const cmd_list, const D3D12FrameInfo &d3d12_info) -> void;
+auto render(id3d12_graphics_command_list *const cmd_list, const D3D12FrameInfo &d3d12_info) -> void;
+auto depth_prepass_indirect(id3d12_graphics_command_list *const cmd_list, const D3D12FrameInfo &d3d12_info) -> void;
+auto render_indirect(id3d12_graphics_command_list *const cmd_list, const D3D12FrameInfo &d3d12_info) -> void;
 
 auto add_transitions_for_depth_prepass(d3dx::d3d12_resource_barrier &barriers) -> void;
 auto add_transitions_for_gpass(d3dx::d3d12_resource_barrier &barriers) -> void;

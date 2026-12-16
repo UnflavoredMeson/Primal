@@ -16,8 +16,8 @@ template <class E>
 auto primal_enum_info(E) -> const ::primal::reflect::EnumInfo &
 {
     static constexpr ::std::array<::primal::reflect::EnumEntry, 2> entries{{
-        {"left", static_cast<::s64>(E::left)},
-        {"right", static_cast<::s64>(E::right)},
+        {.name = "left", .value = static_cast<::s64>(E::left)},
+        {.name = "right", .value = static_cast<::s64>(E::right)},
     }};
     static constexpr ::primal::reflect::EnumInfo info{
         .name = "Directions",

@@ -47,8 +47,6 @@
     <ClInclude Include="Graphics\Direct3D12\D3D12Upload.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12Content.h" />
     <ClInclude Include="Content\ContentToEngine.h" />
-    <ClInclude Include="EngineAPI\Camera.h" />
-    <ClInclude Include="Graphics\Direct3D12\D3D12Camera.h" />
     <ClInclude Include="Graphics\Shaders\SharedTypes.h">
       <Filter>Graphics\Shaders</Filter>
     </ClInclude>
@@ -58,14 +56,15 @@
     <ClInclude Include="Graphics\Shaders\ShaderBindings.h">
       <Filter>Graphics\Shaders</Filter>
     </ClInclude>
-    <ClInclude Include="EngineAPI\Light.h" />
+    <ClInclude Include="Graphics\Camera.h" />
+    <ClInclude Include="Graphics\FramesInFlight.h" />
+    <ClInclude Include="Graphics\Lights.h" />
+    <ClInclude Include="Graphics\Scene.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12Light.h" />
     <ClInclude Include="EngineAPI\Input.h" />
     <ClInclude Include="Input\Input.h" />
     <ClInclude Include="Input\InputWin32.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12LightCulling.h" />
-    <ClInclude Include="Components\Geometry.h" />
-    <ClInclude Include="EngineAPI\GeometryComponent.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Graphics\Shaders\BRDF.hlsli">
@@ -136,12 +135,10 @@
     <ClCompile Include="Content\ContentToEngine.cpp" />
     <ClCompile Include="Content\ShaderPack.ixx" />
     <ClCompile Include="Content\ShaderPack.cpp" />
-    <ClCompile Include="Graphics\Direct3D12\D3D12Camera.cpp" />
     <ClCompile Include="Graphics\Direct3D12\D3D12Light.cpp" />
     <ClCompile Include="Input\Input.cpp" />
     <ClCompile Include="Input\InputWin32.cpp" />
     <ClCompile Include="Graphics\Direct3D12\D3D12LightCulling.cpp" />
-    <ClCompile Include="Components\Geometry.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />

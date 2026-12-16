@@ -126,9 +126,9 @@ auto write_generated(const Header &header, const std::string_view header_name, c
         output += "> entries{{\n";
         for (const std::string &enumerator : enumeration.enumerators)
         {
-            output += "        {\"";
+            output += "        {.name = \"";
             output += enumerator;
-            output += "\", static_cast<::s64>(E::";
+            output += "\", .value = static_cast<::s64>(E::";
             output += enumerator;
             output += ")},\n";
         }
