@@ -690,7 +690,8 @@ auto shutdown() -> void
     queue = VK_NULL_HANDLE;
 }
 
-auto set_option(const RendererOption option, const void *const parameter, const u32 parameter_size) -> void
+auto set_option(const RendererOption option, const void *const parameter, [[maybe_unused]] const u32 parameter_size)
+    -> void
 {
     assert(option < RendererOption::count);
     assert(parameter && parameter_size);
@@ -707,7 +708,7 @@ auto set_option(const RendererOption option, const void *const parameter, const 
     }
 }
 
-auto get_option(const RendererOption option, void *const parameter, const u32 parameter_size) -> void
+auto get_option(const RendererOption option, void *const parameter, [[maybe_unused]] const u32 parameter_size) -> void
 {
     assert(option < RendererOption::count);
     assert(parameter && parameter_size);

@@ -131,7 +131,7 @@ auto create_platform_surface(const VkInstance instance, const platform::NativeWi
         }
         break;
 #elif PRIMAL_PLATFORM_WINDOWS
-        case platform::NativeWindowHandle::win32:
+        case platform::NativeWindowHandle::Kind::win32:
         {
             VkWin32SurfaceCreateInfoKHR info{.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR};
             info.hinstance = static_cast<HINSTANCE>(native.display);
