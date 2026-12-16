@@ -84,6 +84,17 @@ Build all four Windows configurations and run the same `UnitTests` configuration
     Tools/WinVM/winvm.sh run 'x64\Debug\UnitTests.exe'
     Tools/WinVM/winvm.sh run 'x64\Release\UnitTests.exe'
 
+The same, shorter: `build` and `test` print the counts and the doctest summary instead of the whole build log.
+
+    Tools/WinVM/winvm.sh build Debug Release DebugEditor ReleaseEditor
+    Tools/WinVM/winvm.sh test Debug
+    Tools/WinVM/winvm.sh renderer 45      # the renderer test, the log's error count, the window captures
+
+`renderer` runs the renderer test in the desktop session, counts the errors and warnings in its log, and saves the
+render windows as `x64\Debug\window1.jpg` and `window2.jpg`. Copy them out with `fetch`:
+
+    Tools/WinVM/winvm.sh fetch C:/winvm/../primal/x64/Debug/window1.jpg ~/window1.jpg
+
 `Invoke-MSBuild` locates MSBuild with `vswhere` and returns a failure if MSBuild fails. The commands above match the
 restore/build matrix in `.forgejo/workflows/windows.yml`; GUI and renderer checks need `Invoke-Interactive` below.
 
@@ -91,6 +102,13 @@ GUI programs have to run in the desktop session, not in the SSH session. `Invoke
 runs a command there through a one-off scheduled task, waits, and prints its output:
 
     Tools/WinVM/winvm.sh run 'Invoke-Interactive { $env:PRIMAL_GRAPHICS = "d3d12"; Start-Process -Wait -NoNewWindow -RedirectStandardError x64\Debug\renderer.log x64\Debug\EngineTest.exe; Get-Content x64\Debug\renderer.log }'
+
+For a picture check without a human at the VM: `capture-render-window.ps1` starts the renderer test and saves the
+first two render windows as `x64\Debug\window1.jpg` and `window2.jpg`. The test places its windows off-screen, so
+the script renders them into bitmaps instead of copying the screen:
+
+    Tools/WinVM/winvm.sh sync
+    Tools/WinVM/winvm.sh run 'Invoke-Interactive { & Tools\WinVM\capture-render-window.ps1 }'
 
 For the S4 shader hot-reload check, first sync the working tree, then run the temporary WARP edit sequence:
 

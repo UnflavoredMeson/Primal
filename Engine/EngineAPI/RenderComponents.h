@@ -32,7 +32,7 @@ PRIMAL_COMPONENT(.name = "render::DirectionalLight")
 struct DirectionalLight
 {
     PRIMAL_GENERATED_BODY()
-    math::v3 color{1.f, 1.f, 1.f};
+    math::v3 color{.x = 1.f, .y = 1.f, .z = 1.f};
     f32 intensity{1.f};
     u64 light_set{0};
     bool enabled{true};
@@ -42,9 +42,9 @@ PRIMAL_COMPONENT(.name = "render::PointLight")
 struct PointLight
 {
     PRIMAL_GENERATED_BODY()
-    math::v3 color{1.f, 1.f, 1.f};
+    math::v3 color{.x = 1.f, .y = 1.f, .z = 1.f};
     f32 intensity{1.f};
-    math::v3 attenuation{1.f, 1.f, 1.f};
+    math::v3 attenuation{.x = 1.f, .y = 1.f, .z = 1.f};
     f32 range{1.f};
     u64 light_set{0};
     bool enabled{true};
@@ -54,9 +54,9 @@ PRIMAL_COMPONENT(.name = "render::SpotLight")
 struct SpotLight
 {
     PRIMAL_GENERATED_BODY()
-    math::v3 color{1.f, 1.f, 1.f};
+    math::v3 color{.x = 1.f, .y = 1.f, .z = 1.f};
     f32 intensity{1.f};
-    math::v3 attenuation{1.f, 1.f, 1.f};
+    math::v3 attenuation{.x = 1.f, .y = 1.f, .z = 1.f};
     f32 range{1.f};
     PRIMAL_PROPERTY(.min = 0.f, .max = 3.14f, .tooltip = "The inner cone's angle in radians")
     f32 umbra{0.1f * math::pi};
@@ -70,7 +70,7 @@ PRIMAL_COMPONENT(.name = "render::AmbientLight")
 struct AmbientLight
 {
     PRIMAL_GENERATED_BODY()
-    math::v3 color{1.f, 1.f, 1.f};
+    math::v3 color{.x = 1.f, .y = 1.f, .z = 1.f};
     f32 intensity{1.f};
     id::id_type diffuse_texture{id::invalid_id};
     id::id_type specular_texture{id::invalid_id};
@@ -91,7 +91,7 @@ struct Camera
 {
     PRIMAL_GENERATED_BODY()
     Projection projection{Projection::perspective};
-    math::v3 up{0.f, 1.f, 0.f};
+    math::v3 up{.x = 0.f, .y = 1.f, .z = 0.f};
     PRIMAL_PROPERTY(.min = 0.01f, .max = 0.99f, .tooltip = "Vertical field of view as a fraction of pi")
     f32 field_of_view{0.25f};
     f32 aspect_ratio{16.f / 10.f};

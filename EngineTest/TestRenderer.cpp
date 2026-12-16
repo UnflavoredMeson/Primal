@@ -3,11 +3,13 @@
 #include "TestRenderer.h"
 
 #include "Components/Entity.h"
-#include "Components/Geometry.h"
 #include "Components/Script.h"
 #include "Components/Transform.h"
 #include "Content/ContentToEngine.h"
+#include "ECS/Ecs.h"
+#include "EngineAPI/RenderComponents.h"
 #include "Graphics/Renderer.h"
+#include "Graphics/Scene.h"
 #include "Input/Input.h"
 #include "Platform/Platform.h"
 #include "Platform/PlatformTypes.h"
@@ -71,7 +73,7 @@ auto joint_test_workers() -> void
 struct CameraSurface
 {
     game_entity::Entity entity{};
-    graphics::Camera camera{};
+    id::id_type camera_entity{id::invalid_id};
     graphics::RenderSurface surface{};
 };
 
@@ -79,8 +81,6 @@ CameraSurface _surfaces[4]{};
 
 bool is_restarting{false};
 bool is_graphics_initialized{false};
-
-utl::vector<id::id_type> render_item_id_cache;
 
 auto destroy_camera_surface(CameraSurface &surface) -> void;
 
@@ -137,7 +137,11 @@ auto window_event_handler(const platform::WindowEvent &event) -> void
                 if (width && height && surface.surface.surface.is_valid())
                 {
                     surface.surface.surface.resize(width, height);
-                    surface.camera.aspect_ratio(static_cast<f32>(width) / height);
+                    render::Camera *const camera{game_entity::world().write<render::Camera>(surface.camera_entity)};
+                    if (camera != nullptr)
+                    {
+                        camera->aspect_ratio = static_cast<f32>(width) / static_cast<f32>(height);
+                    }
                 }
                 return;
             }
@@ -171,8 +175,7 @@ auto window_event_handler(const platform::WindowEvent &event) -> void
     }
 }
 
-auto create_one_game_entity(const math::v3 position, const math::v3 rotation, geometry::InitInfo *const geometry_info)
-    -> game_entity::Entity
+auto create_one_game_entity(const math::v3 position, const math::v3 rotation) -> game_entity::Entity
 {
     transform::InitInfo transform_info{};
     const math::v4 rot_quat{math::quat_from_euler(rotation)};
@@ -181,7 +184,6 @@ auto create_one_game_entity(const math::v3 position, const math::v3 rotation, ge
 
     game_entity::EntityInfo entity_info{};
     entity_info.transform = &transform_info;
-    entity_info.geometry = geometry_info;
     game_entity::Entity ntt{game_entity::create(entity_info)};
     assert(ntt.is_valid());
     return ntt;
@@ -220,10 +222,19 @@ auto read_file(const std::filesystem::path &path, std::unique_ptr<u8[]> &data, u
 auto create_camera_surface(CameraSurface &surface) -> void
 {
     surface.surface.surface = graphics::create_surface(surface.surface.window);
-    surface.entity = create_one_game_entity({13.76f, 3.f, -1.1f}, {-0.137f, -1.70f, 0.f}, nullptr);
+    surface.entity = create_one_game_entity({.x = 13.76f, .y = 3.f, .z = -1.1f}, {.x = -0.137f, .y = -1.70f, .z = 0.f});
+    surface.camera_entity = surface.entity.get_id();
     engine_test::register_camera(surface.entity.get_id());
-    surface.camera = graphics::create_camera(graphics::PerspectiveCameraInitInfo{surface.entity.get_id()});
-    surface.camera.aspect_ratio(static_cast<f32>(surface.surface.window.width()) / surface.surface.window.height());
+
+    render::Camera camera{};
+    camera.projection = render::Projection::perspective;
+    camera.up = {.x = 0.f, .y = 1.f, .z = 0.f};
+    camera.field_of_view = 0.25f;
+    camera.aspect_ratio =
+        static_cast<f32>(surface.surface.window.width()) / static_cast<f32>(surface.surface.window.height());
+    camera.near_z = 0.1f;
+    camera.far_z = 100.f;
+    game_entity::world().add<render::Camera>(surface.camera_entity, camera);
 }
 
 auto destroy_camera_surface(CameraSurface &surface) -> void
@@ -238,10 +249,6 @@ auto destroy_camera_surface(CameraSurface &surface) -> void
     if (temp.surface.window.is_valid())
     {
         platform::remove_window(temp.surface.window.get_id());
-    }
-    if (temp.camera.is_valid())
-    {
-        graphics::remove_camera(temp.camera.get_id());
     }
     if (temp.entity.is_valid())
     {
@@ -333,9 +340,6 @@ auto test_initialize() -> bool
     shader_hot_reload::watch_shader_pack(
         "../../EngineTest/TestShader.shaders", get_shader_pack_groups(), graphics::GraphicsPlatform::direct3d12);
 
-    render_item_id_cache.resize(4 + 12);
-    geometry::get_render_item_ids(render_item_id_cache.data(), static_cast<u32>(render_item_id_cache.size()));
-
     input::InputSource source{};
     source.binding = std::hash<std::string>()("move");
     source.source_type = input::InputSource::keyboard;
@@ -407,21 +411,16 @@ auto EngineTest::run(const f32 dt) -> void
 
     static_cast<void>(shader_hot_reload::update());
     // test_lights(dt);
+    graphics::scene::prepare();
     for (u32 i{0}; i < _countof(_surfaces); ++i)
     {
         if (_surfaces[i].surface.surface.is_valid())
         {
-            f32 thresholds[4 + 12]{};
-
             graphics::FrameInfo info{};
-            info.render_item_ids = render_item_id_cache.data() + 0;
-            info.render_item_count = 4 + 12 - 0;
-            info.thresholds = &thresholds[0];
             info.light_set_key = light_set_key;
             info.average_frame_time = dt;
-            info.camera_id = _surfaces[i].camera.get_id();
+            info.camera_entity = _surfaces[i].camera_entity;
 
-            assert(_countof(thresholds) >= info.render_item_count);
             _surfaces[i].surface.surface.render(info);
         }
     }

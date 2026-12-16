@@ -3,6 +3,7 @@
 #pragma once
 #include "CommonHeaders.h"
 #include "Core/Log.h"
+#include "Graphics/FramesInFlight.h"
 #include "Graphics/Renderer.h"
 #include "Platform/Window.h"
 #include "Utilities/FreeList.h"
@@ -25,7 +26,6 @@
 
 namespace primal::graphics::d3d12
 {
-constexpr u32 frame_buffer_count{3};
 using id3d12_device = ID3D12Device8;
 using id3d12_graphics_command_list = ID3D12GraphicsCommandList6;
 }

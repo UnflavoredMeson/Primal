@@ -3,10 +3,12 @@
 #include "../ContentTools/Geometry.h"
 #include "CommonHeaders.h"
 #include "Components/Entity.h"
-#include "Components/Geometry.h"
 #include "Content/ContentToEngine.h"
 #include "Core/Log.h"
+#include "ECS/Ecs.h"
+#include "EngineAPI/RenderComponents.h"
 #include "Graphics/Renderer.h"
+#include "Graphics/Scene.h"
 #include "Platform/Platform.h"
 #include "Scripts.h"
 #include "Test.h"
@@ -25,8 +27,7 @@
 
 using namespace primal;
 
-auto create_one_game_entity(const math::v3 position, const math::v3 rotation, geometry::InitInfo *const geometry_info)
-    -> game_entity::Entity;
+auto create_one_game_entity(const math::v3 position, const math::v3 rotation) -> game_entity::Entity;
 auto remove_game_entity(const game_entity::EntityId id) -> void;
 auto read_file(const std::filesystem::path &path, std::unique_ptr<u8[]> &data, u64 &size) -> bool;
 
@@ -71,7 +72,7 @@ id::id_type fembot_mtl_id{id::invalid_id};
 
 id::id_type pbr_mtl_ids[12];
 
-graphics::Light ibl_light{};
+game_entity::EntityId ibl_light_entity_id{id::invalid_id};
 
 [[nodiscard]] auto load_asset(const std::filesystem::path &path, const content::AssetType type) -> id::id_type
 {
@@ -200,14 +201,27 @@ auto create_material() -> void
 
 auto create_ibl_light() -> void
 {
-    graphics::LightInitInfo info{};
-    info.entity_id = 0;
-    info.type = graphics::Light::Type::ambient;
-    info.ambient_params.brdf_lut_texture_id = ibl_brdf_lut_id;
-    info.ambient_params.diffuse_texture_id = ibl_diffuse_id;
-    info.ambient_params.specular_texture_id = ibl_specular_id;
+    ibl_light_entity_id = create_one_game_entity({}, {}).get_id();
+    game_entity::world().add<render::AmbientLight>(
+        ibl_light_entity_id,
+        render::AmbientLight{
+            .diffuse_texture = ibl_diffuse_id,
+            .specular_texture = ibl_specular_id,
+            .brdf_lut_texture = ibl_brdf_lut_id});
+}
 
-    ibl_light = graphics::create_light(info);
+auto add_mesh_renderer(
+    const game_entity::EntityId entity_id,
+    const id::id_type geometry,
+    const id::id_type *const material_ids,
+    const u32 material_count) -> void
+{
+    assert(material_count <= render::max_mesh_materials);
+    render::MeshRenderer mesh{};
+    mesh.geometry = geometry;
+    mesh.material_count = material_count;
+    std::memcpy(mesh.materials.data(), material_ids, sizeof(id::id_type) * material_count);
+    game_entity::world().add<render::MeshRenderer>(entity_id, mesh);
 }
 
 auto remove_model(const id::id_type model_id) -> void
@@ -324,40 +338,30 @@ auto create_render_items() -> bool
     id::id_type materials[]{default_mtl_id};
     id::id_type fembot_materials[]{fembot_mtl_id, fembot_mtl_id};
 
-    geometry::InitInfo geometry_info{};
-    geometry_info.material_count = _countof(materials);
-    geometry_info.material_ids = &materials[0];
+    lab_entity_id = create_one_game_entity({}, {}).get_id();
+    add_mesh_renderer(lab_entity_id, lab_model_id, &materials[0], _countof(materials));
 
-    geometry_info.geometry_content_id = lab_model_id;
-    lab_entity_id = create_one_game_entity({}, {}, &geometry_info).get_id();
-
-    geometry_info.geometry_content_id = fan_model_id;
-    fan_entity_id = create_one_game_entity({.x = -10.47f, .y = 5.93f, .z = -6.7f}, {}, &geometry_info).get_id();
+    fan_entity_id = create_one_game_entity({.x = -10.47f, .y = 5.93f, .z = -6.7f}, {}).get_id();
+    add_mesh_renderer(fan_entity_id, fan_model_id, &materials[0], _countof(materials));
     engine_test::add_rotator(fan_entity_id, {.x = 1.f, .y = 0.f, .z = 0.f}, -math::two_pi);
 
-    geometry_info.geometry_content_id = int_model_id;
-    int_entity_id = create_one_game_entity({.x = 0.f, .y = 1.3f, .z = -6.6f}, {}, &geometry_info).get_id();
+    int_entity_id = create_one_game_entity({.x = 0.f, .y = 1.3f, .z = -6.6f}, {}).get_id();
+    add_mesh_renderer(int_entity_id, int_model_id, &materials[0], _countof(materials));
     engine_test::add_wibbly_wobbly(int_entity_id);
 
-    geometry_info.geometry_content_id = fembot_model_id;
-    geometry_info.material_count = _countof(fembot_materials);
-    geometry_info.material_ids = &fembot_materials[0];
     fembot_entity_id =
-        create_one_game_entity({.x = -6.f, .y = 0.f, .z = 10.f}, {.x = 0.f, .y = math::pi, .z = 0.f}, &geometry_info)
-            .get_id();
+        create_one_game_entity({.x = -6.f, .y = 0.f, .z = 10.f}, {.x = 0.f, .y = math::pi, .z = 0.f}).get_id();
+    add_mesh_renderer(fembot_entity_id, fembot_model_id, &fembot_materials[0], _countof(fembot_materials));
     engine_test::add_rotator(fembot_entity_id, {.x = 0.f, .y = 1.f, .z = 0.f}, 0.1f * math::two_pi);
 
-    geometry_info.geometry_content_id = sphere_model_id;
-    geometry_info.material_count = 1;
     for (u32 i{0}; i < _countof(sphere_entity_ids); ++i)
     {
-        const id::id_type id{pbr_mtl_ids[i]};
-        id::id_type sphere_mtls[]{id};
-        geometry_info.material_ids = &sphere_mtls[0];
+        const id::id_type material_id{pbr_mtl_ids[i]};
         const f32 x{-6.f + i % 6};
         const f32 y{(i < 6) ? 7.f : 5.5f};
         const f32 z{x};
-        sphere_entity_ids[i] = create_one_game_entity({.x = x, .y = y, .z = z}, {}, &geometry_info).get_id();
+        sphere_entity_ids[i] = create_one_game_entity({.x = x, .y = y, .z = z}, {}).get_id();
+        add_mesh_renderer(sphere_entity_ids[i], sphere_model_id, &material_id, 1);
     }
     return true;
 }
@@ -380,20 +384,20 @@ auto destroy_render_items() -> void
     {
         remove_if_alive(id);
     }
+    remove_if_alive(ibl_light_entity_id);
     const game_entity::EntityId invalid_entity{id::invalid_id};
     lab_entity_id = fan_entity_id = int_entity_id = fembot_entity_id = invalid_entity;
+    ibl_light_entity_id = invalid_entity;
     std::ranges::fill(sphere_entity_ids, invalid_entity);
+
+    // The scene's render items go before the content they use.
+    graphics::scene::release();
 
     remove_model(lab_model_id);
     remove_model(fan_model_id);
     remove_model(int_model_id);
     remove_model(fembot_model_id);
     remove_model(sphere_model_id);
-
-    if (ibl_light.is_valid())
-    {
-        graphics::remove_light(ibl_light.get_id(), 0);
-    }
 
     // remove material
     if (id::is_valid(default_mtl_id))

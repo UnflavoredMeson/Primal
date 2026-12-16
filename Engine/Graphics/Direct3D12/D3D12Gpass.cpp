@@ -4,7 +4,6 @@
 
 #include "Components/Entity.h"
 #include "Components/Transform.h"
-#include "D3D12Camera.h"
 #include "D3D12Content.h"
 #include "D3D12Core.h"
 #include "D3D12Light.h"
@@ -295,7 +294,7 @@ auto create_buffers(const math::u32v2 size) -> bool
     return gpass_main_buffer.resource() && gpass_depth_buffer.resource();
 }
 
-auto fill_per_object_data(const d3d12_frame_info &d3d12_info) -> void
+auto fill_per_object_data(const D3D12FrameInfo &d3d12_info) -> void
 {
     const GPassCache &cache{frame_cache};
     const u32 render_items_count{cache.size()};
@@ -349,7 +348,7 @@ auto set_root_parameters(id3d12_graphics_command_list *const cmd_list, const u32
     }
 }
 
-auto prepare_render_frame(const d3d12_frame_info &d3d12_info) -> void
+auto prepare_render_frame(const D3D12FrameInfo &d3d12_info) -> void
 {
     assert(d3d12_info.info && d3d12_info.camera);
 
@@ -471,7 +470,7 @@ auto group_by_pso() -> void
 }
 
 auto record_depth_command_buffer(
-    const d3d12_frame_info &d3d12_info,
+    const D3D12FrameInfo &d3d12_info,
     u32 *const new_pso_indices,
     [[maybe_unused]] const u32 pso_index_count) -> void
 {
@@ -524,7 +523,7 @@ auto record_depth_command_buffer(
 }
 
 auto record_gpass_command_buffer(
-    const d3d12_frame_info &d3d12_info,
+    const D3D12FrameInfo &d3d12_info,
     u32 *const new_pso_indices,
     [[maybe_unused]] const u32 pso_index_count) -> void
 {
@@ -624,7 +623,7 @@ auto set_size(const math::u32v2 size) -> void
     }
 }
 
-auto depth_prepass(id3d12_graphics_command_list *const cmd_list, const d3d12_frame_info &d3d12_info) -> void
+auto depth_prepass(id3d12_graphics_command_list *const cmd_list, const D3D12FrameInfo &d3d12_info) -> void
 {
     prepare_render_frame(d3d12_info);
 
@@ -661,7 +660,7 @@ auto depth_prepass(id3d12_graphics_command_list *const cmd_list, const d3d12_fra
     }
 }
 
-auto render(id3d12_graphics_command_list *const cmd_list, const d3d12_frame_info &d3d12_info) -> void
+auto render(id3d12_graphics_command_list *const cmd_list, const D3D12FrameInfo &d3d12_info) -> void
 {
     const GPassCache &cache{frame_cache};
     const u32 items_count{cache.size()};
@@ -706,7 +705,7 @@ auto render(id3d12_graphics_command_list *const cmd_list, const d3d12_frame_info
     }
 }
 
-auto depth_prepass_indirect(id3d12_graphics_command_list *const cmd_list, const d3d12_frame_info &d3d12_info) -> void
+auto depth_prepass_indirect(id3d12_graphics_command_list *const cmd_list, const D3D12FrameInfo &d3d12_info) -> void
 {
     prepare_render_frame(d3d12_info);
 
@@ -751,7 +750,7 @@ auto depth_prepass_indirect(id3d12_graphics_command_list *const cmd_list, const 
     }
 }
 
-auto render_indirect(id3d12_graphics_command_list *const cmd_list, const d3d12_frame_info &d3d12_info) -> void
+auto render_indirect(id3d12_graphics_command_list *const cmd_list, const D3D12FrameInfo &d3d12_info) -> void
 {
     const GPassCache &cache{frame_cache};
     const u32 items_count{cache.size()};

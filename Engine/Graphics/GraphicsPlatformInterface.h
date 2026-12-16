@@ -27,24 +27,6 @@ struct PlatformInterface
 
     struct
     {
-        auto (*create_light_set)(u64) -> void;
-        auto (*remove_light_set)(u64) -> void;
-        auto (*create)(LightInitInfo) -> graphics::Light;
-        auto (*remove)(LightId, u64) -> void;
-        auto (*set_parameter)(LightId, u64, LightParameter::Parameter, const void *const, u32) -> void;
-        auto (*get_parameter)(LightId, u64, LightParameter::Parameter, void *const, u32) -> void;
-    } light;
-
-    struct
-    {
-        auto (*create)(CameraInitInfo) -> graphics::Camera;
-        auto (*remove)(CameraId) -> void;
-        auto (*set_parameter)(CameraId, CameraParameter::Parameter, const void *const, u32) -> void;
-        auto (*get_parameter)(CameraId, CameraParameter::Parameter, void *const, u32) -> void;
-    } camera;
-
-    struct
-    {
         auto (*add_mesh)(const u8 *const, id::id_type *const, u32) -> void;
         auto (*remove_mesh)(const id::id_type *const, u32) -> void;
         auto (*add_texture)(const u8 *const) -> id::id_type;

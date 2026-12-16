@@ -130,6 +130,47 @@ Remove-Item C:\\winvm\\assets.tar
 Write-Host 'Assets copied to C:\\primal\\x64.'"
 }
 
+# Builds the given configurations (default: Debug) and prints one line each: errors and warnings. The counts are
+# what the caller needs; the build log stays in the VM.
+command_build() {
+    local -a configurations=("$@")
+    [[ ${#configurations[@]} -eq 0 ]] && configurations=(Debug)
+    local list=""
+    local configuration
+    for configuration in "${configurations[@]}"; do
+        list+="\"$configuration\","
+    done
+    list=${list%,}
+    command_run "
+\$msbuild = & \"\${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe\" -latest -products * -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+foreach (\$configuration in @($list)) {
+    \$out = & \$msbuild Primal.slnx \"/p:Configuration=\$configuration\" /p:Platform=x64 /m /nologo /v:minimal 2>&1
+    \$errors = (\$out | Select-String -Pattern ': error ', 'error C', 'error LNK' | Measure-Object).Count
+    \$warnings = (\$out | Select-String -Pattern ': warning ', 'warning C', 'warning LNK' | Measure-Object).Count
+    Write-Output (\"\$configuration : \$errors errors, \$warnings warnings\")
+    if (\$errors -gt 0) {
+        \$out | Select-String -Pattern ': error ', 'error C', 'error LNK' | Select-Object -First 10 | ForEach-Object { Write-Output \$_.Line }
+    }
+}"
+}
+
+# Runs the unit tests of a configuration (default: Debug) and prints the doctest summary.
+command_test() {
+    local configuration=${1:-Debug}
+    command_run "x64\\$configuration\\UnitTests.exe" | tail -6
+}
+
+# Runs the renderer test in the desktop session for a number of seconds (default: 45), counts the errors and warnings
+# in its log, and captures the render windows (x64\Debug\window1.jpg, window2.jpg) for a picture check.
+command_renderer() {
+    local seconds=${1:-45}
+    command_run "Invoke-Interactive { Invoke-GuiProgram -Path 'x64\Debug\EngineTest.exe' -Seconds $seconds -Log 'C:\primal\x64\Debug\renderer-stderr.log' -Environment @{ PRIMAL_GRAPHICS = 'd3d12' } }"
+    command_run "
+\$log = 'C:\primal\x64\Debug\EngineTest.log'
+Write-Output ('renderer log: ' + ((Select-String -Path \$log -Pattern '[error' -SimpleMatch | Measure-Object).Count) + ' errors, ' + ((Select-String -Path \$log -Pattern '[warning' -SimpleMatch | Measure-Object).Count) + ' warnings')"
+    command_run "Invoke-Interactive { & Tools\WinVM\capture-render-window.ps1 }"
+}
+
 # QEMU hands libvirt a PPM; convert it when ImageMagick is there.
 command_screenshot() {
     local out=$1
@@ -198,6 +239,9 @@ case ${1:-} in
     ssh) shift; vm_ssh "$@" ;;
     run) shift; command_run "$*" ;;
     sync) command_sync ;;
+    build) shift; command_build "$@" ;;
+    test) shift; command_test "$@" ;;
+    renderer) shift; command_renderer "$@" ;;
     assets) command_assets ;;
     provision) shift; command_provision "$*" ;;
     fetch) vm_scp "$user@$(vm_ip):$2" "$3" ;;

@@ -40,6 +40,9 @@ add_executable(UnitTests
         HierarchyTests.cpp
         ReflectionTests.cpp
         RenderComponentTests.cpp
+        CameraTests.cpp
+        LightSetTests.cpp
+        SceneTests.cpp
         GameScriptTests.cpp
         GameLibraryTests.cpp
         TypeRegistryTests.cpp

@@ -1,25 +1,26 @@
-// Copyright (c) Arash Khatami
+// Copyright (c) 2026 Charles Smith
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
+// Ported from Arash Khatami's Direct3D12/D3D12Camera.h (moved from Direct3D12/D3D12Camera.h); shared by both
+// backends. Cameras are render::Camera components: a RenderCamera is made for each frame from an entity's
+// component and transform.
 #pragma once
-#include "D3D12CommonHeaders.h"
+
+#include "Common/Id.h"
+#include "Common/PrimitiveTypes.h"
+#include "EngineAPI/RenderComponents.h"
 #include "Utilities/MathSimd.h"
 
-namespace primal::graphics::d3d12::camera
+#include <optional>
+
+namespace primal::graphics::camera
 {
 
-class D3D12Camera
+// A camera's view and projection for one frame.
+class RenderCamera
 {
   public:
-    explicit D3D12Camera(CameraInitInfo info);
-
-    auto update() -> void;
-    auto up(math::v3 up) -> void;
-    constexpr auto field_of_view(f32 fov) -> void;
-    constexpr auto aspect_ratio(f32 aspect_ratio) -> void;
-    constexpr auto view_width(f32 width) -> void;
-    constexpr auto view_height(f32 height) -> void;
-    constexpr auto near_z(f32 near_z) -> void;
-    constexpr auto far_z(f32 far_z) -> void;
+    // From a render::Camera and the world position and axes of its entity (after transform::update_matrices()).
+    PRIMAL_API RenderCamera(const render::Camera &camera, math::v3 position, math::v3 direction, math::v3 up);
 
     [[nodiscard]] constexpr auto view() const -> math::mat
     {
@@ -61,6 +62,7 @@ class D3D12Camera
     {
         return _far_z;
     }
+    // Perspective cameras: the vertical field of view as a fraction of pi, and width / height.
     [[nodiscard]] constexpr auto field_of_view() const -> f32
     {
         return _field_of_view;
@@ -69,6 +71,7 @@ class D3D12Camera
     {
         return _aspect_ratio;
     }
+    // Orthographic cameras: the view's size in world units.
     [[nodiscard]] constexpr auto view_width() const -> f32
     {
         return _view_width;
@@ -77,13 +80,9 @@ class D3D12Camera
     {
         return _view_height;
     }
-    [[nodiscard]] constexpr auto projection_type() const -> graphics::Camera::Type
+    [[nodiscard]] constexpr auto projection_type() const -> render::Projection
     {
         return _projection_type;
-    }
-    [[nodiscard]] constexpr auto entity_id() const -> id::id_type
-    {
-        return _entity_id;
     }
 
   private:
@@ -92,29 +91,20 @@ class D3D12Camera
     math::mat _inverse_projection;
     math::mat _view_projection;
     math::mat _inverse_view_projection;
-    math::vec _position{};
-    math::vec _direction{};
+    math::vec _position;
+    math::vec _direction;
     math::vec _up;
     f32 _near_z;
     f32 _far_z;
-    union
-    {
-        f32 _field_of_view; // The field of view for perspective camera
-        f32 _view_width;    // View width in pixels for orthographic camera
-    };
-    union
-    {
-        f32 _aspect_ratio; // Width/height aspect ratio for perspective camera
-        f32 _view_height;  // View height in pixels for orthographic camera
-    };
-    const graphics::Camera::Type _projection_type;
-    const id::id_type _entity_id;
-    bool _is_dirty;
+    f32 _field_of_view;
+    f32 _aspect_ratio;
+    f32 _view_width;
+    f32 _view_height;
+    render::Projection _projection_type;
 };
 
-auto create(CameraInitInfo info) -> graphics::Camera;
-auto remove(CameraId id) -> void;
-auto set_parameter(CameraId id, CameraParameter::Parameter parameter, const void *const data, u32 data_size) -> void;
-auto get_parameter(CameraId id, CameraParameter::Parameter parameter, void *const data, u32 data_size) -> void;
-[[nodiscard]] auto get(CameraId id) -> D3D12Camera &;
+// The camera of an entity with a render::Camera (game_entity::EntityId), or nothing: an invalid id, an entity that
+// doesn't exist, or one without the component.
+[[nodiscard]] PRIMAL_API auto camera_of(id::id_type entity) -> std::optional<RenderCamera>;
+
 }

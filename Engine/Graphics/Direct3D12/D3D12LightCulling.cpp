@@ -2,7 +2,6 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "D3D12LightCulling.h"
 
-#include "D3D12Camera.h"
 #include "D3D12Core.h"
 #include "D3D12GPass.h"
 #include "D3D12Light.h"
@@ -199,7 +198,7 @@ auto resize(CullingParameters &culler) -> void
 auto calculate_grid_frustums(
     const CullingParameters &culler,
     id3d12_graphics_command_list *const cmd_list,
-    const d3d12_frame_info &d3d12_info,
+    const D3D12FrameInfo &d3d12_info,
     d3dx::d3d12_resource_barrier &barriers) -> void
 {
     constant_buffer &cbuffer{core::cbuffer()};
@@ -235,7 +234,7 @@ auto calculate_grid_frustums(
 PRIMAL_NOINLINE auto resize_and_calculate_grid_frustums(
     CullingParameters &culler,
     id3d12_graphics_command_list *const cmd_list,
-    const d3d12_frame_info &d3d12_info,
+    const D3D12FrameInfo &d3d12_info,
     d3dx::d3d12_resource_barrier &barriers) -> void
 {
     culler.camera_fov = d3d12_info.camera->field_of_view();
@@ -295,7 +294,7 @@ auto remove_culler(const id::id_type id) -> void
 
 auto cull_lights(
     id3d12_graphics_command_list *const cmd_list,
-    const d3d12_frame_info &d3d12_info,
+    const D3D12FrameInfo &d3d12_info,
     d3dx::d3d12_resource_barrier &barriers) -> void
 {
     const id::id_type id{d3d12_info.light_culling_id};

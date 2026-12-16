@@ -2,7 +2,6 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "../Common/Id.h"
-#include "GeometryComponent.h"
 #include "TransformComponent.h"
 
 #include <span>
@@ -36,8 +35,6 @@ class Entity
     }
 
     [[nodiscard]] PRIMAL_API auto transform() const -> transform::Component;
-
-    [[nodiscard]] PRIMAL_API auto geometry() const -> geometry::Component;
 
     [[nodiscard]] PRIMAL_API auto parent() const -> Entity;
     [[nodiscard]] PRIMAL_API auto children() const -> std::span<const EntityId>;

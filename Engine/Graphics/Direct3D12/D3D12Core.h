@@ -3,21 +3,17 @@
 #pragma once
 #include "D3D12CommonHeaders.h"
 #include "D3D12Resources.h"
+#include "Graphics/Camera.h"
 
 #include <memory>
 
 namespace primal::graphics::d3d12
 {
 
-namespace camera
-{
-class D3D12Camera;
-}
-
-struct d3d12_frame_info
+struct D3D12FrameInfo
 {
     const FrameInfo *info{nullptr};
-    camera::D3D12Camera *camera{nullptr};
+    const camera::RenderCamera *camera{nullptr};
     D3D12_GPU_VIRTUAL_ADDRESS global_shader_data{0};
     u32 surface_width{0};
     u32 surface_height{0};

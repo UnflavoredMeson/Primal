@@ -4,13 +4,14 @@
 #include "Common.h"
 #include "CommonHeaders.h"
 #include "Components/Entity.h"
-#include "Components/Geometry.h"
 #include "Components/Script.h"
 #include "Components/Transform.h"
 #include "Content/ContentToEngine.h"
 #include "Core/Log.h"
 #include "EngineAPI/Reflection.h"
+#include "EngineAPI/RenderComponents.h"
 #include "Graphics/Renderer.h"
+#include "Graphics/Scene.h"
 #include "Platform/Platform.h"
 #include "Platform/PlatformTypes.h"
 #include "ShaderCompilation.h"
@@ -39,7 +40,7 @@ HMODULE game_code_dll{nullptr};
 
 struct ViewportSurface : public graphics::RenderSurface
 {
-    graphics::Camera camera;
+    id::id_type camera_entity{id::invalid_id};
     utl::vector<id::id_type> geometry_ids{};
 };
 
@@ -114,7 +115,7 @@ auto calculate_thresholds(
     const u32 count,
     const u32 surface_id) -> void
 {
-    const game_entity::Entity camera{game_entity::EntityId{surfaces[surface_id].camera.entity_id()}};
+    const game_entity::Entity camera{game_entity::EntityId{surfaces[surface_id].camera_entity}};
 
     math::v3 pos{camera.position()};
     const math::vec camera_pos{math::load(pos)};
@@ -129,10 +130,42 @@ auto calculate_thresholds(
     }
 }
 
+auto get_entity_ids(const id::id_type *const geometry_ids, game_entity::EntityId *const entity_ids, const u32 count)
+    -> void
+{
+    assert(geometry_ids && entity_ids && count);
+    for (u32 i{0}; i < count; ++i)
+    {
+        entity_ids[i] = game_entity::EntityId{id::invalid_id};
+    }
+    game_entity::world().each<const render::MeshRenderer>(
+        [geometry_ids, entity_ids, count](const ecs::entity_id entity, const render::MeshRenderer &mesh)
+        {
+            for (u32 i{0}; i < count; ++i)
+            {
+                if (mesh.geometry == geometry_ids[i])
+                {
+                    entity_ids[i] = game_entity::EntityId{entity};
+                }
+            }
+        });
+}
+
+auto get_render_item_ids(const id::id_type *const geometry_ids, id::id_type *const item_ids, const u32 count) -> void
+{
+    assert(geometry_ids && item_ids && count);
+    utl::vector<game_entity::EntityId> entity_ids;
+    entity_ids.resize(count);
+    get_entity_ids(geometry_ids, entity_ids.data(), count);
+    for (u32 i{0}; i < count; ++i)
+    {
+        item_ids[i] = id::is_valid(entity_ids[i]) ? graphics::scene::render_item_of(entity_ids[i]) : id::invalid_id;
+    }
+}
+
 auto create_one_game_entity(
     const math::v3 position,
     const math::v3 rotation,
-    geometry::InitInfo *const geometry_info,
     const math::v3 scale = {.x = 1.f, .y = 1.f, .z = 1.f}) -> game_entity::Entity
 {
     transform::InitInfo transform_info{};
@@ -143,25 +176,78 @@ auto create_one_game_entity(
 
     game_entity::EntityInfo entity_info{};
     entity_info.transform = &transform_info;
-    entity_info.geometry = geometry_info;
     const game_entity::Entity ntt{game_entity::create(entity_info)};
     assert(ntt.is_valid());
     return ntt;
 }
 
-auto create_camera() -> graphics::Camera
+auto create_camera() -> id::id_type
 {
-    game_entity::Entity const ntt{
-        create_one_game_entity({.x = 0, .y = 1, .z = 10}, {.x = 0, .y = -math::pi, .z = 0}, nullptr)};
-    return graphics::create_camera(graphics::PerspectiveCameraInitInfo{ntt.get_id()});
+    game_entity::Entity const ntt{create_one_game_entity({.x = 0, .y = 1, .z = 10}, {.x = 0, .y = -math::pi, .z = 0})};
+    game_entity::world().add(ntt.get_id(), render::Camera{});
+    return ntt.get_id();
 }
 
-auto remove_camera(graphics::Camera &camera) -> void
+auto remove_camera(id::id_type &camera_entity) -> void
 {
-    const game_entity::EntityId id{camera.entity_id()};
-    graphics::remove_camera(camera.get_id());
-    camera = {};
-    game_entity::remove(id);
+    game_entity::remove(game_entity::EntityId{camera_entity});
+    camera_entity = id::invalid_id;
+}
+
+enum class LightType : u32
+{
+    directional,
+    point,
+    spot,
+    ambient,
+};
+
+template <class F>
+auto read_light(const ecs::World &world, const id::id_type entity, F &&function) -> void
+{
+    if (const auto *directional{world.get<render::DirectionalLight>(entity)})
+    {
+        function(*directional);
+        return;
+    }
+    if (const auto *point{world.get<render::PointLight>(entity)})
+    {
+        function(*point);
+        return;
+    }
+    if (const auto *spot{world.get<render::SpotLight>(entity)})
+    {
+        function(*spot);
+        return;
+    }
+    if (const auto *ambient{world.get<render::AmbientLight>(entity)})
+    {
+        function(*ambient);
+    }
+}
+
+template <class F>
+auto write_light(ecs::World &world, const id::id_type entity, F &&function) -> void
+{
+    if (auto *directional{world.write<render::DirectionalLight>(entity)})
+    {
+        function(*directional);
+        return;
+    }
+    if (auto *point{world.write<render::PointLight>(entity)})
+    {
+        function(*point);
+        return;
+    }
+    if (auto *spot{world.write<render::SpotLight>(entity)})
+    {
+        function(*spot);
+        return;
+    }
+    if (auto *ambient{world.write<render::AmbientLight>(entity)})
+    {
+        function(*ambient);
+    }
 }
 
 }
@@ -196,15 +282,11 @@ EDITOR_INTERFACE auto InitializeEngine() -> EngineInitError::ErrorCode
         return EngineInitError::ErrorCode::graphics;
     }
 
-    // Create a light-set for uninitialized light-set keys in the editor
-    graphics::create_light_set(0);
-
     return EngineInitError::ErrorCode::succeeded;
 }
 
 EDITOR_INTERFACE auto ShutdownEngine() -> void
 {
-    graphics::remove_light_set(0);
     graphics::shutdown();
     // The logger thread must have ended before this DLL is unloaded: a thread can't be joined while the loader
     // unloads a DLL. Messages logged from here on are written by their callers.
@@ -315,7 +397,7 @@ EDITOR_INTERFACE auto CreateRenderSurface(const HWND host, const s32 width, cons
     ViewportSurface surface{};
     surface.window = platform::create_window(&info);
     surface.surface = graphics::create_surface(surface.window);
-    surface.camera = create_camera();
+    surface.camera_entity = create_camera();
     assert(surface.window.is_valid());
     surfaces.emplace_back(surface);
     return static_cast<u32>(surfaces.size()) - 1;
@@ -325,7 +407,7 @@ EDITOR_INTERFACE auto RemoveRenderSurface(const u32 id) -> void
 {
     const std::scoped_lock lock{mutex};
     assert(id < surfaces.size());
-    remove_camera(surfaces[id].camera);
+    remove_camera(surfaces[id].camera_entity);
     graphics::remove_surface(surfaces[id].surface.get_id());
     platform::remove_window(surfaces[id].window.get_id());
 }
@@ -337,7 +419,10 @@ EDITOR_INTERFACE auto ResizeRenderSurface(const u32 id) -> void
     platform::Window const &window{surfaces[id].window};
     window.resize(0, 0);
     surfaces[id].surface.resize(window.width(), window.height());
-    surfaces[id].camera.aspect_ratio(static_cast<f32>(window.width()) / window.height());
+    if (render::Camera *const camera{game_entity::world().write<render::Camera>(surfaces[id].camera_entity)})
+    {
+        camera->aspect_ratio = static_cast<f32>(window.width()) / window.height();
+    }
 }
 
 EDITOR_INTERFACE auto GetWindowHandle(const u32 id) -> HWND
@@ -475,6 +560,8 @@ EDITOR_INTERFACE auto RenderFrame(const u32 surface_id, const id::id_type camera
     const std::scoped_lock lock{mutex};
     assert(surface_id < surfaces.size());
 
+    graphics::scene::prepare();
+
     const ViewportSurface &surface{surfaces[surface_id]};
     const u32 count{static_cast<u32>(surface.geometry_ids.size())};
     const u64 item_id_buffer_size{sizeof(id::id_type) * count};
@@ -491,8 +578,8 @@ EDITOR_INTERFACE auto RenderFrame(const u32 surface_id, const id::id_type camera
     if (count)
     {
         const id::id_type *const geometry_ids{surface.geometry_ids.data()};
-        geometry::get_entity_ids(geometry_ids, entity_ids, count);
-        geometry::get_render_item_ids(geometry_ids, item_ids, count);
+        get_entity_ids(geometry_ids, entity_ids, count);
+        get_render_item_ids(geometry_ids, item_ids, count);
         calculate_thresholds(entity_ids, thresholds, count, surface_id);
     }
 
@@ -500,7 +587,7 @@ EDITOR_INTERFACE auto RenderFrame(const u32 surface_id, const id::id_type camera
     info.render_item_ids = item_ids;
     info.render_item_count = count;
     info.thresholds = thresholds;
-    info.camera_id = !id::is_valid(camera_id) ? surface.camera.get_id() : graphics::CameraId{camera_id};
+    info.camera_entity = !id::is_valid(camera_id) ? surface.camera_entity : camera_id;
     info.light_set_key = light_set;
 
     surface.surface.render(info);
@@ -517,7 +604,7 @@ EDITOR_INTERFACE auto UpdateEditorCamera(
 {
     const std::scoped_lock lock{mutex};
     assert(surface_id < surfaces.size());
-    const id::id_type entity_id{surfaces[surface_id].camera.entity_id()};
+    const id::id_type entity_id{surfaces[surface_id].camera_entity};
     assert(id::is_valid(entity_id));
     const game_entity::Entity camera{game_entity::EntityId{entity_id}};
     camera.set_position({pos_x, pos_y, pos_z});
@@ -529,7 +616,13 @@ EDITOR_INTERFACE auto SetCameraRange(const u32 surface_id, const f32 near_z, con
     const std::scoped_lock lock{mutex};
     assert(near_z > 0 && far_z >= near_z);
     assert(surface_id < surfaces.size());
-    surfaces[surface_id].camera.range(near_z, far_z);
+    render::Camera *const camera{game_entity::world().write<render::Camera>(surfaces[surface_id].camera_entity)};
+    assert(camera);
+    if (camera)
+    {
+        camera->near_z = near_z;
+        camera->far_z = far_z;
+    }
 }
 
 EDITOR_INTERFACE auto SetCameraFoV(const u32 surface_id, const f32 fov) -> void
@@ -538,7 +631,12 @@ EDITOR_INTERFACE auto SetCameraFoV(const u32 surface_id, const f32 fov) -> void
     assert(fov > 0);
     assert(surface_id < surfaces.size());
     const f32 field_of_view{fov * (1.f / 180.f)};
-    surfaces[surface_id].camera.field_of_view(field_of_view);
+    render::Camera *const camera{game_entity::world().write<render::Camera>(surfaces[surface_id].camera_entity)};
+    assert(camera);
+    if (camera)
+    {
+        camera->field_of_view = field_of_view;
+    }
 }
 
 EDITOR_INTERFACE auto CreateLightSet(const char *const light_set_key) -> u64
@@ -546,14 +644,12 @@ EDITOR_INTERFACE auto CreateLightSet(const char *const light_set_key) -> u64
     const std::scoped_lock lock{mutex};
     assert(light_set_key && light_set_key[0]);
     const u64 key{std::hash<std::string>()(light_set_key)};
-    graphics::create_light_set(key);
     return key;
 }
 
-EDITOR_INTERFACE auto RemoveLightSet(const u64 light_set_key) -> void
+EDITOR_INTERFACE auto RemoveLightSet([[maybe_unused]] const u64 light_set_key) -> void
 {
-    const std::scoped_lock lock{mutex};
-    graphics::remove_light_set(light_set_key);
+    // A light set exists while a light names it.
 }
 
 // data = {
@@ -577,116 +673,191 @@ EDITOR_INTERFACE auto CreateLight(
     const std::scoped_lock lock{mutex};
     assert(id::is_valid(entity_id) && data && data_size);
     utl::BlobStreamReader blob{data};
-    graphics::LightInitInfo info{};
-    info.light_set_key = light_set_key;
-    info.entity_id = entity_id;
-    info.type = static_cast<graphics::Light::Type>(blob.read<id::id_type>());
-    info.intensity = blob.read<f32>();
-    info.color = {.x = blob.read<f32>(), .y = blob.read<f32>(), .z = blob.read<f32>()};
-    info.is_enabled = blob.read<u32>() != 0;
+    const auto type{static_cast<LightType>(blob.read<id::id_type>())};
+    const f32 intensity{blob.read<f32>()};
+    const math::v3 color{.x = blob.read<f32>(), .y = blob.read<f32>(), .z = blob.read<f32>()};
+    const bool enabled{blob.read<u32>() != 0};
 
-    if (info.type == graphics::Light::Type::ambient)
+    ecs::World &world{game_entity::world()};
+    switch (type)
     {
-        info.ambient_params.diffuse_texture_id = blob.read<id::id_type>();
-        info.ambient_params.specular_texture_id = blob.read<id::id_type>();
-        info.ambient_params.brdf_lut_texture_id = blob.read<id::id_type>();
-    }
-    else if (info.type == graphics::Light::Type::point)
-    {
-        info.point_params.range = blob.read<f32>();
-        info.point_params.attenuation = {.x = blob.read<f32>(), .y = blob.read<f32>(), .z = blob.read<f32>()};
-    }
-    else if (info.type == graphics::Light::Type::spot)
-    {
-        info.spot_params.range = blob.read<f32>();
-        info.spot_params.attenuation = {.x = blob.read<f32>(), .y = blob.read<f32>(), .z = blob.read<f32>()};
-        info.spot_params.umbra = blob.read<f32>() * math::to_rad;
-        info.spot_params.penumbra = blob.read<f32>() * math::to_rad;
+        case LightType::directional:
+        {
+            world.add(
+                entity_id,
+                render::DirectionalLight{
+                    .color = color, .intensity = intensity, .light_set = light_set_key, .enabled = enabled});
+            break;
+        }
+        case LightType::point:
+        {
+            const f32 range{blob.read<f32>()};
+            const math::v3 attenuation{.x = blob.read<f32>(), .y = blob.read<f32>(), .z = blob.read<f32>()};
+            world.add(
+                entity_id,
+                render::PointLight{
+                    .color = color,
+                    .intensity = intensity,
+                    .attenuation = attenuation,
+                    .range = range,
+                    .light_set = light_set_key,
+                    .enabled = enabled});
+            break;
+        }
+        case LightType::spot:
+        {
+            const f32 range{blob.read<f32>()};
+            const math::v3 attenuation{.x = blob.read<f32>(), .y = blob.read<f32>(), .z = blob.read<f32>()};
+            const f32 umbra{blob.read<f32>() * math::to_rad};
+            const f32 penumbra{blob.read<f32>() * math::to_rad};
+            world.add(
+                entity_id,
+                render::SpotLight{
+                    .color = color,
+                    .intensity = intensity,
+                    .attenuation = attenuation,
+                    .range = range,
+                    .umbra = umbra,
+                    .penumbra = penumbra,
+                    .light_set = light_set_key,
+                    .enabled = enabled});
+            break;
+        }
+        case LightType::ambient:
+        {
+            const id::id_type diffuse_texture{blob.read<id::id_type>()};
+            const id::id_type specular_texture{blob.read<id::id_type>()};
+            const id::id_type brdf_lut_texture{blob.read<id::id_type>()};
+            world.add(
+                entity_id,
+                render::AmbientLight{
+                    .color = color,
+                    .intensity = intensity,
+                    .diffuse_texture = diffuse_texture,
+                    .specular_texture = specular_texture,
+                    .brdf_lut_texture = brdf_lut_texture,
+                    .light_set = light_set_key,
+                    .enabled = enabled});
+            break;
+        }
+        default: break;
     }
 
-    return graphics::create_light(info).get_id();
+    return entity_id;
 }
 
-EDITOR_INTERFACE auto RemoveLight(const id::id_type light_id, const u64 light_set_key) -> void
+EDITOR_INTERFACE auto RemoveLight(const id::id_type light_id, [[maybe_unused]] const u64 light_set_key) -> void
 {
     const std::scoped_lock lock{mutex};
     assert(id::is_valid(light_id));
-    graphics::remove_light(graphics::LightId{light_id}, light_set_key);
+    ecs::World &world{game_entity::world()};
+    world.remove<render::DirectionalLight>(light_id);
+    world.remove<render::PointLight>(light_id);
+    world.remove<render::SpotLight>(light_id);
+    world.remove<render::AmbientLight>(light_id);
 }
 
 EDITOR_INTERFACE auto GetLightIsEnabled(
     const id::id_type *const ids,
-    const u64 *const light_set_keys,
+    [[maybe_unused]] const u64 *const light_set_keys,
     u32 *const is_enabled,
     const u32 count) -> void
 {
     const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && is_enabled && count);
+    const ecs::World &world{game_entity::world()};
 
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        const graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
-        is_enabled[i] = light.is_enabled() ? 1 : 0;
+        bool enabled{false};
+        read_light(world, ids[i], [&enabled](const auto &light) { enabled = light.enabled; });
+        is_enabled[i] = enabled ? 1 : 0;
     }
 }
 
 EDITOR_INTERFACE auto GetLightIntensity(
     const id::id_type *const ids,
-    const u64 *const light_set_keys,
+    [[maybe_unused]] const u64 *const light_set_keys,
     f32 *const intensities,
     const u32 count) -> void
 {
     const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && intensities && count);
+    const ecs::World &world{game_entity::world()};
 
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        const graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
-        intensities[i] = light.intensity();
+        f32 intensity{0.f};
+        read_light(world, ids[i], [&intensity](const auto &light) { intensity = light.intensity; });
+        intensities[i] = intensity;
     }
 }
 
 EDITOR_INTERFACE auto GetLightRange(
     const id::id_type *const ids,
-    const u64 *const light_set_keys,
+    [[maybe_unused]] const u64 *const light_set_keys,
     f32 *const ranges,
     const u32 count) -> void
 {
     const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && ranges && count);
+    const ecs::World &world{game_entity::world()};
 
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        const graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
-        ranges[i] = light.range();
+        f32 range{0.f};
+        read_light(
+            world,
+            ids[i],
+            [&range](const auto &light)
+            {
+                if constexpr (requires { light.range; })
+                {
+                    range = light.range;
+                }
+            });
+        ranges[i] = range;
     }
 }
 
 EDITOR_INTERFACE auto GetLightConeAngles(
     const id::id_type *const ids,
-    const u64 *const light_set_keys,
+    [[maybe_unused]] const u64 *const light_set_keys,
     f32 *const umbras,
     f32 *const penumbras,
     const u32 count) -> void
 {
     const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && umbras && penumbras && count);
+    const ecs::World &world{game_entity::world()};
 
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        const graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
-        umbras[i] = light.umbra() * math::to_deg;
-        penumbras[i] = light.penumbra() * math::to_deg;
+        f32 umbra{0.f};
+        f32 penumbra{0.f};
+        read_light(
+            world,
+            ids[i],
+            [&umbra, &penumbra](const auto &light)
+            {
+                if constexpr (requires { light.umbra; })
+                {
+                    umbra = light.umbra;
+                    penumbra = light.penumbra;
+                }
+            });
+        umbras[i] = umbra * math::to_deg;
+        penumbras[i] = penumbra * math::to_deg;
     }
 }
 
 EDITOR_INTERFACE auto GetLightColor(
     const id::id_type *const ids,
-    const u64 *const light_set_keys,
+    [[maybe_unused]] const u64 *const light_set_keys,
     f32 *const r,
     f32 *const g,
     f32 *const b,
@@ -694,12 +865,13 @@ EDITOR_INTERFACE auto GetLightColor(
 {
     const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && r && g && b && count);
+    const ecs::World &world{game_entity::world()};
 
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        const graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
-        const math::v3 color{light.color()};
+        math::v3 color{};
+        read_light(world, ids[i], [&color](const auto &light) { color = light.color; });
         r[i] = color.x;
         g[i] = color.y;
         b[i] = color.z;
@@ -708,7 +880,7 @@ EDITOR_INTERFACE auto GetLightColor(
 
 EDITOR_INTERFACE auto GetLightAttenuation(
     const id::id_type *const ids,
-    const u64 *const light_set_keys,
+    [[maybe_unused]] const u64 *const light_set_keys,
     f32 *const a,
     f32 *const b,
     f32 *const c,
@@ -716,12 +888,22 @@ EDITOR_INTERFACE auto GetLightAttenuation(
 {
     const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && a && b && c && count);
+    const ecs::World &world{game_entity::world()};
 
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        const graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
-        const math::v3 attenuation{light.attenuation()};
+        math::v3 attenuation{};
+        read_light(
+            world,
+            ids[i],
+            [&attenuation](const auto &light)
+            {
+                if constexpr (requires { light.attenuation; })
+                {
+                    attenuation = light.attenuation;
+                }
+            });
         a[i] = attenuation.x;
         b[i] = attenuation.y;
         c[i] = attenuation.z;
@@ -730,76 +912,100 @@ EDITOR_INTERFACE auto GetLightAttenuation(
 
 EDITOR_INTERFACE auto SetLightIsEnabled(
     const id::id_type *const ids,
-    const u64 *const light_set_keys,
+    [[maybe_unused]] const u64 *const light_set_keys,
     const u32 *const is_enabled,
     const u32 count) -> void
 {
     const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && is_enabled && count);
+    ecs::World &world{game_entity::world()};
 
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::Light const light{graphics::LightId{ids[i]}, light_set_keys[i]};
-        light.is_enabled(is_enabled[i] != 0);
+        const bool enabled{is_enabled[i] != 0};
+        write_light(world, ids[i], [enabled](auto &light) { light.enabled = enabled; });
     }
 }
 
 EDITOR_INTERFACE auto SetLightIntensity(
     const id::id_type *const ids,
-    const u64 *const light_set_keys,
+    [[maybe_unused]] const u64 *const light_set_keys,
     const f32 *const intensities,
     const u32 count) -> void
 {
     const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && intensities && count);
+    ecs::World &world{game_entity::world()};
 
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::Light const light{graphics::LightId{ids[i]}, light_set_keys[i]};
-        light.intensity(intensities[i]);
+        const f32 intensity{intensities[i]};
+        write_light(world, ids[i], [intensity](auto &light) { light.intensity = intensity; });
     }
 }
 
 EDITOR_INTERFACE auto SetLightRange(
     const id::id_type *const ids,
-    const u64 *const light_set_keys,
+    [[maybe_unused]] const u64 *const light_set_keys,
     const f32 *const ranges,
     const u32 count) -> void
 {
     const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && ranges && count);
+    ecs::World &world{game_entity::world()};
 
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
-        light.range(ranges[i]);
+        const f32 range{ranges[i]};
+        write_light(
+            world,
+            ids[i],
+            [range](auto &light)
+            {
+                if constexpr (requires { light.range; })
+                {
+                    light.range = range;
+                }
+            });
     }
 }
 
 EDITOR_INTERFACE auto SetLightConeAngles(
     const id::id_type *const ids,
-    const u64 *const light_set_keys,
+    [[maybe_unused]] const u64 *const light_set_keys,
     const f32 *const umbras,
     const f32 *const penumbras,
     const u32 count) -> void
 {
     const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && umbras && penumbras && count);
+    ecs::World &world{game_entity::world()};
 
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
-        light.cone_angles(umbras[i] * math::to_rad, penumbras[i] * math::to_rad);
+        const f32 umbra{umbras[i] * math::to_rad};
+        const f32 penumbra{penumbras[i] * math::to_rad};
+        write_light(
+            world,
+            ids[i],
+            [umbra, penumbra](auto &light)
+            {
+                if constexpr (requires { light.umbra; })
+                {
+                    light.umbra = umbra;
+                    light.penumbra = penumbra;
+                }
+            });
     }
 }
 
 EDITOR_INTERFACE auto SetLightColor(
     const id::id_type *const ids,
-    const u64 *const light_set_keys,
+    [[maybe_unused]] const u64 *const light_set_keys,
     const f32 *const r,
     const f32 *const g,
     const f32 *const b,
@@ -807,18 +1013,19 @@ EDITOR_INTERFACE auto SetLightColor(
 {
     const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && r && g && b && count);
+    ecs::World &world{game_entity::world()};
 
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
-        light.color({.x = r[i], .y = g[i], .z = b[i]});
+        const math::v3 color{.x = r[i], .y = g[i], .z = b[i]};
+        write_light(world, ids[i], [color](auto &light) { light.color = color; });
     }
 }
 
 EDITOR_INTERFACE auto SetLightAttenuation(
     const id::id_type *const ids,
-    const u64 *const light_set_keys,
+    [[maybe_unused]] const u64 *const light_set_keys,
     const f32 *const a,
     const f32 *const b,
     const f32 *const c,
@@ -826,11 +1033,21 @@ EDITOR_INTERFACE auto SetLightAttenuation(
 {
     const std::scoped_lock lock{mutex};
     assert(ids && light_set_keys && a && b && c && count);
+    ecs::World &world{game_entity::world()};
 
     for (u32 i{0}; i < count; ++i)
     {
         assert(id::is_valid(ids[i]));
-        graphics::Light light{graphics::LightId{ids[i]}, light_set_keys[i]};
-        light.attenuation({.x = a[i], .y = b[i], .z = c[i]});
+        const math::v3 attenuation{.x = a[i], .y = b[i], .z = c[i]};
+        write_light(
+            world,
+            ids[i],
+            [attenuation](auto &light)
+            {
+                if constexpr (requires { light.attenuation; })
+                {
+                    light.attenuation = attenuation;
+                }
+            });
     }
 }
