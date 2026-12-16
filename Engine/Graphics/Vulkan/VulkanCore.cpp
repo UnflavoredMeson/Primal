@@ -26,11 +26,8 @@ VkDevice device{VK_NULL_HANDLE};
 VkQueue queue{VK_NULL_HANDLE};
 u32 queue_family{0};
 
-// The debug messenger and the validation counters. The counters are atomic: the layer calls the callback from
-// whichever thread made the Vulkan call.
+// The debug messenger. The counters live in the shared graphics module (graphics::report_validation_message).
 VkDebugUtilsMessengerEXT messenger{VK_NULL_HANDLE};
-std::atomic<u32> validation_error_count{0};
-std::atomic<u32> validation_warning_count{0};
 bool validation_enabled{false};
 
 // One frame's resources. The timeline semaphore is the fence: the submit signals it with the frame's value.
@@ -124,12 +121,12 @@ VKAPI_ATTR VkBool32 VKAPI_CALL debug_callback(
     const char *const message{data && data->pMessage ? data->pMessage : ""};
     if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT)
     {
-        ++validation_error_count;
+        graphics::report_validation_message(true);
         log::error(log::Category::vulkan, "Validation: {}", message);
     }
     else if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT)
     {
-        ++validation_warning_count;
+        graphics::report_validation_message(false);
         log::warning(log::Category::vulkan, "Validation: {}", message);
     }
     else
@@ -310,6 +307,7 @@ auto create_instance() -> bool
 
     // Without VK_EXT_debug_utils the layer's messages don't reach the callback, so they aren't counted.
     validation_enabled = validation && debug_utils;
+    graphics::reset_validation_stats(validation_enabled);
     if (validation)
     {
         log::info(
@@ -367,7 +365,7 @@ auto is_device_suitable(const VkPhysicalDevice candidate) -> bool
     ::vkGetPhysicalDeviceProperties(candidate, &properties);
     if (properties.apiVersion < minimum_api_version)
     {
-        log::debug(
+        log::info(
             log::Category::vulkan,
             "{}: Vulkan {}.{} is too old.",
             properties.deviceName,
@@ -385,7 +383,7 @@ auto is_device_suitable(const VkPhysicalDevice candidate) -> bool
     }
     if (!has_extension(extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME))
     {
-        log::debug(log::Category::vulkan, "{}: no swapchain support.", properties.deviceName);
+        log::info(log::Category::vulkan, "{}: no swapchain support.", properties.deviceName);
         return false;
     }
 
@@ -395,7 +393,7 @@ auto is_device_suitable(const VkPhysicalDevice candidate) -> bool
         supported.vulkan12.timelineSemaphore != VK_TRUE || supported.vulkan13.dynamicRendering != VK_TRUE ||
         supported.vulkan13.synchronization2 != VK_TRUE)
     {
-        log::debug(log::Category::vulkan, "{}: missing a feature the engine needs.", properties.deviceName);
+        log::info(log::Category::vulkan, "{}: missing a feature the engine needs.", properties.deviceName);
         return false;
     }
 
@@ -635,9 +633,6 @@ auto surface_create_info() -> SurfaceCreateInfo
 
 auto initialize() -> bool
 {
-    validation_error_count = 0;
-    validation_warning_count = 0;
-
     if (!create_instance())
     {
         return failed_init();
@@ -795,19 +790,19 @@ auto render_surface(const SurfaceId id, const FrameInfo) -> void
         VK_CALL(::vkWaitSemaphores(device, &wait_info, UINT64_MAX));
     }
 
-    // The window was resized (or the swapchain went out of date): the swapchain is recreated.
-    if (surface.needs_resize(options.enable_vsync))
-    {
-        flush();
-        surface.resize(surface_create_info());
-    }
-
     if (surface.surface_lost())
     {
         // The compositor replaced the window's surface: the VkSurfaceKHR and the swapchain are made again.
         flush();
         surface.recreate_surface(surface_create_info());
         return;
+    }
+
+    // The window was resized (or the swapchain went out of date): the swapchain is recreated.
+    if (surface.needs_resize(options.enable_vsync))
+    {
+        flush();
+        surface.resize(surface_create_info());
     }
 
     u32 image_index{0};
@@ -935,11 +930,7 @@ auto render_surface(const SurfaceId id, const FrameInfo) -> void
 
 auto validation_stats() -> ValidationStats
 {
-    return ValidationStats{
-        .is_enabled = validation_enabled,
-        .error_count = validation_error_count.load(),
-        .warning_count = validation_warning_count.load(),
-    };
+    return graphics::validation_stats();
 }
 
 }

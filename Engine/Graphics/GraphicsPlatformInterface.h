@@ -14,7 +14,6 @@ struct PlatformInterface
 
     auto (*set_option)(RendererOption, const void *const, u32) -> void;
     auto (*get_option)(RendererOption, void *const, u32) -> void;
-    auto (*validation_stats)() -> ValidationStats;
 
     struct
     {

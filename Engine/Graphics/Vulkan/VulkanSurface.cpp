@@ -237,6 +237,7 @@ auto VulkanSurface::recreate_surface(const SurfaceCreateInfo &info) -> bool
         _surface = VK_NULL_HANDLE;
     }
 
+    _create_failures = 0;
     _surface = create_platform_surface(info.instance, *_window.handle());
     if (_surface == VK_NULL_HANDLE)
     {
@@ -336,6 +337,16 @@ auto VulkanSurface::present_result(const VkResult result) -> void
 auto VulkanSurface::release() -> void
 {
     release_swapchain();
+
+    // The present semaphores belong to the surface, not to a swapchain generation: a present that is still pending
+    // in the presentation engine holds the semaphore it waits for, and the spec lets the engine consume it at any
+    // time after vkQueuePresentKHR returned. They are destroyed with the surface.
+    for (const VkSemaphore semaphore : _present_semaphores)
+    {
+        ::vkDestroySemaphore(_device, semaphore, nullptr);
+    }
+    _present_semaphores.clear();
+
     if (_surface != VK_NULL_HANDLE)
     {
         ::vkDestroySurfaceKHR(_instance, _surface, nullptr);
@@ -352,11 +363,6 @@ auto VulkanSurface::release_swapchain() -> void
     }
     _image_views.clear();
 
-    for (const VkSemaphore semaphore : _present_semaphores)
-    {
-        ::vkDestroySemaphore(_device, semaphore, nullptr);
-    }
-    _present_semaphores.clear();
     _images.clear();
 
     if (_swapchain != VK_NULL_HANDLE)
@@ -390,18 +396,19 @@ auto VulkanSurface::create_swapchain(const SurfaceCreateInfo &info) -> bool
     }
     _requested_extent = extent;
 
-    extent.width = std::clamp(extent.width, capabilities.minImageExtent.width, capabilities.maxImageExtent.width);
-    extent.height = std::clamp(extent.height, capabilities.minImageExtent.height, capabilities.maxImageExtent.height);
-
     if (extent.width == 0 || extent.height == 0)
     {
-        // A minimized window: there is nothing to render to, and the old swapchain is kept.
+        // A minimized window: there is nothing to render to, and the old swapchain is kept. The check is on the
+        // requested extent: the clamp below would turn a zero into the smallest size the driver allows.
         log::debug(
             log::Category::vulkan,
             "The window {} is minimized: nothing is rendered to it.",
             static_cast<id::id_type>(_window.get_id()));
         return false;
     }
+
+    extent.width = std::clamp(extent.width, capabilities.minImageExtent.width, capabilities.maxImageExtent.width);
+    extent.height = std::clamp(extent.height, capabilities.minImageExtent.height, capabilities.maxImageExtent.height);
 
     const VkSurfaceFormatKHR format{choose_surface_format(info.physical_device, _surface)};
     if (format.format == VK_FORMAT_UNDEFINED)
@@ -473,7 +480,6 @@ auto VulkanSurface::create_swapchain(const SurfaceCreateInfo &info) -> bool
     }
 
     utl::vector<VkImageView> new_views;
-    utl::vector<VkSemaphore> new_semaphores;
     for (const VkImage image : images)
     {
         VkImageViewCreateInfo view_info{.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
@@ -501,7 +507,10 @@ auto VulkanSurface::create_swapchain(const SurfaceCreateInfo &info) -> bool
         new_views.push_back(view);
     }
 
-    for (u32 i{0}; i < image_count_created; ++i)
+    // The present semaphores are the surface's: they are reused by the later generations, and only the missing ones
+    // are made. The semaphore of an image is signalled by the submit and consumed by the present of that image; the
+    // window system does not hand the image out again before that present is done.
+    while (_present_semaphores.size() < image_count_created)
     {
         const VkSemaphoreCreateInfo semaphore_info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
         VkSemaphore semaphore{VK_NULL_HANDLE};
@@ -515,14 +524,10 @@ auto VulkanSurface::create_swapchain(const SurfaceCreateInfo &info) -> bool
             {
                 ::vkDestroyImageView(info.device, created, nullptr);
             }
-            for (const VkSemaphore created : new_semaphores)
-            {
-                ::vkDestroySemaphore(info.device, created, nullptr);
-            }
             ::vkDestroySwapchainKHR(info.device, swapchain, nullptr);
             return false;
         }
-        new_semaphores.push_back(semaphore);
+        _present_semaphores.push_back(semaphore);
     }
 
     // The old swapchain's images are handed over to the new one.
@@ -541,10 +546,6 @@ auto VulkanSurface::create_swapchain(const SurfaceCreateInfo &info) -> bool
     for (const VkImageView view : new_views)
     {
         _image_views.push_back(view);
-    }
-    for (const VkSemaphore semaphore : new_semaphores)
-    {
-        _present_semaphores.push_back(semaphore);
     }
 
     log::info(

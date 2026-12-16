@@ -124,4 +124,60 @@ TEST_CASE("the optional functions are missing without their extension [gpu]")
     ::vkDestroyInstance(instance, nullptr);
 }
 
+TEST_CASE("the optional functions load with their extension [gpu]")
+{
+    if (!loader::load_library() && gpu_unavailable("The Vulkan loader library could not be loaded"))
+    {
+        return;
+    }
+    const auto global_functions{loader::load_global_functions()};
+    if (!global_functions && gpu_unavailable("The Vulkan global functions could not be loaded"))
+    {
+        return;
+    }
+
+    VkApplicationInfo application_info{};
+    application_info.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
+    application_info.pApplicationName = "Primal UnitTests";
+    application_info.pEngineName = "Primal";
+    application_info.apiVersion = VK_API_VERSION_1_3;
+
+    // An instance with VK_KHR_surface: the surface functions are there.
+    const char *const enabled_extensions[]{VK_KHR_SURFACE_EXTENSION_NAME};
+    VkInstanceCreateInfo create_info{};
+    create_info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+    create_info.pApplicationInfo = &application_info;
+    create_info.enabledExtensionCount = 1;
+    create_info.ppEnabledExtensionNames = enabled_extensions;
+
+    VkInstance instance{VK_NULL_HANDLE};
+    if (::vkCreateInstance(&create_info, nullptr, &instance) != VK_SUCCESS &&
+        gpu_unavailable("vkCreateInstance could not find a compatible Vulkan driver"))
+    {
+        return;
+    }
+
+    const auto instance_functions{loader::load_instance_functions(instance)};
+    if (!instance_functions)
+    {
+        if (::vkDestroyInstance != nullptr)
+        {
+            ::vkDestroyInstance(instance, nullptr);
+        }
+        if (gpu_unavailable("The Vulkan instance functions could not be loaded"))
+        {
+            return;
+        }
+    }
+
+    loader::load_optional_functions(instance);
+    CHECK(::vkGetPhysicalDeviceSurfaceSupportKHR != nullptr);
+    CHECK(::vkGetPhysicalDeviceSurfaceCapabilitiesKHR != nullptr);
+    CHECK(::vkGetPhysicalDeviceSurfaceFormatsKHR != nullptr);
+    CHECK(::vkGetPhysicalDeviceSurfacePresentModesKHR != nullptr);
+    CHECK(::vkDestroySurfaceKHR != nullptr);
+
+    ::vkDestroyInstance(instance, nullptr);
+}
+
 TEST_SUITE_END();

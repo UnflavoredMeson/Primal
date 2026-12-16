@@ -71,12 +71,14 @@ auto run_test(const bool working_directory_set) -> int
 #endif
     }
     test.shutdown();
+    // The result is read before the log is closed, so a failure's message lands in the log file.
+    const int result{initialized ? test.result() : 1};
     if (jobs_initialized)
     {
         primal::jobs::shutdown();
     }
     shutdown_logging();
-    return initialized ? test.result() : 1;
+    return result;
 }
 
 }

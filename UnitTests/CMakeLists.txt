@@ -57,6 +57,7 @@ add_dependencies(UnitTests PrimalImport)
 target_link_libraries(UnitTests PRIVATE Engine ContentTools ShaderCompiler PrimalReflectTool primal::doctest ${CMAKE_DL_LIBS})
 target_include_directories(UnitTests PRIVATE "${PROJECT_SOURCE_DIR}/PrimalImport")
 target_compile_definitions(UnitTests PRIVATE
+        VK_NO_PROTOTYPES
         PRIMAL_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Data"
         PRIMAL_IMPORT_PATH="$<TARGET_FILE:PrimalImport>"
 )

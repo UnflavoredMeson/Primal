@@ -32,12 +32,6 @@ auto reload_shaders() -> bool
     return true;
 }
 
-auto validation_stats() -> ValidationStats
-{
-    // The D3D12 debug layer has no message callback yet, so there is nothing to count.
-    return {};
-}
-
 auto get_platform_interface(PlatformInterface &pi) -> void
 {
     pi.initialize = core::initialize;
@@ -45,7 +39,6 @@ auto get_platform_interface(PlatformInterface &pi) -> void
     pi.reload_shaders = reload_shaders;
     pi.set_option = core::set_option;
     pi.get_option = core::get_option;
-    pi.validation_stats = validation_stats;
 
     pi.surface.create = core::create_surface;
     pi.surface.remove = core::remove_surface;

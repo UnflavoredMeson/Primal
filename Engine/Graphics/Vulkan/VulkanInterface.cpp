@@ -70,7 +70,6 @@ auto get_platform_interface(PlatformInterface &pi) -> void
     pi.reload_shaders = nullptr;
     pi.set_option = core::set_option;
     pi.get_option = core::get_option;
-    pi.validation_stats = core::validation_stats;
 
     pi.surface.create = core::create_surface;
     pi.surface.remove = core::remove_surface;
