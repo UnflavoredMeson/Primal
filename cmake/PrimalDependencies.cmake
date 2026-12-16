@@ -80,6 +80,20 @@ FetchContent_Declare(directxtex
 )
 FetchContent_MakeAvailable(directxtex)
 
+# The Vulkan Memory Allocator (one header) for the Vulkan backend's memory. Downloaded, not vendored. Keep this pin in
+# sync with msbuild/PrimalDependencies.targets.
+FetchContent_Declare(vulkan_memory_allocator
+        URL      https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/archive/refs/tags/v3.5.0.zip
+        URL_HASH SHA256=9674db0a02fa45a55894c1d277d8474a4e0064459dc8b44afbbe83ce0a0dda46
+        SOURCE_SUBDIR not-built
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_MakeAvailable(vulkan_memory_allocator)
+add_library(primal_vma INTERFACE)
+add_library(primal::vma ALIAS primal_vma)
+# SYSTEM: the third-party header's warnings aren't ours.
+target_include_directories(primal_vma SYSTEM INTERFACE "${vulkan_memory_allocator_SOURCE_DIR}/include")
+
 # These are only needed by the Linux build. Windows gets DirectX headers from its SDK and uses WIC instead of stb.
 if (NOT WIN32)
     FetchContent_Declare(directx_headers
@@ -99,7 +113,7 @@ endif ()
 # SDL3 (system package) for standalone windows, input and the event loop.
 find_package(SDL3 3.2 REQUIRED CONFIG COMPONENTS SDL3-shared)
 
-# Vulkan functions are loaded at runtime; only the headers are linked by ContentTools.
+# Vulkan functions are loaded at runtime; only the headers are linked by ContentTools and the engine.
 find_package(Vulkan 1.3 REQUIRED)
 
 # DirectXMath includes <sal.h>, which only exists on Windows. Provide a minimal stub elsewhere.

@@ -109,6 +109,7 @@
      <ClCompile Include="MathTests.cpp" />
      <ClCompile Include="PlatformTests.cpp" />
      <ClCompile Include="VulkanLoaderTests.cpp" />
+     <ClCompile Include="VulkanDeviceTests.cpp" />
      <ClCompile Include="IblTests.cpp" />
      <ClCompile Include="PrimitiveMeshTests.cpp" />
      <ClCompile Include="FbxImportTests.cpp" />

@@ -9,6 +9,8 @@
 #include "TestWindow.h"
 #elif TEST_RENDERER
 #include "TestRenderer.h"
+#elif TEST_SURFACES
+#include "TestSurfaces.h"
 #else
 #error One of the tests need to be enabled
 #endif
@@ -74,7 +76,7 @@ auto run_test(const bool working_directory_set) -> int
         primal::jobs::shutdown();
     }
     shutdown_logging();
-    return initialized ? 0 : 1;
+    return initialized ? test.result() : 1;
 }
 
 }

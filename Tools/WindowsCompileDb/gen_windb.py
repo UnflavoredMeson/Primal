@@ -251,7 +251,7 @@ def project_extra_includes(
         for package in ("D3D12", "DXC"):
             if package in packages:
                 extras.append(packages[package])
-        extras.extend([xwin / "vk-include", repo / "Engine" / "ThirdParty" / "vma"])
+        extras.extend([xwin / "vk-include", repo / "build" / "_deps" / "msbuild" / "VulkanMemoryAllocator-3.5.0" / "include"])
     if project_name == "EngineTest":
         extras.extend([repo / "EngineDLL", repo / "ContentTools"])
     if project_name == "ContentTools":

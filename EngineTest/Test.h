@@ -17,6 +17,9 @@
 #ifndef TEST_RENDERER
 #define TEST_RENDERER 1
 #endif
+#ifndef TEST_SURFACES
+#define TEST_SURFACES 0
+#endif
 
 class Test
 {
@@ -24,6 +27,12 @@ class Test
     virtual auto initialize() -> bool = 0;
     virtual auto run(float dt) -> void = 0;
     virtual auto shutdown() -> void = 0;
+    // The test's result: 0 is success. A test that fails at the end (a validation message, for example) returns
+    // non-zero here.
+    [[nodiscard]] virtual auto result() const -> int
+    {
+        return 0;
+    }
 };
 
 #if PRIMAL_PLATFORM_WINDOWS

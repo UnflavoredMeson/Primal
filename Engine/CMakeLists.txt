@@ -42,12 +42,30 @@ target_include_directories(Engine PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/Common
 )
 
+# The Vulkan backend. The functions are loaded at runtime (VK_NO_PROTOTYPES), so only the headers are linked.
+target_sources(Engine PRIVATE
+        Graphics/Vulkan/VulkanCore.cpp
+        Graphics/Vulkan/VulkanInterface.cpp
+        Graphics/Vulkan/VulkanLoader.cpp
+        Graphics/Vulkan/VulkanMemoryAllocator.cpp
+        Graphics/Vulkan/VulkanSurface.cpp
+)
+
 target_link_libraries(Engine PUBLIC
         primal::build_settings
         primal::sal
         Microsoft::DirectXMath
         SDL3::SDL3
+        Vulkan::Headers
 )
+
+target_link_libraries(Engine PRIVATE
+        ${CMAKE_DL_LIBS}
+        primal::vma
+)
+
+# The Vulkan headers are in the engine's public include path, so every user of the engine needs them too.
+target_compile_definitions(Engine PUBLIC VK_NO_PROTOTYPES)
 
 set_target_properties(Engine PROPERTIES
         CXX_VISIBILITY_PRESET hidden

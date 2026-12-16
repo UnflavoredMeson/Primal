@@ -9,6 +9,9 @@
 #if PRIMAL_GRAPHICS_D3D12
 #include "Direct3D12/D3D12Interface.h"
 #endif
+#if PRIMAL_GRAPHICS_VULKAN
+#include "Vulkan/VulkanInterface.h"
+#endif
 
 #include <iterator>
 #include <utility>
@@ -43,10 +46,10 @@ auto select_platform_interface(const GraphicsPlatform platform, [[maybe_unused]]
 #if PRIMAL_GRAPHICS_D3D12
         case GraphicsPlatform::direct3d12: d3d12::get_platform_interface(pi); break;
 #endif
-        case GraphicsPlatform::vulkan:
-            log::error(log::Category::graphics, "There is no Vulkan backend yet");
-            return false;
-        default: return false;
+#if PRIMAL_GRAPHICS_VULKAN
+        case GraphicsPlatform::vulkan: vulkan::get_platform_interface(pi); break;
+#endif
+        default: log::error(log::Category::graphics, "There is no graphics backend for this platform"); return false;
     }
 
     assert(pi.platform == platform);
@@ -111,6 +114,11 @@ auto reload_shaders() -> ShaderReloadResult
         return ShaderReloadResult::unavailable;
     }
     return gfx.reload_shaders() ? ShaderReloadResult::succeeded : ShaderReloadResult::failed;
+}
+
+auto validation_stats() -> ValidationStats
+{
+    return gfx.validation_stats ? gfx.validation_stats() : ValidationStats{};
 }
 
 auto set_option(const RendererOption option, const void *const parameter, const u32 parameter_size) -> void

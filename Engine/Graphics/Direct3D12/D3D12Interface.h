@@ -8,5 +8,6 @@ struct PlatformInterface;
 namespace d3d12
 {
 void get_platform_interface(PlatformInterface &pi);
+auto validation_stats() -> ValidationStats;
 }
 }

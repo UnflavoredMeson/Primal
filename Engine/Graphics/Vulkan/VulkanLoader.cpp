@@ -196,6 +196,30 @@ auto load_debug_utils_functions(const VkInstance instance) -> void
 #undef PRIMAL_VK_LOAD_FUNCTION
 }
 
+auto load_optional_functions(const VkInstance instance) -> void
+{
+    if (::vkGetInstanceProcAddr == nullptr)
+    {
+        return;
+    }
+
+#define PRIMAL_VK_LOAD_FUNCTION(type, name) ::name = reinterpret_cast<type>(::vkGetInstanceProcAddr(instance, #name));
+    FOR_VULKAN_OPTIONAL_INSTANCE_FUNCTIONS(PRIMAL_VK_LOAD_FUNCTION)
+#undef PRIMAL_VK_LOAD_FUNCTION
+}
+
+auto load_optional_device_functions(const VkDevice device) -> void
+{
+    if (::vkGetDeviceProcAddr == nullptr)
+    {
+        return;
+    }
+
+#define PRIMAL_VK_LOAD_FUNCTION(type, name) ::name = reinterpret_cast<type>(::vkGetDeviceProcAddr(device, #name));
+    FOR_VULKAN_OPTIONAL_DEVICE_FUNCTIONS(PRIMAL_VK_LOAD_FUNCTION)
+#undef PRIMAL_VK_LOAD_FUNCTION
+}
+
 auto instance_function(const VkInstance instance, const char *const name) -> PFN_vkVoidFunction
 {
     return ::vkGetInstanceProcAddr == nullptr ? nullptr : ::vkGetInstanceProcAddr(instance, name);
@@ -206,20 +230,16 @@ auto unload_library() -> void
 #define PRIMAL_VK_CLEAR_FUNCTION(type, name) ::name = nullptr;
     FOR_VULKAN_GLOBAL_FUNCTIONS(PRIMAL_VK_CLEAR_FUNCTION)
     FOR_VULKAN_INSTANCE_FUNCTIONS(PRIMAL_VK_CLEAR_FUNCTION)
+    FOR_VULKAN_OPTIONAL_INSTANCE_FUNCTIONS(PRIMAL_VK_CLEAR_FUNCTION)
     FOR_VULKAN_DEBUG_UTILS_FUNCTIONS(PRIMAL_VK_CLEAR_FUNCTION)
     FOR_VULKAN_DEVICE_FUNCTIONS(PRIMAL_VK_CLEAR_FUNCTION)
+    FOR_VULKAN_OPTIONAL_DEVICE_FUNCTIONS(PRIMAL_VK_CLEAR_FUNCTION)
 #undef PRIMAL_VK_CLEAR_FUNCTION
     ::vkGetInstanceProcAddr = nullptr;
 
-    if (library != nullptr)
-    {
-#if PRIMAL_PLATFORM_WINDOWS
-        ::FreeLibrary(static_cast<HMODULE>(library));
-#else
-        ::dlclose(library);
-#endif
-        library = nullptr;
-    }
+    // NOTE: the library stays loaded until the process ends. A driver may still be inside it, and the engine's copy
+    //       of the loader and ContentTools' copy are separate: closing it here would pull the driver out from under
+    //       the other one.
 }
 
 }

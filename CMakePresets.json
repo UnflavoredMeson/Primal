@@ -76,6 +76,13 @@
       "description": "Uses the shared x64/Debug/ output folder; the last Debug build wins.",
       "inherits": "linux-debug",
       "cacheVariables": { "PRIMAL_ENGINE_TEST": "ENTITY_COMPONENTS" }
+    },
+    {
+      "name": "linux-debug-surfaces",
+      "displayName": "Linux Debug (clang), EngineTest: surfaces",
+      "description": "Uses the shared x64/Debug/ output folder; the last Debug build wins.",
+      "inherits": "linux-debug",
+      "cacheVariables": { "PRIMAL_ENGINE_TEST": "SURFACES" }
     }
   ],
   "buildPresets": [
@@ -86,6 +93,7 @@
     { "name": "linux-debug-asan", "configurePreset": "linux-debug-asan" },
     { "name": "linux-tsan", "configurePreset": "linux-tsan" },
     { "name": "linux-debug-window", "configurePreset": "linux-debug-window" },
-    { "name": "linux-debug-entity-components", "configurePreset": "linux-debug-entity-components" }
+    { "name": "linux-debug-entity-components", "configurePreset": "linux-debug-entity-components" },
+    { "name": "linux-debug-surfaces", "configurePreset": "linux-debug-surfaces" }
   ]
 }

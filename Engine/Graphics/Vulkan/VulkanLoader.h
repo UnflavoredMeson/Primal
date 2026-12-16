@@ -12,6 +12,9 @@
 
 #include <expected>
 
+// The Vulkan functions the engine uses, in three levels. A mandatory list fails the load when a function is missing;
+// the optional list holds the window-system surface extensions, of which only one exists per platform, so they are
+// loaded separately and null-checked.
 // NOLINTBEGIN(cppcoreguidelines-macro-usage)
 #define FOR_VULKAN_GLOBAL_FUNCTIONS(DO)                                                                                \
     DO(PFN_vkEnumerateInstanceVersion, vkEnumerateInstanceVersion)                                                     \
@@ -24,11 +27,27 @@
     DO(PFN_vkGetDeviceProcAddr, vkGetDeviceProcAddr)                                                                   \
     DO(PFN_vkEnumeratePhysicalDevices, vkEnumeratePhysicalDevices)                                                     \
     DO(PFN_vkGetPhysicalDeviceProperties, vkGetPhysicalDeviceProperties)                                               \
+    DO(PFN_vkGetPhysicalDeviceFeatures, vkGetPhysicalDeviceFeatures)                                                   \
+    DO(PFN_vkGetPhysicalDeviceFeatures2, vkGetPhysicalDeviceFeatures2)                                                 \
     DO(PFN_vkGetPhysicalDeviceQueueFamilyProperties, vkGetPhysicalDeviceQueueFamilyProperties)                         \
     DO(PFN_vkGetPhysicalDeviceMemoryProperties, vkGetPhysicalDeviceMemoryProperties)                                   \
+    DO(PFN_vkGetPhysicalDeviceMemoryProperties2, vkGetPhysicalDeviceMemoryProperties2)                                 \
     DO(PFN_vkGetPhysicalDeviceFormatProperties, vkGetPhysicalDeviceFormatProperties)                                   \
     DO(PFN_vkEnumerateDeviceExtensionProperties, vkEnumerateDeviceExtensionProperties)                                 \
     DO(PFN_vkCreateDevice, vkCreateDevice)
+
+// The surface functions. They need the VK_KHR_surface extension, and the window-system ones exist only on their
+// platform, so a missing one is not an error. The types of the window-system functions are not known here: the
+// pointers are generic and the caller casts them to the type of the function it needs.
+#define FOR_VULKAN_OPTIONAL_INSTANCE_FUNCTIONS(DO)                                                                     \
+    DO(PFN_vkGetPhysicalDeviceSurfaceSupportKHR, vkGetPhysicalDeviceSurfaceSupportKHR)                                 \
+    DO(PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR, vkGetPhysicalDeviceSurfaceCapabilitiesKHR)                       \
+    DO(PFN_vkGetPhysicalDeviceSurfaceFormatsKHR, vkGetPhysicalDeviceSurfaceFormatsKHR)                                 \
+    DO(PFN_vkGetPhysicalDeviceSurfacePresentModesKHR, vkGetPhysicalDeviceSurfacePresentModesKHR)                       \
+    DO(PFN_vkDestroySurfaceKHR, vkDestroySurfaceKHR)                                                                   \
+    DO(PFN_vkVoidFunction, vkCreateWin32SurfaceKHR)                                                                    \
+    DO(PFN_vkVoidFunction, vkCreateXlibSurfaceKHR)                                                                     \
+    DO(PFN_vkVoidFunction, vkCreateWaylandSurfaceKHR)
 
 #define FOR_VULKAN_DEBUG_UTILS_FUNCTIONS(DO)                                                                           \
     DO(PFN_vkCreateDebugUtilsMessengerEXT, vkCreateDebugUtilsMessengerEXT)                                             \
@@ -46,6 +65,11 @@
     DO(PFN_vkAllocateCommandBuffers, vkAllocateCommandBuffers)                                                         \
     DO(PFN_vkBeginCommandBuffer, vkBeginCommandBuffer)                                                                 \
     DO(PFN_vkEndCommandBuffer, vkEndCommandBuffer)                                                                     \
+    DO(PFN_vkCreateSemaphore, vkCreateSemaphore)                                                                       \
+    DO(PFN_vkDestroySemaphore, vkDestroySemaphore)                                                                     \
+    DO(PFN_vkGetSemaphoreCounterValue, vkGetSemaphoreCounterValue)                                                     \
+    DO(PFN_vkSignalSemaphore, vkSignalSemaphore)                                                                       \
+    DO(PFN_vkWaitSemaphores, vkWaitSemaphores)                                                                         \
     DO(PFN_vkCreateBuffer, vkCreateBuffer)                                                                             \
     DO(PFN_vkDestroyBuffer, vkDestroyBuffer)                                                                           \
     DO(PFN_vkCreateImage, vkCreateImage)                                                                               \
@@ -75,7 +99,18 @@
     DO(PFN_vkCmdBindPipeline, vkCmdBindPipeline)                                                                       \
     DO(PFN_vkCmdPushConstants, vkCmdPushConstants)                                                                     \
     DO(PFN_vkCmdPushDescriptorSetKHR, vkCmdPushDescriptorSetKHR)                                                       \
-    DO(PFN_vkCmdDispatch, vkCmdDispatch)
+    DO(PFN_vkCmdDispatch, vkCmdDispatch)                                                                               \
+    DO(PFN_vkCmdBeginRendering, vkCmdBeginRendering)                                                                   \
+    DO(PFN_vkCmdEndRendering, vkCmdEndRendering)                                                                       \
+    DO(PFN_vkCmdSetViewport, vkCmdSetViewport)                                                                         \
+    DO(PFN_vkCmdSetScissor, vkCmdSetScissor)
+// The swapchain functions. They need the VK_KHR_swapchain extension, so a device without it doesn't have them.
+#define FOR_VULKAN_OPTIONAL_DEVICE_FUNCTIONS(DO)                                                                       \
+    DO(PFN_vkQueuePresentKHR, vkQueuePresentKHR)                                                                       \
+    DO(PFN_vkCreateSwapchainKHR, vkCreateSwapchainKHR)                                                                 \
+    DO(PFN_vkDestroySwapchainKHR, vkDestroySwapchainKHR)                                                               \
+    DO(PFN_vkGetSwapchainImagesKHR, vkGetSwapchainImagesKHR)                                                           \
+    DO(PFN_vkAcquireNextImageKHR, vkAcquireNextImageKHR)
 // NOLINTEND(cppcoreguidelines-macro-usage)
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
@@ -83,8 +118,10 @@
 inline PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr{nullptr};
 FOR_VULKAN_GLOBAL_FUNCTIONS(PRIMAL_VK_DECLARE_FUNCTION)
 FOR_VULKAN_INSTANCE_FUNCTIONS(PRIMAL_VK_DECLARE_FUNCTION)
+FOR_VULKAN_OPTIONAL_INSTANCE_FUNCTIONS(PRIMAL_VK_DECLARE_FUNCTION)
 FOR_VULKAN_DEBUG_UTILS_FUNCTIONS(PRIMAL_VK_DECLARE_FUNCTION)
 FOR_VULKAN_DEVICE_FUNCTIONS(PRIMAL_VK_DECLARE_FUNCTION)
+FOR_VULKAN_OPTIONAL_DEVICE_FUNCTIONS(PRIMAL_VK_DECLARE_FUNCTION)
 #undef PRIMAL_VK_DECLARE_FUNCTION
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
@@ -101,6 +138,11 @@ enum class LoaderError : u32
 [[nodiscard]] auto load_instance_functions(VkInstance instance) -> std::expected<void, LoaderError>;
 [[nodiscard]] auto load_device_functions(VkDevice device) -> std::expected<void, LoaderError>;
 auto load_debug_utils_functions(VkInstance instance) -> void;
+// The optional functions: a missing one is not an error, the pointer stays null.
+auto load_optional_functions(VkInstance instance) -> void;
+auto load_optional_device_functions(VkDevice device) -> void;
 [[nodiscard]] auto instance_function(VkInstance instance, const char *name) -> PFN_vkVoidFunction;
+// Clears the function pointers. The library stays loaded: a driver may still be inside it, and another copy of the
+// loader (the engine's and ContentTools' own) may still be using it.
 auto unload_library() -> void;
 }
