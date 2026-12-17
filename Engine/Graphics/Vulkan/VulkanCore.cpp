@@ -7,6 +7,7 @@
 #include "Graphics/Vulkan/VulkanContent.h"
 #include "Graphics/Vulkan/VulkanGPass.h"
 #include "Graphics/Vulkan/VulkanLight.h"
+#include "Graphics/Vulkan/VulkanLightCulling.h"
 #include "Graphics/Vulkan/VulkanMemoryAllocator.h"
 #include "Graphics/Vulkan/VulkanPostProcess.h"
 #include "Graphics/Vulkan/VulkanShaders.h"
@@ -998,6 +999,11 @@ auto initialize() -> bool
     {
         return failed_init();
     }
+    // The tiled light culling: the compute pipelines that cull the lights against the screen tiles.
+    if (!delight::initialize())
+    {
+        return failed_init();
+    }
     return true;
 }
 
@@ -1035,6 +1041,8 @@ auto shutdown() -> void
 
     // The modules: they give their resources back through the deferred release.
     post_process::shutdown();
+    // The light culling: the surfaces' cullers are gone with the surfaces, which were removed above.
+    delight::shutdown();
     light::shutdown();
     upload::shutdown();
     shaders::shutdown();
@@ -1198,6 +1206,7 @@ auto get_vulkan_frame_info(
         .surface_width = surface.width(),
         .surface_height = surface.height(),
         .surface_id = surface_id,
+        .light_culling_id = surface.light_culling_id(),
         .frame_index = frame_idx};
 }
 

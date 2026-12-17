@@ -6,6 +6,7 @@
 #include "VulkanSurface.h"
 
 #include "Platform/PlatformTypes.h"
+#include "VulkanLightCulling.h"
 
 #include <algorithm>
 #include <utility>
@@ -243,7 +244,16 @@ auto VulkanSurface::create(const SurfaceCreateInfo &info) -> bool
         return false;
     }
 
-    return create_swapchain(info);
+    if (!create_swapchain(info))
+    {
+        return false;
+    }
+
+    // The surface's culler: the tiled light culling is per surface, because it depends on the surface's camera and
+    // size.
+    _light_culling_id = delight::add_culler();
+
+    return true;
 }
 
 auto VulkanSurface::resize(const SurfaceCreateInfo &info) -> bool
@@ -382,6 +392,13 @@ auto VulkanSurface::present_result(const VkResult result) -> void
 auto VulkanSurface::release() -> void
 {
     release_swapchain();
+
+    // The surface's culler goes with it.
+    if (id::is_valid(_light_culling_id))
+    {
+        delight::remove_culler(_light_culling_id);
+        _light_culling_id = id::invalid_id;
+    }
 
     // The present semaphores belong to the surface, not to a swapchain generation: a present that is still pending
     // in the presentation engine holds the semaphore it waits for, and the spec lets the engine consume it at any
