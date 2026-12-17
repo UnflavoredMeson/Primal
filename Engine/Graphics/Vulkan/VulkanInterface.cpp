@@ -6,6 +6,7 @@
 #include "Graphics/GraphicsPlatformInterface.h"
 #include "VulkanContent.h"
 #include "VulkanCore.h"
+#include "VulkanPostProcess.h"
 #include "VulkanShaders.h"
 
 namespace primal::graphics::vulkan
@@ -59,8 +60,12 @@ auto remove_render_item(const id::id_type id) -> void
 
 auto reload_shaders() -> bool
 {
-    // The engine shaders (the SPIR-V). The pipelines made from them are made again when they exist.
-    return shaders::reload();
+    // The engine shaders (the SPIR-V), and the pipelines made from them.
+    if (!shaders::reload())
+    {
+        return false;
+    }
+    return post_process::reload();
 }
 
 }

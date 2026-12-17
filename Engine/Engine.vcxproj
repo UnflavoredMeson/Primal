@@ -55,6 +55,9 @@
     <ClInclude Include="Graphics\Vulkan\VulkanCommonHeaders.h" />
     <ClInclude Include="Graphics\Vulkan\VulkanContent.h" />
     <ClInclude Include="Graphics\Vulkan\VulkanCore.h" />
+    <ClInclude Include="Graphics\Vulkan\VulkanGPass.h" />
+    <ClInclude Include="Graphics\Vulkan\VulkanLight.h" />
+    <ClInclude Include="Graphics\Vulkan\VulkanPostProcess.h" />
     <ClInclude Include="Graphics\Vulkan\VulkanInterface.h" />
     <ClInclude Include="Graphics\Vulkan\VulkanLoader.h" />
     <ClInclude Include="Graphics\Vulkan\VulkanMemoryAllocator.h" />
@@ -135,6 +138,9 @@
     <ClCompile Include="Graphics\Lights.cpp" />
     <ClCompile Include="Graphics\Vulkan\VulkanContent.cpp" />
     <ClCompile Include="Graphics\Vulkan\VulkanCore.cpp" />
+    <ClCompile Include="Graphics\Vulkan\VulkanGPass.cpp" />
+    <ClCompile Include="Graphics\Vulkan\VulkanLight.cpp" />
+    <ClCompile Include="Graphics\Vulkan\VulkanPostProcess.cpp" />
     <ClCompile Include="Graphics\Vulkan\VulkanInterface.cpp" />
     <ClCompile Include="Graphics\Vulkan\VulkanLoader.cpp" />
     <ClCompile Include="Graphics\Vulkan\VulkanMemoryAllocator.cpp" />

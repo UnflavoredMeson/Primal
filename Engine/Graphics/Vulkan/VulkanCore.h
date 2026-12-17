@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Charles Smith
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
+#include "Graphics/Camera.h"
 #include "VulkanCommonHeaders.h"
 #include "VulkanHelpers.h"
 #include "VulkanResources.h"
@@ -8,6 +9,23 @@
 
 #include <span>
 #include <string>
+
+namespace primal::graphics::vulkan
+{
+
+// One surface's view in a frame: what the passes need (the counterpart of d3d12::D3D12FrameInfo).
+struct VulkanFrameInfo
+{
+    const FrameInfo *info{nullptr};
+    const camera::RenderCamera *camera{nullptr}; // null when the surface has no camera (nothing is drawn then)
+    vkx::BufferRange global_shader_data{};       // hlsl::GlobalShaderData in the frame's constant buffer
+    u32 surface_width{0};
+    u32 surface_height{0};
+    id::id_type surface_id{id::invalid_id};
+    u32 frame_index{0};
+};
+
+}
 
 namespace primal::graphics::vulkan::core
 {
@@ -56,6 +74,9 @@ auto reset_timeline_fence_value() -> void;
 // The frame in flight: the slot of the frame that is being recorded.
 [[nodiscard]] auto current_frame_index() -> u32;
 
+// The frame's constant buffer: the global data, the per-object data and the material data.
+[[nodiscard]] auto cbuffer() -> ConstantBuffer &;
+
 // Submits to the graphics queue. The queue is locked, because the content is loaded from several threads.
 auto submit_to_graphics_queue(const VkSubmitInfo &info) -> VkResult;
 
@@ -73,6 +94,7 @@ auto deferred_release(VkShaderModule module) -> void;
 auto deferred_release(VkDescriptorPool pool) -> void;
 auto deferred_release(VkDescriptorSetLayout layout) -> void;
 auto deferred_release(VkPipelineLayout layout) -> void;
+auto deferred_release(VkPipeline pipeline) -> void;
 
 // The heap's slots are freed a few frames later too: the core frees them when the frame they were freed in is done.
 auto set_deferred_releases_flag(u32 frame_idx) -> void;

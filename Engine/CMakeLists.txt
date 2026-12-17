@@ -47,6 +47,9 @@ target_include_directories(Engine PUBLIC
 target_sources(Engine PRIVATE
         Graphics/Vulkan/VulkanContent.cpp
         Graphics/Vulkan/VulkanCore.cpp
+        Graphics/Vulkan/VulkanGPass.cpp
+        Graphics/Vulkan/VulkanLight.cpp
+        Graphics/Vulkan/VulkanPostProcess.cpp
         Graphics/Vulkan/VulkanHelpers.cpp
         Graphics/Vulkan/VulkanInterface.cpp
         Graphics/Vulkan/VulkanLoader.cpp

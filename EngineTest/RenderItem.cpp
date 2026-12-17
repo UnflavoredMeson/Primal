@@ -12,12 +12,14 @@
 #include "Platform/Platform.h"
 #include "Scripts.h"
 #include "Test.h"
+#include "TestRenderer.h"
 #include "Utilities/Math.h"
 #include "Utilities/Utilities.h"
 
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
+#include <iterator>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -118,7 +120,7 @@ auto load_shaders() -> bool
     std::vector<content::ShaderPackGroup> groups;
     const auto loaded{content::add_shader_pack(
         {reinterpret_cast<const u8 *>(aligned_pack.data()), static_cast<std::size_t>(pack_size)},
-        graphics::GraphicsPlatform::direct3d12,
+        test_graphics_platform,
         groups)};
     if (!loaded)
     {
@@ -164,7 +166,7 @@ auto create_material() -> void
     info.type = graphics::MaterialType::opaque;
     default_mtl_id = content::create_resource(&info, content::AssetType::material);
 
-    constexpr math::v2 metal_rough[_countof(pbr_mtl_ids)]{
+    constexpr math::v2 metal_rough[std::size(pbr_mtl_ids)]{
         {.x = 0.f, .y = 0.0f},
         {.x = 0.f, .y = 0.2f},
         {.x = 0.f, .y = 0.4f},
@@ -186,7 +188,7 @@ auto create_material() -> void
     s.emissive[2] = 0;
     s.emissive_intensity = static_cast<u16>(0.f * (65535.f / 10000.f));
 
-    for (u32 i{0}; i < _countof(pbr_mtl_ids); ++i)
+    for (u32 i{0}; i < std::size(pbr_mtl_ids); ++i)
     {
         s.metallic = static_cast<u8>(255 * metal_rough[i].x);
         s.roughness = static_cast<u8>(255 * metal_rough[i].y);
@@ -275,7 +277,7 @@ auto create_render_items() -> bool
         return false;
     }
 
-    std::memset(&texture_ids[0], 0xff, sizeof(id::id_type) * _countof(texture_ids));
+    std::memset(&texture_ids[0], 0xff, sizeof(id::id_type) * std::size(texture_ids));
     std::memset(pbr_mtl_ids, 0xff, sizeof(pbr_mtl_ids));
     bool shaders_loaded{false};
 
@@ -339,22 +341,22 @@ auto create_render_items() -> bool
     id::id_type fembot_materials[]{fembot_mtl_id, fembot_mtl_id};
 
     lab_entity_id = create_one_game_entity({}, {}).get_id();
-    add_mesh_renderer(lab_entity_id, lab_model_id, &materials[0], _countof(materials));
+    add_mesh_renderer(lab_entity_id, lab_model_id, &materials[0], std::size(materials));
 
     fan_entity_id = create_one_game_entity({.x = -10.47f, .y = 5.93f, .z = -6.7f}, {}).get_id();
-    add_mesh_renderer(fan_entity_id, fan_model_id, &materials[0], _countof(materials));
+    add_mesh_renderer(fan_entity_id, fan_model_id, &materials[0], std::size(materials));
     engine_test::add_rotator(fan_entity_id, {.x = 1.f, .y = 0.f, .z = 0.f}, -math::two_pi);
 
     int_entity_id = create_one_game_entity({.x = 0.f, .y = 1.3f, .z = -6.6f}, {}).get_id();
-    add_mesh_renderer(int_entity_id, int_model_id, &materials[0], _countof(materials));
+    add_mesh_renderer(int_entity_id, int_model_id, &materials[0], std::size(materials));
     engine_test::add_wibbly_wobbly(int_entity_id);
 
     fembot_entity_id =
         create_one_game_entity({.x = -6.f, .y = 0.f, .z = 10.f}, {.x = 0.f, .y = math::pi, .z = 0.f}).get_id();
-    add_mesh_renderer(fembot_entity_id, fembot_model_id, &fembot_materials[0], _countof(fembot_materials));
+    add_mesh_renderer(fembot_entity_id, fembot_model_id, &fembot_materials[0], std::size(fembot_materials));
     engine_test::add_rotator(fembot_entity_id, {.x = 0.f, .y = 1.f, .z = 0.f}, 0.1f * math::two_pi);
 
-    for (u32 i{0}; i < _countof(sphere_entity_ids); ++i)
+    for (u32 i{0}; i < std::size(sphere_entity_ids); ++i)
     {
         const id::id_type material_id{pbr_mtl_ids[i]};
         const f32 x{-6.f + i % 6};

@@ -5,10 +5,6 @@ set(_primal_tests ENTITY_COMPONENTS WINDOW RENDERER SURFACES)
 if (NOT PRIMAL_ENGINE_TEST IN_LIST _primal_tests)
     message(FATAL_ERROR "PRIMAL_ENGINE_TEST must be one of: ${_primal_tests} (got '${PRIMAL_ENGINE_TEST}')")
 endif ()
-# The renderer test needs the D3D12 graphics backend, which is not available in the Linux build.
-if (PRIMAL_ENGINE_TEST STREQUAL "RENDERER")
-    message(FATAL_ERROR "PRIMAL_ENGINE_TEST=RENDERER needs the D3D12 graphics backend, which is only available on Windows")
-endif ()
 
 add_executable(EngineTest Main.cpp)
 

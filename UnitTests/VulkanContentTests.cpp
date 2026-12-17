@@ -44,6 +44,29 @@ void main()
 }
 )"};
 
+// The shaders the render items' pipelines are made from: a vertex shader and a pixel shader. They use no
+// resources, so the pipeline's set-0 layout (which has more) is compatible with them.
+constexpr std::string_view vertex_shader{R"(
+struct VertexOut
+{
+    float4 Position : SV_POSITION;
+};
+
+VertexOut main(uint vertex_id : SV_VertexID)
+{
+    VertexOut result;
+    result.Position = float4(vertex_id, 0.f, 0.f, 1.f);
+    return result;
+}
+)"};
+
+constexpr std::string_view pixel_shader{R"(
+float4 main() : SV_TARGET0
+{
+    return float4(1.f, 0.f, 0.f, 1.f);
+}
+)"};
+
 // A shader that uses the contract's registers, for the decoration check.
 constexpr std::string_view contract_shader{R"(
 StructuredBuffer<float3> Positions : register(t0, space0);
@@ -322,21 +345,25 @@ TEST_CASE("the scene's render items are made and reconciled [gpu]")
         return;
     }
 
-    // The shader the material uses.
-    const auto words{test::shader::compile_spirv_words(
-        sampling_shader, graphics::ShaderType::compute, "main", utl::vector<std::wstring>{})};
-    if (!words)
+    // The shaders the material uses: the vertex shader of the vertex group and the pixel shader of the pixel group.
+    const auto vertex_words{test::shader::compile_spirv_words(
+        vertex_shader, graphics::ShaderType::vertex, "main", utl::vector<std::wstring>{})};
+    const auto pixel_words{test::shader::compile_spirv_words(
+        pixel_shader, graphics::ShaderType::pixel, "main", utl::vector<std::wstring>{})};
+    if (!vertex_words || !pixel_words)
     {
         FAIL("The SPIR-V compilation should succeed");
         return;
     }
-    const std::vector<u8> record{shader_record(words.value())};
-    const u8 *const records[]{record.data()};
+    const std::vector<u8> vertex_record{shader_record(vertex_words.value())};
+    const std::vector<u8> pixel_record{shader_record(pixel_words.value())};
+    const u8 *const vertex_records[]{vertex_record.data()};
+    const u8 *const pixel_records[]{pixel_record.data()};
 
     constexpr u32 vertex_key{0};
     constexpr u32 pixel_key{u32_invalid_id};
-    const id::id_type vertex_group{content::add_shader_group(records, 1, &vertex_key)};
-    const id::id_type pixel_group{content::add_shader_group(records, 1, &pixel_key)};
+    const id::id_type vertex_group{content::add_shader_group(vertex_records, 1, &vertex_key)};
+    const id::id_type pixel_group{content::add_shader_group(pixel_records, 1, &pixel_key)};
     REQUIRE(id::is_valid(vertex_group));
     REQUIRE(id::is_valid(pixel_group));
 
