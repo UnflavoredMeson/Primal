@@ -12,13 +12,6 @@ namespace primal::graphics::vulkan
 namespace
 {
 
-// The Vulkan backend has no materials and no render items yet: they come with the later issues. The entries
-// cannot be null: the scene releases its render items when the renderer shuts down.
-auto content_not_available(const char *const what) -> void
-{
-    log::error(log::Category::vulkan, "The Vulkan backend has no {} yet.", what);
-}
-
 auto add_mesh(const u8 *const data, id::id_type *const ids, const u32 count) -> void
 {
     content::submesh::add(data, ids, count);
@@ -39,26 +32,28 @@ auto remove_texture(const id::id_type id) -> void
     content::texture::remove(id);
 }
 
-auto add_material(MaterialInitInfo) -> id::id_type
+auto add_material(const MaterialInitInfo info) -> id::id_type
 {
-    content_not_available("materials");
-    return id::invalid_id;
+    return content::material::add(info);
 }
 
-auto remove_material(id::id_type) -> void
+auto remove_material(const id::id_type id) -> void
 {
-    content_not_available("materials");
+    content::material::remove(id);
 }
 
-auto add_render_item(id::id_type, id::id_type, u32, const id::id_type *const) -> id::id_type
+auto add_render_item(
+    const id::id_type entity_id,
+    const id::id_type geometry_content_id,
+    const u32 material_count,
+    const id::id_type *const material_ids) -> id::id_type
 {
-    content_not_available("render items");
-    return id::invalid_id;
+    return content::render_item::add(entity_id, geometry_content_id, material_count, material_ids);
 }
 
-auto remove_render_item(id::id_type) -> void
+auto remove_render_item(const id::id_type id) -> void
 {
-    content_not_available("render items");
+    content::render_item::remove(id);
 }
 
 }

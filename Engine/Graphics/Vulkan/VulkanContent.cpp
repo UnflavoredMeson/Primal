@@ -8,11 +8,14 @@
 #include "Graphics/Vulkan/VulkanUpload.h"
 #include "Utilities/FreeList.h"
 #include "Utilities/IOStream.h"
+#include "Utilities/Vector.h"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <mutex>
 #include <numeric>
+#include <unordered_map>
 
 namespace primal::graphics::vulkan::content
 {
@@ -550,6 +553,579 @@ auto get_descriptor_indices(const id::id_type *const texture_ids, const u32 id_c
 
 }
 
+//// MATERIALS ///////////////////////////////////////////////////////////////////////////////////
+namespace material
+{
+namespace
+{
+
+// A material: the D3D12 material stream's fields (D7) and the shader modules made from the pack's SPIR-V.
+struct Material
+{
+    MaterialType::Type type{MaterialType::opaque};
+    ShaderFlags::Flags flags{ShaderFlags::none};
+    MaterialSurface surface{};
+    u32 texture_count{0};
+    utl::vector<id::id_type> texture_ids;
+    utl::vector<u32> descriptor_indices;
+    // The shader group ids and the modules made from them. The vertex module's variant depends on the mesh's
+    // vertex format, so it is made when a render item asks for it.
+    std::array<id::id_type, ShaderType::count> shader_ids{
+        id::invalid_id,
+        id::invalid_id,
+        id::invalid_id,
+        id::invalid_id,
+        id::invalid_id,
+        id::invalid_id,
+        id::invalid_id,
+        id::invalid_id};
+    std::array<u64, ShaderType::count> shader_serials{};
+    std::array<VkShaderModule, ShaderType::count> modules{};
+    std::unordered_map<u32, VkShaderModule> vertex_modules;
+};
+
+utl::free_list<Material> materials{};
+std::mutex material_mutex{};
+
+// The SPIR-V module of a shader group. Null when the group has no such variant.
+auto make_shader_module(
+    const id::id_type group_id,
+    const u64 serial,
+    const ShaderType::Type stage,
+    const u32 elements_type) -> VkShaderModule
+{
+    const u32 key{primal::content::shader_variant_key(stage, elements_type)};
+    const primal::content::compiled_shader_ptr shader{primal::content::find_shader(group_id, serial, key)};
+    if (!shader)
+    {
+        return VK_NULL_HANDLE;
+    }
+
+    const vkx::ShaderBytecode bytecode{
+        .code = reinterpret_cast<const u32 *>(shader->byte_code()),
+        .size = shader->byte_code_size(),
+        .entry_point = vkx::spirv_entry_point};
+    return vkx::create_shader_module(core::device(), bytecode);
+}
+
+// The modules go with the deferred release: a frame that is still running reads them.
+auto destroy_modules(Material &material) -> void
+{
+    for (VkShaderModule &module : material.modules)
+    {
+        if (module != VK_NULL_HANDLE)
+        {
+            core::deferred_release(module);
+            module = VK_NULL_HANDLE;
+        }
+    }
+    for (auto &[elements_type, module] : material.vertex_modules)
+    {
+        core::deferred_release(module);
+    }
+    material.vertex_modules.clear();
+}
+
+}
+
+auto add(const MaterialInitInfo &info) -> id::id_type
+{
+    Material material{};
+    material.type = info.type;
+    material.surface = info.surface;
+    material.texture_count = info.texture_count;
+
+    // The shader flags: the stages the material has.
+    for (u32 i{0}; i < ShaderType::count; ++i)
+    {
+        if (id::is_valid(info.shader_ids[i]))
+        {
+            material.flags = static_cast<ShaderFlags::Flags>(material.flags | (1u << i));
+            material.shader_ids[i] = info.shader_ids[i];
+            material.shader_serials[i] = primal::content::shader_group_serial(info.shader_ids[i]);
+        }
+    }
+    if (!material.flags)
+    {
+        log::error(log::Category::vulkan, "The material has no shaders.");
+        return id::invalid_id;
+    }
+
+    // The pipeline layout: the set-0 layout of the material type and the heap's set 1.
+    if (!vkx::root_signature(info.type, material.flags))
+    {
+        log::error(log::Category::vulkan, "The material's pipeline layout could not be made.");
+        return id::invalid_id;
+    }
+
+    // The modules of the stages whose variant does not depend on the mesh's vertex format. The vertex stage is
+    // left out: its variant is the vertex format.
+    for (u32 i{0}; i < ShaderType::count; ++i)
+    {
+        if (material.shader_ids[i] == id::invalid_id || i == ShaderType::vertex)
+        {
+            continue;
+        }
+        material.modules[i] =
+            make_shader_module(material.shader_ids[i], material.shader_serials[i], static_cast<ShaderType::Type>(i), 0);
+        if (material.modules[i] == VK_NULL_HANDLE)
+        {
+            log::error(log::Category::vulkan, "The material's shader {} is missing from its group.", i);
+            destroy_modules(material);
+            return id::invalid_id;
+        }
+    }
+
+    // The textures and their descriptor indices: the index is the texture's slot in the bindless heap.
+    if (info.texture_count)
+    {
+        material.texture_ids.resize(info.texture_count);
+        material.descriptor_indices.resize(info.texture_count);
+        for (u32 i{0}; i < info.texture_count; ++i)
+        {
+            material.texture_ids[i] = info.texture_ids[i];
+        }
+        texture::get_descriptor_indices(&material.texture_ids[0], info.texture_count, &material.descriptor_indices[0]);
+    }
+
+    const std::scoped_lock lock{material_mutex};
+    return materials.add(std::move(material));
+}
+
+auto remove(const id::id_type id) -> void
+{
+    const std::scoped_lock lock{material_mutex};
+    if (!materials.contains(id))
+    {
+        return;
+    }
+    destroy_modules(materials[id]);
+    materials.remove(id);
+}
+
+auto get_materials(
+    const id::id_type *const material_ids,
+    const u32 material_count,
+    const MaterialsCache &cache,
+    u32 &descriptor_index_count) -> void
+{
+    assert(material_ids && material_count);
+    assert(
+        cache.root_signatures && cache.material_types && cache.descriptor_indices && cache.texture_count &&
+        cache.material_surfaces);
+
+    const std::scoped_lock lock{material_mutex};
+    u32 total_index_count{0};
+    for (u32 i{0}; i < material_count; ++i)
+    {
+        const Material &material{materials[material_ids[i]]};
+        cache.root_signatures[i] = vkx::root_signature(material.type, material.flags);
+        cache.material_types[i] = material.type;
+        cache.descriptor_indices[i] = material.descriptor_indices.data();
+        cache.texture_count[i] = material.texture_count;
+        cache.material_surfaces[i] = &material.surface;
+        total_index_count += material.texture_count;
+    }
+    descriptor_index_count = total_index_count;
+}
+
+auto vertex_module(const id::id_type material_id, const u32 elements_type) -> VkShaderModule
+{
+    const std::scoped_lock lock{material_mutex};
+    if (!materials.contains(material_id))
+    {
+        return VK_NULL_HANDLE;
+    }
+    Material &material{materials[material_id]};
+
+    const auto found{material.vertex_modules.find(elements_type)};
+    if (found != material.vertex_modules.end())
+    {
+        return found->second;
+    }
+
+    if (material.shader_ids[ShaderType::vertex] == id::invalid_id)
+    {
+        return VK_NULL_HANDLE;
+    }
+    const VkShaderModule module{make_shader_module(
+        material.shader_ids[ShaderType::vertex],
+        material.shader_serials[ShaderType::vertex],
+        ShaderType::vertex,
+        elements_type)};
+    if (module == VK_NULL_HANDLE)
+    {
+        return VK_NULL_HANDLE;
+    }
+    material.vertex_modules.emplace(elements_type, module);
+    return module;
+}
+
+}
+
+//// RENDER ITEMS ////////////////////////////////////////////////////////////////////////////////
+namespace render_item
+{
+namespace
+{
+
+// A render item: the entity, the submesh, the material and the vertex module.
+struct Item
+{
+    id::id_type entity_id{id::invalid_id};
+    id::id_type submesh_gpu_id{id::invalid_id};
+    id::id_type material_id{id::invalid_id};
+    VkShaderModule vertex_module{VK_NULL_HANDLE};
+    u32 elements_type{0};
+    VkPrimitiveTopology primitive_topology{VK_PRIMITIVE_TOPOLOGY_MAX_ENUM};
+};
+
+utl::free_list<Item> render_items{};
+// The id list of an entity: the geometry id, the render item ids and an invalid id at the end.
+utl::free_list<utl::vector<id::id_type>> render_item_id_lists{};
+std::mutex render_item_mutex{};
+
+struct
+{
+    utl::vector<primal::content::LodOffset> lod_offsets;
+    utl::vector<id::id_type> geometry_ids;
+} frame_cache;
+
+}
+
+auto add(
+    const id::id_type entity_id,
+    const id::id_type geometry_content_id,
+    const u32 material_count,
+    const id::id_type *const material_ids) -> id::id_type
+{
+    assert(id::is_valid(entity_id) && id::is_valid(geometry_content_id));
+    assert(material_count && material_ids);
+
+    // The submeshes of the geometry.
+    utl::vector<id::id_type> gpu_ids(material_count);
+    primal::content::get_submesh_gpu_ids(geometry_content_id, material_count, &gpu_ids[0]);
+
+    // The views: the topology and the vertex format come with them.
+    utl::vector<vkx::BufferRange> position_buffers(material_count);
+    utl::vector<vkx::BufferRange> element_buffers(material_count);
+    utl::vector<submesh::IndexBufferView> index_buffers(material_count);
+    utl::vector<VkPrimitiveTopology> primitive_topologies(material_count);
+    utl::vector<u32> elements_types(material_count);
+    const submesh::ViewsCache views_cache{
+        .position_buffers = &position_buffers[0],
+        .element_buffers = &element_buffers[0],
+        .index_buffers = &index_buffers[0],
+        .primitive_topologies = &primitive_topologies[0],
+        .elements_types = &elements_types[0]};
+    submesh::get_views(&gpu_ids[0], material_count, views_cache);
+
+    // One render item per submesh and material.
+    utl::vector<Item> items(material_count);
+    for (u32 i{0}; i < material_count; ++i)
+    {
+        Item &item{items[i]};
+        item.entity_id = entity_id;
+        item.submesh_gpu_id = gpu_ids[i];
+        item.material_id = material_ids[i];
+        item.elements_type = elements_types[i];
+        item.primitive_topology = primitive_topologies[i];
+        item.vertex_module = material::vertex_module(material_ids[i], elements_types[i]);
+        if (item.vertex_module == VK_NULL_HANDLE)
+        {
+            log::error(log::Category::vulkan, "The material's vertex shader is missing.");
+            return id::invalid_id;
+        }
+    }
+
+    utl::vector<id::id_type> item_ids;
+    item_ids.reserve(material_count + 2);
+    item_ids.push_back(geometry_content_id);
+
+    const std::scoped_lock lock{render_item_mutex};
+    for (u32 i{0}; i < material_count; ++i)
+    {
+        item_ids.push_back(render_items.add(items[i]));
+    }
+    item_ids.push_back(id::invalid_id);
+
+    return render_item_id_lists.add(std::move(item_ids));
+}
+
+auto remove(const id::id_type id) -> void
+{
+    const std::scoped_lock lock{render_item_mutex};
+    if (!render_item_id_lists.contains(id))
+    {
+        return;
+    }
+
+    const utl::vector<id::id_type> &item_ids{render_item_id_lists[id]};
+    for (u32 i{1}; item_ids[i] != id::invalid_id; ++i)
+    {
+        render_items.remove(item_ids[i]);
+    }
+    render_item_id_lists.remove(id);
+}
+
+auto get_render_item_ids(const FrameInfo &info, utl::vector<id::id_type> &render_item_ids) -> void
+{
+    assert(info.render_item_ids && info.thresholds && info.render_item_count);
+    assert(render_item_ids.empty());
+
+    frame_cache.lod_offsets.clear();
+    frame_cache.geometry_ids.clear();
+    const u32 count{info.render_item_count};
+
+    const std::scoped_lock lock{render_item_mutex};
+    for (u32 i{0}; i < count; ++i)
+    {
+        frame_cache.geometry_ids.push_back(render_item_id_lists[info.render_item_ids[i]][0]);
+    }
+
+    primal::content::get_lod_offsets(&frame_cache.geometry_ids[0], info.thresholds, count, frame_cache.lod_offsets);
+    assert(frame_cache.lod_offsets.size() == count);
+
+    u32 item_count{0};
+    for (u32 i{0}; i < count; ++i)
+    {
+        item_count += frame_cache.lod_offsets[i].count;
+    }
+    assert(item_count);
+
+    render_item_ids.resize(item_count);
+    u32 item_index{0};
+    for (u32 i{0}; i < count; ++i)
+    {
+        const utl::vector<id::id_type> &item_ids{render_item_id_lists[info.render_item_ids[i]]};
+        const primal::content::LodOffset &lod_offset{frame_cache.lod_offsets[i]};
+        for (u32 j{0}; j < lod_offset.count; ++j)
+        {
+            render_item_ids[item_index + j] = item_ids[1 + lod_offset.offset + j];
+        }
+        item_index += lod_offset.count;
+    }
+    assert(item_index == item_count);
+}
+
+auto get_items(const id::id_type *const render_item_ids, const u32 id_count, const ItemsCache &cache) -> void
+{
+    assert(render_item_ids && id_count);
+    assert(
+        cache.entity_ids && cache.submesh_gpu_ids && cache.material_ids && cache.vertex_modules &&
+        cache.elements_types && cache.primitive_topologies);
+
+    const std::scoped_lock lock{render_item_mutex};
+    for (u32 i{0}; i < id_count; ++i)
+    {
+        const Item &item{render_items[render_item_ids[i]]};
+        cache.entity_ids[i] = item.entity_id;
+        cache.submesh_gpu_ids[i] = item.submesh_gpu_id;
+        cache.material_ids[i] = item.material_id;
+        cache.vertex_modules[i] = item.vertex_module;
+        cache.elements_types[i] = item.elements_type;
+        cache.primitive_topologies[i] = item.primitive_topology;
+    }
+}
+
+}
+
+//// TEST SEAM ///////////////////////////////////////////////////////////////////////////////////
+// The unit tests link the engine's shared library, whose Vulkan internals are hidden from them, so the content
+// layer exports the few functions the tests need.
+
+auto sample_texture(const id::id_type texture_id, const std::span<const u8> spirv, const math::v2 uv)
+    -> std::expected<math::v4, ContentError>
+{
+    // The texture's slot in the bindless heap.
+    u32 descriptor_index{u32_invalid_id};
+    {
+        const std::scoped_lock lock{texture::texture_mutex};
+        if (!texture::textures.contains(texture_id))
+        {
+            return std::unexpected{ContentError::no_such_texture};
+        }
+        descriptor_index = texture::textures[texture_id].descriptor_index;
+    }
+    if (descriptor_index == u32_invalid_id)
+    {
+        return std::unexpected{ContentError::no_such_texture};
+    }
+
+    const VkDevice device{core::device()};
+    if (!device || spirv.empty() || (spirv.size() % 4))
+    {
+        return std::unexpected{ContentError::the_device_refused};
+    }
+
+    // The set 0 layout: the texture index (t0), the uv (t1), the result (u0) and the point sampler (s0).
+    const VkSampler sampler{core::static_sampler(vkx::StaticSampler::point)};
+    VkDescriptorSetLayoutBinding bindings[4]{};
+    bindings[0] = {
+        .binding = vkx::srv_binding_shift + 0,
+        .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+        .descriptorCount = 1,
+        .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT};
+    bindings[1] = {
+        .binding = vkx::srv_binding_shift + 1,
+        .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+        .descriptorCount = 1,
+        .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT};
+    bindings[2] = {
+        .binding = vkx::uav_binding_shift + 0,
+        .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+        .descriptorCount = 1,
+        .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT};
+    bindings[3] = {
+        .binding = vkx::sampler_binding_shift + 0,
+        .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER,
+        .descriptorCount = 1,
+        .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
+        .pImmutableSamplers = &sampler};
+
+    VkDescriptorSetLayoutCreateInfo set_info{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    set_info.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+    set_info.bindingCount = 4;
+    set_info.pBindings = &bindings[0];
+    VkDescriptorSetLayout set_layout{VK_NULL_HANDLE};
+    if (!VK_CALL(::vkCreateDescriptorSetLayout(device, &set_info, nullptr, &set_layout)))
+    {
+        return std::unexpected{ContentError::the_device_refused};
+    }
+
+    // The pipeline layout: the set 0 and the heap's set 1.
+    const VkDescriptorSetLayout set_layouts[]{set_layout, core::srv_heap().set_layout()};
+    VkPipelineLayoutCreateInfo layout_info{.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    layout_info.setLayoutCount = 2;
+    layout_info.pSetLayouts = &set_layouts[0];
+    VkPipelineLayout layout{VK_NULL_HANDLE};
+    if (!VK_CALL(::vkCreatePipelineLayout(device, &layout_info, nullptr, &layout)))
+    {
+        core::deferred_release(set_layout);
+        return std::unexpected{ContentError::the_device_refused};
+    }
+
+    // The pipeline from the SPIR-V the caller supplies.
+    const vkx::ShaderBytecode bytecode{
+        .code = reinterpret_cast<const u32 *>(spirv.data()),
+        .size = spirv.size(),
+        .entry_point = vkx::spirv_entry_point};
+    const VkPipeline pipeline{vkx::create_compute_pipeline(layout, bytecode, "Sample Texture")};
+    if (!pipeline)
+    {
+        core::deferred_release(layout);
+        core::deferred_release(set_layout);
+        return std::unexpected{ContentError::the_shader_failed};
+    }
+
+    // The buffers: the texture index, the uv and the result.
+    VulkanBufferInitInfo index_info{};
+    index_info.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+    index_info.size = sizeof(u32);
+    index_info.alignment = 256;
+    const VulkanBuffer index_buffer{index_info, true};
+    if (!index_buffer.buffer() || !index_buffer.cpu_address())
+    {
+        ::vkDestroyPipeline(device, pipeline, nullptr);
+        core::deferred_release(layout);
+        core::deferred_release(set_layout);
+        return std::unexpected{ContentError::the_device_refused};
+    }
+    *reinterpret_cast<u32 *>(index_buffer.cpu_address()) = descriptor_index;
+    memory::flush_buffer(index_buffer.buffer());
+
+    VulkanBufferInitInfo uv_info{};
+    uv_info.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+    uv_info.size = sizeof(math::v2);
+    uv_info.alignment = 256;
+    const VulkanBuffer uv_buffer{uv_info, true};
+    if (!uv_buffer.buffer() || !uv_buffer.cpu_address())
+    {
+        ::vkDestroyPipeline(device, pipeline, nullptr);
+        core::deferred_release(layout);
+        core::deferred_release(set_layout);
+        return std::unexpected{ContentError::the_device_refused};
+    }
+    std::memcpy(uv_buffer.cpu_address(), &uv, sizeof(uv));
+    memory::flush_buffer(uv_buffer.buffer());
+
+    VulkanBufferInitInfo result_info{};
+    result_info.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+    result_info.size = sizeof(math::v4);
+    result_info.alignment = 256;
+    const VulkanBuffer result_buffer{result_info, true};
+    if (!result_buffer.buffer() || !result_buffer.cpu_address())
+    {
+        ::vkDestroyPipeline(device, pipeline, nullptr);
+        core::deferred_release(layout);
+        core::deferred_release(set_layout);
+        return std::unexpected{ContentError::the_device_refused};
+    }
+
+    // The dispatch: the heap's set 1 is bound, the set 0 is pushed.
+    const vkx::RootSignature signature{.layout = layout, .root_set_layout = set_layout};
+    vkx::RootDescriptors descriptors{};
+    descriptors.srv(0, index_buffer.range());
+    descriptors.srv(1, uv_buffer.range());
+    descriptors.uav(0, result_buffer.range());
+
+    math::v4 result{};
+    {
+        upload::VulkanUploadContext context{sizeof(math::v4)};
+        if (!context.is_valid())
+        {
+            ::vkDestroyPipeline(device, pipeline, nullptr);
+            core::deferred_release(layout);
+            core::deferred_release(set_layout);
+            return std::unexpected{ContentError::the_device_refused};
+        }
+
+        const VkDescriptorSet set{core::srv_heap().set()};
+        ::vkCmdBindDescriptorSets(
+            context.command_buffer(),
+            VK_PIPELINE_BIND_POINT_COMPUTE,
+            layout,
+            vkx::resource_heap_set,
+            1,
+            &set,
+            0,
+            nullptr);
+        ::vkCmdBindPipeline(context.command_buffer(), VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+        descriptors.push(context.command_buffer(), VK_PIPELINE_BIND_POINT_COMPUTE, signature);
+        ::vkCmdDispatch(context.command_buffer(), 1, 1, 1);
+        context.end_upload();
+
+        memory::invalidate_buffer(result_buffer.buffer());
+        std::memcpy(&result, result_buffer.cpu_address(), sizeof(result));
+    }
+
+    ::vkDestroyPipeline(device, pipeline, nullptr);
+    core::deferred_release(layout);
+    core::deferred_release(set_layout);
+    return result;
+}
+
+auto add_material(const MaterialInitInfo &info) -> id::id_type
+{
+    return material::add(info);
+}
+
+auto material_descriptor_index(const id::id_type material_id, const u32 texture_index)
+    -> std::expected<u32, ContentError>
+{
+    const std::scoped_lock lock{material::material_mutex};
+    if (!material::materials.contains(material_id))
+    {
+        return std::unexpected{ContentError::no_such_material};
+    }
+    const material::Material &material{material::materials[material_id]};
+    if (texture_index >= material.descriptor_indices.size())
+    {
+        return std::unexpected{ContentError::no_such_texture};
+    }
+    return material.descriptor_indices[texture_index];
+}
+
 auto shutdown() -> void
 {
     // The meshes and the textures the user did not remove are released here: the device goes with the backend.
@@ -561,6 +1137,22 @@ auto shutdown() -> void
     {
         const std::scoped_lock lock{texture::texture_mutex};
         texture::textures.clear();
+    }
+    {
+        const std::scoped_lock lock{material::material_mutex};
+        for (u32 i{0}; i < material::materials.size(); ++i)
+        {
+            if (material::materials.contains(i))
+            {
+                material::destroy_modules(material::materials[i]);
+            }
+        }
+        material::materials.clear();
+    }
+    {
+        const std::scoped_lock lock{render_item::render_item_mutex};
+        render_item::render_items.clear();
+        render_item::render_item_id_lists.clear();
     }
 }
 

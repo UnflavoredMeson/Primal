@@ -19,11 +19,12 @@
 namespace primal::test::shader
 {
 
-[[nodiscard]] inline auto compile_spirv(
+// The SPIR-V words of the compiled shader.
+[[nodiscard]] inline auto compile_spirv_words(
     const std::string_view source,
     const graphics::ShaderType::Type type,
     const char *const entry_point,
-    const utl::vector<std::wstring> &extra_args) -> std::optional<shader_compiler::SpirvModule>
+    const utl::vector<std::wstring> &extra_args) -> std::optional<std::vector<u32>>
 {
     const std::unique_ptr<u8[]> packed_shader{::compile_shader(
         {.file_name = nullptr, .function = entry_point, .type = type},
@@ -46,7 +47,21 @@ namespace primal::test::shader
     const u8 *const byte_code{packed_shader.get() + sizeof(u64) + content::CompiledShader::hash_length};
     std::vector<u32> words(static_cast<std::size_t>(byte_code_size / sizeof(u32)));
     std::memcpy(words.data(), byte_code, static_cast<std::size_t>(byte_code_size));
-    auto module{shader_compiler::read_spirv(words)};
+    return words;
+}
+
+[[nodiscard]] inline auto compile_spirv(
+    const std::string_view source,
+    const graphics::ShaderType::Type type,
+    const char *const entry_point,
+    const utl::vector<std::wstring> &extra_args) -> std::optional<shader_compiler::SpirvModule>
+{
+    const auto words{compile_spirv_words(source, type, entry_point, extra_args)};
+    if (!words)
+    {
+        return std::nullopt;
+    }
+    auto module{shader_compiler::read_spirv(*words)};
     if (!module)
     {
         return std::nullopt;

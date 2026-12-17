@@ -69,6 +69,7 @@ struct DeferredReleases
     utl::vector<VkImage> images;
     utl::vector<VkImageView> views;
     utl::vector<VkSampler> samplers;
+    utl::vector<VkShaderModule> shader_modules;
     utl::vector<VkDescriptorPool> pools;
     utl::vector<VkDescriptorSetLayout> layouts;
     utl::vector<VkPipelineLayout> pipeline_layouts;
@@ -877,6 +878,10 @@ auto process_deferred_releases() -> void
     {
         memory::destroy_buffer(buffer);
     }
+    for (const VkShaderModule module : releases.shader_modules)
+    {
+        ::vkDestroyShaderModule(device_handle, module, nullptr);
+    }
     // The pool frees the set, so the pool goes before the layout it was made from.
     for (const VkDescriptorPool pool : releases.pools)
     {
@@ -1396,6 +1401,16 @@ auto deferred_release(const VkSampler sampler) -> void
     }
     const std::scoped_lock lock{deferred_mutex};
     deferred_releases[frame_index.load()].samplers.push_back(sampler);
+}
+
+auto deferred_release(const VkShaderModule module) -> void
+{
+    if (module == VK_NULL_HANDLE)
+    {
+        return;
+    }
+    const std::scoped_lock lock{deferred_mutex};
+    deferred_releases[frame_index.load()].shader_modules.push_back(module);
 }
 
 auto deferred_release(const VkDescriptorPool pool) -> void

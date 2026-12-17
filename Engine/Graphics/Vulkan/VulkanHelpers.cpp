@@ -309,10 +309,8 @@ auto release_root_signatures() -> void
 }
 
 //// PIPELINES //////////////////////////////////////////////////////////////////////////////////
-namespace
-{
-
-// Shader modules are only needed while a pipeline is created.
+// A shader module from the SPIR-V byte code. The caller destroys it (the content layer keeps the material's
+// modules, a pipeline destroys the ones it made).
 auto create_shader_module(VkDevice device, const ShaderBytecode &shader) -> VkShaderModule
 {
     assert(shader.is_valid() && (shader.size & 3) == 0);
@@ -325,8 +323,6 @@ auto create_shader_module(VkDevice device, const ShaderBytecode &shader) -> VkSh
         return VK_NULL_HANDLE;
     }
     return module;
-}
-
 }
 
 auto create_graphics_pipeline(const GraphicsPipelineDesc &desc, [[maybe_unused]] const char *name) -> VkPipeline

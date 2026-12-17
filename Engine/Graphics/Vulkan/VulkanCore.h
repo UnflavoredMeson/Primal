@@ -67,6 +67,7 @@ auto deferred_release(VkBuffer buffer) -> void;
 auto deferred_release(VkImage image) -> void;
 auto deferred_release(VkImageView view) -> void;
 auto deferred_release(VkSampler sampler) -> void;
+auto deferred_release(VkShaderModule module) -> void;
 auto deferred_release(VkDescriptorPool pool) -> void;
 auto deferred_release(VkDescriptorSetLayout layout) -> void;
 auto deferred_release(VkPipelineLayout layout) -> void;

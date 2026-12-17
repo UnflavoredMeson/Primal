@@ -441,6 +441,10 @@ constexpr struct
 
 // Counterpart of the D3D12 pipeline state stream for graphics PSOs. Viewport and scissor are dynamic
 // state (RSSetViewports / RSSetScissorRects); render target formats are given up front (dynamic rendering).
+// A shader module from the SPIR-V byte code (the entry point is "main", see spirv_entry_point). The caller
+// destroys it.
+[[nodiscard]] auto create_shader_module(VkDevice device, const ShaderBytecode &shader) -> VkShaderModule;
+
 struct GraphicsPipelineDesc
 {
     constexpr static u32 max_render_targets{8};
