@@ -5,6 +5,9 @@
 #include "VulkanCore.h"
 #include "VulkanResources.h"
 
+#include <mutex>
+#include <unordered_map>
+
 namespace primal::graphics::vulkan::vkx
 {
 //// BARRIERS /////////////////////////////////////////////////////////////////////////////////////
@@ -209,6 +212,100 @@ auto bind_resource_heap(VkCommandBuffer cmd, VkPipelineBindPoint bind_point, con
     const VkDescriptorSet set{core::srv_heap().set()};
     assert(set);
     ::vkCmdBindDescriptorSets(cmd, bind_point, signature.layout, resource_heap_set, 1, &set, 0, nullptr);
+}
+
+namespace
+{
+
+// The cached layouts, one per material type and shader flags (the D3D12 root signature cache's counterpart).
+std::mutex root_signature_mutex;
+std::unordered_map<u64, RootSignature> root_signatures;
+
+}
+
+// The set-0 parameters of the opaque material: the nine root parameters and the three static samplers. The
+// register numbers are the ones the binding contract gives them (Graphics/Shaders/ShaderBindings.h).
+auto opaque_root_parameters(const ShaderFlags::Flags flags) -> std::array<RootParameter, opaque_parameter_count>
+{
+    // The D3D12 root signature's visibility rules (D3D12Content.cpp): the vertex data is read by the vertex
+    // stage, the material and the lights by the fragment stage.
+    VkShaderStageFlags buffer_visibility{VK_SHADER_STAGE_ALL};
+    VkShaderStageFlags data_visibility{VK_SHADER_STAGE_ALL};
+    if (flags & ShaderFlags::vertex)
+    {
+        buffer_visibility = VK_SHADER_STAGE_VERTEX_BIT;
+        data_visibility = VK_SHADER_STAGE_VERTEX_BIT;
+    }
+    if (flags & (ShaderFlags::pixel | ShaderFlags::compute))
+    {
+        data_visibility = VK_SHADER_STAGE_ALL;
+    }
+
+    std::array<RootParameter, opaque_parameter_count> out{};
+
+    using params = OpaqueRootParameter;
+    out[params::global_shader_data] = RootParameter::cbv(0, VK_SHADER_STAGE_ALL);          // b0
+    out[params::per_object_data] = RootParameter::cbv(1, data_visibility);                 // b1
+    out[params::position_buffer] = RootParameter::srv(0, buffer_visibility);               // t0
+    out[params::element_buffer] = RootParameter::srv(1, buffer_visibility);                // t1
+    out[params::material_data] = RootParameter::srv(2, VK_SHADER_STAGE_FRAGMENT_BIT);      // t2
+    out[params::directional_lights] = RootParameter::srv(3, VK_SHADER_STAGE_FRAGMENT_BIT); // t3
+    out[params::cullable_lights] = RootParameter::srv(4, VK_SHADER_STAGE_FRAGMENT_BIT);    // t4
+    out[params::light_grid] = RootParameter::srv(5, VK_SHADER_STAGE_FRAGMENT_BIT);         // t5
+    out[params::light_index_list] = RootParameter::srv(6, VK_SHADER_STAGE_FRAGMENT_BIT);   // t6
+
+    // The three static samplers. They are immutable in the layout, so they are not pushed.
+    out[params::count + 0] = RootParameter::sampler(StaticSampler::point, 0, VK_SHADER_STAGE_FRAGMENT_BIT);
+    out[params::count + 1] = RootParameter::sampler(StaticSampler::linear, 1, VK_SHADER_STAGE_FRAGMENT_BIT);
+    out[params::count + 2] = RootParameter::sampler(StaticSampler::anisotropic, 2, VK_SHADER_STAGE_FRAGMENT_BIT);
+
+    return out;
+}
+
+auto root_signature(const MaterialType::Type type, const ShaderFlags::Flags flags) -> const RootSignature *
+{
+    const u64 key{(static_cast<u64>(type) << 32) | flags};
+
+    std::scoped_lock const lock{root_signature_mutex};
+    auto const pair = root_signatures.find(key);
+    if (pair != root_signatures.end())
+    {
+        return &pair->second;
+    }
+
+    std::array<RootParameter, opaque_parameter_count> parameters{};
+    u32 count{0};
+    switch (type)
+    {
+        case MaterialType::opaque:
+            parameters = opaque_root_parameters(flags);
+            count = opaque_parameter_count;
+            break;
+        default:
+            log::error(
+                log::Category::vulkan,
+                "The Vulkan backend has no root signature for the material type {}.",
+                static_cast<u32>(type));
+            return nullptr;
+    }
+
+    RootSignature signature{create_root_signature(&parameters[0], count, "Opaque root signature")};
+    if (!signature.is_valid())
+    {
+        return nullptr;
+    }
+
+    return &root_signatures.emplace(key, signature).first->second;
+}
+
+auto release_root_signatures() -> void
+{
+    std::scoped_lock const lock{root_signature_mutex};
+    for (auto &[key, signature] : root_signatures)
+    {
+        release(signature);
+    }
+    root_signatures.clear();
 }
 
 //// PIPELINES //////////////////////////////////////////////////////////////////////////////////

@@ -4,6 +4,7 @@
 
 #include "Core/Log.h"
 #include "Graphics/GraphicsPlatformInterface.h"
+#include "VulkanContent.h"
 #include "VulkanCore.h"
 
 namespace primal::graphics::vulkan
@@ -11,32 +12,31 @@ namespace primal::graphics::vulkan
 namespace
 {
 
-// The Vulkan backend has no content yet: the meshes, textures and materials come with the next issue. The entries
+// The Vulkan backend has no materials and no render items yet: they come with the later issues. The entries
 // cannot be null: the scene releases its render items when the renderer shuts down.
 auto content_not_available(const char *const what) -> void
 {
     log::error(log::Category::vulkan, "The Vulkan backend has no {} yet.", what);
 }
 
-auto add_mesh(const u8 *const, id::id_type *const, u32) -> void
+auto add_mesh(const u8 *const data, id::id_type *const ids, const u32 count) -> void
 {
-    content_not_available("meshes");
+    content::submesh::add(data, ids, count);
 }
 
-auto remove_mesh(const id::id_type *const, u32) -> void
+auto remove_mesh(const id::id_type *const ids, const u32 count) -> void
 {
-    content_not_available("meshes");
+    content::submesh::remove(ids, count);
 }
 
-auto add_texture(const u8 *const) -> id::id_type
+auto add_texture(const u8 *const data) -> id::id_type
 {
-    content_not_available("textures");
-    return id::invalid_id;
+    return content::texture::add(data);
 }
 
-auto remove_texture(id::id_type) -> void
+auto remove_texture(const id::id_type id) -> void
 {
-    content_not_available("textures");
+    content::texture::remove(id);
 }
 
 auto add_material(MaterialInitInfo) -> id::id_type

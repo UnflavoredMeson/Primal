@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "VulkanCore.h"
 
+#include "Graphics/Vulkan/VulkanContent.h"
 #include "Graphics/Vulkan/VulkanMemoryAllocator.h"
 #include "Graphics/Vulkan/VulkanUpload.h"
 #include "Utilities/FreeList.h"
@@ -12,6 +13,7 @@
 #include <cstring>
 #include <iterator>
 #include <mutex>
+#include <string>
 #include <utility>
 
 namespace primal::graphics::vulkan::core
@@ -23,7 +25,7 @@ constexpr const char *validation_layer_name{"VK_LAYER_KHRONOS_validation"};
 
 // The instance, the device and the queue.
 VkInstance instance{VK_NULL_HANDLE};
-VkPhysicalDevice physical_device{VK_NULL_HANDLE};
+VkPhysicalDevice physical_device_handle{VK_NULL_HANDLE};
 VkDevice device_handle{VK_NULL_HANDLE};
 VkQueue queue{VK_NULL_HANDLE};
 u32 graphics_queue_family{0};
@@ -601,16 +603,16 @@ auto create_device() -> bool
         if (score > best_score)
         {
             best_score = score;
-            physical_device = candidate;
+            physical_device_handle = candidate;
         }
     }
-    if (physical_device == VK_NULL_HANDLE)
+    if (physical_device_handle == VK_NULL_HANDLE)
     {
         log::error(log::Category::vulkan, "No Vulkan device supports what the engine needs.");
         return false;
     }
 
-    graphics_queue_family = find_graphics_queue_family(physical_device);
+    graphics_queue_family = find_graphics_queue_family(physical_device_handle);
     if (graphics_queue_family == u32_invalid_id)
     {
         log::error(log::Category::vulkan, "The Vulkan device has no graphics and compute queue family.");
@@ -618,17 +620,24 @@ auto create_device() -> bool
     }
 
     VkPhysicalDeviceProperties properties{};
-    ::vkGetPhysicalDeviceProperties(physical_device, &properties);
+    ::vkGetPhysicalDeviceProperties(physical_device_handle, &properties);
     log::info(log::Category::vulkan, "Vulkan device: {}", properties.deviceName);
 
     // The alignment a storage buffer's descriptor offset needs: the device's limit, but never less than 16.
     storage_buffer_alignment = static_cast<u32>(std::max<u64>(16, properties.limits.minStorageBufferOffsetAlignment));
+    // The alignment is rounded up to a power of two: the align helper needs one.
+    u32 alignment{16};
+    while (alignment < storage_buffer_alignment)
+    {
+        alignment <<= 1;
+    }
+    storage_buffer_alignment = alignment;
     // How many descriptors one push descriptor set may carry.
     VkPhysicalDevicePushDescriptorProperties push_properties{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PUSH_DESCRIPTOR_PROPERTIES};
     VkPhysicalDeviceProperties2 properties2{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &push_properties};
-    ::vkGetPhysicalDeviceProperties2(physical_device, &properties2);
+    ::vkGetPhysicalDeviceProperties2(physical_device_handle, &properties2);
     device_max_push_descriptors = push_properties.maxPushDescriptors;
 
     // The extensions the device needs. The suitability check refused a device without them.
@@ -638,9 +647,30 @@ auto create_device() -> bool
     device_extensions.push_back(VK_EXT_MUTABLE_DESCRIPTOR_TYPE_EXTENSION_NAME);
 
     DeviceFeatures supported{};
-    ::vkGetPhysicalDeviceFeatures2(physical_device, &supported.features);
+    ::vkGetPhysicalDeviceFeatures2(physical_device_handle, &supported.features);
     DeviceFeatures enabled{};
     enable_features(supported, enabled);
+
+    // The extensions the backend runs with: the first thing to look at when a device misbehaves.
+    std::string extension_names;
+    for (const char *const name : device_extensions)
+    {
+        if (!extension_names.empty())
+        {
+            extension_names += ", ";
+        }
+        extension_names += name;
+    }
+    log::info(log::Category::vulkan, "Vulkan extensions: {}.", extension_names);
+    log::info(
+        log::Category::vulkan,
+        "Vulkan features: descriptor indexing {}, mutable descriptors {}, scalar block layout {}, float16 {}, "
+        "push descriptors {}.",
+        enabled.vulkan12.descriptorIndexing,
+        enabled.mutable_descriptor.mutableDescriptorType,
+        enabled.vulkan12.scalarBlockLayout,
+        enabled.vulkan12.shaderFloat16,
+        device_max_push_descriptors);
 
     constexpr f32 priority{1.f};
     VkDeviceQueueCreateInfo queue_info{.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
@@ -655,7 +685,7 @@ auto create_device() -> bool
     device_info.enabledExtensionCount = static_cast<u32>(device_extensions.size());
     device_info.ppEnabledExtensionNames = device_extensions.data();
 
-    if (::vkCreateDevice(physical_device, &device_info, nullptr, &device_handle) != VK_SUCCESS)
+    if (::vkCreateDevice(physical_device_handle, &device_info, nullptr, &device_handle) != VK_SUCCESS)
     {
         log::error(log::Category::vulkan, "vkCreateDevice failed.");
         device_handle = VK_NULL_HANDLE;
@@ -788,7 +818,7 @@ auto reset_acquire_semaphore(VulkanFrame &frame) -> void
 auto create_static_samplers() -> bool
 {
     VkPhysicalDeviceProperties properties{};
-    ::vkGetPhysicalDeviceProperties(physical_device, &properties);
+    ::vkGetPhysicalDeviceProperties(physical_device_handle, &properties);
 
     for (u32 i{0}; i < static_cast<u32>(vkx::StaticSampler::Type::count); ++i)
     {
@@ -897,7 +927,7 @@ auto surface_create_info() -> SurfaceCreateInfo
 {
     return SurfaceCreateInfo{
         .instance = instance,
-        .physical_device = physical_device,
+        .physical_device = physical_device_handle,
         .device = device_handle,
         .queue_family = graphics_queue_family,
         .vsync = options.enable_vsync,
@@ -924,7 +954,7 @@ auto initialize() -> bool
     {
         return failed_init();
     }
-    if (!memory::create_allocator(instance, physical_device, device_handle))
+    if (!memory::create_allocator(instance, physical_device_handle, device_handle))
     {
         return failed_init();
     }
@@ -948,6 +978,10 @@ auto shutdown() -> void
         }
     }
 
+    // The content: the meshes and the textures that were not removed are released (the device goes with the
+    // backend).
+    content::shutdown();
+
     // The heap: the slots that were freed are given back (the device is idle), and its set and its pool go with
     // the deferred release, before the device does.
     for (u32 i{0}; i < frame_buffer_count; ++i)
@@ -955,6 +989,9 @@ auto shutdown() -> void
         srv_heap_instance.process_deferred_free(i);
     }
     srv_heap_instance.release();
+
+    // The cached root signatures (the set-0 layouts and the pipeline layouts) go with the deferred release.
+    vkx::release_root_signatures();
 
     // The resources that were waiting to be destroyed: the GPU is idle now.
     release_deferred_releases();
@@ -979,7 +1016,7 @@ auto shutdown() -> void
         ::vkDestroyInstance(instance, nullptr);
         instance = VK_NULL_HANDLE;
     }
-    physical_device = VK_NULL_HANDLE;
+    physical_device_handle = VK_NULL_HANDLE;
     queue = VK_NULL_HANDLE;
 }
 
@@ -1249,6 +1286,11 @@ auto validation_stats() -> ValidationStats
 auto device() -> VkDevice
 {
     return device_handle;
+}
+
+auto physical_device() -> VkPhysicalDevice
+{
+    return physical_device_handle;
 }
 
 auto queue_family() -> u32

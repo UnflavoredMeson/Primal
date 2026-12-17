@@ -1098,7 +1098,7 @@ namespace material
 // id::id_type          texture_ids[texture_count],
 // u32*                 descriptor_indices[texture_count]
 // } d3d12_material
-auto add(const MaterialInitInfo &info) -> id::id_type
+auto add(MaterialInitInfo info) -> id::id_type
 {
     std::unique_ptr<u8[]> buffer;
     std::scoped_lock const lock{material_mutex};

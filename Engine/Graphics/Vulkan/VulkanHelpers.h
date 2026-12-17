@@ -4,6 +4,7 @@
 #include "Graphics/Shaders/ShaderBindings.h"
 #include "VulkanCommonHeaders.h"
 
+#include <array>
 #include <format>
 #include <string>
 
@@ -266,7 +267,7 @@ struct RootSignature
 [[nodiscard]] auto create_root_signature(const RootParameter *parameters, u32 count, const char *name) -> RootSignature;
 
 // Deferred release of the pipeline layout and its set-0 layout.
-auto release(RootSignature &signature) -> void;
+auto release(const RootSignature &signature) -> void;
 
 // Records the root CBVs/SRVs/UAVs for the next draws/dispatches with one vkCmdPushDescriptorSetKHR
 // (counterpart of SetGraphicsRoot*View / SetComputeRoot*View). Bindings that aren't set keep the
@@ -302,6 +303,41 @@ class RootDescriptors
 // Binds the resource heap (set 1) for a pipeline layout (counterpart of SetDescriptorHeaps). Needed
 // once per command buffer and bind point, as long as the next layouts are compatible with set 1.
 auto bind_resource_heap(VkCommandBuffer cmd, VkPipelineBindPoint bind_point, const RootSignature &signature) -> void;
+
+// The set-0 parameters of the opaque material (the counterpart of D3D12's gpass::OpaqueRootParameter). The
+// enum is the index in the parameter list, not the shader register: the registers are the numbers the binding
+// contract gives them (Graphics/Shaders/ShaderBindings.h).
+struct OpaqueRootParameter
+{
+    enum Parameter : u32
+    {
+        global_shader_data,
+        per_object_data,
+        position_buffer,
+        element_buffer,
+        material_data,
+        directional_lights,
+        cullable_lights,
+        light_grid,
+        light_index_list,
+
+        count
+    };
+};
+
+// The nine root parameters and the three static samplers.
+constexpr u32 opaque_parameter_count{OpaqueRootParameter::count + 3};
+
+// The set-0 parameters of the opaque material, in the order of OpaqueRootParameter (the samplers come last).
+[[nodiscard]] auto opaque_root_parameters(ShaderFlags::Flags flags)
+    -> std::array<RootParameter, opaque_parameter_count>;
+
+// The set-0 layout and the pipeline layout of a material type, cached per type and shader flags (the
+// counterpart of D3D12's root signature cache). Null when the layout could not be made.
+[[nodiscard]] auto root_signature(MaterialType::Type type, ShaderFlags::Flags flags) -> const RootSignature *;
+
+// Releases the cached layouts (the backend's shutdown).
+auto release_root_signatures() -> void;
 
 //// PIPELINES //////////////////////////////////////////////////////////////////////////////////
 // Entry point of every SPIR-V module: ShaderCompilation.cpp compiles with -fspv-entrypoint-name=main,

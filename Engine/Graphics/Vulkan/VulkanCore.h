@@ -29,6 +29,9 @@ auto render_surface(SurfaceId id, FrameInfo info) -> void;
 // The device the backend runs on.
 [[nodiscard]] auto device() -> VkDevice;
 
+// The physical device the backend runs on: the format support is asked of it.
+[[nodiscard]] auto physical_device() -> VkPhysicalDevice;
+
 // The queue family the backend uses: it has graphics and compute.
 [[nodiscard]] auto queue_family() -> u32;
 

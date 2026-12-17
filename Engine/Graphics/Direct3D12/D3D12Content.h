@@ -47,7 +47,7 @@ struct MaterialsCache
     MaterialSurface **const material_surfaces;
 };
 
-auto add(const MaterialInitInfo &info) -> id::id_type;
+auto add(MaterialInitInfo info) -> id::id_type;
 auto remove(id::id_type id) -> void;
 auto get_materials(
     const id::id_type *material_ids,
