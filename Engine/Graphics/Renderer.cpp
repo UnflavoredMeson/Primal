@@ -13,6 +13,7 @@
 #include "Vulkan/VulkanInterface.h"
 #endif
 
+#include <atomic>
 #include <iterator>
 #include <utility>
 
@@ -29,6 +30,12 @@ constexpr const char *engine_shader_paths[]{
 static_assert(std::size(engine_shader_paths) == std::to_underlying(GraphicsPlatform::count));
 
 PlatformInterface gfx{};
+
+// The validation counters of the running backend's validation layer. Atomic: the layer calls the backend's callback
+// from whichever thread made the Vulkan call.
+std::atomic<u32> validation_error_count{0};
+std::atomic<u32> validation_warning_count{0};
+bool validation_is_enabled{false};
 
 auto add_content_material(const void *const data) -> id::id_type
 {
@@ -77,6 +84,9 @@ auto set_platform_interface(const PlatformInterface &backend) -> bool
 auto initialize(const GraphicsPlatform platform) -> bool
 {
     gfx.reload_shaders = nullptr;
+    // The backend's validation counters start again with the backend. The backend says afterwards whether its
+    // validation layer is on.
+    reset_validation_stats(false);
     if (!select_platform_interface(platform, gfx) || !gfx.initialize())
     {
         gfx.reload_shaders = nullptr;
@@ -118,7 +128,30 @@ auto reload_shaders() -> ShaderReloadResult
 
 auto validation_stats() -> ValidationStats
 {
-    return gfx.validation_stats ? gfx.validation_stats() : ValidationStats{};
+    return ValidationStats{
+        .is_enabled = validation_is_enabled,
+        .error_count = validation_error_count.load(),
+        .warning_count = validation_warning_count.load(),
+    };
+}
+
+auto report_validation_message(const bool is_error) -> void
+{
+    if (is_error)
+    {
+        ++validation_error_count;
+    }
+    else
+    {
+        ++validation_warning_count;
+    }
+}
+
+auto reset_validation_stats(const bool is_enabled) -> void
+{
+    validation_error_count = 0;
+    validation_warning_count = 0;
+    validation_is_enabled = is_enabled;
 }
 
 auto set_option(const RendererOption option, const void *const parameter, const u32 parameter_size) -> void

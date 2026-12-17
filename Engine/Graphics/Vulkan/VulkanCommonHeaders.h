@@ -12,6 +12,13 @@
 
 #include <string_view>
 
+#if defined(_DEBUG) && defined(_MSC_VER)
+#include <intrin.h>
+#define PRIMAL_VK_DEBUG_BREAK() __debugbreak()
+#else
+#define PRIMAL_VK_DEBUG_BREAK()
+#endif
+
 // The Vulkan version the engine needs. 1.3 brings dynamic rendering, synchronization2 and timeline semaphores, so
 // the renderer needs no extensions for them.
 inline constexpr u32 minimum_api_version{VK_API_VERSION_1_3};
@@ -48,13 +55,19 @@ inline auto vk_result_name(const VkResult result) -> std::string_view
     }
 }
 
-// Checks a Vulkan call's result and logs the call when it failed.
+// Checks a Vulkan call's result and logs the call when it failed. It is an expression: true when the call
+// succeeded, so a caller can check it. A positive result is a success too (VK_SUBOPTIMAL_KHR is one), so a
+// call that only warns does not look like a failure.
 #define VK_CALL(call)                                                                                                  \
-    {                                                                                                                  \
-        const VkResult vk_result{(call)};                                                                              \
-        if (vk_result < VK_SUCCESS)                                                                                    \
+    (                                                                                                                  \
+        [&]()                                                                                                          \
         {                                                                                                              \
-            primal::log::error(                                                                                        \
-                primal::log::Category::vulkan, "{} failed with result {}", #call, std::to_underlying(vk_result));      \
-        }                                                                                                              \
-    }
+            const VkResult vk_result{(call)};                                                                          \
+            if (vk_result < VK_SUCCESS)                                                                                \
+            {                                                                                                          \
+                primal::log::error(                                                                                    \
+                    primal::log::Category::vulkan, "{} failed with {}", #call, vk_result_name(vk_result));             \
+                PRIMAL_VK_DEBUG_BREAK();                                                                               \
+            }                                                                                                          \
+            return vk_result >= 0;                                                                                     \
+        }())

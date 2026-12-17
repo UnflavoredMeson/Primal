@@ -40,7 +40,7 @@ constexpr auto release(T *&resource) -> void
 
 namespace detail
 {
-auto deferred_release(IUnknown *const resource) -> void;
+auto deferred_release(IUnknown *resource) -> void;
 }
 
 auto deferred_free(std::unique_ptr<u8[]> &resource) -> void;
@@ -54,24 +54,24 @@ constexpr auto deferred_release(T *&resource) -> void
         resource = nullptr;
     }
 }
-auto set_option(const RendererOption option, const void *const parameter, const u32 parameter_size) -> void;
-auto get_option(const RendererOption option, void *const parameter, const u32 parameter_size) -> void;
+auto set_option(RendererOption option, const void *parameter, u32 parameter_size) -> void;
+auto get_option(RendererOption option, void *parameter, u32 parameter_size) -> void;
 
 [[nodiscard]] auto device() -> id3d12_device *;
-[[nodiscard]] auto rtv_heap() -> descriptor_heap &;
-[[nodiscard]] auto dsv_heap() -> descriptor_heap &;
-[[nodiscard]] auto srv_heap() -> descriptor_heap &;
-[[nodiscard]] auto uav_heap() -> descriptor_heap &;
-[[nodiscard]] auto cbuffer() -> constant_buffer &;
+[[nodiscard]] auto rtv_heap() -> DescriptorHeap &;
+[[nodiscard]] auto dsv_heap() -> DescriptorHeap &;
+[[nodiscard]] auto srv_heap() -> DescriptorHeap &;
+[[nodiscard]] auto uav_heap() -> DescriptorHeap &;
+[[nodiscard]] auto cbuffer() -> ConstantBuffer &;
 [[nodiscard]] auto current_frame_index() -> u32;
-auto set_deferred_releases_flag(const u32 frame_idx) -> void;
+auto set_deferred_releases_flag(u32 frame_idx) -> void;
 
 [[nodiscard]] auto allow_tearing() -> bool;
 [[nodiscard]] auto vsync_enabled() -> bool;
-[[nodiscard]] auto create_surface(const platform::Window window) -> Surface;
-auto remove_surface(const SurfaceId id) -> void;
-auto resize_surface(const SurfaceId id, const u32 width, const u32 height) -> void;
-[[nodiscard]] auto surface_width(const SurfaceId id) -> u32;
-[[nodiscard]] auto surface_height(const SurfaceId id) -> u32;
-auto render_surface(const SurfaceId id, const FrameInfo info) -> void;
+[[nodiscard]] auto create_surface(platform::Window window) -> Surface;
+auto remove_surface(SurfaceId id) -> void;
+auto resize_surface(SurfaceId id, u32 width, u32 height) -> void;
+[[nodiscard]] auto surface_width(SurfaceId id) -> u32;
+[[nodiscard]] auto surface_height(SurfaceId id) -> u32;
+auto render_surface(SurfaceId id, FrameInfo info) -> void;
 }

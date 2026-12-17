@@ -186,6 +186,10 @@ PRIMAL_API auto shutdown() -> void;
 
 // The validation messages the running backend's validation layer reported.
 [[nodiscard]] PRIMAL_API auto validation_stats() -> ValidationStats;
+// A backend's validation layer reports a message here. The counters belong to the running backend.
+PRIMAL_API auto report_validation_message(bool is_error) -> void;
+// A backend starts: the counters start again, and the shared module knows whether its validation layer is on.
+PRIMAL_API auto reset_validation_stats(bool is_enabled) -> void;
 
 // The backend's interface (Graphics/GraphicsPlatformInterface.h). The engine picks the backend of the platform; a
 // test installs a fake one.

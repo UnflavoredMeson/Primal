@@ -20,9 +20,9 @@ auto recreate_pipelines() -> bool;
 auto remove_culler(id::id_type id) -> void;
 
 auto cull_lights(
-    id3d12_graphics_command_list *const cmd_list,
+    id3d12_graphics_command_list *cmd_list,
     const D3D12FrameInfo &d3d12_info,
-    d3dx::d3d12_resource_barrier &barriers) -> void;
+    d3dx::D3D12ResourceBarrier &barriers) -> void;
 
 // TODO: temporary for visualizing light culling. Remove later.
 auto frustums(id::id_type light_culling_id, u32 frame_index) -> D3D12_GPU_VIRTUAL_ADDRESS;

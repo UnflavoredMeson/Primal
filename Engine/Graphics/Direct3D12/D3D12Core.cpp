@@ -112,7 +112,7 @@ class D3D12Command
     }
 
     // Signal the fence with the new fence value.
-    auto end_frame(const d3d12_surface &surface) -> void
+    auto end_frame(const D3D12Surface &surface) -> void
     {
         DXCall(_cmd_list->Close());
         ID3D12CommandList *const cmd_lists[]{_cmd_list};
@@ -211,7 +211,7 @@ constexpr UINT d3d12_sdk_version{D3D12_SDK_VERSION};
 constexpr const char *d3d12_sdk_path{".\\D3D12\\"};
 constexpr D3D_FEATURE_LEVEL minimum_feature_level{D3D_FEATURE_LEVEL_11_0};
 
-using surface_collection = utl::free_list<d3d12_surface>;
+using surface_collection = utl::free_list<D3D12Surface>;
 
 ID3D12SDKConfiguration1 *d3d12_sdk_config{nullptr};
 ID3D12DeviceFactory *d3d12_device_factory{nullptr};
@@ -219,13 +219,13 @@ id3d12_device *main_device{nullptr};
 IDXGIFactory7 *dxgi_factory{nullptr};
 D3D12Command gfx_command;
 surface_collection surfaces;
-d3dx::d3d12_resource_barrier resource_barriers{};
-constant_buffer constant_buffers[frame_buffer_count];
+d3dx::D3D12ResourceBarrier resource_barriers{};
+ConstantBuffer constant_buffers[frame_buffer_count];
 
-descriptor_heap rtv_desc_heap{D3D12_DESCRIPTOR_HEAP_TYPE_RTV};
-descriptor_heap dsv_desc_heap{D3D12_DESCRIPTOR_HEAP_TYPE_DSV};
-descriptor_heap srv_desc_heap{D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV};
-descriptor_heap uav_desc_heap{D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV};
+DescriptorHeap rtv_desc_heap{D3D12_DESCRIPTOR_HEAP_TYPE_RTV};
+DescriptorHeap dsv_desc_heap{D3D12_DESCRIPTOR_HEAP_TYPE_DSV};
+DescriptorHeap srv_desc_heap{D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV};
+DescriptorHeap uav_desc_heap{D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV};
 
 utl::vector<IUnknown *> deferred_releases[frame_buffer_count]{};
 utl::vector<u8 *> deferred_frees[frame_buffer_count]{};
@@ -334,11 +334,11 @@ PRIMAL_NOINLINE auto process_deferred_releases(const u32 frame_idx, const bool f
     }
 }
 
-auto get_D3D12FrameInfo(
+auto get_d3d12_frame_info(
     const FrameInfo &info,
     const camera::RenderCamera &camera,
-    constant_buffer &cbuffer,
-    const d3d12_surface &surface,
+    ConstantBuffer &cbuffer,
+    const D3D12Surface &surface,
     const u32 frame_idx) -> D3D12FrameInfo
 {
     hlsl::GlobalShaderData data{};
@@ -524,7 +524,7 @@ auto initialize() -> bool
 
     for (u32 i{0}; i < frame_buffer_count; ++i)
     {
-        new (&constant_buffers[i]) constant_buffer{constant_buffer::get_default_init_info(1024 * 1024)};
+        new (&constant_buffers[i]) ConstantBuffer{ConstantBuffer::get_default_init_info(1024 * 1024)};
         NAME_D3D12_OBJECT_INDEXED(constant_buffers[i].buffer(), i, L"Global Constant Buffer");
         if (!constant_buffers[i].buffer())
         {
@@ -735,27 +735,27 @@ auto device() -> id3d12_device *
     return main_device;
 }
 
-auto rtv_heap() -> descriptor_heap &
+auto rtv_heap() -> DescriptorHeap &
 {
     return rtv_desc_heap;
 }
 
-auto dsv_heap() -> descriptor_heap &
+auto dsv_heap() -> DescriptorHeap &
 {
     return dsv_desc_heap;
 }
 
-auto srv_heap() -> descriptor_heap &
+auto srv_heap() -> DescriptorHeap &
 {
     return srv_desc_heap;
 }
 
-auto uav_heap() -> descriptor_heap &
+auto uav_heap() -> DescriptorHeap &
 {
     return uav_desc_heap;
 }
 
-auto cbuffer() -> constant_buffer &
+auto cbuffer() -> ConstantBuffer &
 {
     return constant_buffers[current_frame_index()];
 }
@@ -821,7 +821,7 @@ auto render_surface(const SurfaceId id, const FrameInfo info) -> void
     const u32 frame_idx{current_frame_index()};
 
     // Reset (clear) the global constant buffer for the current frame.
-    constant_buffer &cbuffer{constant_buffers[frame_idx]};
+    ConstantBuffer &cbuffer{constant_buffers[frame_idx]};
     cbuffer.clear();
 
     if (deferred_releases_flag[frame_idx])
@@ -829,7 +829,7 @@ auto render_surface(const SurfaceId id, const FrameInfo info) -> void
         process_deferred_releases(frame_idx);
     }
 
-    const d3d12_surface &surface{surfaces[id]};
+    const D3D12Surface &surface{surfaces[id]};
     ID3D12Resource *const current_back_buffer{surface.back_buffer()};
 
     camera::RenderCamera frame_camera{
@@ -842,10 +842,10 @@ auto render_surface(const SurfaceId id, const FrameInfo info) -> void
         frame_camera = *found_camera;
     }
 
-    const D3D12FrameInfo d3d12_info{get_D3D12FrameInfo(info, frame_camera, cbuffer, surface, frame_idx)};
+    const D3D12FrameInfo d3d12_info{get_d3d12_frame_info(info, frame_camera, cbuffer, surface, frame_idx)};
 
     gpass::set_size({.x = d3d12_info.surface_width, .y = d3d12_info.surface_height});
-    d3dx::d3d12_resource_barrier &barriers{resource_barriers};
+    d3dx::D3D12ResourceBarrier &barriers{resource_barriers};
 
     // Record commands
     ID3D12DescriptorHeap *const heaps[]{srv_desc_heap.heap()};

@@ -127,7 +127,7 @@ auto create_buffer(
     desc.DepthOrArraySize = 1;
     desc.MipLevels = 1;
     desc.Format = DXGI_FORMAT_UNKNOWN;
-    desc.SampleDesc = {1, 0};
+    desc.SampleDesc = {.Count = 1, .Quality = 0};
     desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
     desc.Flags = is_cpu_accessible ? D3D12_RESOURCE_FLAG_NONE : flags;
 
@@ -173,7 +173,7 @@ auto create_buffer(
         }
         else
         {
-            upload::d3d12_upload_context context{buffer_size};
+            upload::D3D12UploadContext context{buffer_size};
             std::memcpy(context.cpu_address(), data, buffer_size);
             context.command_list()->CopyResource(resource, context.upload_buffer());
             context.end_upload();

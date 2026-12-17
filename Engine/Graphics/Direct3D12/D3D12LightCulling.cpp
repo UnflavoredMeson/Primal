@@ -33,9 +33,9 @@ struct LightCullingRootParameter
 
 struct CullingParameters
 {
-    d3d12_buffer frustums;
-    d3d12_buffer light_grid_and_index_list;
-    uav_clearable_buffer light_index_counter;
+    D3D12Buffer frustums;
+    D3D12Buffer light_grid_and_index_list;
+    UavClearableBuffer light_index_counter;
     hlsl::LightCullingDispatchParameters grid_frustums_dispatch_params{};
     hlsl::LightCullingDispatchParameters light_culling_dispatch_params{};
     u32 frustum_count{0};
@@ -62,7 +62,7 @@ auto create_root_signatures() -> bool
 {
     assert(!light_culling_root_signature);
     using param = LightCullingRootParameter;
-    d3dx::d3d12_root_parameter parameters[param::count]{};
+    d3dx::D3D12RootParameter parameters[param::count]{};
     parameters[param::global_shader_data].as_cbv(D3D12_SHADER_VISIBILITY_ALL, 0);
     parameters[param::constants].as_cbv(D3D12_SHADER_VISIBILITY_ALL, 1);
     parameters[param::frustums_out_or_index_counter].as_uav(D3D12_SHADER_VISIBILITY_ALL, 0);
@@ -72,7 +72,7 @@ auto create_root_signatures() -> bool
     parameters[param::light_grid_opaque].as_uav(D3D12_SHADER_VISIBILITY_ALL, 1);
     parameters[param::light_index_list_opaque].as_uav(D3D12_SHADER_VISIBILITY_ALL, 3);
 
-    light_culling_root_signature = d3dx::d3d12_root_signature_desc{&parameters[0], _countof(parameters)}.create();
+    light_culling_root_signature = d3dx::D3D12RootSignatureDesc{&parameters[0], _countof(parameters)}.create();
     NAME_D3D12_OBJECT(light_culling_root_signature, L"Light Culling Root Signature");
 
     return light_culling_root_signature;
@@ -133,21 +133,21 @@ auto resize_buffers(CullingParameters &culler) -> void
         math::align_size_up<sizeof(math::v4)>(sizeof(u32) * hlsl::MaxAverageLightsPerTile * frustum_count))};
     const u32 light_grid_and_index_list_buffer_size{light_grid_buffer_size + light_index_list_buffer_size};
 
-    d3d12_buffer_init_info info{};
+    D3D12BufferInitInfo info{};
     info.alignment = sizeof(math::v4);
     info.flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
 
     if (frustums_buffer_size > culler.frustums.size())
     {
         info.size = frustums_buffer_size;
-        culler.frustums = d3d12_buffer{info, false};
+        culler.frustums = D3D12Buffer{info, false};
         NAME_D3D12_OBJECT_INDEXED(culler.frustums.buffer(), frustum_count, L"Light Grid Frustums Buffer - count");
     }
 
     if (light_grid_and_index_list_buffer_size > culler.light_grid_and_index_list.size())
     {
         info.size = light_grid_and_index_list_buffer_size;
-        culler.light_grid_and_index_list = d3d12_buffer{info, false};
+        culler.light_grid_and_index_list = D3D12Buffer{info, false};
 
         const D3D12_GPU_VIRTUAL_ADDRESS light_grid_opaque_buffer{culler.light_grid_and_index_list.gpu_address()};
         culler.light_index_list_opaque_buffer = light_grid_opaque_buffer + light_grid_buffer_size;
@@ -158,8 +158,8 @@ auto resize_buffers(CullingParameters &culler) -> void
 
         if (!culler.light_index_counter.buffer())
         {
-            info = uav_clearable_buffer::get_default_init_info(1);
-            culler.light_index_counter = uav_clearable_buffer{info};
+            info = UavClearableBuffer::get_default_init_info(1);
+            culler.light_index_counter = UavClearableBuffer{info};
             NAME_D3D12_OBJECT_INDEXED(
                 culler.light_index_counter.buffer(), core::current_frame_index(), L"Light Index Counter Buffer");
         }
@@ -199,9 +199,9 @@ auto calculate_grid_frustums(
     const CullingParameters &culler,
     id3d12_graphics_command_list *const cmd_list,
     const D3D12FrameInfo &d3d12_info,
-    d3dx::d3d12_resource_barrier &barriers) -> void
+    d3dx::D3D12ResourceBarrier &barriers) -> void
 {
-    constant_buffer &cbuffer{core::cbuffer()};
+    ConstantBuffer &cbuffer{core::cbuffer()};
     hlsl::LightCullingDispatchParameters *const buffer{cbuffer.allocate<hlsl::LightCullingDispatchParameters>()};
     const hlsl::LightCullingDispatchParameters &params{culler.grid_frustums_dispatch_params};
     memcpy(buffer, &params, sizeof(hlsl::LightCullingDispatchParameters));
@@ -235,7 +235,7 @@ PRIMAL_NOINLINE auto resize_and_calculate_grid_frustums(
     CullingParameters &culler,
     id3d12_graphics_command_list *const cmd_list,
     const D3D12FrameInfo &d3d12_info,
-    d3dx::d3d12_resource_barrier &barriers) -> void
+    d3dx::D3D12ResourceBarrier &barriers) -> void
 {
     culler.camera_fov = d3d12_info.camera->field_of_view();
     culler.view_width = d3d12_info.surface_width;
@@ -295,7 +295,7 @@ auto remove_culler(const id::id_type id) -> void
 auto cull_lights(
     id3d12_graphics_command_list *const cmd_list,
     const D3D12FrameInfo &d3d12_info,
-    d3dx::d3d12_resource_barrier &barriers) -> void
+    d3dx::D3D12ResourceBarrier &barriers) -> void
 {
     const id::id_type id{d3d12_info.light_culling_id};
     assert(id::is_valid(id));
@@ -320,7 +320,7 @@ auto cull_lights(
 
     culler.has_lights = params.NumLights > 0;
 
-    constant_buffer &cbuffer{core::cbuffer()};
+    ConstantBuffer &cbuffer{core::cbuffer()};
     hlsl::LightCullingDispatchParameters *const buffer{cbuffer.allocate<hlsl::LightCullingDispatchParameters>()};
     memcpy(buffer, &params, sizeof(hlsl::LightCullingDispatchParameters));
 

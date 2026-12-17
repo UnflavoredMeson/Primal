@@ -4,6 +4,7 @@
 
 #include "Core/Log.h"
 #include "Graphics/GraphicsPlatformInterface.h"
+#include "VulkanContent.h"
 #include "VulkanCore.h"
 
 namespace primal::graphics::vulkan
@@ -11,54 +12,48 @@ namespace primal::graphics::vulkan
 namespace
 {
 
-// The Vulkan backend has no content yet: the meshes, textures and materials come with the next issue. The entries
-// cannot be null: the scene releases its render items when the renderer shuts down.
-auto content_not_available(const char *const what) -> void
+auto add_mesh(const u8 *const data, id::id_type *const ids, const u32 count) -> void
 {
-    log::error(log::Category::vulkan, "The Vulkan backend has no {} yet.", what);
+    content::submesh::add(data, ids, count);
 }
 
-auto add_mesh(const u8 *const, id::id_type *const, u32) -> void
+auto remove_mesh(const id::id_type *const ids, const u32 count) -> void
 {
-    content_not_available("meshes");
+    content::submesh::remove(ids, count);
 }
 
-auto remove_mesh(const id::id_type *const, u32) -> void
+auto add_texture(const u8 *const data) -> id::id_type
 {
-    content_not_available("meshes");
+    return content::texture::add(data);
 }
 
-auto add_texture(const u8 *const) -> id::id_type
+auto remove_texture(const id::id_type id) -> void
 {
-    content_not_available("textures");
-    return id::invalid_id;
+    content::texture::remove(id);
 }
 
-auto remove_texture(id::id_type) -> void
+auto add_material(const MaterialInitInfo info) -> id::id_type
 {
-    content_not_available("textures");
+    return content::material::add(info);
 }
 
-auto add_material(MaterialInitInfo) -> id::id_type
+auto remove_material(const id::id_type id) -> void
 {
-    content_not_available("materials");
-    return id::invalid_id;
+    content::material::remove(id);
 }
 
-auto remove_material(id::id_type) -> void
+auto add_render_item(
+    const id::id_type entity_id,
+    const id::id_type geometry_content_id,
+    const u32 material_count,
+    const id::id_type *const material_ids) -> id::id_type
 {
-    content_not_available("materials");
+    return content::render_item::add(entity_id, geometry_content_id, material_count, material_ids);
 }
 
-auto add_render_item(id::id_type, id::id_type, u32, const id::id_type *const) -> id::id_type
+auto remove_render_item(const id::id_type id) -> void
 {
-    content_not_available("render items");
-    return id::invalid_id;
-}
-
-auto remove_render_item(id::id_type) -> void
-{
-    content_not_available("render items");
+    content::render_item::remove(id);
 }
 
 }
@@ -70,7 +65,6 @@ auto get_platform_interface(PlatformInterface &pi) -> void
     pi.reload_shaders = nullptr;
     pi.set_option = core::set_option;
     pi.get_option = core::get_option;
-    pi.validation_stats = core::validation_stats;
 
     pi.surface.create = core::create_surface;
     pi.surface.remove = core::remove_surface;

@@ -39,4 +39,27 @@ TEST_CASE("the validation counters survive the shutdown [gpu]")
     CHECK(stats.warning_count == 0);
 }
 
+TEST_CASE("the validation counters count the messages of the layer")
+{
+    // A backend's validation layer reports its messages here, and the counters have to follow.
+    graphics::reset_validation_stats(true);
+    CHECK(graphics::validation_stats().error_count == 0);
+    CHECK(graphics::validation_stats().warning_count == 0);
+
+    graphics::report_validation_message(true);
+    graphics::report_validation_message(false);
+    graphics::report_validation_message(true);
+
+    const auto stats{graphics::validation_stats()};
+    CHECK(stats.error_count == 2);
+    CHECK(stats.warning_count == 1);
+
+    // A backend that starts again starts the counters again.
+    graphics::reset_validation_stats(false);
+    const auto reset{graphics::validation_stats()};
+    CHECK(reset.error_count == 0);
+    CHECK(reset.warning_count == 0);
+    CHECK_FALSE(reset.is_enabled);
+}
+
 TEST_SUITE_END();

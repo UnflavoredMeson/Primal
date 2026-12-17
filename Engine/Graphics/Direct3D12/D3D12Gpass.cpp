@@ -18,8 +18,8 @@ namespace
 
 constexpr math::u32v2 initial_dimensions{.x = 100, .y = 100};
 
-d3d12_render_texture gpass_main_buffer{};
-d3d12_depth_buffer gpass_depth_buffer{};
+D3D12RenderTexture gpass_main_buffer{};
+D3D12DepthBuffer gpass_depth_buffer{};
 math::u32v2 dimensions{initial_dimensions};
 
 #if _DEBUG
@@ -191,7 +191,7 @@ class CommandBuffer
 
         if (_cmd_buffer.size() < math::align_size_up<D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT>(total_size))
         {
-            _cmd_buffer = d3d12_buffer{constant_buffer::get_default_init_info(total_size), true};
+            _cmd_buffer = D3D12Buffer{ConstantBuffer::get_default_init_info(total_size), true};
             NAME_D3D12_OBJECT_INDEXED(_cmd_buffer.buffer(), core::current_frame_index(), L"Indirect Command Buffer");
 
             constexpr D3D12_RANGE read_range{.Begin = 0, .End = 0}; // We won't be reading from this buffer on the CPU.
@@ -238,10 +238,10 @@ class CommandBuffer
         }
     }
 
-    d3d12_buffer _cmd_buffer{};
+    D3D12Buffer _cmd_buffer;
     u8 *_cpu_address{nullptr};
     u32 _buffer_size{0};
-    utl::vector<DrawIndexedIndirectCommand> _commands{};
+    utl::vector<DrawIndexedIndirectCommand> _commands;
 } command_buffers[frame_buffer_count];
 
 auto create_buffers(const math::u32v2 size) -> bool
@@ -264,12 +264,12 @@ auto create_buffers(const math::u32v2 size) -> bool
 
     // Create the main buffer
     {
-        d3d12_texture_init_info info{};
+        D3D12TextureInitInfo info{};
         info.desc = &desc;
         info.initial_state = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
         info.clear_value.Format = desc.Format;
         memcpy(&info.clear_value.Color, &clear_value[0], sizeof(clear_value));
-        gpass_main_buffer = d3d12_render_texture{info};
+        gpass_main_buffer = D3D12RenderTexture{info};
     }
 
     desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
@@ -278,14 +278,14 @@ auto create_buffers(const math::u32v2 size) -> bool
 
     // Create the depth buffer
     {
-        d3d12_texture_init_info info{};
+        D3D12TextureInitInfo info{};
         info.desc = &desc;
         info.initial_state = D3D12_RESOURCE_STATE_DEPTH_READ | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
         info.clear_value.Format = desc.Format;
         info.clear_value.DepthStencil.Depth = 0.f;
         info.clear_value.DepthStencil.Stencil = 0;
 
-        gpass_depth_buffer = d3d12_depth_buffer{info};
+        gpass_depth_buffer = D3D12DepthBuffer{info};
     }
 
     NAME_D3D12_OBJECT(gpass_main_buffer.resource(), L"GPass Main Buffer");
@@ -301,7 +301,7 @@ auto fill_per_object_data(const D3D12FrameInfo &d3d12_info) -> void
     id::id_type current_entity_id{id::invalid_id};
     hlsl::PerObjectData *current_data_pointer{nullptr};
 
-    constant_buffer &cbuffer{core::cbuffer()};
+    ConstantBuffer &cbuffer{core::cbuffer()};
 
     for (u32 i{0}; i < render_items_count; ++i)
     {
@@ -372,7 +372,7 @@ auto prepare_render_frame(const D3D12FrameInfo &d3d12_info) -> void
     const material::MaterialsCache materials_cache{cache.materials_cache()};
     material::get_materials(items_cache.material_ids, items_count, materials_cache, cache.descriptor_index_count);
 
-    constant_buffer &cbuffer{core::cbuffer()};
+    ConstantBuffer &cbuffer{core::cbuffer()};
     const u32 size{items_count * sizeof(MaterialSurface) + cache.descriptor_index_count * sizeof(u32)};
     u32 *const material_data{static_cast<u32 *>(static_cast<void *>(cbuffer.allocate(size)))};
     u32 mtl_data_offset{0};
@@ -603,12 +603,12 @@ auto shutdown() -> void
     }
 }
 
-auto main_buffer() -> const d3d12_render_texture &
+auto main_buffer() -> const D3D12RenderTexture &
 {
     return gpass_main_buffer;
 }
 
-auto depth_buffer() -> const d3d12_depth_buffer &
+auto depth_buffer() -> const D3D12DepthBuffer &
 {
     return gpass_depth_buffer;
 }
@@ -790,7 +790,7 @@ auto render_indirect(id3d12_graphics_command_list *const cmd_list, const D3D12Fr
     }
 }
 
-auto add_transitions_for_depth_prepass(d3dx::d3d12_resource_barrier &barriers) -> void
+auto add_transitions_for_depth_prepass(d3dx::D3D12ResourceBarrier &barriers) -> void
 {
     barriers.add(
         gpass_main_buffer.resource(),
@@ -803,7 +803,7 @@ auto add_transitions_for_depth_prepass(d3dx::d3d12_resource_barrier &barriers) -
         D3D12_RESOURCE_STATE_DEPTH_WRITE);
 }
 
-auto add_transitions_for_gpass(d3dx::d3d12_resource_barrier &barriers) -> void
+auto add_transitions_for_gpass(d3dx::D3D12ResourceBarrier &barriers) -> void
 {
     barriers.add(
         gpass_main_buffer.resource(),
@@ -816,7 +816,7 @@ auto add_transitions_for_gpass(d3dx::d3d12_resource_barrier &barriers) -> void
         D3D12_RESOURCE_STATE_DEPTH_READ | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 }
 
-auto add_transitions_for_post_process(d3dx::d3d12_resource_barrier &barriers) -> void
+auto add_transitions_for_post_process(d3dx::D3D12ResourceBarrier &barriers) -> void
 {
     barriers.add(
         gpass_main_buffer.resource(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);

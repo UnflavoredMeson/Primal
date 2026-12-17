@@ -48,7 +48,7 @@ auto create_fx_pso() -> ID3D12PipelineState *
 
     D3D12_RT_FORMAT_ARRAY rtf_array{};
     rtf_array.NumRenderTargets = 1;
-    rtf_array.RTFormats[0] = d3d12_surface::default_back_buffer_format;
+    rtf_array.RTFormats[0] = D3D12Surface::default_back_buffer_format;
     stream.render_target_formats = rtf_array;
     return d3dx::create_pipeline_state(&stream, sizeof(stream));
 }
@@ -58,7 +58,7 @@ auto create_fx_pso_and_root_signature() -> bool
     assert(!fx_root_sig && !fx_pso);
     // Create FX root signature
     using idx = FxRootParamIndices;
-    d3dx::d3d12_root_parameter parameters[idx::count]{};
+    d3dx::D3D12RootParameter parameters[idx::count]{};
     parameters[idx::global_shader_data].as_cbv(D3D12_SHADER_VISIBILITY_PIXEL, 0);
     parameters[idx::root_constants].as_constants(2, D3D12_SHADER_VISIBILITY_PIXEL, 1);
     parameters[idx::frustums].as_srv(D3D12_SHADER_VISIBILITY_PIXEL, 0);
@@ -69,10 +69,10 @@ auto create_fx_pso_and_root_signature() -> bool
         d3dx::static_sampler(d3dx::sampler_state.static_linear, 1, 0, D3D12_SHADER_VISIBILITY_PIXEL),
     };
 
-    d3dx::d3d12_root_signature_desc root_signature{
+    d3dx::D3D12RootSignatureDesc root_signature{
         &parameters[0],
         _countof(parameters),
-        d3dx::d3d12_root_signature_desc::default_flags,
+        d3dx::D3D12RootSignatureDesc::default_flags,
         &samplers[0],
         _countof(samplers)};
     root_signature.Flags &= ~D3D12_ROOT_SIGNATURE_FLAG_DENY_PIXEL_SHADER_ROOT_ACCESS;
