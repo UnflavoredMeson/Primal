@@ -5,7 +5,6 @@
 #include "D3D12Core.h"
 #include "D3D12GPass.h"
 #include "D3D12Helpers.h"
-#include "D3D12LightCulling.h"
 #include "D3D12Shaders.h"
 #include "D3D12Surface.h"
 
@@ -20,10 +19,6 @@ struct FxRootParamIndices
     {
         global_shader_data,
         root_constants,
-
-        // TODO: temporary for visualizing light culling. Remove later.
-        frustums,
-        light_grid_opaque,
 
         count
     };
@@ -61,8 +56,6 @@ auto create_fx_pso_and_root_signature() -> bool
     d3dx::D3D12RootParameter parameters[idx::count]{};
     parameters[idx::global_shader_data].as_cbv(D3D12_SHADER_VISIBILITY_PIXEL, 0);
     parameters[idx::root_constants].as_constants(2, D3D12_SHADER_VISIBILITY_PIXEL, 1);
-    parameters[idx::frustums].as_srv(D3D12_SHADER_VISIBILITY_PIXEL, 0);
-    parameters[idx::light_grid_opaque].as_srv(D3D12_SHADER_VISIBILITY_PIXEL, 1);
 
     const D3D12_STATIC_SAMPLER_DESC samplers[]{
         d3dx::static_sampler(d3dx::sampler_state.static_point, 0, 0, D3D12_SHADER_VISIBILITY_PIXEL),
@@ -119,9 +112,6 @@ auto post_process(
     const D3D12FrameInfo &d3d12_info,
     const D3D12_CPU_DESCRIPTOR_HANDLE target_rtv) -> void
 {
-    const u32 frame_index{d3d12_info.frame_index};
-    const id::id_type light_culling_id{d3d12_info.light_culling_id};
-
     cmd_list->SetGraphicsRootSignature(fx_root_sig);
     cmd_list->SetPipelineState(fx_pso);
 
@@ -129,9 +119,6 @@ auto post_process(
     cmd_list->SetGraphicsRootConstantBufferView(idx::global_shader_data, d3d12_info.global_shader_data);
     cmd_list->SetGraphicsRoot32BitConstant(idx::root_constants, gpass::main_buffer(d3d12_info).srv().index, 0);
     cmd_list->SetGraphicsRoot32BitConstant(idx::root_constants, gpass::depth_buffer(d3d12_info).srv().index, 1);
-    cmd_list->SetGraphicsRootShaderResourceView(idx::frustums, delight::frustums(light_culling_id, frame_index));
-    cmd_list->SetGraphicsRootShaderResourceView(
-        idx::light_grid_opaque, delight::light_grid_opaque(light_culling_id, frame_index));
     cmd_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     // NOTE: we don't need to clear the render target, because each pixel will
     //       be overwritten by pixels from gpass main buffer.

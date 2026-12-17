@@ -11,6 +11,7 @@
 #include "VulkanContent.h"
 #include "VulkanCore.h"
 #include "VulkanLight.h"
+#include "VulkanLightCulling.h"
 
 #include <cstring>
 #include <memory>
@@ -338,9 +339,12 @@ auto record_gpass_items(VkCommandBuffer cmd, const VulkanFrameInfo &vulkan_info,
             root.cbv(reg::global_shader_data, vulkan_info.global_shader_data);
             root.srv(reg::directional_lights, light::non_cullable_light_buffer(vulkan_info));
             root.srv(reg::cullable_lights, light::cullable_light_buffer(vulkan_info));
-            // The culling buffers (the light grid and the index list) come with the tiled culling.
-            root.srv(reg::light_grid, zero_buffer_range);
-            root.srv(reg::light_index_list, zero_buffer_range);
+            // The light grid and the index list the culling wrote. The zero buffer stands in until the culling has run
+            // for the surface's frame.
+            const vkx::BufferRange &light_grid{delight::light_grid_opaque(vulkan_info)};
+            const vkx::BufferRange &light_index_list{delight::light_index_list_opaque(vulkan_info)};
+            root.srv(reg::light_grid, light_grid.is_valid() ? light_grid : zero_buffer_range);
+            root.srv(reg::light_index_list, light_index_list.is_valid() ? light_index_list : zero_buffer_range);
             vkx::bind_resource_heap(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, signature);
         }
 

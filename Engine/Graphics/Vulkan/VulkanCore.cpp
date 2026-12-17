@@ -508,6 +508,47 @@ auto enable_features(const DeviceFeatures &supported, DeviceFeatures &enabled) -
     }
 }
 
+// The tiled light culling's needs: its compute workgroup is the tile (LightCullingTileSize squared threads), the
+// shader uses groupshared memory, and its wave operations need the subgroup's arithmetic and clustered operations.
+auto supports_light_culling(const VkPhysicalDevice candidate, const VkPhysicalDeviceProperties &properties) -> bool
+{
+    constexpr u32 culling_invocations{hlsl::LightCullingTileSize * hlsl::LightCullingTileSize};
+    // The shader's groupshared memory: the light index list and the light flags, MaxLightsPerGroup words each (the
+    // shader's constant is the tile size squared), plus the shared words around them.
+    constexpr u32 culling_shared_bytes{2 * hlsl::LightCullingTileSize * hlsl::LightCullingTileSize * sizeof(u32) + 64};
+
+    if (properties.limits.maxComputeWorkGroupInvocations < culling_invocations ||
+        properties.limits.maxComputeSharedMemorySize < culling_shared_bytes)
+    {
+        log::info(
+            log::Category::vulkan,
+            "{}: the light culling needs {} workgroup invocations and {} bytes of shared memory.",
+            properties.deviceName,
+            culling_invocations,
+            culling_shared_bytes);
+        return false;
+    }
+
+    VkPhysicalDeviceSubgroupProperties subgroup{};
+    subgroup.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES;
+    VkPhysicalDeviceProperties2 properties2{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &subgroup};
+    ::vkGetPhysicalDeviceProperties2(candidate, &properties2);
+    // The wave operations (the tile's depth range) and the first lane of the wave.
+    constexpr VkSubgroupFeatureFlags needed{VK_SUBGROUP_FEATURE_ARITHMETIC_BIT | VK_SUBGROUP_FEATURE_CLUSTERED_BIT};
+    if ((subgroup.supportedOperations & needed) != needed ||
+        (subgroup.supportedStages & VK_SHADER_STAGE_COMPUTE_BIT) == 0)
+    {
+        log::info(
+            log::Category::vulkan,
+            "{}: the light culling needs the subgroup's arithmetic and clustered operations.",
+            properties.deviceName);
+        return false;
+    }
+
+    return true;
+}
+
 auto is_device_suitable(const VkPhysicalDevice candidate) -> bool
 {
     VkPhysicalDeviceProperties properties{};
@@ -561,6 +602,11 @@ auto is_device_suitable(const VkPhysicalDevice candidate) -> bool
         {
             log::info(log::Category::vulkan, "{}: no {} feature.", properties.deviceName, name);
         }
+        return false;
+    }
+
+    if (!supports_light_culling(candidate, properties))
+    {
         return false;
     }
 
@@ -1226,6 +1272,10 @@ auto record_surface(VkCommandBuffer cmd, const SurfaceRecording &recording) -> v
 
     // Geometry and lighting pass
     gpass::add_transitions_for_gpass(barriers, vulkan_info);
+    // The culling samples the depth buffer the prepass wrote: it applies the transitions the gpass added, so the depth
+    // buffer is readable when the compute shader samples it. The culling leaves the light grid's transition for the
+    // caller, which applies it before the gpass reads the grid.
+    delight::cull_lights(cmd, vulkan_info, barriers);
     barriers.apply(cmd);
     gpass::render(cmd, vulkan_info);
 
@@ -1347,6 +1397,8 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
         gpass::add_surface(surface_id);
         gpass::set_size(recordings[i].info);
         gpass::prepare(recordings[i].info);
+        // The culling's buffers are resized before the frame is recorded.
+        delight::prepare(recordings[i].info);
     }
 
     // The light buffers: the frame's copy of the light set (the surfaces share it).

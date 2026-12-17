@@ -376,7 +376,6 @@ PixelOut TestShaderPS(in VertexOut psIn)
     Surface S = GetSurface(psIn, viewDir);
 
     float3 color = 0;
-#if 0
 
     uint i = 0;
     for (i = 0; i < GlobalData.NumDirectionalLights; ++i)
@@ -385,6 +384,8 @@ PixelOut TestShaderPS(in VertexOut psIn)
         color += CalculateLighting(S, -light.Direction, light.Color * light.Intensity);
     }
 
+    // The culled lights: the light grid holds the tile's start offset in the index list and its light counts, and the
+    // index list holds the light indices (the point lights first, then the spot lights).
     const uint gridIndex = GetGridIndex(psIn.HomogeneousPosition.xy, GlobalData.ViewWidth);
     uint lightStartIndex = LightGrid[gridIndex].x;
     const uint lightCount = LightGrid[gridIndex].y;
@@ -405,15 +406,13 @@ PixelOut TestShaderPS(in VertexOut psIn)
         LightParameters light = CullableLights[lightIndex];
         color += Spotlight(S, psIn.WorldPosition, light);
     }
-#else
 
+    // The ambient light: the environment's light, on top of the punctual lights.
     if (GlobalData.AmbientLight.Intensity > 0)
     {
       color += EvaluateIBL(S);
     }
 
-#endif
-    
 #if TEXTURED_MTL
     float VoN = S.NoV * 1.3f;
     float VoN2 = VoN * VoN;

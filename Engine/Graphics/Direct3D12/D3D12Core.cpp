@@ -928,6 +928,8 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
         gpass::set_size(recording.info);
         gpass::prepare(recording.info);
         light::update_light_buffers(recording.info);
+        // The culling's buffers are resized before the frame is recorded.
+        delight::prepare(recording.info);
         presented_surfaces.push_back(&surface);
     }
 
