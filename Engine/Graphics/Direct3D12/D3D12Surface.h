@@ -6,7 +6,7 @@
 
 namespace primal::graphics::d3d12
 {
-class d3d12_surface
+class D3D12Surface
 {
   public:
     // NOTE:
@@ -14,14 +14,14 @@ class d3d12_surface
     constexpr static DXGI_FORMAT default_back_buffer_format{DXGI_FORMAT_R16G16B16A16_FLOAT};
     constexpr static u32 buffer_count{4};
 
-    explicit d3d12_surface(platform::Window window)
+    explicit D3D12Surface(platform::Window window)
         : _window{window}
     {
         assert(_window.handle());
     }
 #if USE_STL_VECTOR
-    DISABLE_COPY(d3d12_surface);
-    constexpr d3d12_surface(d3d12_surface &&o)
+    DISABLE_COPY(D3D12Surface);
+    constexpr D3D12Surface(D3D12Surface &&o)
         : _swap_chain{o._swap_chain}
         , _window{o._window}
         , _current_bb_index{o._current_bb_index}
@@ -37,7 +37,7 @@ class d3d12_surface
         o.reset();
     }
 
-    constexpr d3d12_surface &operator=(d3d12_surface &&o)
+    constexpr D3D12Surface &operator=(D3D12Surface &&o)
     {
         assert(this != &o);
         if (this != &o)
@@ -49,52 +49,52 @@ class d3d12_surface
         return *this;
     }
 #else
-    DISABLE_COPY_AND_MOVE(d3d12_surface);
+    DISABLE_COPY_AND_MOVE(D3D12Surface);
 #endif
-    ~d3d12_surface()
+    ~D3D12Surface()
     {
         release();
     }
 
-    void create_swap_chain(IDXGIFactory7 *factory, ID3D12CommandQueue *cmd_queue);
-    void present() const;
-    void resize();
+    auto create_swap_chain(IDXGIFactory7 *factory, ID3D12CommandQueue *cmd_queue) -> void;
+    auto present() const -> void;
+    auto resize() -> void;
 
-    [[nodiscard]] constexpr u32 width() const
+    [[nodiscard]] constexpr auto width() const -> u32
     {
         return static_cast<u32>(_viewport.Width);
     }
-    [[nodiscard]] constexpr u32 height() const
+    [[nodiscard]] constexpr auto height() const -> u32
     {
         return static_cast<u32>(_viewport.Height);
     }
-    [[nodiscard]] constexpr ID3D12Resource *const back_buffer() const
+    [[nodiscard]] constexpr auto back_buffer() const -> ID3D12Resource *const
     {
         return _render_target_data[_current_bb_index].resource;
     }
-    [[nodiscard]] constexpr D3D12_CPU_DESCRIPTOR_HANDLE rtv() const
+    [[nodiscard]] constexpr auto rtv() const -> D3D12_CPU_DESCRIPTOR_HANDLE
     {
         return _render_target_data[_current_bb_index].rtv.cpu;
     }
-    [[nodiscard]] constexpr const D3D12_VIEWPORT &viewport() const
+    [[nodiscard]] constexpr auto viewport() const -> const D3D12_VIEWPORT &
     {
         return _viewport;
     }
-    [[nodiscard]] constexpr const D3D12_RECT &scissor_rect() const
+    [[nodiscard]] constexpr auto scissor_rect() const -> const D3D12_RECT &
     {
         return _scissor_rect;
     }
-    [[nodiscard]] constexpr id::id_type light_culling_id() const
+    [[nodiscard]] constexpr auto light_culling_id() const -> id::id_type
     {
         return _light_culling_id;
     }
 
   private:
-    void finalize();
-    void release();
+    auto finalize() -> void;
+    auto release() -> void;
 
 #if USE_STL_VECTOR
-    constexpr void move(d3d12_surface &o)
+    constexpr void move(D3D12Surface &o)
     {
         _swap_chain = o._swap_chain;
         for (u32 i{0}; i < buffer_count; ++i)
@@ -125,18 +125,18 @@ class d3d12_surface
     }
 #endif
 
-    struct render_target_data
+    struct RenderTargetData
     {
         ID3D12Resource *resource{nullptr};
-        descriptor_handle rtv{};
+        DescriptorHandle rtv{};
     };
 
     // NOTE: when adding new member data here, don't forget to update the move constructor
     //       as well as the move() and reset() functions. This is to have the correct behavior
     //       when using std::vector (from STL)
     IDXGISwapChain4 *_swap_chain{nullptr};
-    render_target_data _render_target_data[buffer_count]{};
-    platform::Window _window{};
+    RenderTargetData _render_target_data[buffer_count]{};
+    platform::Window _window;
     mutable u32 _current_bb_index{0};
     D3D12_VIEWPORT _viewport{};
     D3D12_RECT _scissor_rect{};

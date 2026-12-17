@@ -45,10 +45,13 @@ target_include_directories(Engine PUBLIC
 # The Vulkan backend. The functions are loaded at runtime (VK_NO_PROTOTYPES), so only the headers are linked.
 target_sources(Engine PRIVATE
         Graphics/Vulkan/VulkanCore.cpp
+        Graphics/Vulkan/VulkanHelpers.cpp
         Graphics/Vulkan/VulkanInterface.cpp
         Graphics/Vulkan/VulkanLoader.cpp
         Graphics/Vulkan/VulkanMemoryAllocator.cpp
+        Graphics/Vulkan/VulkanResources.cpp
         Graphics/Vulkan/VulkanSurface.cpp
+        Graphics/Vulkan/VulkanUpload.cpp
 )
 
 target_link_libraries(Engine PUBLIC

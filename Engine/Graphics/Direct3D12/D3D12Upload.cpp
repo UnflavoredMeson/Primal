@@ -9,7 +9,7 @@ namespace primal::graphics::d3d12::upload
 {
 namespace
 {
-struct upload_frame
+struct UploadFrame
 {
     ID3D12CommandAllocator *cmd_allocator{nullptr};
     id3d12_graphics_command_list *cmd_list{nullptr};
@@ -18,9 +18,9 @@ struct upload_frame
     u64 fence_value{0};
     bool is_reserved{false};
 
-    void wait_and_reset();
+    auto wait_and_reset() -> void;
 
-    void release()
+    auto release() -> void
     {
         wait_and_reset();
         is_reserved = false;
@@ -28,21 +28,21 @@ struct upload_frame
         core::release(cmd_list);
     }
 
-    constexpr bool is_ready() const
+    constexpr auto is_ready() const -> bool
     {
         return upload_buffer == nullptr && !is_reserved;
     }
 };
 
 constexpr u32 upload_frame_count{4};
-upload_frame upload_frames[upload_frame_count]{};
+UploadFrame upload_frames[upload_frame_count]{};
 ID3D12CommandQueue *upload_cmd_queue{nullptr};
 ID3D12Fence1 *upload_fence{nullptr};
 u64 upload_fence_value{0};
 std::mutex frame_mutex{};
 std::mutex queue_mutex{};
 
-void upload_frame::wait_and_reset()
+auto UploadFrame::wait_and_reset() -> void
 {
     assert(upload_fence);
     if (upload_fence->GetCompletedValue() < fence_value)
@@ -56,11 +56,11 @@ void upload_frame::wait_and_reset()
 }
 
 // NOTE: frames should be locked before this function is called.
-u32 get_available_upload_frame()
+auto get_available_upload_frame() -> u32
 {
     u32 index{u32_invalid_id};
     const u32 count{upload_frame_count};
-    upload_frame *const frames{&upload_frames[0]};
+    UploadFrame *const frames{&upload_frames[0]};
 
     for (u32 i{0}; i < count; ++i)
     {
@@ -86,19 +86,19 @@ u32 get_available_upload_frame()
     return index;
 }
 
-bool init_failed()
+auto init_failed() -> bool
 {
     shutdown();
     return false;
 }
 }
 
-d3d12_upload_context::d3d12_upload_context(u32 aligned_size)
+D3D12UploadContext::D3D12UploadContext(const u32 aligned_size)
 {
     assert(upload_cmd_queue);
     {
         // We don't want to lock this function for longer than necessary. So, we scope this lock.
-        std::lock_guard lock{frame_mutex};
+        std::scoped_lock const lock{frame_mutex};
         _frame_index = get_available_upload_frame();
         assert(_frame_index != u32_invalid_id);
         // Before unlocking, we prevent other threads from picking
@@ -106,7 +106,7 @@ d3d12_upload_context::d3d12_upload_context(u32 aligned_size)
         upload_frames[_frame_index].is_reserved = true;
     }
 
-    upload_frame &frame{upload_frames[_frame_index]};
+    UploadFrame &frame{upload_frames[_frame_index]};
     frame.upload_buffer = d3dx::create_buffer(nullptr, aligned_size, true);
     frame.is_reserved = false;
     NAME_D3D12_OBJECT_INDEXED(frame.upload_buffer, aligned_size, L"Upload Buffer - size");
@@ -124,14 +124,14 @@ d3d12_upload_context::d3d12_upload_context(u32 aligned_size)
     DXCall(frame.cmd_list->Reset(frame.cmd_allocator, nullptr));
 }
 
-void d3d12_upload_context::end_upload()
+void D3D12UploadContext::end_upload()
 {
     assert(_frame_index != u32_invalid_id);
-    upload_frame &frame{upload_frames[_frame_index]};
+    UploadFrame &frame{upload_frames[_frame_index]};
     id3d12_graphics_command_list *const cmd_list{frame.cmd_list};
     DXCall(cmd_list->Close());
 
-    std::lock_guard lock{queue_mutex};
+    std::scoped_lock const lock{queue_mutex};
 
     ID3D12CommandList *const cmd_lists[]{cmd_list};
     ID3D12CommandQueue *const cmd_queue{upload_cmd_queue};
@@ -144,10 +144,10 @@ void d3d12_upload_context::end_upload()
     // Wait for copy queue to finish. Then release the upload buffer.
     frame.wait_and_reset();
     // This instance of upload context is now expired. Make sure we don't use it again.
-    DEBUG_OP(new (this) d3d12_upload_context{});
+    DEBUG_OP(new (this) D3D12UploadContext{});
 }
 
-bool initialize()
+auto initialize() -> bool
 {
     id3d12_device *const device{core::device()};
     assert(device && !upload_cmd_queue);
@@ -156,7 +156,7 @@ bool initialize()
 
     for (u32 i{0}; i < upload_frame_count; ++i)
     {
-        upload_frame &frame{upload_frames[i]};
+        UploadFrame &frame{upload_frames[i]};
         DXCall(hr = device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_COPY, IID_PPV_ARGS(&frame.cmd_allocator)));
         if (FAILED(hr))
         {
@@ -200,7 +200,7 @@ bool initialize()
     return true;
 }
 
-void shutdown()
+auto shutdown() -> void
 {
     for (u32 i{0}; i < upload_frame_count; ++i)
     {

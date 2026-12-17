@@ -9,300 +9,254 @@ namespace primal::graphics::d3d12::d3dx
 constexpr struct
 {
     const D3D12_HEAP_PROPERTIES default_heap{
-        D3D12_HEAP_TYPE_DEFAULT,         // Type
-        D3D12_CPU_PAGE_PROPERTY_UNKNOWN, // CPUPageProperty
-        D3D12_MEMORY_POOL_UNKNOWN,       // MemoryPoolPreference
-        0,                               // CreationNodeMask
-        0                                // VisibleNodeMask
-    };
+        .Type = D3D12_HEAP_TYPE_DEFAULT,
+        .CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN,
+        .MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN,
+        .CreationNodeMask = 0,
+        .VisibleNodeMask = 0};
 
     const D3D12_HEAP_PROPERTIES upload_heap{
-        D3D12_HEAP_TYPE_UPLOAD,          // Type
-        D3D12_CPU_PAGE_PROPERTY_UNKNOWN, // CPUPageProperty
-        D3D12_MEMORY_POOL_UNKNOWN,       // MemoryPoolPreference
-        0,                               // CreationNodeMask
-        0                                // VisibleNodeMask
-    };
+        .Type = D3D12_HEAP_TYPE_UPLOAD,
+        .CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN,
+        .MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN,
+        .CreationNodeMask = 0,
+        .VisibleNodeMask = 0};
 } heap_properties;
 
 constexpr struct
 {
     const D3D12_RASTERIZER_DESC no_cull{
-        D3D12_FILL_MODE_SOLID,                     // FillMode
-        D3D12_CULL_MODE_NONE,                      // CullMode
-        1,                                         // FrontCounterClockwise
-        0,                                         // DepthBias
-        0,                                         // DepthBiasClamp
-        0,                                         // SlopeScaledDepthBias
-        1,                                         // DepthClipEnable
-        0,                                         // MultisampleEnable
-        0,                                         // AntialiasedLineEnable
-        0,                                         // ForcedSampleCount
-        D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF, // ConservativeRaster
+        .FillMode = D3D12_FILL_MODE_SOLID,
+        .CullMode = D3D12_CULL_MODE_NONE,
+        .FrontCounterClockwise = 1,
+        .DepthBias = 0,
+        .DepthBiasClamp = 0,
+        .SlopeScaledDepthBias = 0,
+        .DepthClipEnable = 1,
+        .MultisampleEnable = 0,
+        .AntialiasedLineEnable = 0,
+        .ForcedSampleCount = 0,
+        .ConservativeRaster = D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF,
     };
 
     const D3D12_RASTERIZER_DESC backface_cull{
-        D3D12_FILL_MODE_SOLID,                     // FillMode
-        D3D12_CULL_MODE_BACK,                      // CullMode
-        1,                                         // FrontCounterClockwise
-        0,                                         // DepthBias
-        0,                                         // DepthBiasClamp
-        0,                                         // SlopeScaledDepthBias
-        1,                                         // DepthClipEnable
-        0,                                         // MultisampleEnable
-        0,                                         // AntialiasedLineEnable
-        0,                                         // ForcedSampleCount
-        D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF, // ConservativeRaster
+        .FillMode = D3D12_FILL_MODE_SOLID,
+        .CullMode = D3D12_CULL_MODE_BACK,
+        .FrontCounterClockwise = 1,
+        .DepthBias = 0,
+        .DepthBiasClamp = 0,
+        .SlopeScaledDepthBias = 0,
+        .DepthClipEnable = 1,
+        .MultisampleEnable = 0,
+        .AntialiasedLineEnable = 0,
+        .ForcedSampleCount = 0,
+        .ConservativeRaster = D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF,
     };
 
     const D3D12_RASTERIZER_DESC frontface_cull{
-        D3D12_FILL_MODE_SOLID,                     // FillMode
-        D3D12_CULL_MODE_FRONT,                     // CullMode
-        1,                                         // FrontCounterClockwise
-        0,                                         // DepthBias
-        0,                                         // DepthBiasClamp
-        0,                                         // SlopeScaledDepthBias
-        1,                                         // DepthClipEnable
-        0,                                         // MultisampleEnable
-        0,                                         // AntialiasedLineEnable
-        0,                                         // ForcedSampleCount
-        D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF, // ConservativeRaster
+        .FillMode = D3D12_FILL_MODE_SOLID,
+        .CullMode = D3D12_CULL_MODE_FRONT,
+        .FrontCounterClockwise = 1,
+        .DepthBias = 0,
+        .DepthBiasClamp = 0,
+        .SlopeScaledDepthBias = 0,
+        .DepthClipEnable = 1,
+        .MultisampleEnable = 0,
+        .AntialiasedLineEnable = 0,
+        .ForcedSampleCount = 0,
+        .ConservativeRaster = D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF,
     };
 
     const D3D12_RASTERIZER_DESC wireframe{
-        D3D12_FILL_MODE_WIREFRAME,                 // FillMode
-        D3D12_CULL_MODE_NONE,                      // CullMode
-        1,                                         // FrontCounterClockwise
-        0,                                         // DepthBias
-        0,                                         // DepthBiasClamp
-        0,                                         // SlopeScaledDepthBias
-        1,                                         // DepthClipEnable
-        0,                                         // MultisampleEnable
-        0,                                         // AntialiasedLineEnable
-        0,                                         // ForcedSampleCount
-        D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF, // ConservativeRaster
+        .FillMode = D3D12_FILL_MODE_WIREFRAME,
+        .CullMode = D3D12_CULL_MODE_NONE,
+        .FrontCounterClockwise = 1,
+        .DepthBias = 0,
+        .DepthBiasClamp = 0,
+        .SlopeScaledDepthBias = 0,
+        .DepthClipEnable = 1,
+        .MultisampleEnable = 0,
+        .AntialiasedLineEnable = 0,
+        .ForcedSampleCount = 0,
+        .ConservativeRaster = D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF,
     };
 } rasterizer_state;
 
 constexpr struct
 {
     const D3D12_DEPTH_STENCIL_DESC1 disabled{
-        0,                                // DepthEnable
-        D3D12_DEPTH_WRITE_MASK_ZERO,      // DepthWriteMask
-        D3D12_COMPARISON_FUNC_LESS_EQUAL, // DepthFunc
-        0,                                // StencilEnable
-        0,                                // StencilReadMask
-        0,                                // StencilWriteMask
-        {},                               // FrontFace
-        {},                               // BackFace
-        0                                 // DepthBoundsTestEnable
-    };
+        .DepthEnable = 0,
+        .DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO,
+        .DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL,
+        .StencilEnable = 0,
+        .StencilReadMask = 0,
+        .StencilWriteMask = 0,
+        .FrontFace = {},
+        .BackFace = {},
+        .DepthBoundsTestEnable = 0};
 
     const D3D12_DEPTH_STENCIL_DESC1 enabled{
-        1,                                // DepthEnable
-        D3D12_DEPTH_WRITE_MASK_ALL,       // DepthWriteMask
-        D3D12_COMPARISON_FUNC_LESS_EQUAL, // DepthFunc
-        0,                                // StencilEnable
-        0,                                // StencilReadMask
-        0,                                // StencilWriteMask
-        {},                               // FrontFace
-        {},                               // BackFace
-        0                                 // DepthBoundsTestEnable
-    };
+        .DepthEnable = 1,
+        .DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL,
+        .DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL,
+        .StencilEnable = 0,
+        .StencilReadMask = 0,
+        .StencilWriteMask = 0,
+        .FrontFace = {},
+        .BackFace = {},
+        .DepthBoundsTestEnable = 0};
 
     const D3D12_DEPTH_STENCIL_DESC1 enabled_readonly{
-        1,                                // DepthEnable
-        D3D12_DEPTH_WRITE_MASK_ZERO,      // DepthWriteMask
-        D3D12_COMPARISON_FUNC_LESS_EQUAL, // DepthFunc
-        0,                                // StencilEnable
-        0,                                // StencilReadMask
-        0,                                // StencilWriteMask
-        {},                               // FrontFace
-        {},                               // BackFace
-        0                                 // DepthBoundsTestEnable
-    };
+        .DepthEnable = 1,
+        .DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO,
+        .DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL,
+        .StencilEnable = 0,
+        .StencilReadMask = 0,
+        .StencilWriteMask = 0,
+        .FrontFace = {},
+        .BackFace = {},
+        .DepthBoundsTestEnable = 0};
 
     const D3D12_DEPTH_STENCIL_DESC1 reversed{
-        1,                                   // DepthEnable
-        D3D12_DEPTH_WRITE_MASK_ALL,          // DepthWriteMask
-        D3D12_COMPARISON_FUNC_GREATER_EQUAL, // DepthFunc
-        0,                                   // StencilEnable
-        0,                                   // StencilReadMask
-        0,                                   // StencilWriteMask
-        {},                                  // FrontFace
-        {},                                  // BackFace
-        0                                    // DepthBoundsTestEnable
-    };
+        .DepthEnable = 1,
+        .DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL,
+        .DepthFunc = D3D12_COMPARISON_FUNC_GREATER_EQUAL,
+        .StencilEnable = 0,
+        .StencilReadMask = 0,
+        .StencilWriteMask = 0,
+        .FrontFace = {},
+        .BackFace = {},
+        .DepthBoundsTestEnable = 0};
 
     const D3D12_DEPTH_STENCIL_DESC1 reversed_readonly{
-        1,                                   // DepthEnable
-        D3D12_DEPTH_WRITE_MASK_ZERO,         // DepthWriteMask
-        D3D12_COMPARISON_FUNC_GREATER_EQUAL, // DepthFunc
-        0,                                   // StencilEnable
-        0,                                   // StencilReadMask
-        0,                                   // StencilWriteMask
-        {},                                  // FrontFace
-        {},                                  // BackFace
-        0                                    // DepthBoundsTestEnable
-    };
+        .DepthEnable = 1,
+        .DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO,
+        .DepthFunc = D3D12_COMPARISON_FUNC_GREATER_EQUAL,
+        .StencilEnable = 0,
+        .StencilReadMask = 0,
+        .StencilWriteMask = 0,
+        .FrontFace = {},
+        .BackFace = {},
+        .DepthBoundsTestEnable = 0};
 } depth_state;
 
 constexpr struct
 {
     const D3D12_BLEND_DESC disabled{
-        0, // AlphaToCoverageEnable
-        0, // IndependentBlendEnable
-        {{
-             0,                            // BlendEnable
-             0,                            // LogicOpEnable
-             D3D12_BLEND_SRC_ALPHA,        // SrcBlend
-             D3D12_BLEND_INV_SRC_ALPHA,    // DestBlend
-             D3D12_BLEND_OP_ADD,           // BlendOp
-             D3D12_BLEND_ONE,              // SrcBlendAlpha
-             D3D12_BLEND_ONE,              // DestBlendAlpha
-             D3D12_BLEND_OP_ADD,           // BlendOpAlpha
-             D3D12_LOGIC_OP_NOOP,          // LogicOp
-             D3D12_COLOR_WRITE_ENABLE_ALL, // RenderTargetWriteMask
-
-         },
-         {},
-         {},
-         {},
-         {},
-         {},
-         {},
-         {}}};
+        .AlphaToCoverageEnable = 0,
+        .IndependentBlendEnable = 0,
+        .RenderTarget = {
+            {.BlendEnable = 0,
+             .LogicOpEnable = 0,
+             .SrcBlend = D3D12_BLEND_SRC_ALPHA,
+             .DestBlend = D3D12_BLEND_INV_SRC_ALPHA,
+             .BlendOp = D3D12_BLEND_OP_ADD,
+             .SrcBlendAlpha = D3D12_BLEND_ONE,
+             .DestBlendAlpha = D3D12_BLEND_ONE,
+             .BlendOpAlpha = D3D12_BLEND_OP_ADD,
+             .LogicOp = D3D12_LOGIC_OP_NOOP,
+             .RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL}}};
 
     const D3D12_BLEND_DESC alpha_blend{
-        0, // AlphaToCoverageEnable
-        0, // IndependentBlendEnable
-        {{
-             1,                            // BlendEnable
-             0,                            // LogicOpEnable
-             D3D12_BLEND_SRC_ALPHA,        // SrcBlend
-             D3D12_BLEND_INV_SRC_ALPHA,    // DestBlend
-             D3D12_BLEND_OP_ADD,           // BlendOp
-             D3D12_BLEND_ONE,              // SrcBlendAlpha
-             D3D12_BLEND_ONE,              // DestBlendAlpha
-             D3D12_BLEND_OP_ADD,           // BlendOpAlpha
-             D3D12_LOGIC_OP_NOOP,          // LogicOp
-             D3D12_COLOR_WRITE_ENABLE_ALL, // RenderTargetWriteMask
-
-         },
-         {},
-         {},
-         {},
-         {},
-         {},
-         {},
-         {}}};
+        .AlphaToCoverageEnable = 0,
+        .IndependentBlendEnable = 0,
+        .RenderTarget = {
+            {.BlendEnable = 1,
+             .LogicOpEnable = 0,
+             .SrcBlend = D3D12_BLEND_SRC_ALPHA,
+             .DestBlend = D3D12_BLEND_INV_SRC_ALPHA,
+             .BlendOp = D3D12_BLEND_OP_ADD,
+             .SrcBlendAlpha = D3D12_BLEND_ONE,
+             .DestBlendAlpha = D3D12_BLEND_ONE,
+             .BlendOpAlpha = D3D12_BLEND_OP_ADD,
+             .LogicOp = D3D12_LOGIC_OP_NOOP,
+             .RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL}}};
 
     const D3D12_BLEND_DESC additive{
-        0, // AlphaToCoverageEnable
-        0, // IndependentBlendEnable
-        {{
-             1,                            // BlendEnable
-             0,                            // LogicOpEnable
-             D3D12_BLEND_ONE,              // SrcBlend
-             D3D12_BLEND_ONE,              // DestBlend
-             D3D12_BLEND_OP_ADD,           // BlendOp
-             D3D12_BLEND_ONE,              // SrcBlendAlpha
-             D3D12_BLEND_ONE,              // DestBlendAlpha
-             D3D12_BLEND_OP_ADD,           // BlendOpAlpha
-             D3D12_LOGIC_OP_NOOP,          // LogicOp
-             D3D12_COLOR_WRITE_ENABLE_ALL, // RenderTargetWriteMask
-
-         },
-         {},
-         {},
-         {},
-         {},
-         {},
-         {},
-         {}}};
+        .AlphaToCoverageEnable = 0,
+        .IndependentBlendEnable = 0,
+        .RenderTarget = {
+            {.BlendEnable = 1,
+             .LogicOpEnable = 0,
+             .SrcBlend = D3D12_BLEND_ONE,
+             .DestBlend = D3D12_BLEND_ONE,
+             .BlendOp = D3D12_BLEND_OP_ADD,
+             .SrcBlendAlpha = D3D12_BLEND_ONE,
+             .DestBlendAlpha = D3D12_BLEND_ONE,
+             .BlendOpAlpha = D3D12_BLEND_OP_ADD,
+             .LogicOp = D3D12_LOGIC_OP_NOOP,
+             .RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL}}};
 
     const D3D12_BLEND_DESC premultiplied{
-        0, // AlphaToCoverageEnable
-        0, // IndependentBlendEnable
-        {{
-             0,                            // BlendEnable
-             0,                            // LogicOpEnable
-             D3D12_BLEND_ONE,              // SrcBlend
-             D3D12_BLEND_INV_SRC_ALPHA,    // DestBlend
-             D3D12_BLEND_OP_ADD,           // BlendOp
-             D3D12_BLEND_ONE,              // SrcBlendAlpha
-             D3D12_BLEND_ONE,              // DestBlendAlpha
-             D3D12_BLEND_OP_ADD,           // BlendOpAlpha
-             D3D12_LOGIC_OP_NOOP,          // LogicOp
-             D3D12_COLOR_WRITE_ENABLE_ALL, // RenderTargetWriteMask
-
-         },
-         {},
-         {},
-         {},
-         {},
-         {},
-         {},
-         {}}};
+        .AlphaToCoverageEnable = 0,
+        .IndependentBlendEnable = 0,
+        .RenderTarget = {
+            {.BlendEnable = 0,
+             .LogicOpEnable = 0,
+             .SrcBlend = D3D12_BLEND_ONE,
+             .DestBlend = D3D12_BLEND_INV_SRC_ALPHA,
+             .BlendOp = D3D12_BLEND_OP_ADD,
+             .SrcBlendAlpha = D3D12_BLEND_ONE,
+             .DestBlendAlpha = D3D12_BLEND_ONE,
+             .BlendOpAlpha = D3D12_BLEND_OP_ADD,
+             .LogicOp = D3D12_LOGIC_OP_NOOP,
+             .RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL}}};
 } blend_state;
 
 constexpr struct
 {
     const D3D12_STATIC_SAMPLER_DESC static_point{
-        D3D12_FILTER_MIN_MAG_MIP_POINT,         // Filter
-        D3D12_TEXTURE_ADDRESS_MODE_CLAMP,       // AddressU
-        D3D12_TEXTURE_ADDRESS_MODE_CLAMP,       // AddressV
-        D3D12_TEXTURE_ADDRESS_MODE_CLAMP,       // AddressW
-        0.f,                                    // MipLODBias
-        1,                                      // MaxAnisotropy
-        D3D12_COMPARISON_FUNC_NONE,             // ComparisonFunc
-        D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK, // BorderColor
-        0.f,
-        D3D12_FLOAT32_MAX, // MinLOD, MaxLOD
-        0,
-        0,
-        D3D12_SHADER_VISIBILITY_PIXEL // ShaderRegister, RegisterSpace, ShaderVisibility
-    };
+        .Filter = D3D12_FILTER_MIN_MAG_MIP_POINT,
+        .AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+        .AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+        .AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+        .MipLODBias = 0.f,
+        .MaxAnisotropy = 1,
+        .ComparisonFunc = D3D12_COMPARISON_FUNC_NONE,
+        .BorderColor = D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK,
+        .MinLOD = 0.f,
+        .MaxLOD = D3D12_FLOAT32_MAX,
+        .ShaderRegister = 0,
+        .RegisterSpace = 0,
+        .ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL};
 
     const D3D12_STATIC_SAMPLER_DESC static_linear{
-        D3D12_FILTER_MIN_MAG_MIP_LINEAR,        // Filter
-        D3D12_TEXTURE_ADDRESS_MODE_CLAMP,       // AddressU
-        D3D12_TEXTURE_ADDRESS_MODE_CLAMP,       // AddressV
-        D3D12_TEXTURE_ADDRESS_MODE_CLAMP,       // AddressW
-        0.f,                                    // MipLODBias
-        1,                                      // MaxAnisotropy
-        D3D12_COMPARISON_FUNC_NONE,             // ComparisonFunc
-        D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK, // BorderColor
-        0.f,
-        D3D12_FLOAT32_MAX, // MinLOD, MaxLOD
-        0,
-        0,
-        D3D12_SHADER_VISIBILITY_PIXEL // ShaderRegister, RegisterSpace, ShaderVisibility
-    };
+        .Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR,
+        .AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+        .AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+        .AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+        .MipLODBias = 0.f,
+        .MaxAnisotropy = 1,
+        .ComparisonFunc = D3D12_COMPARISON_FUNC_NONE,
+        .BorderColor = D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK,
+        .MinLOD = 0.f,
+        .MaxLOD = D3D12_FLOAT32_MAX,
+        .ShaderRegister = 0,
+        .RegisterSpace = 0,
+        .ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL};
 
     const D3D12_STATIC_SAMPLER_DESC static_anisotropic{
-        D3D12_FILTER_ANISOTROPIC,               // Filter
-        D3D12_TEXTURE_ADDRESS_MODE_CLAMP,       // AddressU
-        D3D12_TEXTURE_ADDRESS_MODE_CLAMP,       // AddressV
-        D3D12_TEXTURE_ADDRESS_MODE_CLAMP,       // AddressW
-        0.f,                                    // MipLODBias
-        16,                                     // MaxAnisotropy
-        D3D12_COMPARISON_FUNC_NONE,             // ComparisonFunc
-        D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK, // BorderColor
-        0.f,
-        D3D12_FLOAT32_MAX, // MinLOD, MaxLOD
-        0,
-        0,
-        D3D12_SHADER_VISIBILITY_PIXEL // ShaderRegister, RegisterSpace, ShaderVisibility
-    };
+        .Filter = D3D12_FILTER_ANISOTROPIC,
+        .AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+        .AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+        .AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+        .MipLODBias = 0.f,
+        .MaxAnisotropy = 16,
+        .ComparisonFunc = D3D12_COMPARISON_FUNC_NONE,
+        .BorderColor = D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK,
+        .MinLOD = 0.f,
+        .MaxLOD = D3D12_FLOAT32_MAX,
+        .ShaderRegister = 0,
+        .RegisterSpace = 0,
+        .ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL};
 
 } sampler_state;
 
-constexpr D3D12_STATIC_SAMPLER_DESC static_sampler(
-    D3D12_STATIC_SAMPLER_DESC static_sampler,
-    u32 shader_register,
-    u32 register_space,
-    D3D12_SHADER_VISIBILITY visibility)
+constexpr auto static_sampler(
+    const D3D12_STATIC_SAMPLER_DESC static_sampler,
+    const u32 shader_register,
+    const u32 register_space,
+    const D3D12_SHADER_VISIBILITY visibility) -> D3D12_STATIC_SAMPLER_DESC
 {
     D3D12_STATIC_SAMPLER_DESC sampler{static_sampler};
     sampler.ShaderRegister = shader_register;
@@ -312,27 +266,27 @@ constexpr D3D12_STATIC_SAMPLER_DESC static_sampler(
     return sampler;
 }
 
-constexpr u64 align_size_for_constant_buffer(u64 size)
+constexpr auto align_size_for_constant_buffer(const u64 size) -> u64
 {
     return math::align_size_up<D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT>(size);
 }
 
-constexpr u64 align_size_for_texture(u64 size)
+constexpr auto align_size_for_texture(const u64 size) -> u64
 {
     return math::align_size_up<D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT>(size);
 }
 
-class d3d12_resource_barrier
+class D3D12ResourceBarrier
 {
-  public:
+public:
     constexpr static u32 max_resource_barriers{64};
     // Add a transition barrier to the list of barriers.
-    constexpr void add(
+    constexpr auto add(
         ID3D12Resource *resource,
-        D3D12_RESOURCE_STATES before,
-        D3D12_RESOURCE_STATES after,
-        D3D12_RESOURCE_BARRIER_FLAGS flags = D3D12_RESOURCE_BARRIER_FLAG_NONE,
-        u32 subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES)
+        const D3D12_RESOURCE_STATES before,
+        const D3D12_RESOURCE_STATES after,
+        const D3D12_RESOURCE_BARRIER_FLAGS flags = D3D12_RESOURCE_BARRIER_FLAG_NONE,
+        const u32 subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES) -> void
     {
         assert(resource);
         assert(_offset < max_resource_barriers);
@@ -348,7 +302,9 @@ class d3d12_resource_barrier
     }
 
     // Add a UAV barrier to the list of barriers.
-    constexpr void add(ID3D12Resource *resource, D3D12_RESOURCE_BARRIER_FLAGS flags = D3D12_RESOURCE_BARRIER_FLAG_NONE)
+    constexpr auto add(
+        ID3D12Resource *resource,
+        const D3D12_RESOURCE_BARRIER_FLAGS flags = D3D12_RESOURCE_BARRIER_FLAG_NONE)
     {
         assert(resource);
         assert(_offset < max_resource_barriers);
@@ -361,10 +317,10 @@ class d3d12_resource_barrier
     }
 
     // Add an aliasing barrier to the list of barriers.
-    constexpr void add(
+    constexpr auto add(
         ID3D12Resource *resource_before,
         ID3D12Resource *resource_after,
-        D3D12_RESOURCE_BARRIER_FLAGS flags = D3D12_RESOURCE_BARRIER_FLAG_NONE)
+        const D3D12_RESOURCE_BARRIER_FLAGS flags = D3D12_RESOURCE_BARRIER_FLAG_NONE) -> void
     {
         assert(resource_before && resource_after);
         assert(_offset < max_resource_barriers);
@@ -377,53 +333,60 @@ class d3d12_resource_barrier
         ++_offset;
     }
 
-    void apply(id3d12_graphics_command_list *cmd_list)
+    auto apply(id3d12_graphics_command_list *cmd_list) -> void
     {
         assert(_offset);
         cmd_list->ResourceBarrier(_offset, _barriers);
         _offset = 0;
     }
 
-  private:
+private:
     D3D12_RESOURCE_BARRIER _barriers[max_resource_barriers]{};
     u32 _offset{0};
 };
 
-void transition_resource(
+auto transition_resource(
     id3d12_graphics_command_list *cmd_list,
     ID3D12Resource *resource,
     D3D12_RESOURCE_STATES before,
     D3D12_RESOURCE_STATES after,
     D3D12_RESOURCE_BARRIER_FLAGS flags = D3D12_RESOURCE_BARRIER_FLAG_NONE,
-    u32 subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES);
+    u32 subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES) -> void;
 
-ID3D12RootSignature *create_root_signature(const D3D12_ROOT_SIGNATURE_DESC1 &desc);
+auto create_root_signature(const D3D12_ROOT_SIGNATURE_DESC1 &desc) -> ID3D12RootSignature *;
 
-ID3D12CommandSignature *create_command_signature(
+auto create_command_signature(
     const D3D12_COMMAND_SIGNATURE_DESC &desc,
-    ID3D12RootSignature *root_signature);
+    ID3D12RootSignature *root_signature)
+    -> ID3D12CommandSignature *;
 
-struct d3d12_descriptor_range : public D3D12_DESCRIPTOR_RANGE1
+struct D3D12DescriptorRange : public D3D12_DESCRIPTOR_RANGE1
 {
-    constexpr explicit d3d12_descriptor_range(
-        D3D12_DESCRIPTOR_RANGE_TYPE range_type,
-        u32 descriptor_count,
-        u32 shader_register,
-        u32 space = 0,
-        D3D12_DESCRIPTOR_RANGE_FLAGS flags = D3D12_DESCRIPTOR_RANGE_FLAG_NONE,
-        u32 offset_from_table_start = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND)
-        : D3D12_DESCRIPTOR_RANGE1{range_type, descriptor_count, shader_register, space, flags, offset_from_table_start}
+    constexpr explicit D3D12DescriptorRange(
+        const D3D12_DESCRIPTOR_RANGE_TYPE range_type,
+        const u32 descriptor_count,
+        const u32 shader_register,
+        const u32 space = 0,
+        const D3D12_DESCRIPTOR_RANGE_FLAGS flags = D3D12_DESCRIPTOR_RANGE_FLAG_NONE,
+        const u32 offset_from_table_start = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND)
+        : D3D12_DESCRIPTOR_RANGE1{}
     {
+        RangeType = range_type;
+        NumDescriptors = descriptor_count;
+        BaseShaderRegister = shader_register;
+        RegisterSpace = space;
+        Flags = flags;
+        OffsetInDescriptorsFromTableStart = offset_from_table_start;
     }
 };
 
-struct d3d12_root_parameter : public D3D12_ROOT_PARAMETER1
+struct D3D12RootParameter : public D3D12_ROOT_PARAMETER1
 {
-    constexpr void as_constants(
-        u32 num_constants,
-        D3D12_SHADER_VISIBILITY visibility,
-        u32 shader_register,
-        u32 space = 0)
+    constexpr auto as_constants(
+        const u32 num_constants,
+        const D3D12_SHADER_VISIBILITY visibility,
+        const u32 shader_register,
+        const u32 space = 0) -> void
     {
         ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
         ShaderVisibility = visibility;
@@ -432,37 +395,37 @@ struct d3d12_root_parameter : public D3D12_ROOT_PARAMETER1
         Constants.RegisterSpace = space;
     }
 
-    constexpr void as_cbv(
-        D3D12_SHADER_VISIBILITY visibility,
-        u32 shader_register,
-        u32 space = 0,
-        D3D12_ROOT_DESCRIPTOR_FLAGS flags = D3D12_ROOT_DESCRIPTOR_FLAG_NONE)
+    constexpr auto as_cbv(
+        const D3D12_SHADER_VISIBILITY visibility,
+        const u32 shader_register,
+        const u32 space = 0,
+        const D3D12_ROOT_DESCRIPTOR_FLAGS flags = D3D12_ROOT_DESCRIPTOR_FLAG_NONE) -> void
     {
         as_descriptor(D3D12_ROOT_PARAMETER_TYPE_CBV, visibility, shader_register, space, flags);
     }
 
-    constexpr void as_srv(
-        D3D12_SHADER_VISIBILITY visibility,
-        u32 shader_register,
-        u32 space = 0,
-        D3D12_ROOT_DESCRIPTOR_FLAGS flags = D3D12_ROOT_DESCRIPTOR_FLAG_NONE)
+    constexpr auto as_srv(
+        const D3D12_SHADER_VISIBILITY visibility,
+        const u32 shader_register,
+        const u32 space = 0,
+        const D3D12_ROOT_DESCRIPTOR_FLAGS flags = D3D12_ROOT_DESCRIPTOR_FLAG_NONE) -> void
     {
         as_descriptor(D3D12_ROOT_PARAMETER_TYPE_SRV, visibility, shader_register, space, flags);
     }
 
-    constexpr void as_uav(
-        D3D12_SHADER_VISIBILITY visibility,
-        u32 shader_register,
-        u32 space = 0,
-        D3D12_ROOT_DESCRIPTOR_FLAGS flags = D3D12_ROOT_DESCRIPTOR_FLAG_NONE)
+    constexpr auto as_uav(
+        const D3D12_SHADER_VISIBILITY visibility,
+        const u32 shader_register,
+        const u32 space = 0,
+        const D3D12_ROOT_DESCRIPTOR_FLAGS flags = D3D12_ROOT_DESCRIPTOR_FLAG_NONE) -> void
     {
         as_descriptor(D3D12_ROOT_PARAMETER_TYPE_UAV, visibility, shader_register, space, flags);
     }
 
-    constexpr void as_descriptor_table(
-        D3D12_SHADER_VISIBILITY visibility,
-        const d3d12_descriptor_range *ranges,
-        u32 range_count)
+    constexpr auto as_descriptor_table(
+        const D3D12_SHADER_VISIBILITY visibility,
+        const D3D12_DESCRIPTOR_RANGE1 *ranges,
+        const u32 range_count) -> void
     {
         ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
         ShaderVisibility = visibility;
@@ -470,13 +433,13 @@ struct d3d12_root_parameter : public D3D12_ROOT_PARAMETER1
         DescriptorTable.pDescriptorRanges = ranges;
     }
 
-  private:
-    constexpr void as_descriptor(
-        D3D12_ROOT_PARAMETER_TYPE type,
-        D3D12_SHADER_VISIBILITY visibility,
-        u32 shader_register,
-        u32 space,
-        D3D12_ROOT_DESCRIPTOR_FLAGS flags)
+private:
+    constexpr auto as_descriptor(
+        const D3D12_ROOT_PARAMETER_TYPE type,
+        const D3D12_SHADER_VISIBILITY visibility,
+        const u32 shader_register,
+        const u32 space,
+        const D3D12_ROOT_DESCRIPTOR_FLAGS flags) -> void
     {
         ParameterType = type;
         ShaderVisibility = visibility;
@@ -491,7 +454,7 @@ struct d3d12_root_parameter : public D3D12_ROOT_PARAMETER1
 // Root descriptor  (CBV, SRV or UAV) = 2 DWORDs each
 // Descriptor table pointer = 1 DWORD
 // Static samplers = 0 DWORDs (compiled into shader)
-struct d3d12_root_signature_desc : public D3D12_ROOT_SIGNATURE_DESC1
+struct D3D12RootSignatureDesc : public D3D12_ROOT_SIGNATURE_DESC1
 {
     constexpr static D3D12_ROOT_SIGNATURE_FLAGS default_flags{
         D3D12_ROOT_SIGNATURE_FLAG_DENY_VERTEX_SHADER_ROOT_ACCESS |
@@ -505,25 +468,30 @@ struct d3d12_root_signature_desc : public D3D12_ROOT_SIGNATURE_DESC1
         // | D3D12_ROOT_SIGNATURE_FLAG_SAMPLER_HEAP_DIRECTLY_INDEXED
     };
 
-    constexpr explicit d3d12_root_signature_desc(
-        const d3d12_root_parameter *parameters,
-        u32 parameter_count,
-        D3D12_ROOT_SIGNATURE_FLAGS flags = default_flags,
+    constexpr explicit D3D12RootSignatureDesc(
+        const D3D12_ROOT_PARAMETER1 *parameters,
+        const u32 parameter_count,
+        const D3D12_ROOT_SIGNATURE_FLAGS flags = default_flags,
         const D3D12_STATIC_SAMPLER_DESC *static_samplers = nullptr,
-        u32 sampler_count = 0)
-        : D3D12_ROOT_SIGNATURE_DESC1{parameter_count, parameters, sampler_count, static_samplers, flags}
+        const u32 sampler_count = 0)
+        : D3D12_ROOT_SIGNATURE_DESC1{}
     {
+        NumParameters = parameter_count;
+        pParameters = parameters;
+        NumStaticSamplers = sampler_count;
+        pStaticSamplers = static_samplers;
+        Flags = flags;
     }
 
-    ID3D12RootSignature *create() const
+    auto create() const -> ID3D12RootSignature *
     {
         return create_root_signature(*this);
     }
 };
 
-struct d3d12_indirect_argument_desc : public D3D12_INDIRECT_ARGUMENT_DESC
+struct D3D12IndirectArgumentDesc : public D3D12_INDIRECT_ARGUMENT_DESC
 {
-    constexpr void as_constant(u32 root_param_index, u32 offset, u32 count)
+    constexpr auto as_constant(const u32 root_param_index, const u32 offset, const u32 count) -> void
     {
         Type = D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT;
         Constant.RootParameterIndex = root_param_index;
@@ -531,58 +499,62 @@ struct d3d12_indirect_argument_desc : public D3D12_INDIRECT_ARGUMENT_DESC
         Constant.Num32BitValuesToSet = count;
     }
 
-    constexpr void as_cbv(u32 root_param_index)
+    constexpr auto as_cbv(const u32 root_param_index) -> void
     {
         Type = D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT_BUFFER_VIEW;
         ConstantBufferView.RootParameterIndex = root_param_index;
     }
 
-    constexpr void as_srv(u32 root_param_index)
+    constexpr auto as_srv(const u32 root_param_index) -> void
     {
         Type = D3D12_INDIRECT_ARGUMENT_TYPE_SHADER_RESOURCE_VIEW;
         ShaderResourceView.RootParameterIndex = root_param_index;
     }
 
-    constexpr void as_uav(u32 root_param_index)
+    constexpr auto as_uav(const u32 root_param_index) -> void
     {
         Type = D3D12_INDIRECT_ARGUMENT_TYPE_UNORDERED_ACCESS_VIEW;
         UnorderedAccessView.RootParameterIndex = root_param_index;
     }
 
-    constexpr void as_inc_const(u32 root_param_index, u32 offset)
+    constexpr auto as_inc_const(const u32 root_param_index, const u32 offset) -> void
     {
         Type = D3D12_INDIRECT_ARGUMENT_TYPE_INCREMENTING_CONSTANT;
         IncrementingConstant.RootParameterIndex = root_param_index;
         IncrementingConstant.DestOffsetIn32BitValues = offset;
     }
 
-    constexpr void as_index_buffer_view()
+    constexpr auto as_index_buffer_view() -> void
     {
         Type = D3D12_INDIRECT_ARGUMENT_TYPE_INDEX_BUFFER_VIEW;
     }
 
-    constexpr void as_draw_indexed()
+    constexpr auto as_draw_indexed() -> void
     {
         Type = D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED;
     }
 
-    constexpr void as_dispatch()
+    constexpr auto as_dispatch() -> void
     {
         Type = D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH;
     }
 };
 
-struct d3d12_command_signature_desc : public D3D12_COMMAND_SIGNATURE_DESC
+struct D3D12CommandSignatureDesc : public D3D12_COMMAND_SIGNATURE_DESC
 {
-    constexpr explicit d3d12_command_signature_desc(
-        u32 byte_stride,
-        u32 args_count,
-        const d3d12_indirect_argument_desc *args)
-        : D3D12_COMMAND_SIGNATURE_DESC{byte_stride, args_count, args, 0}
+    constexpr explicit D3D12CommandSignatureDesc(
+        const u32 byte_stride,
+        const u32 args_count,
+        const D3D12_INDIRECT_ARGUMENT_DESC *args)
+        : D3D12_COMMAND_SIGNATURE_DESC{}
     {
+        ByteStride = byte_stride;
+        NumArgumentDescs = args_count;
+        pArgumentDescs = args;
+        NodeMask = 0;
     }
 
-    ID3D12CommandSignature *create(ID3D12RootSignature *root_signature) const
+    auto create(ID3D12RootSignature *root_signature) const -> ID3D12CommandSignature *
     {
         return create_command_signature(*this, root_signature);
     }
@@ -591,29 +563,31 @@ struct d3d12_command_signature_desc : public D3D12_COMMAND_SIGNATURE_DESC
 #pragma warning(push)
 #pragma warning(disable : 4324) // disable padding warning
 template <D3D12_PIPELINE_STATE_SUBOBJECT_TYPE type, typename T>
-class alignas(void *) d3d12_pipeline_state_subobject
+class alignas(void *) D3D12PipelineStateSubobject
 {
-  public:
-    d3d12_pipeline_state_subobject() = default;
-    constexpr explicit d3d12_pipeline_state_subobject(T subobject)
+public:
+    D3D12PipelineStateSubobject() = default;
+
+    constexpr explicit D3D12PipelineStateSubobject(T subobject)
         : _type{type}
-        , _subobject{subobject}
+          , _subobject{subobject}
     {
     }
-    d3d12_pipeline_state_subobject &operator=(const T &subobject)
+
+    auto operator=(const T &subobject) -> D3D12PipelineStateSubobject &
     {
         _subobject = subobject;
         return *this;
     }
 
-  private:
+private:
     const D3D12_PIPELINE_STATE_SUBOBJECT_TYPE _type{type};
     T _subobject{};
 };
 #pragma warning(pop)
 
 // Pipeline State Subobject (PSS) macro
-#define PSS(name, ...) using d3d12_pipeline_state_subobject_##name = d3d12_pipeline_state_subobject<__VA_ARGS__>;
+#define PSS(name, ...) using d3d12_pipeline_state_subobject_##name = D3D12PipelineStateSubobject<__VA_ARGS__>;
 
 PSS(root_signature, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_ROOT_SIGNATURE, ID3D12RootSignature *);
 PSS(vs, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_VS, D3D12_SHADER_BYTECODE);
@@ -643,43 +617,44 @@ PSS(ms, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_MS, D3D12_SHADER_BYTECODE);
 
 #undef PSS
 
-struct d3d12_pipeline_state_subobject_stream
+struct D3D12PipelineStateSubobjectStream
 {
     d3d12_pipeline_state_subobject_root_signature root_signature{nullptr};
-    d3d12_pipeline_state_subobject_vs vs{};
-    d3d12_pipeline_state_subobject_ps ps{};
-    d3d12_pipeline_state_subobject_ds ds{};
-    d3d12_pipeline_state_subobject_hs hs{};
-    d3d12_pipeline_state_subobject_gs gs{};
-    d3d12_pipeline_state_subobject_cs cs{};
-    d3d12_pipeline_state_subobject_stream_output stream_output{};
+    d3d12_pipeline_state_subobject_vs vs;
+    d3d12_pipeline_state_subobject_ps ps;
+    d3d12_pipeline_state_subobject_ds ds;
+    d3d12_pipeline_state_subobject_hs hs;
+    d3d12_pipeline_state_subobject_gs gs;
+    d3d12_pipeline_state_subobject_cs cs;
+    d3d12_pipeline_state_subobject_stream_output stream_output;
     d3d12_pipeline_state_subobject_blend blend{blend_state.disabled};
     d3d12_pipeline_state_subobject_sample_mask sample_mask{UINT_MAX};
     d3d12_pipeline_state_subobject_rasterizer rasterizer{rasterizer_state.no_cull};
-    d3d12_pipeline_state_subobject_input_layout input_layout{};
-    d3d12_pipeline_state_subobject_ib_strip_cut_value ib_strip_cut_value{};
-    d3d12_pipeline_state_subobject_primitive_topology primitive_topology{};
-    d3d12_pipeline_state_subobject_render_target_formats render_target_formats{};
-    d3d12_pipeline_state_subobject_depth_stencil_format depth_stencil_format{};
-    d3d12_pipeline_state_subobject_sample_desc sample_desc{{1, 0}};
-    d3d12_pipeline_state_subobject_node_mask node_mask{};
-    d3d12_pipeline_state_subobject_cached_pso cached_pso{};
-    d3d12_pipeline_state_subobject_flags flags{};
+    d3d12_pipeline_state_subobject_input_layout input_layout;
+    d3d12_pipeline_state_subobject_ib_strip_cut_value ib_strip_cut_value;
+    d3d12_pipeline_state_subobject_primitive_topology primitive_topology;
+    d3d12_pipeline_state_subobject_render_target_formats render_target_formats;
+    d3d12_pipeline_state_subobject_depth_stencil_format depth_stencil_format;
+    d3d12_pipeline_state_subobject_sample_desc sample_desc{{.Count = 1, .Quality = 0}};
+    d3d12_pipeline_state_subobject_node_mask node_mask;
+    d3d12_pipeline_state_subobject_cached_pso cached_pso;
+    d3d12_pipeline_state_subobject_flags flags;
     d3d12_pipeline_state_subobject_depth_stencil1 depth_stencil1{depth_state.disabled};
-    d3d12_pipeline_state_subobject_view_instancing view_instancing{};
-    d3d12_pipeline_state_subobject_as as{};
-    d3d12_pipeline_state_subobject_ms ms{};
+    d3d12_pipeline_state_subobject_view_instancing view_instancing;
+    d3d12_pipeline_state_subobject_as as;
+    d3d12_pipeline_state_subobject_ms ms;
 };
 
-ID3D12PipelineState *create_pipeline_state(D3D12_PIPELINE_STATE_STREAM_DESC desc);
-ID3D12PipelineState *create_pipeline_state(void *stream, u64 stream_size);
+auto create_pipeline_state(D3D12_PIPELINE_STATE_STREAM_DESC desc) -> ID3D12PipelineState *;
 
-ID3D12Resource *create_buffer(
+auto create_pipeline_state(void *stream, u64 stream_size) -> ID3D12PipelineState *;
+
+auto create_buffer(
     const void *data,
     u32 buffer_size,
     bool is_cpu_accessible = false,
     D3D12_RESOURCE_STATES state = D3D12_RESOURCE_STATE_COMMON,
     D3D12_RESOURCE_FLAGS flags = D3D12_RESOURCE_FLAG_NONE,
     ID3D12Heap *heap = nullptr,
-    u64 heap_offset = 0);
+    u64 heap_offset = 0) -> ID3D12Resource *;
 }

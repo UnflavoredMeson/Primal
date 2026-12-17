@@ -23,6 +23,9 @@
     <ClCompile Include="VulkanLoaderTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="VulkanResourceTests.cpp">
+      <Filter>UnitTests</Filter>
+    </ClCompile>
     <ClCompile Include="VulkanDeviceTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

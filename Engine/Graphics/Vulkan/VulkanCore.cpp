@@ -3,6 +3,7 @@
 #include "VulkanCore.h"
 
 #include "Graphics/Vulkan/VulkanMemoryAllocator.h"
+#include "Graphics/Vulkan/VulkanUpload.h"
 #include "Utilities/FreeList.h"
 
 #include <algorithm>
@@ -10,6 +11,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include <mutex>
 #include <utility>
 
 namespace primal::graphics::vulkan::core
@@ -22,9 +24,9 @@ constexpr const char *validation_layer_name{"VK_LAYER_KHRONOS_validation"};
 // The instance, the device and the queue.
 VkInstance instance{VK_NULL_HANDLE};
 VkPhysicalDevice physical_device{VK_NULL_HANDLE};
-VkDevice device{VK_NULL_HANDLE};
+VkDevice device_handle{VK_NULL_HANDLE};
 VkQueue queue{VK_NULL_HANDLE};
-u32 queue_family{0};
+u32 graphics_queue_family{0};
 
 // The debug messenger. The counters live in the shared graphics module (graphics::report_validation_message).
 VkDebugUtilsMessengerEXT messenger{VK_NULL_HANDLE};
@@ -39,9 +41,48 @@ struct VulkanFrame
     VkSemaphore image_acquired{VK_NULL_HANDLE};
     u64 fence_value{0};
 };
+
 VulkanFrame frames[frame_buffer_count];
-u32 frame_index{0};
+// The frame in flight. It is atomic: the content is loaded from several threads, and they release resources
+// into the frame's bucket.
+std::atomic<u32> frame_index{0};
 u64 frame_counter{0};
+
+// The samplers the shaders use: the D3D12 static samplers.
+VkSampler static_samplers[static_cast<u32>(vkx::StaticSampler::Type::count)]{VK_NULL_HANDLE};
+
+// The bindless resource heap. The core owns it: the content layer writes the resources into it.
+DescriptorHeap srv_heap_instance;
+
+// The alignment a storage buffer's descriptor offset needs.
+u32 storage_buffer_alignment{16};
+
+// How many descriptors the device lets one push descriptor set carry.
+u32 device_max_push_descriptors{0};
+
+// The resources that are destroyed a few frames later, so a pending frame never reads them.
+struct DeferredReleases
+{
+    utl::vector<VkBuffer> buffers;
+    utl::vector<VkImage> images;
+    utl::vector<VkImageView> views;
+    utl::vector<VkSampler> samplers;
+    utl::vector<VkDescriptorPool> pools;
+    utl::vector<VkDescriptorSetLayout> layouts;
+    utl::vector<VkPipelineLayout> pipeline_layouts;
+};
+
+DeferredReleases deferred_releases[frame_buffer_count];
+std::mutex deferred_mutex;
+
+// The frames whose heap slots are waiting to be freed.
+bool deferred_releases_pending[frame_buffer_count]{};
+
+// The queue is shared: the content is loaded from several threads.
+std::mutex queue_mutex;
+
+// The value the next timeline fence is signalled with.
+u64 timeline_fence_value{0};
 
 using surface_collection = utl::free_list<VulkanSurface>;
 surface_collection surfaces;
@@ -348,16 +389,112 @@ auto device_score(const VkPhysicalDeviceProperties &properties) -> int
     return 0;
 }
 
-// The features the engine needs. The 1.2 and 1.3 features are in their own structs, chained into the features. The
-// float16 feature lives in the 1.2 struct: the separate one may not be in the chain next to it.
+// The features the engine needs. The 1.1, 1.2 and 1.3 features are in their own structs, chained into the features.
+// The float16 feature lives in the 1.2 struct: the separate one may not be in the chain next to it. The mutable
+// descriptor type feature is an extension's struct, so it hangs off the 1.3 one.
 struct DeviceFeatures
 {
-    VkPhysicalDeviceVulkan13Features vulkan13{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+    VkPhysicalDeviceMutableDescriptorTypeFeaturesEXT mutable_descriptor{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MUTABLE_DESCRIPTOR_TYPE_FEATURES_EXT};
+    VkPhysicalDeviceVulkan13Features vulkan13{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
+        .pNext = &mutable_descriptor};
     VkPhysicalDeviceVulkan12Features vulkan12{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
         .pNext = &vulkan13};
-    VkPhysicalDeviceFeatures2 features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &vulkan12};
+    VkPhysicalDeviceVulkan11Features vulkan11{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
+        .pNext = &vulkan12};
+    VkPhysicalDeviceFeatures2 features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &vulkan11};
 };
+
+// The features the content path needs: the bindless heap, the 16-bit types the shaders use, the D3D12 buffer layout
+// and the BC textures the content tools make. A device without one of them is refused, and the name is in the log.
+auto missing_features(const DeviceFeatures &supported) -> utl::vector<const char *>
+{
+    utl::vector<const char *> missing;
+    const auto require = [&missing](const VkBool32 is_supported, const char *const name)
+    {
+        if (!is_supported)
+        {
+            missing.push_back(name);
+        }
+    };
+
+    // Vulkan 1.0
+    require(supported.features.features.shaderInt16, "shaderInt16");
+    require(supported.features.features.samplerAnisotropy, "samplerAnisotropy");
+    require(supported.features.features.textureCompressionBC, "textureCompressionBC");
+    // Vulkan 1.1: the 16-bit storage access is turned on when the device has it, but a device without it is not
+    // refused: the shaders' 16-bit types are what matters.
+    // Vulkan 1.2
+    require(supported.vulkan12.timelineSemaphore, "timelineSemaphore");
+    require(supported.vulkan12.shaderFloat16, "shaderFloat16");         // the 16-bit types the shaders use
+    require(supported.vulkan12.scalarBlockLayout, "scalarBlockLayout"); // the D3D12 buffer layout
+    require(supported.vulkan12.descriptorIndexing, "descriptorIndexing");
+    require(supported.vulkan12.runtimeDescriptorArray, "runtimeDescriptorArray");
+    require(supported.vulkan12.descriptorBindingPartiallyBound, "descriptorBindingPartiallyBound");
+    require(supported.vulkan12.descriptorBindingUpdateUnusedWhilePending, "descriptorBindingUpdateUnusedWhilePending");
+    require(
+        supported.vulkan12.descriptorBindingSampledImageUpdateAfterBind,
+        "descriptorBindingSampledImageUpdateAfterBind");
+    require(
+        supported.vulkan12.descriptorBindingStorageImageUpdateAfterBind,
+        "descriptorBindingStorageImageUpdateAfterBind");
+    require(
+        supported.vulkan12.descriptorBindingStorageBufferUpdateAfterBind,
+        "descriptorBindingStorageBufferUpdateAfterBind");
+    require(
+        supported.vulkan12.descriptorBindingUniformBufferUpdateAfterBind,
+        "descriptorBindingUniformBufferUpdateAfterBind");
+    require(supported.vulkan12.shaderSampledImageArrayNonUniformIndexing, "shaderSampledImageArrayNonUniformIndexing");
+    require(
+        supported.vulkan12.shaderStorageBufferArrayNonUniformIndexing, "shaderStorageBufferArrayNonUniformIndexing");
+    // Vulkan 1.3
+    require(supported.vulkan13.dynamicRendering, "dynamicRendering");
+    require(supported.vulkan13.synchronization2, "synchronization2");
+    // VK_EXT_mutable_descriptor_type: the bindless heap holds resources of different kinds.
+    require(supported.mutable_descriptor.mutableDescriptorType, "mutableDescriptorType");
+
+    return missing;
+}
+
+// The features the engine turns on. They are the ones that were checked above. The struct is filled in place: its
+// pNext chain points at its own members, so it must not be copied.
+auto enable_features(const DeviceFeatures &supported, DeviceFeatures &enabled) -> void
+{
+    enabled.features.features.shaderInt16 = VK_TRUE;
+    enabled.features.features.samplerAnisotropy = VK_TRUE;
+    enabled.features.features.textureCompressionBC = VK_TRUE;
+    if (supported.vulkan11.storageBuffer16BitAccess == VK_TRUE)
+    {
+        enabled.vulkan11.storageBuffer16BitAccess = VK_TRUE;
+    }
+    if (supported.vulkan11.uniformAndStorageBuffer16BitAccess == VK_TRUE)
+    {
+        enabled.vulkan11.uniformAndStorageBuffer16BitAccess = VK_TRUE;
+    }
+    enabled.vulkan12.timelineSemaphore = VK_TRUE;
+    enabled.vulkan12.shaderFloat16 = VK_TRUE;
+    enabled.vulkan12.scalarBlockLayout = VK_TRUE;
+    enabled.vulkan12.descriptorIndexing = VK_TRUE;
+    enabled.vulkan12.runtimeDescriptorArray = VK_TRUE;
+    enabled.vulkan12.descriptorBindingPartiallyBound = VK_TRUE;
+    enabled.vulkan12.descriptorBindingUpdateUnusedWhilePending = VK_TRUE;
+    enabled.vulkan12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
+    enabled.vulkan12.descriptorBindingStorageImageUpdateAfterBind = VK_TRUE;
+    enabled.vulkan12.descriptorBindingStorageBufferUpdateAfterBind = VK_TRUE;
+    enabled.vulkan12.descriptorBindingUniformBufferUpdateAfterBind = VK_TRUE;
+    enabled.vulkan12.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
+    enabled.vulkan12.shaderStorageBufferArrayNonUniformIndexing = VK_TRUE;
+    enabled.vulkan13.dynamicRendering = VK_TRUE;
+    enabled.vulkan13.synchronization2 = VK_TRUE;
+    enabled.mutable_descriptor.mutableDescriptorType = VK_TRUE;
+    if (supported.vulkan13.maintenance4 == VK_TRUE)
+    {
+        enabled.vulkan13.maintenance4 = VK_TRUE;
+    }
+}
 
 auto is_device_suitable(const VkPhysicalDevice candidate) -> bool
 {
@@ -386,14 +523,32 @@ auto is_device_suitable(const VkPhysicalDevice candidate) -> bool
         log::info(log::Category::vulkan, "{}: no swapchain support.", properties.deviceName);
         return false;
     }
+    // The root descriptors are pushed and the bindless heap holds resources of different kinds.
+    if (!has_extension(extensions, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME))
+    {
+        log::info(
+            log::Category::vulkan, "{}: no {} support.", properties.deviceName, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME);
+        return false;
+    }
+    if (!has_extension(extensions, VK_EXT_MUTABLE_DESCRIPTOR_TYPE_EXTENSION_NAME))
+    {
+        log::info(
+            log::Category::vulkan,
+            "{}: no {} support.",
+            properties.deviceName,
+            VK_EXT_MUTABLE_DESCRIPTOR_TYPE_EXTENSION_NAME);
+        return false;
+    }
 
     DeviceFeatures supported{};
     ::vkGetPhysicalDeviceFeatures2(candidate, &supported.features);
-    if (supported.features.features.shaderInt16 != VK_TRUE || supported.vulkan12.shaderFloat16 != VK_TRUE ||
-        supported.vulkan12.timelineSemaphore != VK_TRUE || supported.vulkan13.dynamicRendering != VK_TRUE ||
-        supported.vulkan13.synchronization2 != VK_TRUE)
+    const utl::vector<const char *> missing{missing_features(supported)};
+    if (!missing.empty())
     {
-        log::info(log::Category::vulkan, "{}: missing a feature the engine needs.", properties.deviceName);
+        for (const char *const name : missing)
+        {
+            log::info(log::Category::vulkan, "{}: no {} feature.", properties.deviceName, name);
+        }
         return false;
     }
 
@@ -455,8 +610,8 @@ auto create_device() -> bool
         return false;
     }
 
-    queue_family = find_graphics_queue_family(physical_device);
-    if (queue_family == u32_invalid_id)
+    graphics_queue_family = find_graphics_queue_family(physical_device);
+    if (graphics_queue_family == u32_invalid_id)
     {
         log::error(log::Category::vulkan, "The Vulkan device has no graphics and compute queue family.");
         return false;
@@ -466,40 +621,30 @@ auto create_device() -> bool
     ::vkGetPhysicalDeviceProperties(physical_device, &properties);
     log::info(log::Category::vulkan, "Vulkan device: {}", properties.deviceName);
 
-    // The extensions the later issues need. They are reported when they are missing, not required yet.
-    u32 extension_count{0};
-    ::vkEnumerateDeviceExtensionProperties(physical_device, nullptr, &extension_count, nullptr);
-    utl::vector<VkExtensionProperties> extensions(extension_count);
-    if (extension_count)
-    {
-        ::vkEnumerateDeviceExtensionProperties(physical_device, nullptr, &extension_count, extensions.data());
-    }
+    // The alignment a storage buffer's descriptor offset needs: the device's limit, but never less than 16.
+    storage_buffer_alignment = static_cast<u32>(std::max<u64>(16, properties.limits.minStorageBufferOffsetAlignment));
+    // How many descriptors one push descriptor set may carry.
+    VkPhysicalDevicePushDescriptorProperties push_properties{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PUSH_DESCRIPTOR_PROPERTIES};
+    VkPhysicalDeviceProperties2 properties2{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &push_properties};
+    ::vkGetPhysicalDeviceProperties2(physical_device, &properties2);
+    device_max_push_descriptors = push_properties.maxPushDescriptors;
 
+    // The extensions the device needs. The suitability check refused a device without them.
     utl::vector<const char *> device_extensions;
     device_extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
-    for (const char *const name :
-         {VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME, VK_EXT_MUTABLE_DESCRIPTOR_TYPE_EXTENSION_NAME})
-    {
-        if (has_extension(extensions, name))
-        {
-            device_extensions.push_back(name);
-        }
-        else
-        {
-            log::warning(log::Category::vulkan, "The Vulkan device has no {} support.", name);
-        }
-    }
+    device_extensions.push_back(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME);
+    device_extensions.push_back(VK_EXT_MUTABLE_DESCRIPTOR_TYPE_EXTENSION_NAME);
 
+    DeviceFeatures supported{};
+    ::vkGetPhysicalDeviceFeatures2(physical_device, &supported.features);
     DeviceFeatures enabled{};
-    enabled.features.features.shaderInt16 = VK_TRUE;
-    enabled.vulkan12.shaderFloat16 = VK_TRUE;
-    enabled.vulkan12.timelineSemaphore = VK_TRUE;
-    enabled.vulkan13.dynamicRendering = VK_TRUE;
-    enabled.vulkan13.synchronization2 = VK_TRUE;
+    enable_features(supported, enabled);
 
-    const f32 priority{1.f};
+    constexpr f32 priority{1.f};
     VkDeviceQueueCreateInfo queue_info{.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
-    queue_info.queueFamilyIndex = queue_family;
+    queue_info.queueFamilyIndex = graphics_queue_family;
     queue_info.queueCount = 1;
     queue_info.pQueuePriorities = &priority;
 
@@ -510,18 +655,18 @@ auto create_device() -> bool
     device_info.enabledExtensionCount = static_cast<u32>(device_extensions.size());
     device_info.ppEnabledExtensionNames = device_extensions.data();
 
-    if (::vkCreateDevice(physical_device, &device_info, nullptr, &device) != VK_SUCCESS)
+    if (::vkCreateDevice(physical_device, &device_info, nullptr, &device_handle) != VK_SUCCESS)
     {
         log::error(log::Category::vulkan, "vkCreateDevice failed.");
-        device = VK_NULL_HANDLE;
+        device_handle = VK_NULL_HANDLE;
         return false;
     }
 
-    if (!loader::load_device_functions(device))
+    if (!loader::load_device_functions(device_handle))
     {
         return false;
     }
-    loader::load_optional_device_functions(device);
+    loader::load_optional_device_functions(device_handle);
 
     // The swapchain functions come with the VK_KHR_swapchain extension, which the device must have.
     if (::vkCreateSwapchainKHR == nullptr || ::vkDestroySwapchainKHR == nullptr ||
@@ -531,7 +676,32 @@ auto create_device() -> bool
         return false;
     }
 
-    ::vkGetDeviceQueue(device, queue_family, 0, &queue);
+    ::vkGetDeviceQueue(device_handle, graphics_queue_family, 0, &queue);
+
+    // The bindless heap: D3D12's shader-visible heap size. Some drivers don't report the descriptor indexing
+    // limits, so the layout support check is the authority: a smaller heap is tried when the big one isn't
+    // supported.
+    u32 heap_capacity{4096};
+    if (!srv_heap_instance.initialize(heap_capacity))
+    {
+        u32 capacity{heap_capacity};
+        while (capacity > 64)
+        {
+            capacity /= 2;
+            if (srv_heap_instance.initialize(capacity))
+            {
+                heap_capacity = capacity;
+                break;
+            }
+        }
+        if (heap_capacity == 4096)
+        {
+            log::error(log::Category::vulkan, "The bindless resource heap could not be created.");
+            return false;
+        }
+    }
+    log::info(log::Category::vulkan, "The bindless resource heap has {} slots.", heap_capacity);
+
     return true;
 }
 
@@ -542,9 +712,9 @@ auto create_frames() -> bool
         VulkanFrame &frame{frames[i]};
 
         VkCommandPoolCreateInfo pool_info{.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
-        pool_info.queueFamilyIndex = queue_family;
+        pool_info.queueFamilyIndex = graphics_queue_family;
         pool_info.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
-        if (::vkCreateCommandPool(device, &pool_info, nullptr, &frame.pool) != VK_SUCCESS)
+        if (::vkCreateCommandPool(device_handle, &pool_info, nullptr, &frame.pool) != VK_SUCCESS)
         {
             log::error(log::Category::vulkan, "vkCreateCommandPool failed.");
             return false;
@@ -554,7 +724,7 @@ auto create_frames() -> bool
         buffer_info.commandPool = frame.pool;
         buffer_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
         buffer_info.commandBufferCount = 1;
-        if (::vkAllocateCommandBuffers(device, &buffer_info, &frame.buffer) != VK_SUCCESS)
+        if (::vkAllocateCommandBuffers(device_handle, &buffer_info, &frame.buffer) != VK_SUCCESS)
         {
             log::error(log::Category::vulkan, "vkAllocateCommandBuffers failed.");
             return false;
@@ -567,14 +737,14 @@ auto create_frames() -> bool
 
         VkSemaphoreCreateInfo semaphore_info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
         semaphore_info.pNext = &type_info;
-        if (::vkCreateSemaphore(device, &semaphore_info, nullptr, &frame.timeline) != VK_SUCCESS)
+        if (::vkCreateSemaphore(device_handle, &semaphore_info, nullptr, &frame.timeline) != VK_SUCCESS)
         {
             log::error(log::Category::vulkan, "vkCreateSemaphore failed.");
             return false;
         }
 
         const VkSemaphoreCreateInfo binary_info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
-        if (::vkCreateSemaphore(device, &binary_info, nullptr, &frame.image_acquired) != VK_SUCCESS)
+        if (::vkCreateSemaphore(device_handle, &binary_info, nullptr, &frame.image_acquired) != VK_SUCCESS)
         {
             log::error(log::Category::vulkan, "vkCreateSemaphore failed.");
             return false;
@@ -590,31 +760,149 @@ auto destroy_frames() -> void
         VulkanFrame &frame{frames[i]};
         if (frame.image_acquired != VK_NULL_HANDLE)
         {
-            ::vkDestroySemaphore(device, frame.image_acquired, nullptr);
+            ::vkDestroySemaphore(device_handle, frame.image_acquired, nullptr);
             frame.image_acquired = VK_NULL_HANDLE;
         }
         if (frame.timeline != VK_NULL_HANDLE)
         {
-            ::vkDestroySemaphore(device, frame.timeline, nullptr);
+            ::vkDestroySemaphore(device_handle, frame.timeline, nullptr);
             frame.timeline = VK_NULL_HANDLE;
         }
         if (frame.pool != VK_NULL_HANDLE)
         {
-            ::vkDestroyCommandPool(device, frame.pool, nullptr);
+            ::vkDestroyCommandPool(device_handle, frame.pool, nullptr);
             frame.pool = VK_NULL_HANDLE;
         }
         frame.buffer = VK_NULL_HANDLE;
         frame.fence_value = 0;
     }
-    frame_index = 0;
+    frame_index.store(0);
+}
+
+// Makes the frame's acquire semaphore again: the acquire signalled it, but the submit that was to consume it
+// failed, and the next acquire needs a semaphore that is not signalled.
+auto reset_acquire_semaphore(VulkanFrame &frame) -> void
+{
+    if (frame.image_acquired != VK_NULL_HANDLE)
+    {
+        ::vkDestroySemaphore(device_handle, frame.image_acquired, nullptr);
+        frame.image_acquired = VK_NULL_HANDLE;
+    }
+
+    const VkSemaphoreCreateInfo binary_info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    if (::vkCreateSemaphore(device_handle, &binary_info, nullptr, &frame.image_acquired) != VK_SUCCESS)
+    {
+        log::error(log::Category::vulkan, "The frame's acquire semaphore could not be made again.");
+        frame.image_acquired = VK_NULL_HANDLE;
+    }
+}
+
+// The samplers the shaders use: the D3D12 static samplers, with the same filtering and the same clamping.
+auto create_static_samplers() -> bool
+{
+    VkPhysicalDeviceProperties properties{};
+    ::vkGetPhysicalDeviceProperties(physical_device, &properties);
+
+    for (u32 i{0}; i < static_cast<u32>(vkx::StaticSampler::Type::count); ++i)
+    {
+        const vkx::StaticSampler::Type type{static_cast<vkx::StaticSampler::Type>(i)};
+        VkSamplerCreateInfo info{vkx::sampler_info(type)};
+        if (type == vkx::StaticSampler::Type::anisotropic)
+        {
+            // The device's limit, not the D3D12 preset's 16.
+            info.maxAnisotropy = static_cast<f32>(properties.limits.maxSamplerAnisotropy);
+        }
+
+        if (::vkCreateSampler(device_handle, &info, nullptr, &static_samplers[i]) != VK_SUCCESS)
+        {
+            log::error(log::Category::vulkan, "A Vulkan sampler could not be created.");
+            return false;
+        }
+    }
+    return true;
+}
+
+auto destroy_static_samplers() -> void
+{
+    for (VkSampler &sampler : static_samplers)
+    {
+        if (sampler != VK_NULL_HANDLE)
+        {
+            ::vkDestroySampler(device_handle, sampler, nullptr);
+            sampler = VK_NULL_HANDLE;
+        }
+    }
+}
+
+// Destroys the resources that were released frame_buffer_count frames ago: the GPU is done with them.
+auto process_deferred_releases() -> void
+{
+    DeferredReleases releases;
+    {
+        const std::scoped_lock lock{deferred_mutex};
+        releases = std::move(deferred_releases[frame_index.load()]);
+    }
+
+    // The views go before the images they look at, and the set layout before the pool that holds the set.
+    for (const VkSampler sampler : releases.samplers)
+    {
+        ::vkDestroySampler(device_handle, sampler, nullptr);
+    }
+    for (const VkImageView view : releases.views)
+    {
+        ::vkDestroyImageView(device_handle, view, nullptr);
+    }
+    for (const VkImage image : releases.images)
+    {
+        memory::destroy_image(image);
+    }
+    for (const VkBuffer buffer : releases.buffers)
+    {
+        memory::destroy_buffer(buffer);
+    }
+    // The pool frees the set, so the pool goes before the layout it was made from.
+    for (const VkDescriptorPool pool : releases.pools)
+    {
+        ::vkDestroyDescriptorPool(device_handle, pool, nullptr);
+    }
+    for (const VkDescriptorSetLayout layout : releases.layouts)
+    {
+        ::vkDestroyDescriptorSetLayout(device_handle, layout, nullptr);
+    }
+    for (const VkPipelineLayout layout : releases.pipeline_layouts)
+    {
+        ::vkDestroyPipelineLayout(device_handle, layout, nullptr);
+    }
+
+    // The heap's slots that were freed in the frame this slot was used for are free now.
+    {
+        const std::scoped_lock lock{deferred_mutex};
+        if (deferred_releases_pending[frame_index.load()])
+        {
+            deferred_releases_pending[frame_index.load()] = false;
+            srv_heap_instance.process_deferred_free(frame_index.load());
+        }
+    }
+}
+
+// Destroys every resource that is still waiting. The GPU must be idle: the caller waits for it.
+auto release_deferred_releases() -> void
+{
+    const u32 current{frame_index.load()};
+    for (u32 i{0}; i < frame_buffer_count; ++i)
+    {
+        frame_index.store(i);
+        process_deferred_releases();
+    }
+    frame_index.store(current);
 }
 
 // Waits for the GPU to be done with everything.
 auto flush() -> void
 {
-    if (device != VK_NULL_HANDLE)
+    if (device_handle != VK_NULL_HANDLE)
     {
-        ::vkDeviceWaitIdle(device);
+        ::vkDeviceWaitIdle(device_handle);
     }
 }
 
@@ -623,8 +911,8 @@ auto surface_create_info() -> SurfaceCreateInfo
     return SurfaceCreateInfo{
         .instance = instance,
         .physical_device = physical_device,
-        .device = device,
-        .queue_family = queue_family,
+        .device = device_handle,
+        .queue_family = graphics_queue_family,
         .vsync = options.enable_vsync,
     };
 }
@@ -645,7 +933,16 @@ auto initialize() -> bool
     {
         return failed_init();
     }
-    if (!memory::create_allocator(instance, physical_device, device))
+    if (!create_static_samplers())
+    {
+        return failed_init();
+    }
+    if (!memory::create_allocator(instance, physical_device, device_handle))
+    {
+        return failed_init();
+    }
+    // The upload path: it must be ready before anything uploads.
+    if (!upload::initialize())
     {
         return failed_init();
     }
@@ -664,6 +961,19 @@ auto shutdown() -> void
         }
     }
 
+    // The heap: the slots that were freed are given back (the device is idle), and its set and its pool go with
+    // the deferred release, before the device does.
+    for (u32 i{0}; i < frame_buffer_count; ++i)
+    {
+        srv_heap_instance.process_deferred_free(i);
+    }
+    srv_heap_instance.release();
+
+    // The resources that were waiting to be destroyed: the GPU is idle now.
+    release_deferred_releases();
+
+    upload::shutdown();
+    destroy_static_samplers();
     destroy_frames();
     memory::destroy_allocator();
 
@@ -672,10 +982,10 @@ auto shutdown() -> void
         ::vkDestroyDebugUtilsMessengerEXT(instance, messenger, nullptr);
         messenger = VK_NULL_HANDLE;
     }
-    if (device != VK_NULL_HANDLE)
+    if (device_handle != VK_NULL_HANDLE)
     {
-        ::vkDestroyDevice(device, nullptr);
-        device = VK_NULL_HANDLE;
+        ::vkDestroyDevice(device_handle, nullptr);
+        device_handle = VK_NULL_HANDLE;
     }
     if (instance != VK_NULL_HANDLE)
     {
@@ -778,7 +1088,7 @@ auto render_surface(const SurfaceId id, const FrameInfo) -> void
     }
     VulkanSurface &surface{surfaces[id]};
 
-    VulkanFrame &frame{frames[frame_index]};
+    VulkanFrame &frame{frames[frame_index.load()]};
 
     // Wait for the GPU to be done with this frame's resources: they are used by the frame that is three frames old.
     if (frame.fence_value > 0)
@@ -787,8 +1097,11 @@ auto render_surface(const SurfaceId id, const FrameInfo) -> void
         wait_info.semaphoreCount = 1;
         wait_info.pSemaphores = &frame.timeline;
         wait_info.pValues = &frame.fence_value;
-        VK_CALL(::vkWaitSemaphores(device, &wait_info, UINT64_MAX));
+        VK_CALL(::vkWaitSemaphores(device_handle, &wait_info, UINT64_MAX));
     }
+
+    // The resources that were released in the frame this slot was used for are free now.
+    process_deferred_releases();
 
     if (surface.surface_lost())
     {
@@ -812,11 +1125,15 @@ auto render_surface(const SurfaceId id, const FrameInfo) -> void
         return;
     }
 
-    VK_CALL(::vkResetCommandPool(device, frame.pool, 0));
+    VK_CALL(::vkResetCommandPool(device_handle, frame.pool, 0));
 
     VkCommandBufferBeginInfo begin_info{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    VK_CALL(::vkBeginCommandBuffer(frame.buffer, &begin_info));
+    if (!VK_CALL(::vkBeginCommandBuffer(frame.buffer, &begin_info)))
+    {
+        log::error(log::Category::vulkan, "The frame's command buffer could not be started.");
+        return;
+    }
 
     // The image: undefined → color attachment. The old contents are dropped: the clear writes every pixel.
     VkImageMemoryBarrier barrier{.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
@@ -881,7 +1198,11 @@ auto render_surface(const SurfaceId id, const FrameInfo) -> void
         1,
         &barrier);
 
-    VK_CALL(::vkEndCommandBuffer(frame.buffer));
+    if (!VK_CALL(::vkEndCommandBuffer(frame.buffer)))
+    {
+        log::error(log::Category::vulkan, "The frame's command buffer could not be finished.");
+        return;
+    }
 
     // The submit waits for the acquired image and signals the frame's timeline semaphore and the present semaphore of
     // the image.
@@ -904,13 +1225,17 @@ auto render_surface(const SurfaceId id, const FrameInfo) -> void
     submit_info.commandBufferCount = 1;
     submit_info.pCommandBuffers = &frame.buffer;
 
-    const VkResult submit_result{::vkQueueSubmit(queue, 1, &submit_info, VK_NULL_HANDLE)};
+    const VkResult submit_result{submit_to_graphics_queue(submit_info)};
     if (submit_result != VK_SUCCESS)
     {
         // The frame's semaphores were not signalled: the present would wait for them forever, and the next use of
-        // this frame slot would wait for a timeline value that never comes. The frame is dropped.
+        // this frame slot would wait for a timeline value that never comes. The frame is dropped, and the semaphores
+        // that were not consumed are made again: the image's present semaphore (the submit that was to signal it
+        // failed) and the frame's acquire semaphore (the acquire signalled it, the submit never consumed it).
         log::error(log::Category::vulkan, "vkQueueSubmit failed with {}.", vk_result_name(submit_result));
         --frame.fence_value;
+        surface.reset_present_semaphore(image_index);
+        reset_acquire_semaphore(frame);
         return;
     }
 
@@ -925,12 +1250,173 @@ auto render_surface(const SurfaceId id, const FrameInfo) -> void
     surface.present_result(::vkQueuePresentKHR(queue, &present_info));
 
     ++frame_counter;
-    frame_index = (frame_index + 1) % frame_buffer_count;
+    // One atomic step: a load and a store would lose an advance if two frames were recorded at once.
+    frame_index.store((frame_index.fetch_add(1) + 1) % frame_buffer_count);
 }
 
 auto validation_stats() -> ValidationStats
 {
     return graphics::validation_stats();
+}
+
+auto device() -> VkDevice
+{
+    return device_handle;
+}
+
+auto queue_family() -> u32
+{
+    return graphics_queue_family;
+}
+
+auto srv_heap() -> DescriptorHeap &
+{
+    return srv_heap_instance;
+}
+
+auto static_sampler(const vkx::StaticSampler::Type type) -> VkSampler
+{
+    assert(type < vkx::StaticSampler::Type::count);
+    return static_samplers[static_cast<u32>(type)];
+}
+
+auto storage_buffer_offset_alignment() -> u32
+{
+    return storage_buffer_alignment;
+}
+
+auto max_push_descriptors() -> u32
+{
+    return device_max_push_descriptors;
+}
+
+auto reset_timeline_fence_value() -> void
+{
+    const std::scoped_lock lock{queue_mutex};
+    timeline_fence_value = 0;
+}
+
+auto current_frame_index() -> u32
+{
+    return frame_index.load();
+}
+
+auto submit_to_graphics_queue(const VkSubmitInfo &info) -> VkResult
+{
+    const std::scoped_lock lock{queue_mutex};
+    return ::vkQueueSubmit(queue, 1, &info, VK_NULL_HANDLE);
+}
+
+auto submit_to_graphics_queue(const VkSubmitInfo &info, const VkSemaphore fence, u64 &fence_value) -> VkResult
+{
+    // The submit's own timeline chain is replaced by this one: a caller with waits of its own needs the other
+    // overload.
+    assert(!info.pNext);
+    const std::scoped_lock lock{queue_mutex};
+
+    // The value is taken here, under the queue's lock: the values follow the submission order.
+    fence_value = ++timeline_fence_value;
+
+    VkTimelineSemaphoreSubmitInfo timeline_info{.sType = VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO};
+    timeline_info.signalSemaphoreValueCount = 1;
+    timeline_info.pSignalSemaphoreValues = &fence_value;
+
+    VkSubmitInfo submit{info};
+    submit.pNext = &timeline_info;
+    submit.signalSemaphoreCount = 1;
+    submit.pSignalSemaphores = &fence;
+
+    return ::vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE);
+}
+
+auto deferred_release(const VkBuffer buffer) -> void
+{
+    if (buffer == VK_NULL_HANDLE)
+    {
+        return;
+    }
+    const std::scoped_lock lock{deferred_mutex};
+    deferred_releases[frame_index.load()].buffers.push_back(buffer);
+}
+
+auto deferred_release(const VkImage image) -> void
+{
+    if (image == VK_NULL_HANDLE)
+    {
+        return;
+    }
+    const std::scoped_lock lock{deferred_mutex};
+    deferred_releases[frame_index.load()].images.push_back(image);
+}
+
+auto deferred_release(const VkImageView view) -> void
+{
+    if (view == VK_NULL_HANDLE)
+    {
+        return;
+    }
+    const std::scoped_lock lock{deferred_mutex};
+    deferred_releases[frame_index.load()].views.push_back(view);
+}
+
+auto deferred_release(const VkSampler sampler) -> void
+{
+    if (sampler == VK_NULL_HANDLE)
+    {
+        return;
+    }
+    const std::scoped_lock lock{deferred_mutex};
+    deferred_releases[frame_index.load()].samplers.push_back(sampler);
+}
+
+auto deferred_release(const VkDescriptorPool pool) -> void
+{
+    if (pool == VK_NULL_HANDLE)
+    {
+        return;
+    }
+    const std::scoped_lock lock{deferred_mutex};
+    deferred_releases[frame_index.load()].pools.push_back(pool);
+}
+
+auto deferred_release(const VkDescriptorSetLayout layout) -> void
+{
+    if (layout == VK_NULL_HANDLE)
+    {
+        return;
+    }
+    const std::scoped_lock lock{deferred_mutex};
+    deferred_releases[frame_index.load()].layouts.push_back(layout);
+}
+
+auto deferred_release(const VkPipelineLayout layout) -> void
+{
+    if (layout == VK_NULL_HANDLE)
+    {
+        return;
+    }
+    const std::scoped_lock lock{deferred_mutex};
+    deferred_releases[frame_index.load()].pipeline_layouts.push_back(layout);
+}
+
+auto set_deferred_releases_flag(const u32 frame_idx) -> void
+{
+    assert(frame_idx < frame_buffer_count);
+    const std::scoped_lock lock{deferred_mutex};
+    deferred_releases_pending[frame_idx] = true;
+}
+
+auto set_name(const VkObjectType type, const u64 object, const std::string &name) -> void
+{
+    if (::vkSetDebugUtilsObjectNameEXT == nullptr || device_handle == VK_NULL_HANDLE)
+    {
+        return;
+    }
+    VkDebugUtilsObjectNameInfoEXT info{.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT};
+    info.objectType = type;
+    info.objectHandle = object;
+    info.pObjectName = name.c_str();
+    ::vkSetDebugUtilsObjectNameEXT(device_handle, &info);
 }
 
 }

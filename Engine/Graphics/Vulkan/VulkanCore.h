@@ -2,7 +2,11 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "VulkanCommonHeaders.h"
+#include "VulkanHelpers.h"
+#include "VulkanResources.h"
 #include "VulkanSurface.h"
+
+#include <string>
 
 namespace primal::graphics::vulkan::core
 {
@@ -21,4 +25,54 @@ auto resize_surface(SurfaceId id, u32 width, u32 height) -> void;
 auto render_surface(SurfaceId id, FrameInfo info) -> void;
 
 [[nodiscard]] auto validation_stats() -> ValidationStats;
+
+// The device the backend runs on.
+[[nodiscard]] auto device() -> VkDevice;
+
+// The queue family the backend uses: it has graphics and compute.
+[[nodiscard]] auto queue_family() -> u32;
+
+// The bindless resource heap (set 1, binding 2): the counterpart of D3D12's shader-visible descriptor heap.
+[[nodiscard]] auto srv_heap() -> DescriptorHeap &;
+
+// The samplers the shaders use. They are the D3D12 static samplers: point, linear and anisotropic.
+[[nodiscard]] auto static_sampler(vkx::StaticSampler::Type type) -> VkSampler;
+
+// The alignment a storage buffer's descriptor offset needs: the device's limit, but never less than 16.
+[[nodiscard]] auto storage_buffer_offset_alignment() -> u32;
+
+// How many descriptors the device lets one push descriptor set carry.
+[[nodiscard]] auto max_push_descriptors() -> u32;
+
+// The timeline fence's counter starts again with the backend: a stale value from a previous session hangs the
+// restart.
+auto reset_timeline_fence_value() -> void;
+
+// The frame in flight: the slot of the frame that is being recorded.
+[[nodiscard]] auto current_frame_index() -> u32;
+
+// Submits to the graphics queue. The queue is locked, because the content is loaded from several threads.
+auto submit_to_graphics_queue(const VkSubmitInfo &info) -> VkResult;
+
+// The same, with a timeline fence: the value is taken under the queue's lock, so the values follow the submission
+// order. A timeline semaphore keeps the highest value that was signalled and signalling a lower one does nothing,
+// so the value has to be taken when the submit is queued, not before.
+auto submit_to_graphics_queue(const VkSubmitInfo &info, VkSemaphore fence, u64 &fence_value) -> VkResult;
+
+// A resource that is freed now is really destroyed a few frames later, so a pending frame never reads it.
+auto deferred_release(VkBuffer buffer) -> void;
+auto deferred_release(VkImage image) -> void;
+auto deferred_release(VkImageView view) -> void;
+auto deferred_release(VkSampler sampler) -> void;
+auto deferred_release(VkDescriptorPool pool) -> void;
+auto deferred_release(VkDescriptorSetLayout layout) -> void;
+auto deferred_release(VkPipelineLayout layout) -> void;
+
+// The heap's slots are freed a few frames later too: the core frees them when the frame they were freed in is done.
+auto set_deferred_releases_flag(u32 frame_idx) -> void;
+
+// Names an object, so the validation layer's messages say what they are about. Nothing happens without the debug
+// utils extension.
+auto set_name(VkObjectType type, u64 object, const std::string &name) -> void;
+
 }

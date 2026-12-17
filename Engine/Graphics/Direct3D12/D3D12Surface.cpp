@@ -29,7 +29,7 @@ auto get_flags() -> u32
 
 }
 
-auto d3d12_surface::create_swap_chain(IDXGIFactory7 *const factory, ID3D12CommandQueue *const cmd_queue) -> void
+auto D3D12Surface::create_swap_chain(IDXGIFactory7 *const factory, ID3D12CommandQueue *const cmd_queue) -> void
 {
     assert(factory && cmd_queue);
     release();
@@ -48,7 +48,7 @@ auto d3d12_surface::create_swap_chain(IDXGIFactory7 *const factory, ID3D12Comman
     desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
     desc.Stereo = false;
 
-    IDXGISwapChain1 *swap_chain;
+    IDXGISwapChain1 *swap_chain{nullptr};
     const platform::NativeWindowHandle *const native_handle{_window.handle()};
     assert(native_handle->kind == platform::NativeWindowHandle::Kind::win32);
     const HWND hwnd{reinterpret_cast<HWND>(native_handle->window)};
@@ -70,7 +70,7 @@ auto d3d12_surface::create_swap_chain(IDXGIFactory7 *const factory, ID3D12Comman
     _light_culling_id = delight::add_culler();
 }
 
-auto d3d12_surface::present() const -> void
+auto D3D12Surface::present() const -> void
 {
     const u32 sync_interval{core::vsync_enabled() ? u32{1} : u32{0}};
     assert(_swap_chain);
@@ -78,7 +78,7 @@ auto d3d12_surface::present() const -> void
     _current_bb_index = _swap_chain->GetCurrentBackBufferIndex();
 }
 
-auto d3d12_surface::resize() -> void
+auto D3D12Surface::resize() -> void
 {
     assert(_swap_chain);
     for (u32 i{0}; i < buffer_count; ++i)
@@ -95,12 +95,12 @@ auto d3d12_surface::resize() -> void
     log::debug(log::Category::d3d12, "Surface resized.");
 }
 
-auto d3d12_surface::finalize() -> void
+auto D3D12Surface::finalize() -> void
 {
     // create RTVs for back-buffers
     for (u32 i{0}; i < buffer_count; ++i)
     {
-        render_target_data &data{_render_target_data[i]};
+        RenderTargetData &data{_render_target_data[i]};
         assert(!data.resource);
         DXCall(_swap_chain->GetBuffer(i, IID_PPV_ARGS(&data.resource)));
         D3D12_RENDER_TARGET_VIEW_DESC desc{};
@@ -123,12 +123,12 @@ auto d3d12_surface::finalize() -> void
     _viewport.MinDepth = 0.f;
     _viewport.MaxDepth = 1.f;
 
-    _scissor_rect = {0, 0, static_cast<s32>(width), static_cast<s32>(height)};
+    _scissor_rect = {.left = 0, .top = 0, .right = static_cast<s32>(width), .bottom = static_cast<s32>(height)};
 
     DXCall(_swap_chain->SetMaximumFrameLatency(buffer_count));
 }
 
-auto d3d12_surface::release() -> void
+auto D3D12Surface::release() -> void
 {
     if (id::is_valid(_light_culling_id))
     {
@@ -137,7 +137,7 @@ auto d3d12_surface::release() -> void
 
     for (u32 i{0}; i < buffer_count; ++i)
     {
-        render_target_data &data{_render_target_data[i]};
+        RenderTargetData &data{_render_target_data[i]};
         core::release(data.resource);
         core::rtv_heap().free(data.rtv);
     }

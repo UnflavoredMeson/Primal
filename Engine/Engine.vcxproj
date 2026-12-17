@@ -58,6 +58,9 @@
     <ClInclude Include="Graphics\Vulkan\VulkanLoader.h" />
     <ClInclude Include="Graphics\Vulkan\VulkanMemoryAllocator.h" />
     <ClInclude Include="Graphics\Vulkan\VulkanSurface.h" />
+    <ClInclude Include="Graphics\Vulkan\VulkanHelpers.h" />
+    <ClInclude Include="Graphics\Vulkan\VulkanResources.h" />
+    <ClInclude Include="Graphics\Vulkan\VulkanUpload.h" />
     <ClInclude Include="Graphics\Shaders\SharedTypes.h" />
     <ClInclude Include="Graphics\Shaders\EngineShaders.h" />
     <ClInclude Include="Graphics\Shaders\ShaderBindings.h" />
@@ -132,6 +135,9 @@
     <ClCompile Include="Graphics\Vulkan\VulkanLoader.cpp" />
     <ClCompile Include="Graphics\Vulkan\VulkanMemoryAllocator.cpp" />
     <ClCompile Include="Graphics\Vulkan\VulkanSurface.cpp" />
+    <ClCompile Include="Graphics\Vulkan\VulkanHelpers.cpp" />
+    <ClCompile Include="Graphics\Vulkan\VulkanResources.cpp" />
+    <ClCompile Include="Graphics\Vulkan\VulkanUpload.cpp" />
     <ClCompile Include="Graphics\Renderer.cpp" />
     <ClCompile Include="Graphics\Scene.cpp" />
     <ClCompile Include="Input\Input.cpp" />

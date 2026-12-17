@@ -47,7 +47,7 @@ class D3D12LightBuffer final : public graphics::light::LightBuffers
   private:
     struct LightBuffer
     {
-        d3d12_buffer buffer{};
+        D3D12Buffer buffer;
         u8 *cpu_address{nullptr};
     };
 
@@ -70,7 +70,7 @@ class D3D12LightBuffer final : public graphics::light::LightBuffers
             return;
         }
 
-        _buffers[type].buffer = d3d12_buffer{constant_buffer::get_default_init_info(size), true};
+        _buffers[type].buffer = D3D12Buffer{ConstantBuffer::get_default_init_info(size), true};
         NAME_D3D12_OBJECT_INDEXED(
             _buffers[type].buffer.buffer(),
             core::current_frame_index(),
@@ -79,7 +79,7 @@ class D3D12LightBuffer final : public graphics::light::LightBuffers
             : type == Type::culling_info ? L"Light Culling Info Buffer"
                                          : L"Bounding Spheres Buffer");
 
-        D3D12_RANGE range{};
+        const D3D12_RANGE range{};
         DXCall(_buffers[type].buffer.buffer()->Map(0, &range, reinterpret_cast<void **>(&_buffers[type].cpu_address)));
         assert(_buffers[type].cpu_address);
     }

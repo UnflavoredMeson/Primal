@@ -159,6 +159,27 @@ auto create_platform_surface(const VkInstance instance, const platform::NativeWi
 
 }
 
+auto VulkanSurface::reset_present_semaphore(const u32 index) -> void
+{
+    if (index >= _present_semaphores.size() || _device == VK_NULL_HANDLE)
+    {
+        return;
+    }
+    ::vkDestroySemaphore(_device, _present_semaphores[index], nullptr);
+
+    const VkSemaphoreCreateInfo semaphore_info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    VkSemaphore semaphore{VK_NULL_HANDLE};
+    if (::vkCreateSemaphore(_device, &semaphore_info, nullptr, &semaphore) != VK_SUCCESS)
+    {
+        log::error(
+            log::Category::vulkan,
+            "The present semaphore of window {} could not be made again.",
+            static_cast<id::id_type>(_window.get_id()));
+        semaphore = VK_NULL_HANDLE;
+    }
+    _present_semaphores[index] = semaphore;
+}
+
 auto VulkanSurface::create(const SurfaceCreateInfo &info) -> bool
 {
     // The surface functions come with the VK_KHR_surface extension, which the instance must have.

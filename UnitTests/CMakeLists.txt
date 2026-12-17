@@ -12,6 +12,7 @@ add_executable(UnitTests
         PlatformTests.cpp
         VulkanLoaderTests.cpp
         VulkanDeviceTests.cpp
+        VulkanResourceTests.cpp
         IblTests.cpp
         PrimitiveMeshTests.cpp
         FbxImportTests.cpp

@@ -17,7 +17,7 @@ struct SurfaceCreateInfo
     bool vsync{true};
 };
 
-// A window's VkSurfaceKHR and swapchain (the counterpart of d3d12_surface).
+// A window's VkSurfaceKHR and swapchain (the counterpart of D3D12Surface).
 class VulkanSurface
 {
   public:
@@ -70,6 +70,9 @@ class VulkanSurface
         assert(index < _present_semaphores.size());
         return _present_semaphores[index];
     }
+    // Makes the present semaphore of an image again: the submit that was supposed to signal it failed, and the
+    // next present of that image would wait for a signal that never comes.
+    auto reset_present_semaphore(u32 index) -> void;
     [[nodiscard]] auto swapchain() const -> VkSwapchainKHR
     {
         return _swapchain;

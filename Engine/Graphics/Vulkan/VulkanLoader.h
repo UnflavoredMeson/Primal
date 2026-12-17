@@ -29,6 +29,7 @@
     DO(PFN_vkGetPhysicalDeviceProperties, vkGetPhysicalDeviceProperties)                                               \
     DO(PFN_vkGetPhysicalDeviceFeatures, vkGetPhysicalDeviceFeatures)                                                   \
     DO(PFN_vkGetPhysicalDeviceFeatures2, vkGetPhysicalDeviceFeatures2)                                                 \
+    DO(PFN_vkGetPhysicalDeviceProperties2, vkGetPhysicalDeviceProperties2)                                             \
     DO(PFN_vkGetPhysicalDeviceQueueFamilyProperties, vkGetPhysicalDeviceQueueFamilyProperties)                         \
     DO(PFN_vkGetPhysicalDeviceMemoryProperties, vkGetPhysicalDeviceMemoryProperties)                                   \
     DO(PFN_vkGetPhysicalDeviceMemoryProperties2, vkGetPhysicalDeviceMemoryProperties2)                                 \
@@ -102,15 +103,31 @@
     DO(PFN_vkCmdBeginRendering, vkCmdBeginRendering)                                                                   \
     DO(PFN_vkCmdEndRendering, vkCmdEndRendering)                                                                       \
     DO(PFN_vkCmdSetViewport, vkCmdSetViewport)                                                                         \
-    DO(PFN_vkCmdSetScissor, vkCmdSetScissor)
-// The swapchain functions. They need the VK_KHR_swapchain extension, so a device without it doesn't have them.
+    DO(PFN_vkCmdSetScissor, vkCmdSetScissor)                                                                           \
+    DO(PFN_vkCmdCopyBuffer, vkCmdCopyBuffer)                                                                           \
+    DO(PFN_vkCmdFillBuffer, vkCmdFillBuffer)                                                                           \
+    DO(PFN_vkCmdPipelineBarrier2, vkCmdPipelineBarrier2)                                                               \
+    DO(PFN_vkCreateDescriptorPool, vkCreateDescriptorPool)                                                             \
+    DO(PFN_vkDestroyDescriptorPool, vkDestroyDescriptorPool)                                                           \
+    DO(PFN_vkResetDescriptorPool, vkResetDescriptorPool)                                                               \
+    DO(PFN_vkAllocateDescriptorSets, vkAllocateDescriptorSets)                                                         \
+    DO(PFN_vkFreeDescriptorSets, vkFreeDescriptorSets)                                                                 \
+    DO(PFN_vkUpdateDescriptorSets, vkUpdateDescriptorSets)                                                             \
+    DO(PFN_vkGetDescriptorSetLayoutSupport, vkGetDescriptorSetLayoutSupport)                                           \
+    DO(PFN_vkCmdBindDescriptorSets, vkCmdBindDescriptorSets)                                                           \
+    DO(PFN_vkCreateGraphicsPipelines, vkCreateGraphicsPipelines)                                                       \
+    DO(PFN_vkCmdPushDescriptorSetKHR, vkCmdPushDescriptorSetKHR)
+// The swapchain functions. They need the VK_KHR_swapchain extension, so a device without it doesn't have them. The
+// debug utils functions need the VK_EXT_debug_utils extension, so they are null without it.
 #define FOR_VULKAN_OPTIONAL_DEVICE_FUNCTIONS(DO)                                                                       \
-    DO(PFN_vkCmdPushDescriptorSetKHR, vkCmdPushDescriptorSetKHR)                                                       \
     DO(PFN_vkQueuePresentKHR, vkQueuePresentKHR)                                                                       \
     DO(PFN_vkCreateSwapchainKHR, vkCreateSwapchainKHR)                                                                 \
     DO(PFN_vkDestroySwapchainKHR, vkDestroySwapchainKHR)                                                               \
     DO(PFN_vkGetSwapchainImagesKHR, vkGetSwapchainImagesKHR)                                                           \
-    DO(PFN_vkAcquireNextImageKHR, vkAcquireNextImageKHR)
+    DO(PFN_vkAcquireNextImageKHR, vkAcquireNextImageKHR)                                                               \
+    DO(PFN_vkSetDebugUtilsObjectNameEXT, vkSetDebugUtilsObjectNameEXT)                                                 \
+    DO(PFN_vkCmdBeginDebugUtilsLabelEXT, vkCmdBeginDebugUtilsLabelEXT)                                                 \
+    DO(PFN_vkCmdEndDebugUtilsLabelEXT, vkCmdEndDebugUtilsLabelEXT)
 // NOLINTEND(cppcoreguidelines-macro-usage)
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)

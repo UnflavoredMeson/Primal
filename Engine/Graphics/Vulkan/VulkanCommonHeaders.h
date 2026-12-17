@@ -48,12 +48,17 @@ inline auto vk_result_name(const VkResult result) -> std::string_view
     }
 }
 
-// Checks a Vulkan call's result and logs the call when it failed.
+// Checks a Vulkan call's result and logs the call when it failed. It is an expression: true when the call
+// succeeded, so a caller can check it.
 #define VK_CALL(call)                                                                                                  \
-    {                                                                                                                  \
-        const VkResult vk_result{(call)};                                                                              \
-        if (vk_result < VK_SUCCESS)                                                                                    \
+    (                                                                                                                  \
+        [&]()                                                                                                          \
         {                                                                                                              \
-            primal::log::error(primal::log::Category::vulkan, "{} failed with {}", #call, vk_result_name(vk_result));  \
-        }                                                                                                              \
-    }
+            const VkResult vk_result{(call)};                                                                          \
+            if (vk_result < VK_SUCCESS)                                                                                \
+            {                                                                                                          \
+                primal::log::error(                                                                                    \
+                    primal::log::Category::vulkan, "{} failed with {}", #call, vk_result_name(vk_result));             \
+            }                                                                                                          \
+            return vk_result == VK_SUCCESS;                                                                            \
+        }())
