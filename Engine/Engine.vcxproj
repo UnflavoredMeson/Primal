@@ -61,6 +61,7 @@
     <ClInclude Include="Graphics\Vulkan\VulkanSurface.h" />
     <ClInclude Include="Graphics\Vulkan\VulkanHelpers.h" />
     <ClInclude Include="Graphics\Vulkan\VulkanResources.h" />
+    <ClInclude Include="Graphics\Vulkan\VulkanShaders.h" />
     <ClInclude Include="Graphics\Vulkan\VulkanUpload.h" />
     <ClInclude Include="Graphics\Shaders\SharedTypes.h" />
     <ClInclude Include="Graphics\Shaders\EngineShaders.h" />
@@ -105,6 +106,7 @@
     <ClCompile Include="Reflection\Reflection.cpp" />
     <ClCompile Include="Components\Script.cpp" />
     <ClCompile Include="Components\Transform.cpp" />
+    <ClCompile Include="Content\ContentLoader.cpp" />
     <ClCompile Include="Content\ContentLoaderWin32.cpp" />
     <ClCompile Include="Content\ContentToEngine.cpp" />
     <ClCompile Include="Content\EngineShaderBlob.cpp" />
@@ -139,6 +141,7 @@
     <ClCompile Include="Graphics\Vulkan\VulkanSurface.cpp" />
     <ClCompile Include="Graphics\Vulkan\VulkanHelpers.cpp" />
     <ClCompile Include="Graphics\Vulkan\VulkanResources.cpp" />
+    <ClCompile Include="Graphics\Vulkan\VulkanShaders.cpp" />
     <ClCompile Include="Graphics\Vulkan\VulkanUpload.cpp" />
     <ClCompile Include="Graphics\Renderer.cpp" />
     <ClCompile Include="Graphics\Scene.cpp" />

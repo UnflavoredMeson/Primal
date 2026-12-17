@@ -8,6 +8,7 @@
 #include "Platform/PlatformTypes.h"
 
 #include <array>
+#include <span>
 
 using namespace primal;
 
@@ -151,15 +152,19 @@ auto EngineTest::initialize() -> bool
 
 auto EngineTest::run([[maybe_unused]] const float dt) -> void
 {
+    // One frame with every surface in it.
+    std::array<primal::graphics::SurfaceFrame, surface_count> frames{};
+    u32 frame_count{0};
     for (const TestSurface &surface : surfaces)
     {
         if (!surface.surface.is_valid())
         {
             continue;
         }
-        primal::graphics::FrameInfo info{};
-        surface.surface.render(info);
+        frames[frame_count].surface = surface.surface;
+        ++frame_count;
     }
+    primal::graphics::render_frame(std::span<const primal::graphics::SurfaceFrame>{frames.data(), frame_count});
 }
 
 auto EngineTest::shutdown() -> void

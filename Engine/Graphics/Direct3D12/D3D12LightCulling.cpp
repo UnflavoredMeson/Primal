@@ -309,7 +309,7 @@ auto cull_lights(
 
     hlsl::LightCullingDispatchParameters &params{culler.light_culling_dispatch_params};
     params.NumLights = light::cullable_light_count(d3d12_info.info->light_set_key);
-    params.DepthBufferSrvIndex = gpass::depth_buffer().srv().index;
+    params.DepthBufferSrvIndex = gpass::depth_buffer(d3d12_info).srv().index;
 
     // NOTE: we update culler.has_lights after this statement, so the light culling shader
     //       will run once to clear the buffers when there're no lights.

@@ -5,10 +5,10 @@
 #include "Common/PrimitiveTypes.h"
 
 #include <expected>
+#include <filesystem>
 #include <memory>
 #include <string_view>
 
-#if !defined(SHIPPING) && PRIMAL_PLATFORM_WINDOWS
 namespace primal::content
 {
 enum class LoadError : u8
@@ -49,9 +49,15 @@ struct ContentBlob
     u64 size{0};
 };
 
+// Reads a file into memory.
+[[nodiscard]] auto read_file(const std::filesystem::path &path) -> std::expected<ContentBlob, LoadError>;
+
+// Reads the compiled engine shaders' file.
+[[nodiscard]] auto load_engine_shaders(const char *path) -> std::expected<ContentBlob, LoadError>;
+
+#if !defined(SHIPPING) && PRIMAL_PLATFORM_WINDOWS
+// The game library's data (game.bin) is loaded on Windows for now.
 [[nodiscard]] auto load_game() -> std::expected<void, LoadError>;
 auto unload_game() -> void;
-
-[[nodiscard]] auto load_engine_shaders(const char *path) -> std::expected<ContentBlob, LoadError>;
-}
 #endif
+}

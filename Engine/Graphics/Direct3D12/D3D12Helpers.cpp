@@ -72,24 +72,6 @@ auto create_root_signature(const D3D12_ROOT_SIGNATURE_DESC1 &desc) -> ID3D12Root
     return signature;
 }
 
-auto create_command_signature(const D3D12_COMMAND_SIGNATURE_DESC &desc, ID3D12RootSignature *const root_signature)
-    -> ID3D12CommandSignature *
-{
-    assert(root_signature);
-    id3d12_device *const device{core::device()};
-    HRESULT hr{S_OK};
-
-    ID3D12CommandSignature *signature{nullptr};
-    DXCall(hr = device->CreateCommandSignature(&desc, root_signature, IID_PPV_ARGS(&signature)));
-
-    if (FAILED(hr))
-    {
-        core::release(signature);
-    }
-
-    return signature;
-}
-
 auto create_pipeline_state(const D3D12_PIPELINE_STATE_STREAM_DESC desc) -> ID3D12PipelineState *
 {
     assert(desc.pPipelineStateSubobjectStream && desc.SizeInBytes >= sizeof(void *));

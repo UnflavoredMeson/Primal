@@ -34,37 +34,32 @@ struct OpaqueRootParameter
     };
 };
 
-struct DrawIndexedIndirectCommand
-{
-    union
-    {
-        struct
-        {
-            D3D12_GPU_VIRTUAL_ADDRESS parameters[OpaqueRootParameter::count];
-        } opaque;
-    };
-
-    D3D12_INDEX_BUFFER_VIEW index_buffer_view;
-    D3D12_DRAW_INDEXED_ARGUMENTS draw_indexed_args;
-};
-
 auto initialize() -> bool;
 auto shutdown() -> void;
 
-[[nodiscard]] auto main_buffer() -> const D3D12RenderTexture &;
-[[nodiscard]] auto depth_buffer() -> const D3D12DepthBuffer &;
+// Makes the surface's gpass (its render targets and its frame data) on the rendering thread.
+auto add_surface(SurfaceId surface_id) -> void;
+// Releases the surface's render targets and its frame data (core::remove_surface()).
+auto remove_surface(SurfaceId surface_id) -> void;
 
-// NOTE: call this every frame before rendering anything in gpass.
-auto set_size(math::u32v2 size) -> void;
+// The render targets of the frame's surface.
+[[nodiscard]] auto main_buffer(const D3D12FrameInfo &d3d12_info) -> const D3D12RenderTexture &;
+[[nodiscard]] auto depth_buffer(const D3D12FrameInfo &d3d12_info) -> const D3D12DepthBuffer &;
+
+// Makes the surface's render targets at least as large as the surface. Call it every frame before rendering anything
+// in gpass.
+auto set_size(const D3D12FrameInfo &d3d12_info) -> void;
+// Before the recording: gathers the surface's render items and allocates their data in the frame's constant buffer.
+auto prepare(const D3D12FrameInfo &d3d12_info) -> void;
+// The passes' draws.
 auto depth_prepass(id3d12_graphics_command_list *cmd_list, const D3D12FrameInfo &d3d12_info) -> void;
 auto render(id3d12_graphics_command_list *cmd_list, const D3D12FrameInfo &d3d12_info) -> void;
-auto depth_prepass_indirect(id3d12_graphics_command_list *cmd_list, const D3D12FrameInfo &d3d12_info) -> void;
-auto render_indirect(id3d12_graphics_command_list *cmd_list, const D3D12FrameInfo &d3d12_info) -> void;
 
-auto add_transitions_for_depth_prepass(d3dx::D3D12ResourceBarrier &barriers) -> void;
-auto add_transitions_for_gpass(d3dx::D3D12ResourceBarrier &barriers) -> void;
-auto add_transitions_for_post_process(d3dx::D3D12ResourceBarrier &barriers) -> void;
+auto add_transitions_for_depth_prepass(d3dx::D3D12ResourceBarrier &barriers, const D3D12FrameInfo &d3d12_info) -> void;
+auto add_transitions_for_gpass(d3dx::D3D12ResourceBarrier &barriers, const D3D12FrameInfo &d3d12_info) -> void;
+auto add_transitions_for_post_process(d3dx::D3D12ResourceBarrier &barriers, const D3D12FrameInfo &d3d12_info) -> void;
 
-auto set_render_targets_for_depth_prepass(id3d12_graphics_command_list *cmd_list) -> void;
-auto set_render_targets_for_gpass(id3d12_graphics_command_list *cmd_list) -> void;
+auto set_render_targets_for_depth_prepass(id3d12_graphics_command_list *cmd_list, const D3D12FrameInfo &d3d12_info)
+    -> void;
+auto set_render_targets_for_gpass(id3d12_graphics_command_list *cmd_list, const D3D12FrameInfo &d3d12_info) -> void;
 }

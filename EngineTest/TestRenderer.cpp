@@ -18,9 +18,11 @@
 #include "Utilities/Math.h"
 #include "Utilities/Utilities.h"
 
+#include <array>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <span>
 #if TEST_RENDERER
 
 using namespace primal;
@@ -412,18 +414,23 @@ auto EngineTest::run(const f32 dt) -> void
     static_cast<void>(shader_hot_reload::update());
     // test_lights(dt);
     graphics::scene::prepare();
+
+    // One frame with every surface in it.
+    std::array<graphics::SurfaceFrame, _countof(_surfaces)> frames{};
+    u32 frame_count{0};
     for (u32 i{0}; i < _countof(_surfaces); ++i)
     {
-        if (_surfaces[i].surface.surface.is_valid())
+        if (!_surfaces[i].surface.surface.is_valid())
         {
-            graphics::FrameInfo info{};
-            info.light_set_key = light_set_key;
-            info.average_frame_time = dt;
-            info.camera_entity = _surfaces[i].camera_entity;
-
-            _surfaces[i].surface.surface.render(info);
+            continue;
         }
+        graphics::SurfaceFrame &frame{frames[frame_count++]};
+        frame.surface = _surfaces[i].surface.surface;
+        frame.info.light_set_key = light_set_key;
+        frame.info.average_frame_time = dt;
+        frame.info.camera_entity = _surfaces[i].camera_entity;
     }
+    graphics::render_frame(std::span<const graphics::SurfaceFrame>{frames.data(), frame_count});
 }
 
 auto EngineTest::shutdown() -> void

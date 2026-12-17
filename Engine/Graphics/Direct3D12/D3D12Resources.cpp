@@ -47,8 +47,7 @@ auto DescriptorHeap::initialize(const u32 capacity, bool is_shader_visible) -> b
         _free_handles[i] = i;
     }
     memset(_allocated_slots.get(), 0, capacity);
-    DEBUG_OP(for (u32 i{0}; i < frame_buffer_count; ++i) { assert(_deferred_free_indices[i].empty()));
-}
+    DEBUG_OP(for (u32 i{0}; i < frame_buffer_count; ++i) { assert(_deferred_free_indices[i].empty()); });
 
     _descriptor_size = device->GetDescriptorHandleIncrementSize(_type);
     _cpu_start = _heap->GetCPUDescriptorHandleForHeapStart();

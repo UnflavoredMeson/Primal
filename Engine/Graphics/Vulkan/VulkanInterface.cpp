@@ -6,6 +6,7 @@
 #include "Graphics/GraphicsPlatformInterface.h"
 #include "VulkanContent.h"
 #include "VulkanCore.h"
+#include "VulkanShaders.h"
 
 namespace primal::graphics::vulkan
 {
@@ -56,13 +57,20 @@ auto remove_render_item(const id::id_type id) -> void
     content::render_item::remove(id);
 }
 
+auto reload_shaders() -> bool
+{
+    // The engine shaders (the SPIR-V). The pipelines made from them are made again when they exist.
+    return shaders::reload();
+}
+
 }
 
 auto get_platform_interface(PlatformInterface &pi) -> void
 {
     pi.initialize = core::initialize;
     pi.shutdown = core::shutdown;
-    pi.reload_shaders = nullptr;
+    pi.reload_shaders = reload_shaders;
+    pi.render_frame = core::render_frame;
     pi.set_option = core::set_option;
     pi.get_option = core::get_option;
 
@@ -71,7 +79,6 @@ auto get_platform_interface(PlatformInterface &pi) -> void
     pi.surface.resize = core::resize_surface;
     pi.surface.width = core::surface_width;
     pi.surface.height = core::surface_height;
-    pi.surface.render = core::render_surface;
 
     pi.resources.add_mesh = add_mesh;
     pi.resources.remove_mesh = remove_mesh;

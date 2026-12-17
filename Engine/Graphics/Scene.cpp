@@ -41,8 +41,9 @@ struct State
     utl::vector<ecs::entity_id> visible_entities;
     bool items_changed{true};
 
-    // The LOD thresholds of the surface that renders next (fill_frame_info()).
-    utl::vector<f32> thresholds;
+    // The LOD thresholds of each surface of the frame (fill_frame_info()). Each surface keeps its own, so one
+    // surface's camera does not overwrite another's.
+    utl::vector<utl::vector<f32>> thresholds;
 
     u64 pass{0};
 };
@@ -203,11 +204,16 @@ auto stats() -> Stats
     };
 }
 
-auto fill_frame_info(FrameInfo &info) -> void
+auto fill_frame_info(FrameInfo &info, const u32 surface_index) -> void
 {
+    if (surface_index >= state.thresholds.size())
+    {
+        state.thresholds.resize(surface_index + 1);
+    }
+    utl::vector<f32> &thresholds{state.thresholds[surface_index]};
+
     const u32 count{static_cast<u32>(state.visible_items.size())};
-    state.thresholds.clear();
-    state.thresholds.resize(count, 0.f);
+    thresholds.resize(count);
 
     // The LOD of each mesh comes from its distance to the camera.
     const game_entity::EntityId camera{info.camera_entity};
@@ -224,11 +230,11 @@ auto fill_frame_info(FrameInfo &info) -> void
     for (u32 i{0}; i < count; ++i)
     {
         const math::v3 position{game_entity::Entity{game_entity::EntityId{state.visible_entities[i]}}.position()};
-        math::store(state.thresholds[i], math::length_est3(camera_position - math::load(position)));
+        math::store(thresholds[i], math::length_est3(camera_position - math::load(position)));
     }
 
     info.render_item_ids = state.visible_items.data();
-    info.thresholds = state.thresholds.data();
+    info.thresholds = thresholds.data();
     info.render_item_count = count;
 }
 

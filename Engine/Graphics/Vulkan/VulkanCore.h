@@ -6,6 +6,7 @@
 #include "VulkanResources.h"
 #include "VulkanSurface.h"
 
+#include <span>
 #include <string>
 
 namespace primal::graphics::vulkan::core
@@ -22,7 +23,8 @@ auto remove_surface(SurfaceId id) -> void;
 auto resize_surface(SurfaceId id, u32 width, u32 height) -> void;
 [[nodiscard]] auto surface_width(SurfaceId id) -> u32;
 [[nodiscard]] auto surface_height(SurfaceId id) -> u32;
-auto render_surface(SurfaceId id, FrameInfo info) -> void;
+// One frame on every surface of the span: one wait for the GPU, one submission and one present for all of them.
+auto render_frame(std::span<const SurfaceFrame> frames) -> void;
 
 [[nodiscard]] auto validation_stats() -> ValidationStats;
 

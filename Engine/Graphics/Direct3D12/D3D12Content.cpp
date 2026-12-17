@@ -63,7 +63,6 @@ utl::free_list<u32> descriptor_indices;
 std::mutex texture_mutex{};
 
 utl::vector<ID3D12RootSignature *> root_signatures;
-utl::vector<ID3D12CommandSignature *> cmd_signatures;
 std::unordered_map<u64, id::id_type>
     mtl_rs_map; // maps a material's type and shader flags to an index in the array of root signatures.
 utl::free_list<std::unique_ptr<u8[]>> materials;
@@ -421,46 +420,6 @@ constexpr auto get_root_signature_flags(const ShaderFlags::Flags flags) -> D3D12
     return default_flags;
 }
 
-auto create_command_signature(const MaterialType::Type type, const u32 root_sig_id) -> void
-{
-    assert(root_sig_id < root_signatures.size());
-    assert(root_sig_id == cmd_signatures.size());
-
-    ID3D12CommandSignature *cmd_signature{nullptr};
-
-    switch (type)
-    {
-        case MaterialType::opaque:
-        {
-            using params = gpass::OpaqueRootParameter;
-            d3dx::D3D12IndirectArgumentDesc args[params::count + 2]{};
-
-            args[params::global_shader_data].as_cbv(params::global_shader_data);
-            args[params::per_object_data].as_cbv(params::per_object_data);
-            args[params::position_buffer].as_srv(params::position_buffer);
-            args[params::element_buffer].as_srv(params::element_buffer);
-            args[params::material_data].as_srv(params::material_data);
-            args[params::directional_lights].as_srv(params::directional_lights);
-            args[params::cullable_lights].as_srv(params::cullable_lights);
-            args[params::light_grid].as_srv(params::light_grid);
-            args[params::light_index_list].as_srv(params::light_index_list);
-
-            args[params::count].as_index_buffer_view();
-
-            args[params::count + 1].as_draw_indexed();
-
-            cmd_signature =
-                d3dx::D3D12CommandSignatureDesc{sizeof(gpass::DrawIndexedIndirectCommand), _countof(args), &args[0]}
-                    .create(root_signatures[root_sig_id]);
-        }
-        break;
-    }
-
-    assert(cmd_signature);
-    cmd_signatures.emplace_back(cmd_signature);
-    assert(root_sig_id == cmd_signatures.size() - 1);
-}
-
 auto create_root_signature(const MaterialType::Type type, const ShaderFlags::Flags flags) -> id::id_type
 {
     assert(type < MaterialType::count);
@@ -541,8 +500,6 @@ auto create_root_signature(const MaterialType::Type type, const ShaderFlags::Fla
     root_signatures.emplace_back(root_signature);
     mtl_rs_map[key] = id;
     NAME_D3D12_OBJECT_INDEXED(root_signature, key, L"GPass Root Signature - key");
-
-    create_command_signature(type, id);
 
     return id;
 }
@@ -861,14 +818,8 @@ auto shutdown() -> void
         core::release(item);
     }
 
-    for (auto &item : cmd_signatures)
-    {
-        core::release(item);
-    }
-
     mtl_rs_map.clear();
     root_signatures.clear();
-    cmd_signatures.clear();
 
     for (auto &item : pipeline_states)
     {
@@ -1129,7 +1080,6 @@ auto get_materials(
     {
         const D3D12MaterialStream stream{materials[material_ids[i]].get()};
         cache.root_signatures[i] = root_signatures[stream.root_signature_id()];
-        cache.cmd_signatures[i] = cmd_signatures[stream.root_signature_id()];
         cache.material_types[i] = stream.material_type();
         cache.descriptor_indices[i] = stream.descriptor_indices();
         cache.texture_count[i] = stream.texture_count();

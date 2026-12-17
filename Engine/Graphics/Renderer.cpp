@@ -31,6 +31,9 @@ static_assert(std::size(engine_shader_paths) == std::to_underlying(GraphicsPlatf
 
 PlatformInterface gfx{};
 
+// The frames of the caller's frame, with their frame infos filled in. Kept between frames (no allocation).
+utl::vector<SurfaceFrame> filled_frames;
+
 // The validation counters of the running backend's validation layer. Atomic: the layer calls the backend's callback
 // from whichever thread made the Vulkan call.
 std::atomic<u32> validation_error_count{0};
@@ -185,6 +188,27 @@ auto remove_surface(const SurfaceId id) -> void
     gfx.surface.remove(id);
 }
 
+auto render_frame(const std::span<const SurfaceFrame> frames) -> void
+{
+    assert(gfx.render_frame);
+    // The frame infos are filled in place, so the caller's frames are copied into the shared layer's own.
+    filled_frames.clear();
+    for (const SurfaceFrame &frame : frames)
+    {
+        assert(frame.surface.is_valid());
+        filled_frames.emplace_back(frame);
+    }
+    for (u32 i{0}; i < static_cast<u32>(filled_frames.size()); ++i)
+    {
+        if (filled_frames[i].info.render_item_ids == nullptr)
+        {
+            // The scene fills in the render items and their LOD thresholds for this surface.
+            scene::fill_frame_info(filled_frames[i].info, i);
+        }
+    }
+    gfx.render_frame(std::span<const SurfaceFrame>{filled_frames.data(), filled_frames.size()});
+}
+
 auto Surface::resize(const u32 width, const u32 height) const -> void
 {
     assert(is_valid());
@@ -201,17 +225,6 @@ auto Surface::height() const -> u32
 {
     assert(is_valid());
     return gfx.surface.height(_id);
-}
-
-auto Surface::render(FrameInfo &info) const -> void
-{
-    assert(is_valid());
-    if (info.render_item_ids == nullptr)
-    {
-        // The scene fills in the render items and their LOD thresholds for this surface.
-        scene::fill_frame_info(info);
-    }
-    gfx.surface.render(_id, info);
 }
 
 auto add_mesh(const u8 *const data, id::id_type *const ids, const u32 count) -> void

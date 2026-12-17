@@ -197,7 +197,7 @@ TEST_CASE("a hidden mesh keeps its render item but is not in the visible list")
     CHECK(hidden_statistics.visible_render_items == 0);
     graphics::FrameInfo hidden_frame{};
     hidden_frame.camera_entity = entity_id;
-    graphics::scene::fill_frame_info(hidden_frame);
+    graphics::scene::fill_frame_info(hidden_frame, 0);
     CHECK(hidden_frame.render_item_count == 0);
 
     game_entity::world().write<render::MeshRenderer>(entity_id)->visible = true;
@@ -261,7 +261,7 @@ TEST_CASE("fill_frame_info fills the visible render items and their distances to
 
     graphics::FrameInfo frame{};
     frame.camera_entity = camera_id;
-    graphics::scene::fill_frame_info(frame);
+    graphics::scene::fill_frame_info(frame, 0);
     REQUIRE(frame.render_item_count == 1);
     REQUIRE(frame.render_item_ids != nullptr);
     REQUIRE(frame.thresholds != nullptr);
@@ -270,7 +270,7 @@ TEST_CASE("fill_frame_info fills the visible render items and their distances to
 
     graphics::FrameInfo invalid_camera_frame{};
     invalid_camera_frame.camera_entity = id::invalid_id;
-    graphics::scene::fill_frame_info(invalid_camera_frame);
+    graphics::scene::fill_frame_info(invalid_camera_frame, 0);
     CHECK(invalid_camera_frame.render_item_count == 0);
     CHECK(invalid_camera_frame.render_item_ids == nullptr);
     CHECK(invalid_camera_frame.thresholds == nullptr);
@@ -278,10 +278,55 @@ TEST_CASE("fill_frame_info fills the visible render items and their distances to
     game_entity::remove(camera.value.get_id());
     graphics::FrameInfo dead_camera_frame{};
     dead_camera_frame.camera_entity = camera_id;
-    graphics::scene::fill_frame_info(dead_camera_frame);
+    graphics::scene::fill_frame_info(dead_camera_frame, 0);
     CHECK(dead_camera_frame.render_item_count == 0);
     CHECK(dead_camera_frame.render_item_ids == nullptr);
     CHECK(dead_camera_frame.thresholds == nullptr);
+}
+
+TEST_CASE("each surface of a frame keeps its own LOD thresholds")
+{
+    const ScopedFakeBackend fake{};
+    transform::InitInfo first_camera_transform{};
+    transform::InitInfo second_camera_transform{.position = {100.f, 0.f, 0.f}};
+    transform::InitInfo mesh_transform{.position = {3.f, 4.f, 0.f}};
+    const ScopedEntity first_camera{create_entity(first_camera_transform)};
+    const ScopedEntity second_camera{create_entity(second_camera_transform)};
+    const ScopedEntity mesh{create_entity(mesh_transform)};
+    REQUIRE(first_camera.value.is_valid());
+    REQUIRE(second_camera.value.is_valid());
+    REQUIRE(mesh.value.is_valid());
+    const id::id_type first_camera_id{static_cast<id::id_type>(first_camera.value.get_id())};
+    const id::id_type second_camera_id{static_cast<id::id_type>(second_camera.value.get_id())};
+    const id::id_type mesh_id{static_cast<id::id_type>(mesh.value.get_id())};
+
+    game_entity::world().add(mesh_id, render_component(55, 1, 1));
+    graphics::scene::prepare();
+    REQUIRE(graphics::scene::render_item_of(mesh_id) == 1000);
+
+    graphics::FrameInfo first_frame{};
+    first_frame.camera_entity = first_camera_id;
+    graphics::scene::fill_frame_info(first_frame, 0);
+    REQUIRE(first_frame.render_item_count == 1);
+    REQUIRE(first_frame.thresholds != nullptr);
+    const f32 first_distance{first_frame.thresholds[0]};
+
+    graphics::FrameInfo second_frame{};
+    second_frame.camera_entity = second_camera_id;
+    graphics::scene::fill_frame_info(second_frame, 1);
+    REQUIRE(second_frame.render_item_count == 1);
+    REQUIRE(second_frame.thresholds != nullptr);
+    const f32 second_distance{second_frame.thresholds[0]};
+
+    // The second surface's camera is farther away, and the first surface's thresholds are still its own.
+    CHECK(std::abs(first_distance - 5.f) <= 1e-3f);
+    CHECK(second_distance > first_distance);
+
+    graphics::FrameInfo first_frame_again{};
+    first_frame_again.camera_entity = first_camera_id;
+    graphics::scene::fill_frame_info(first_frame_again, 0);
+    REQUIRE(first_frame_again.thresholds != nullptr);
+    CHECK(std::abs(first_frame_again.thresholds[0] - first_distance) <= 1e-3f);
 }
 
 TEST_CASE("graphics::scene::release removes every render item")

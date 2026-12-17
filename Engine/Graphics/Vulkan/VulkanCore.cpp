@@ -4,6 +4,7 @@
 
 #include "Graphics/Vulkan/VulkanContent.h"
 #include "Graphics/Vulkan/VulkanMemoryAllocator.h"
+#include "Graphics/Vulkan/VulkanShaders.h"
 #include "Graphics/Vulkan/VulkanUpload.h"
 #include "Utilities/FreeList.h"
 
@@ -968,6 +969,11 @@ auto initialize() -> bool
     {
         return failed_init();
     }
+    // The engine shaders: the SPIR-V of the engine shader pack.
+    if (!shaders::initialize())
+    {
+        return failed_init();
+    }
     return true;
 }
 
@@ -1002,6 +1008,7 @@ auto shutdown() -> void
     release_deferred_releases();
 
     upload::shutdown();
+    shaders::shutdown();
     destroy_static_samplers();
     destroy_frames();
     memory::destroy_allocator();
@@ -1109,6 +1116,10 @@ auto surface_height(const SurfaceId id) -> u32
     return surfaces.contains(id) ? surfaces[id].height() : 0;
 }
 
+namespace
+{
+
+// Renders one surface: the wait, the submission and the present are its own.
 auto render_surface(const SurfaceId id, const FrameInfo) -> void
 {
     if (!surfaces.contains(id))
@@ -1281,6 +1292,18 @@ auto render_surface(const SurfaceId id, const FrameInfo) -> void
     ++frame_counter;
     // One atomic step: a load and a store would lose an advance if two frames were recorded at once.
     frame_index.store((frame_index.fetch_add(1) + 1) % frame_buffer_count);
+}
+
+} // namespace
+
+auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
+{
+    // shortcut: the surfaces are rendered one after another, so the frame has a wait, a submission and a present per
+    // surface; the frame's one wait, one submission and one present come with the Vulkan gpass.
+    for (const SurfaceFrame &frame : surface_frames)
+    {
+        render_surface(frame.surface.get_id(), frame.info);
+    }
 }
 
 auto validation_stats() -> ValidationStats

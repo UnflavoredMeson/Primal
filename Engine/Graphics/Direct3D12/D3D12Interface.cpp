@@ -37,6 +37,7 @@ auto get_platform_interface(PlatformInterface &pi) -> void
     pi.initialize = core::initialize;
     pi.shutdown = core::shutdown;
     pi.reload_shaders = reload_shaders;
+    pi.render_frame = core::render_frame;
     pi.set_option = core::set_option;
     pi.get_option = core::get_option;
 
@@ -45,7 +46,6 @@ auto get_platform_interface(PlatformInterface &pi) -> void
     pi.surface.resize = core::resize_surface;
     pi.surface.width = core::surface_width;
     pi.surface.height = core::surface_height;
-    pi.surface.render = core::render_surface;
 
     pi.resources.add_mesh = content::submesh::add;
     pi.resources.remove_mesh = content::submesh::remove;
