@@ -28,6 +28,7 @@
 
 #include <cstring>
 #include <mutex>
+#include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -590,7 +591,10 @@ EDITOR_INTERFACE auto RenderFrame(const u32 surface_id, const id::id_type camera
     info.camera_entity = !id::is_valid(camera_id) ? surface.camera_entity : camera_id;
     info.light_set_key = light_set;
 
-    surface.surface.render(info);
+    graphics::SurfaceFrame frame{};
+    frame.surface = surface.surface;
+    frame.info = info;
+    graphics::render_frame(std::span<const graphics::SurfaceFrame>{&frame, 1});
 }
 
 EDITOR_INTERFACE auto UpdateEditorCamera(
