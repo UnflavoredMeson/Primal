@@ -65,12 +65,12 @@ std::mutex texture_mutex{};
 utl::vector<ID3D12RootSignature *> root_signatures;
 utl::vector<ID3D12CommandSignature *> cmd_signatures;
 std::unordered_map<u64, id::id_type>
-mtl_rs_map; // maps a material's type and shader flags to an index in the array of root signatures.
-utl::free_list<std::unique_ptr<u8[]> > materials;
+    mtl_rs_map; // maps a material's type and shader flags to an index in the array of root signatures.
+utl::free_list<std::unique_ptr<u8[]>> materials;
 std::mutex material_mutex{};
 
 utl::free_list<D3D12RenderItem> render_items;
-utl::free_list<std::unique_ptr<id::id_type[]> > render_item_ids;
+utl::free_list<std::unique_ptr<id::id_type[]>> render_item_ids;
 std::mutex render_item_mutex{};
 
 utl::vector<ID3D12PipelineState *> pipeline_states;
@@ -90,7 +90,7 @@ auto create_root_signature(MaterialType::Type type, ShaderFlags::Flags flags) ->
 
 class D3D12MaterialStream
 {
-public:
+  public:
     DISABLE_COPY_AND_MOVE(D3D12MaterialStream);
 
     explicit D3D12MaterialStream(u8 *const material_buffer)
@@ -124,7 +124,7 @@ public:
             sizeof(MaterialSurface) +            // PBR material properties
             sizeof(id::id_type) * shader_count + // shader ids
             (sizeof(id::id_type) + sizeof(u32)) *
-            info.texture_count // texture ids and descriptor indices (maybe 0 if no textures used).
+                info.texture_count // texture ids and descriptor indices (maybe 0 if no textures used).
         };
 
         material_buffer = std::make_unique<u8[]>(buffer_size);
@@ -199,7 +199,7 @@ public:
         return _material_surface;
     }
 
-private:
+  private:
     auto initialize() -> void
     {
         assert(_buffer);
@@ -287,9 +287,7 @@ auto shader_stage_is_used(const PsoSource &source, const ShaderType::Type shader
     return true;
 }
 
-auto get_pipeline_shader(
-    const PsoSource &source,
-    const ShaderType::Type shader_type)
+auto get_pipeline_shader(const PsoSource &source, const ShaderType::Type shader_type)
     -> primal::content::compiled_shader_ptr
 {
     const u32 key{
@@ -306,24 +304,15 @@ auto set_shader_byte_code(
 {
     switch (shader_type)
     {
-        case ShaderType::vertex: stream.vs = byte_code;
-            break;
-        case ShaderType::hull: stream.hs = byte_code;
-            break;
-        case ShaderType::domain: stream.ds = byte_code;
-            break;
-        case ShaderType::geometry: stream.gs = byte_code;
-            break;
-        case ShaderType::pixel: stream.ps = byte_code;
-            break;
-        case ShaderType::compute: stream.cs = byte_code;
-            break;
-        case ShaderType::amplification: stream.as = byte_code;
-            break;
-        case ShaderType::mesh: stream.ms = byte_code;
-            break;
-        case ShaderType::count: assert(false);
-            break;
+        case ShaderType::vertex: stream.vs = byte_code; break;
+        case ShaderType::hull: stream.hs = byte_code; break;
+        case ShaderType::domain: stream.ds = byte_code; break;
+        case ShaderType::geometry: stream.gs = byte_code; break;
+        case ShaderType::pixel: stream.ps = byte_code; break;
+        case ShaderType::compute: stream.cs = byte_code; break;
+        case ShaderType::amplification: stream.as = byte_code; break;
+        case ShaderType::mesh: stream.ms = byte_code; break;
+        case ShaderType::count: assert(false); break;
     }
 }
 
@@ -355,9 +344,7 @@ auto build_pipeline_stream(const PsoSource &source, d3dx::D3D12PipelineStateSubo
             return false;
         }
         set_shader_byte_code(
-            stream,
-            shader_type,
-            {.pShaderBytecode = shader->byte_code(), .BytecodeLength = shader->byte_code_size()});
+            stream, shader_type, {.pShaderBytecode = shader->byte_code(), .BytecodeLength = shader->byte_code_size()});
     }
     return true;
 }
@@ -464,7 +451,7 @@ auto create_command_signature(const MaterialType::Type type, const u32 root_sig_
 
             cmd_signature =
                 d3dx::D3D12CommandSignatureDesc{sizeof(gpass::DrawIndexedIndirectCommand), _countof(args), &args[0]}
-                .create(root_signatures[root_sig_id]);
+                    .create(root_signatures[root_sig_id]);
         }
         break;
     }
@@ -544,7 +531,7 @@ auto create_root_signature(const MaterialType::Type type, const ShaderFlags::Fla
                     get_root_signature_flags(flags),
                     &samplers[0],
                     _countof(samplers)}
-                .create();
+                    .create();
         }
         break;
     }
@@ -621,7 +608,7 @@ auto create_pso(
 {
     u8 *const stream_ptr{static_cast<u8 *>(alloca(aligned_stream_size))};
     ZeroMemory(stream_ptr, aligned_stream_size);
-    new(stream_ptr) d3dx::D3D12PipelineStateSubobjectStream{};
+    new (stream_ptr) d3dx::D3D12PipelineStateSubobjectStream{};
 
     d3dx::D3D12PipelineStateSubobjectStream &stream{
         *reinterpret_cast<d3dx::D3D12PipelineStateSubobjectStream *>(stream_ptr)};
@@ -796,14 +783,13 @@ auto create_resource_from_texture_data(const u8 *const data) -> D3D12Texture
     }
 
     ID3D12Resource *resource{nullptr};
-    DXCall(
-        device->CreateCommittedResource(
-            &d3dx::heap_properties.default_heap,
-            D3D12_HEAP_FLAG_NONE,
-            &desc,
-            D3D12_RESOURCE_STATE_COMMON,
-            nullptr,
-            IID_PPV_ARGS(&resource)));
+    DXCall(device->CreateCommittedResource(
+        &d3dx::heap_properties.default_heap,
+        D3D12_HEAP_FLAG_NONE,
+        &desc,
+        D3D12_RESOURCE_STATE_COMMON,
+        nullptr,
+        IID_PPV_ARGS(&resource)));
 
     ID3D12Resource *upload_buffer{context.upload_buffer()};
     for (u32 i{0}; i < subresource_count; ++i)
@@ -905,7 +891,7 @@ auto rebuild_pipelines() -> u32
     {
         const PsoSource &source{pipeline_sources[i]};
         alignas(16) std::array<u8, aligned_stream_size> stream_storage{};
-        auto *const stream{new(stream_storage.data()) d3dx::D3D12PipelineStateSubobjectStream{}};
+        auto *const stream{new (stream_storage.data()) d3dx::D3D12PipelineStateSubobjectStream{}};
         if (!build_pipeline_stream(source, *stream))
         {
             log::warning(log::Category::d3d12, "Skipping a pipeline whose shader group is no longer available");
@@ -931,7 +917,7 @@ auto rebuild_pipelines() -> u32
             replacement,
             key,
             source.is_depth ? L"Reloaded Depth-only Pipeline State Object - key"
-            : L"Reloaded GPass Pipeline State Object - key");
+                            : L"Reloaded GPass Pipeline State Object - key");
         ID3D12PipelineState *old_pipeline{pipeline_states[i]};
         pipeline_states[i] = replacement;
         core::deferred_release(old_pipeline);
@@ -1177,13 +1163,13 @@ auto add(
 
     submesh::ViewsCache const views_cache{
         .position_buffers =
-        static_cast<D3D12_GPU_VIRTUAL_ADDRESS *>(alloca(material_count * sizeof(D3D12_GPU_VIRTUAL_ADDRESS))),
+            static_cast<D3D12_GPU_VIRTUAL_ADDRESS *>(alloca(material_count * sizeof(D3D12_GPU_VIRTUAL_ADDRESS))),
         .element_buffers =
-        static_cast<D3D12_GPU_VIRTUAL_ADDRESS *>(alloca(material_count * sizeof(D3D12_GPU_VIRTUAL_ADDRESS))),
+            static_cast<D3D12_GPU_VIRTUAL_ADDRESS *>(alloca(material_count * sizeof(D3D12_GPU_VIRTUAL_ADDRESS))),
         .index_buffer_views =
-        static_cast<D3D12_INDEX_BUFFER_VIEW *>(alloca(material_count * sizeof(D3D12_INDEX_BUFFER_VIEW))),
+            static_cast<D3D12_INDEX_BUFFER_VIEW *>(alloca(material_count * sizeof(D3D12_INDEX_BUFFER_VIEW))),
         .primitive_topologies =
-        static_cast<D3D_PRIMITIVE_TOPOLOGY *>(alloca(material_count * sizeof(D3D_PRIMITIVE_TOPOLOGY))),
+            static_cast<D3D_PRIMITIVE_TOPOLOGY *>(alloca(material_count * sizeof(D3D_PRIMITIVE_TOPOLOGY))),
         .elements_types = static_cast<u32 *>(alloca(material_count * sizeof(u32)))};
 
     submesh::get_views(gpu_ids, material_count, views_cache);
@@ -1274,9 +1260,7 @@ auto get_d3d12_render_item_ids(const FrameInfo &info, utl::vector<id::id_type> &
         const id::id_type *const item_ids{&render_item_ids[info.render_item_ids[i]][1]};
         const primal::content::LodOffset &lod_offset{frame_cache.lod_offsets[i]};
         memcpy(
-            &d3d12_render_item_ids[item_index],
-            &item_ids[lod_offset.offset],
-            sizeof(id::id_type) * lod_offset.count);
+            &d3d12_render_item_ids[item_index], &item_ids[lod_offset.offset], sizeof(id::id_type) * lod_offset.count);
         item_index += lod_offset.count;
         assert(item_index <= d3d12_render_item_count);
     }

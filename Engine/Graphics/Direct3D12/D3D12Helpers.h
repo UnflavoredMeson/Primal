@@ -278,7 +278,7 @@ constexpr auto align_size_for_texture(const u64 size) -> u64
 
 class D3D12ResourceBarrier
 {
-public:
+  public:
     constexpr static u32 max_resource_barriers{64};
     // Add a transition barrier to the list of barriers.
     constexpr auto add(
@@ -340,7 +340,7 @@ public:
         _offset = 0;
     }
 
-private:
+  private:
     D3D12_RESOURCE_BARRIER _barriers[max_resource_barriers]{};
     u32 _offset{0};
 };
@@ -355,9 +355,7 @@ auto transition_resource(
 
 auto create_root_signature(const D3D12_ROOT_SIGNATURE_DESC1 &desc) -> ID3D12RootSignature *;
 
-auto create_command_signature(
-    const D3D12_COMMAND_SIGNATURE_DESC &desc,
-    ID3D12RootSignature *root_signature)
+auto create_command_signature(const D3D12_COMMAND_SIGNATURE_DESC &desc, ID3D12RootSignature *root_signature)
     -> ID3D12CommandSignature *;
 
 struct D3D12DescriptorRange : public D3D12_DESCRIPTOR_RANGE1
@@ -433,7 +431,7 @@ struct D3D12RootParameter : public D3D12_ROOT_PARAMETER1
         DescriptorTable.pDescriptorRanges = ranges;
     }
 
-private:
+  private:
     constexpr auto as_descriptor(
         const D3D12_ROOT_PARAMETER_TYPE type,
         const D3D12_SHADER_VISIBILITY visibility,
@@ -565,12 +563,12 @@ struct D3D12CommandSignatureDesc : public D3D12_COMMAND_SIGNATURE_DESC
 template <D3D12_PIPELINE_STATE_SUBOBJECT_TYPE type, typename T>
 class alignas(void *) D3D12PipelineStateSubobject
 {
-public:
+  public:
     D3D12PipelineStateSubobject() = default;
 
     constexpr explicit D3D12PipelineStateSubobject(T subobject)
         : _type{type}
-          , _subobject{subobject}
+        , _subobject{subobject}
     {
     }
 
@@ -580,7 +578,7 @@ public:
         return *this;
     }
 
-private:
+  private:
     const D3D12_PIPELINE_STATE_SUBOBJECT_TYPE _type{type};
     T _subobject{};
 };

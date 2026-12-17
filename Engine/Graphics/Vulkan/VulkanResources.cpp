@@ -345,7 +345,8 @@ auto resource_self_test() -> bool
     image_info.arrayLayers = 1;
     image_info.samples = VK_SAMPLE_COUNT_1_BIT;
     image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
-    image_info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    // The test copies into the image and reads it back, so it needs both transfer usages.
+    image_info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 
     const VulkanTextureInitInfo texture_info{
@@ -394,6 +395,82 @@ auto resource_self_test() -> bool
             // Every shader stage: a compute shader samples the texture too.
             vkx::resource_states.all_shader_resource);
         context.end_upload();
+    }
+
+    // The image's bytes are read back: the upload path has to put them in the image.
+    {
+        VulkanBufferInitInfo image_read_info{};
+        image_read_info.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+        image_read_info.size = 4 * 4 * 4;
+        image_read_info.alignment = 256;
+        const VulkanBuffer image_read_back{image_read_info, true};
+        if (!image_read_back.buffer() || !image_read_back.cpu_address())
+        {
+            return false;
+        }
+
+        upload::VulkanUploadContext context{4};
+        if (!context.is_valid())
+        {
+            return false;
+        }
+        // The image goes to the transfer layout for the copy, and back to the layout the descriptor says.
+        vkx::transition_image(
+            context.command_buffer(),
+            texture.image(),
+            VK_IMAGE_ASPECT_COLOR_BIT,
+            vkx::resource_states.all_shader_resource,
+            vkx::resource_states.copy_source);
+        VkBufferImageCopy region{};
+        region.imageSubresource = {
+            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = 0, .baseArrayLayer = 0, .layerCount = 1};
+        region.imageExtent = {.width = 4, .height = 4, .depth = 1};
+        region.bufferRowLength = 4;
+        region.bufferImageHeight = 4;
+        ::vkCmdCopyImageToBuffer(
+            context.command_buffer(),
+            texture.image(),
+            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            image_read_back.buffer(),
+            1,
+            &region);
+        vkx::transition_image(
+            context.command_buffer(),
+            texture.image(),
+            VK_IMAGE_ASPECT_COLOR_BIT,
+            vkx::resource_states.copy_source,
+            vkx::resource_states.all_shader_resource);
+        context.end_upload();
+
+        memory::invalidate_buffer(image_read_back.buffer());
+        for (u32 i{0}; i < 4 * 4 * 4; ++i)
+        {
+            if (image_read_back.cpu_address()[i] != 0x40)
+            {
+                log::error(log::Category::vulkan, "The image's bytes did not come back unchanged.");
+                return false;
+            }
+        }
+    }
+
+    // Four uploads can be in flight at once: one frame each.
+    {
+        std::array<upload::VulkanUploadContext, 4> contexts{
+            upload::VulkanUploadContext{4},
+            upload::VulkanUploadContext{4},
+            upload::VulkanUploadContext{4},
+            upload::VulkanUploadContext{4}};
+        for (const upload::VulkanUploadContext &context : contexts)
+        {
+            if (!context.is_valid())
+            {
+                return false;
+            }
+        }
+        for (upload::VulkanUploadContext &context : contexts)
+        {
+            context.end_upload();
+        }
     }
 
     // Everything goes away with the scope: the slot, the view and the image.

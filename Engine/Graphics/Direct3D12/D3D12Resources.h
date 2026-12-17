@@ -261,8 +261,8 @@ class UavClearableBuffer
     DISABLE_COPY(UavClearableBuffer);
     constexpr UavClearableBuffer(UavClearableBuffer &&o) noexcept
         : _buffer{std::move(o._buffer)}
-          , _uav{o._uav}
-          , _uav_shader_visible{o._uav_shader_visible}
+        , _uav{o._uav}
+        , _uav_shader_visible{o._uav_shader_visible}
     {
         o.reset();
     }
@@ -428,7 +428,7 @@ class D3D12RenderTexture
     DISABLE_COPY(D3D12RenderTexture);
     constexpr D3D12RenderTexture(D3D12RenderTexture &&o) noexcept
         : _texture{std::move(o._texture)}
-          , _mip_count{o._mip_count}
+        , _mip_count{o._mip_count}
     {
         for (u32 i{0}; i < _mip_count; ++i)
         {
@@ -506,7 +506,7 @@ class D3D12DepthBuffer
     DISABLE_COPY(D3D12DepthBuffer);
     constexpr D3D12DepthBuffer(D3D12DepthBuffer &&o) noexcept
         : _texture{std::move(o._texture)}
-          , _dsv{o._dsv}
+        , _dsv{o._dsv}
     {
         o._dsv = {};
     }

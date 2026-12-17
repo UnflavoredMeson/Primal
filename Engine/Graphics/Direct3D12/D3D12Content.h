@@ -68,11 +68,8 @@ struct ItemsCache
     ID3D12PipelineState **const depth_psos;
 };
 
-auto add(
-    id::id_type entity_id,
-    id::id_type geometry_content_id,
-    u32 material_count,
-    const id::id_type *material_ids) -> id::id_type;
+auto add(id::id_type entity_id, id::id_type geometry_content_id, u32 material_count, const id::id_type *material_ids)
+    -> id::id_type;
 auto remove(id::id_type id) -> void;
 auto get_d3d12_render_item_ids(const FrameInfo &info, utl::vector<id::id_type> &d3d12_render_item_ids) -> void;
 auto get_items(const id::id_type *d3d12_render_item_ids, u32 id_count, const ItemsCache &cache) -> void;

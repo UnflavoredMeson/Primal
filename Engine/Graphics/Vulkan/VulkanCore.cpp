@@ -678,27 +678,14 @@ auto create_device() -> bool
 
     ::vkGetDeviceQueue(device_handle, graphics_queue_family, 0, &queue);
 
-    // The bindless heap: D3D12's shader-visible heap size. Some drivers don't report the descriptor indexing
-    // limits, so the layout support check is the authority: a smaller heap is tried when the big one isn't
-    // supported.
-    u32 heap_capacity{4096};
+    // The bindless heap: D3D12's shader-visible heap size, pinned. The drivers don't report the descriptor indexing
+    // limits, so the layout's support check is the authority: a device that cannot hold that many is refused.
+    constexpr u32 heap_capacity{4096};
     if (!srv_heap_instance.initialize(heap_capacity))
     {
-        u32 capacity{heap_capacity};
-        while (capacity > 64)
-        {
-            capacity /= 2;
-            if (srv_heap_instance.initialize(capacity))
-            {
-                heap_capacity = capacity;
-                break;
-            }
-        }
-        if (heap_capacity == 4096)
-        {
-            log::error(log::Category::vulkan, "The bindless resource heap could not be created.");
-            return false;
-        }
+        log::error(
+            log::Category::vulkan, "The bindless resource heap with {} slots could not be created.", heap_capacity);
+        return false;
     }
     log::info(log::Category::vulkan, "The bindless resource heap has {} slots.", heap_capacity);
 
