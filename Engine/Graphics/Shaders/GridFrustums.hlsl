@@ -18,8 +18,12 @@ void ComputeGridFrustumsCS(uint3 DispatchThreadID : SV_DispatchThreadID)
     float3 topLeftVS = UnprojectUV(topLeft, 0, GlobalData.InvProjection).xyz;
     float3 centerVS = UnprojectUV(center, 0, GlobalData.InvProjection).xyz;
 
-    const float farClipRcp = -GlobalData.InvProjection._m33;
-    Frustum frustum = { normalize(centerVS), distance(centerVS, topLeftVS) * farClipRcp };
+    // The cone's tangent: the tile's radius at the unprojected plane over the distance to it. The projection's
+    // constants cannot give it: the reversed depth leaves the inverse projection's _m33 at zero, so the cone would
+    // have no radius and only the lights directly in front of the tile would survive the culling.
+    const float tileRadius = distance(centerVS, topLeftVS);
+    const float planeDistance = abs(centerVS.z);
+    Frustum frustum = { normalize(centerVS), tileRadius / planeDistance };
 
     // Store the computed frustum in global memory for thread IDs that are in bounds of the grid.
     Frustums[DispatchThreadID.x + (DispatchThreadID.y * ShaderParams.NumThreads.x)] = frustum;
