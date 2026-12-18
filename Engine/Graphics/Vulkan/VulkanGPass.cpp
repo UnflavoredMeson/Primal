@@ -711,13 +711,17 @@ auto run_job(const VulkanFrameInfo &vulkan_info, u32 job) -> void
     vkx::set_viewport(secondary, vulkan_info.surface_width, vulkan_info.surface_height);
     const u32 begin{batch * batch_size};
     const u32 end{std::min(begin + batch_size, cache.size())};
-    if (is_gpass)
     {
-        record_gpass_items(secondary, vulkan_info, cache, begin, end);
-    }
-    else
-    {
-        record_depth_items(secondary, vulkan_info, cache, begin, end);
+        // The marker goes into the secondary: a batch is its own command buffer.
+        const vkx::ScopedMarker marker{secondary, is_gpass ? "GPass batch" : "Depth prepass batch"};
+        if (is_gpass)
+        {
+            record_gpass_items(secondary, vulkan_info, cache, begin, end);
+        }
+        else
+        {
+            record_depth_items(secondary, vulkan_info, cache, begin, end);
+        }
     }
     VK_CALL(::vkEndCommandBuffer(secondary));
     (is_gpass ? cache.gpass_secondaries : cache.depth_secondaries)[batch] = secondary;

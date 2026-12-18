@@ -285,8 +285,8 @@ auto create_buffers(SurfaceGpass &gpass, const math::u32v2 size) -> bool
         gpass.depth_buffer = D3D12DepthBuffer{info};
     }
 
-    NAME_D3D12_OBJECT(gpass.main_buffer.resource(), L"GPass Main Buffer");
-    NAME_D3D12_OBJECT(gpass.depth_buffer.resource(), L"GPass Depth Buffer");
+    d3dx::set_name(gpass.main_buffer.resource(), L"GPass Main Buffer");
+    d3dx::set_name(gpass.depth_buffer.resource(), L"GPass Depth Buffer");
 
     return gpass.main_buffer.resource() && gpass.depth_buffer.resource();
 }
@@ -673,15 +673,19 @@ auto run_job(const D3D12FrameInfo &d3d12_info, u32 job) -> void
     }
     const u32 begin{batch * batch_size};
     const u32 end{std::min(begin + batch_size, cache.size())};
-    if (is_gpass)
+    // A marker can't span the frame's lists and the batches' (they are separate lists): each batch has its own.
     {
-        bind_render_targets_for_gpass(batch_list, d3d12_info);
-        record_gpass_items(batch_list, d3d12_info, cache, begin, end);
-    }
-    else
-    {
-        bind_render_targets_for_depth_prepass(batch_list, d3d12_info);
-        record_depth_items(batch_list, d3d12_info, cache, begin, end);
+        const d3dx::ScopedMarker marker{batch_list, is_gpass ? L"GPass batch" : L"Depth prepass batch"};
+        if (is_gpass)
+        {
+            bind_render_targets_for_gpass(batch_list, d3d12_info);
+            record_gpass_items(batch_list, d3d12_info, cache, begin, end);
+        }
+        else
+        {
+            bind_render_targets_for_depth_prepass(batch_list, d3d12_info);
+            record_depth_items(batch_list, d3d12_info, cache, begin, end);
+        }
     }
     DXCall(batch_list->Close());
     (is_gpass ? cache.gpass_lists : cache.depth_lists)[batch] = batch_list;
@@ -775,6 +779,7 @@ auto depth_prepass(id3d12_graphics_command_list *const cmd_list, const D3D12Fram
     const GPassCache &cache{surface_gpass(d3d12_info).cache};
     if (!cache.batch_count)
     {
+        const d3dx::ScopedMarker marker{cmd_list, L"Depth prepass"};
         record_depth_items(cmd_list, d3d12_info, cache, 0, cache.size());
         return;
     }
@@ -792,6 +797,7 @@ auto render(id3d12_graphics_command_list *const cmd_list, const D3D12FrameInfo &
     const GPassCache &cache{surface_gpass(d3d12_info).cache};
     if (!cache.batch_count)
     {
+        const d3dx::ScopedMarker marker{cmd_list, L"GPass"};
         record_gpass_items(cmd_list, d3d12_info, cache, 0, cache.size());
         return;
     }

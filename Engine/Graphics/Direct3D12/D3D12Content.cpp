@@ -501,7 +501,7 @@ auto create_root_signature(const MaterialType::Type type, const ShaderFlags::Fla
     const id::id_type id{static_cast<id::id_type>(root_signatures.size())};
     root_signatures.emplace_back(root_signature);
     mtl_rs_map[key] = id;
-    NAME_D3D12_OBJECT_INDEXED(root_signature, key, L"GPass Root Signature - key");
+    d3dx::set_name(root_signature, L"GPass Root Signature - key", key);
 
     return id;
 }
@@ -539,10 +539,10 @@ auto create_pso_if_needed(const u8 *const stream_ptr, const PsoSource &source) -
         const id::id_type id{static_cast<u32>(pipeline_states.size())};
         pipeline_states.emplace_back(pso);
         pipeline_sources.emplace_back(source);
-        NAME_D3D12_OBJECT_INDEXED(
+        d3dx::set_name(
             pipeline_states.back(),
-            key,
-            source.is_depth ? L"Depth-only Pipeline State Object - key" : L"GPass Pipeline State Object - key");
+            source.is_depth ? L"Depth-only Pipeline State Object - key" : L"GPass Pipeline State Object - key",
+            key);
 
         pso_map[key] = id;
         return id;
@@ -866,11 +866,11 @@ auto rebuild_pipelines() -> u32
             continue;
         }
 
-        NAME_D3D12_OBJECT_INDEXED(
+        d3dx::set_name(
             replacement,
-            key,
             source.is_depth ? L"Reloaded Depth-only Pipeline State Object - key"
-                            : L"Reloaded GPass Pipeline State Object - key");
+                            : L"Reloaded GPass Pipeline State Object - key",
+            key);
         ID3D12PipelineState *old_pipeline{pipeline_states[i]};
         pipeline_states[i] = replacement;
         core::deferred_release(old_pipeline);

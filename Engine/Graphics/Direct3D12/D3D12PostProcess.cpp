@@ -71,10 +71,10 @@ auto create_fx_pso_and_root_signature() -> bool
     root_signature.Flags &= ~D3D12_ROOT_SIGNATURE_FLAG_DENY_PIXEL_SHADER_ROOT_ACCESS;
     fx_root_sig = root_signature.create();
     assert(fx_root_sig);
-    NAME_D3D12_OBJECT(fx_root_sig, L"Post-process FX Root Signature");
+    d3dx::set_name(fx_root_sig, L"Post-process FX Root Signature");
 
     fx_pso = create_fx_pso();
-    NAME_D3D12_OBJECT(fx_pso, L"Post-process FX Pipeline State Object");
+    d3dx::set_name(fx_pso, L"Post-process FX Pipeline State Object");
 
     return fx_root_sig && fx_pso;
 }
@@ -101,7 +101,7 @@ auto recreate_pipelines() -> bool
         return false;
     }
 
-    NAME_D3D12_OBJECT(replacement, L"Reloaded Post-process FX Pipeline State Object");
+    d3dx::set_name(replacement, L"Reloaded Post-process FX Pipeline State Object");
     core::deferred_release(fx_pso);
     fx_pso = replacement;
     return true;

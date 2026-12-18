@@ -64,6 +64,14 @@ auto D3D12Surface::create_swap_chain(IDXGIFactory7 *const factory, ID3D12Command
         _render_target_data[i].rtv = core::rtv_heap().allocate();
     }
 
+    log::info(
+        log::Category::d3d12,
+        "Swapchain created for window {}: {}x{}, {} buffers",
+        static_cast<id::id_type>(_window.get_id()),
+        desc.Width,
+        desc.Height,
+        buffer_count);
+
     finalize();
 
     assert(!id::is_valid(_light_culling_id));

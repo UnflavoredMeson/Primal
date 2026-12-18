@@ -24,6 +24,8 @@ struct UploadFrame
     {
         wait_and_reset();
         is_reserved = false;
+        // The fence is made again by the next initialize(): a value left over would never be reached.
+        fence_value = 0;
         core::release(cmd_allocator);
         core::release(cmd_list);
     }
@@ -109,7 +111,7 @@ D3D12UploadContext::D3D12UploadContext(const u32 aligned_size)
     UploadFrame &frame{upload_frames[_frame_index]};
     frame.upload_buffer = d3dx::create_buffer(nullptr, aligned_size, true);
     frame.is_reserved = false;
-    NAME_D3D12_OBJECT_INDEXED(frame.upload_buffer, aligned_size, L"Upload Buffer - size");
+    d3dx::set_name(frame.upload_buffer, L"Upload Buffer - size", aligned_size);
 
     const D3D12_RANGE range{};
     DXCall(frame.upload_buffer->Map(0, &range, &frame.cpu_address));
@@ -173,8 +175,8 @@ auto initialize() -> bool
 
         DXCall(frame.cmd_list->Close());
 
-        NAME_D3D12_OBJECT_INDEXED(frame.cmd_allocator, i, L"Upload Command Allocator");
-        NAME_D3D12_OBJECT_INDEXED(frame.cmd_list, i, L"Upload Command List");
+        d3dx::set_name(frame.cmd_allocator, L"Upload Command Allocator", i);
+        d3dx::set_name(frame.cmd_list, L"Upload Command List", i);
     }
 
     D3D12_COMMAND_QUEUE_DESC desc{};
@@ -188,14 +190,14 @@ auto initialize() -> bool
     {
         return init_failed();
     }
-    NAME_D3D12_OBJECT(upload_cmd_queue, L"Upload Copy Queue");
+    d3dx::set_name(upload_cmd_queue, L"Upload Copy Queue");
 
     DXCall(hr = device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&upload_fence)));
     if (FAILED(hr))
     {
         return init_failed();
     }
-    NAME_D3D12_OBJECT(upload_fence, L"Upload Fence");
+    d3dx::set_name(upload_fence, L"Upload Fence");
 
     return true;
 }

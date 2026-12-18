@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 
-SOURCE_ROOTS = ("Engine", "EngineDLL", "EngineTest", "PrimalEditor", "ContentTools", "Tools", "UnitTests")
+SOURCE_ROOTS = ("Engine", "EngineDLL", "EngineTest", "GraphicsTests", "PrimalEditor", "ContentTools", "Tools", "UnitTests")
 SOURCE_EXTENSIONS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx"}
 EXCLUDED_DIRECTORIES = {
     ".git",

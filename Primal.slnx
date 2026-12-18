@@ -68,6 +68,15 @@
   	<Build Solution="DebugEditor|*" Project="false" />
   	<Build Solution="ReleaseEditor|*" Project="false" />
   </Project>
+  <Project Path="GraphicsTests/GraphicsTests.vcxproj" Id="47bbfe24-6d6b-4696-a134-a8f15bedf9d8">
+    <BuildDependency Project="Engine/Engine.vcxproj" />
+    <BuildDependency Project="ReflectionTool/ReflectionTool.vcxproj" />
+    <BuildDependency Project="ShaderCompilerTool/ShaderCompilerTool.vcxproj" />
+    <BuildType Solution="DebugEditor|*" Project="Debug" />
+    <BuildType Solution="ReleaseEditor|*" Project="Release" />
+    <Build Solution="DebugEditor|*" Project="false" />
+    <Build Solution="ReleaseEditor|*" Project="false" />
+  </Project>
   <Project Path="ReflectionTool/ReflectionTool.vcxproj" Id="cbab8bb1-a6f1-4af7-b62a-c338be463b49">
     <BuildType Solution="DebugEditor|*" Project="Debug" />
     <BuildType Solution="ReleaseEditor|*" Project="Release" />

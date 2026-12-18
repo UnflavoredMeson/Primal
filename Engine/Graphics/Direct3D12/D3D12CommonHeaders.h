@@ -20,6 +20,7 @@
 #include <wrl.h>
 
 #include <array>
+#include <cwchar>
 
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "d3d12.lib")
@@ -57,22 +58,54 @@ inline auto log_object_created(const wchar_t *const name) -> void
     log::debug(log::Category::d3d12, "Object created: {}", utf8.data());
 }
 }
-
-// Sets the name of the COM object and logs it.
-#define NAME_D3D12_OBJECT(obj, name)                                                                                   \
-    obj->SetName(name);                                                                                                \
-    primal::graphics::d3d12::detail::log_object_created(name);
-// The indexed variant will include the index in the name of the object
-#define NAME_D3D12_OBJECT_INDEXED(obj, n, name)                                                                        \
-    {                                                                                                                  \
-        wchar_t full_name[128];                                                                                        \
-        if (swprintf_s(full_name, L"%s[%llu]", name, static_cast<u64>(n)) > 0)                                         \
-        {                                                                                                              \
-            obj->SetName(full_name);                                                                                   \
-            primal::graphics::d3d12::detail::log_object_created(full_name);                                            \
-        }                                                                                                              \
-    }
-#else
-#define NAME_D3D12_OBJECT(x, name)
-#define NAME_D3D12_OBJECT_INDEXED(x, n, name)
 #endif
+
+namespace primal::graphics::d3d12::d3dx
+{
+// Names a D3D12 object for the debug layer, PIX and RenderDoc; a Debug build logs it too.
+inline auto set_name(ID3D12Object *const object, const wchar_t *const name) -> void
+{
+    if (!object)
+    {
+        return;
+    }
+    object->SetName(name);
+#ifdef _DEBUG
+    detail::log_object_created(name);
+#endif
+}
+
+// The same with the index in the name: "name[index]".
+inline auto set_name(ID3D12Object *const object, const wchar_t *const name, const u64 index) -> void
+{
+    if (!object)
+    {
+        return;
+    }
+    wchar_t full_name[128];
+    if (::swprintf_s(full_name, L"%s[%llu]", name, index) > 0)
+    {
+        set_name(object, full_name);
+    }
+}
+
+// Labels the commands recorded while it lives (a pass, for PIX and RenderDoc).
+class ScopedMarker
+{
+  public:
+    ScopedMarker(ID3D12GraphicsCommandList *const cmd_list, const wchar_t *const name)
+        : _cmd_list{cmd_list}
+    {
+        // Metadata 0: a UTF-16 string with its terminator (PIX's WINPIX_EVENT_UNICODE_VERSION).
+        _cmd_list->BeginEvent(0, name, static_cast<UINT>((std::wcslen(name) + 1) * sizeof(wchar_t)));
+    }
+    ~ScopedMarker()
+    {
+        _cmd_list->EndEvent();
+    }
+    DISABLE_COPY_AND_MOVE(ScopedMarker);
+
+  private:
+    ID3D12GraphicsCommandList *_cmd_list;
+};
+}

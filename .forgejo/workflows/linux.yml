@@ -62,3 +62,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: Tools/CI/ci.sh tidy
+
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+    container:
+      image: forgejo.unflavoredmeson.com/unflavoredmeson/primal-plus-plus-ci:2026-12-11-a
+    steps:
+      - uses: actions/checkout@v4
+      - run: Tools/CI/ci.sh coverage
+      - uses: actions/upload-artifact@v3
+        with:
+          name: coverage
+          path: build/coverage/html

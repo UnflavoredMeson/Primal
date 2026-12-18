@@ -49,3 +49,15 @@ jobs:
         run: |
           & "x64\${{ matrix.configuration }}\UnitTests.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run the graphics tests
+        if: matrix.configuration == 'Debug' || matrix.configuration == 'Release'
+        run: |
+          $failed = @()
+          foreach ($graphics in 'd3d12', 'vulkan') {
+            Write-Host "GraphicsTests on $graphics"
+            $env:PRIMAL_GRAPHICS = $graphics
+            & "x64\${{ matrix.configuration }}\GraphicsTests.exe"
+            if ($LASTEXITCODE -ne 0) { $failed += $graphics }
+          }
+          if ($failed) { throw "GraphicsTests failed on: $($failed -join ', ')" }

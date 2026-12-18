@@ -46,3 +46,15 @@ if(PRIMAL_ENABLE_TSAN)
     target_compile_options(primal_build_settings INTERFACE -fsanitize=thread -fno-omit-frame-pointer)
     target_link_options(primal_build_settings INTERFACE -fsanitize=thread)
 endif()
+# Source-based coverage: each program writes a .profraw file (LLVM_PROFILE_FILE), which llvm-profdata merges and
+# llvm-cov reports on.
+if(PRIMAL_ENABLE_COVERAGE)
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        message(FATAL_ERROR "PRIMAL_ENABLE_COVERAGE needs clang (a linux-debug or linux-release preset).")
+    endif()
+    # The C sources are third-party (ufbx, MikkTSpace, stb_image) and may be built by GCC.
+    target_compile_options(
+        primal_build_settings INTERFACE $<$<COMPILE_LANGUAGE:CXX>:-fprofile-instr-generate>
+                                        $<$<COMPILE_LANGUAGE:CXX>:-fcoverage-mapping>)
+    target_link_options(primal_build_settings INTERFACE -fprofile-instr-generate)
+endif()

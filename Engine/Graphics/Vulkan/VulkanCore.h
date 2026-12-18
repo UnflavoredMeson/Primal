@@ -115,4 +115,36 @@ auto set_deferred_releases_flag(u32 frame_idx) -> void;
 // utils extension.
 auto set_name(VkObjectType type, u64 object, const std::string &name) -> void;
 
+// Labels the commands recorded while the label lives (a pass, for RenderDoc). Nothing happens without the debug
+// utils extension.
+auto begin_marker(VkCommandBuffer cmd, const char *name) -> void;
+auto end_marker(VkCommandBuffer cmd) -> void;
+
+}
+
+namespace primal::graphics::vulkan::vkx
+{
+
+// Labels the commands recorded while it lives (a pass, for RenderDoc).
+class ScopedMarker
+{
+  public:
+    ScopedMarker(const VkCommandBuffer cmd, const char *const name)
+        : _cmd{cmd}
+    {
+        core::begin_marker(_cmd, name);
+    }
+    ~ScopedMarker()
+    {
+        core::end_marker(_cmd);
+    }
+    ScopedMarker(const ScopedMarker &) = delete;
+    ScopedMarker(ScopedMarker &&) = delete;
+    auto operator=(const ScopedMarker &) -> ScopedMarker & = delete;
+    auto operator=(ScopedMarker &&) -> ScopedMarker & = delete;
+
+  private:
+    VkCommandBuffer _cmd{VK_NULL_HANDLE};
+};
+
 }

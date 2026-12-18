@@ -1348,16 +1348,25 @@ auto record_surface(VkCommandBuffer cmd, const SurfaceRecording &recording) -> v
     // Depth prepass
     gpass::add_transitions_for_depth_prepass(barriers, vulkan_info);
     barriers.apply(cmd);
-    gpass::depth_prepass(cmd, vulkan_info);
+    {
+        const vkx::ScopedMarker marker{cmd, "Depth prepass"};
+        gpass::depth_prepass(cmd, vulkan_info);
+    }
 
     // Geometry and lighting pass
     gpass::add_transitions_for_gpass(barriers, vulkan_info);
     // The culling samples the depth buffer the prepass wrote: it applies the transitions the gpass added, so the depth
     // buffer is readable when the compute shader samples it. The culling leaves the light grid's transition for the
     // caller, which applies it before the gpass reads the grid.
-    delight::cull_lights(cmd, vulkan_info, barriers);
+    {
+        const vkx::ScopedMarker marker{cmd, "Light culling"};
+        delight::cull_lights(cmd, vulkan_info, barriers);
+    }
     barriers.apply(cmd);
-    gpass::render(cmd, vulkan_info);
+    {
+        const vkx::ScopedMarker marker{cmd, "GPass"};
+        gpass::render(cmd, vulkan_info);
+    }
 
     // Post-process: the main buffer into the swapchain image. The image's old contents are dropped: the pass writes
     // every pixel.
@@ -1371,7 +1380,10 @@ auto record_surface(VkCommandBuffer cmd, const SurfaceRecording &recording) -> v
     barriers.add(
         surface.image(recording.image_index), VK_IMAGE_ASPECT_COLOR_BIT, acquired, vkx::resource_states.render_target);
     barriers.apply(cmd);
-    post_process::record(cmd, vulkan_info, surface.image_view(recording.image_index), surface.format());
+    {
+        const vkx::ScopedMarker marker{cmd, "Post-process"};
+        post_process::record(cmd, vulkan_info, surface.image_view(recording.image_index), surface.format());
+    }
     vkx::transition_image(
         cmd,
         surface.image(recording.image_index),
@@ -1910,6 +1922,26 @@ auto set_name(const VkObjectType type, const u64 object, const std::string &name
     info.objectHandle = object;
     info.pObjectName = name.c_str();
     ::vkSetDebugUtilsObjectNameEXT(device_handle, &info);
+}
+
+auto begin_marker(const VkCommandBuffer cmd, const char *const name) -> void
+{
+    if (::vkCmdBeginDebugUtilsLabelEXT == nullptr || cmd == VK_NULL_HANDLE)
+    {
+        return;
+    }
+    VkDebugUtilsLabelEXT label{.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT};
+    label.pLabelName = name;
+    ::vkCmdBeginDebugUtilsLabelEXT(cmd, &label);
+}
+
+auto end_marker(const VkCommandBuffer cmd) -> void
+{
+    if (::vkCmdEndDebugUtilsLabelEXT == nullptr || cmd == VK_NULL_HANDLE)
+    {
+        return;
+    }
+    ::vkCmdEndDebugUtilsLabelEXT(cmd);
 }
 
 }
