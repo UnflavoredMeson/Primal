@@ -248,4 +248,28 @@ TEST_CASE("a spot light's cone angles are the cosines of its half angles")
     CHECK(is_near(parameters[0].Intensity, spot.intensity));
 }
 
+TEST_CASE("the culling's tiles and buffer sizes follow the tile size")
+{
+    constexpr u32 tile_size{graphics::hlsl::LightCullingTileSize};
+    REQUIRE(tile_size == 32);
+
+    // A surface the size of one tile is one tile; one pixel more is two.
+    CHECK(graphics::light::tile_count(tile_size, tile_size).x == 1);
+    CHECK(graphics::light::tile_count(tile_size, tile_size).y == 1);
+    CHECK(graphics::light::tile_count(tile_size + 1, tile_size).x == 2);
+    CHECK(graphics::light::tile_count(tile_size, tile_size + 1).y == 2);
+    CHECK(graphics::light::tile_count(tile_size - 1, tile_size - 1).x == 1);
+
+    // The renderer's surfaces: 800x600 is 25x19 tiles.
+    const math::u32v2 tiles{graphics::light::tile_count(800, 600)};
+    CHECK(tiles.x == 25);
+    CHECK(tiles.y == 19);
+
+    // The light grid holds a uint2 per tile, the index list MaxAverageLightsPerTile light indices per tile.
+    CHECK(graphics::light::light_grid_bytes({1, 1}) == 8);
+    CHECK(graphics::light::light_grid_bytes(tiles) == 8 * 25 * 19);
+    CHECK(graphics::light::index_list_bytes({1, 1}) == 4 * graphics::hlsl::MaxAverageLightsPerTile);
+    CHECK(graphics::light::index_list_bytes(tiles) == 4 * graphics::hlsl::MaxAverageLightsPerTile * 25 * 19);
+}
+
 TEST_SUITE_END();

@@ -6,6 +6,7 @@
 #include "Graphics/GraphicsPlatformInterface.h"
 #include "VulkanContent.h"
 #include "VulkanCore.h"
+#include "VulkanLightCulling.h"
 #include "VulkanPostProcess.h"
 #include "VulkanShaders.h"
 
@@ -62,6 +63,10 @@ auto reload_shaders() -> bool
 {
     // The engine shaders (the SPIR-V), and the pipelines made from them.
     if (!shaders::reload())
+    {
+        return false;
+    }
+    if (!delight::recreate_pipelines())
     {
         return false;
     }

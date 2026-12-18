@@ -7,11 +7,8 @@ Fembot/Emissive.png emissive.texture
 Fembot/AmbientOcclusion.png ambient_occlusion.texture --format bc4 --linear
 Fembot/MetalRough.png metal_rough.texture --format bc5 --linear
 Fembot/Normal.png normal.texture --normal-map
-Fembot/Fembot_v1.fbx fembot_model.model --coalesce
-brdf-lut ibl/brdf_lut.texture
-LabScene.fbx lab_model.model --lod-group BFScene
-LabScene.fbx fan_model.model --lod-group Fan
-LabScene.fbx int_model.model --lod-group polySurface258
-primitive:uv_sphere sphere_model.model --segments 63,31,1
-Ibl/kloppenheim_06_1k.hdr ibl/set4/diffuse.texture --ibl diffuse --mirror
-Ibl/kloppenheim_06_1k.hdr ibl/set4/specular.texture --ibl specular --mirror
+Fembot/Fembot_v1.fbx fembot_model.model --coalesce --no-normals
+LabScene.fbx lab_model.model --lod-group BFScene --no-normals
+LabScene.fbx fan_model.model --lod-group Fan --no-normals
+LabScene.fbx int_model.model --lod-group polySurface258 --no-normals
+primitive:uv_sphere sphere_model.model --segments 48,48,1 --smoothing-angle 0

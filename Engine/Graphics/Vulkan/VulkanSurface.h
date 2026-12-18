@@ -90,6 +90,12 @@ class VulkanSurface
     {
         return _format;
     }
+    // The surface's culler: the tiled light culling is per surface, because it depends on the surface's camera and
+    // size. Invalid before create() and after release().
+    [[nodiscard]] auto light_culling_id() const -> id::id_type
+    {
+        return _light_culling_id;
+    }
     [[nodiscard]] auto width() const -> u32
     {
         return _extent.width;
@@ -117,6 +123,7 @@ class VulkanSurface
     utl::vector<VkImageView> _image_views;
     utl::vector<VkSemaphore> _present_semaphores;
     VkSemaphore _image_acquired[frame_buffer_count]{};
+    id::id_type _light_culling_id{id::invalid_id};
     u32 _create_failures{0};
     bool _vsync{true};
     bool _out_of_date{false};

@@ -7,6 +7,8 @@
 #include "D3D12Light.h"
 #include "D3D12Resources.h"
 #include "D3D12Shaders.h"
+#include "Graphics/Camera.h"
+#include "Graphics/Lights.h"
 #include "Graphics/Shaders/SharedTypes.h"
 
 namespace primal::graphics::d3d12::delight
@@ -42,6 +44,8 @@ struct CullingParameters
     u32 view_width{0};
     u32 view_height{0};
     f32 camera_fov{0.f};
+    // Set by prepare() after a resize: cull_lights() computes the grid frustums again first.
+    bool frustums_changed{false};
     D3D12_GPU_VIRTUAL_ADDRESS light_index_list_opaque_buffer{0};
     // NOTE: initialize has_lights with 'true' so that the culling shader
     //       is run at least once in order to clear the buffer.
@@ -124,13 +128,15 @@ auto create_replacement_psos(ID3D12PipelineState *&grid_pso, ID3D12PipelineState
 
 auto resize_buffers(CullingParameters &culler) -> void
 {
-    const u32 frustum_count{culler.frustum_count};
+    const math::u32v2 tiles{graphics::light::tile_count(culler.view_width, culler.view_height)};
+    const u32 frustum_count{tiles.x * tiles.y};
 
     const u32 frustums_buffer_size{sizeof(hlsl::Frustum) * frustum_count};
+    // The light grid and the index list share the buffer; the index list starts at a 16-byte offset.
     const u32 light_grid_buffer_size{
-        static_cast<u32>(math::align_size_up<sizeof(math::v4)>(sizeof(math::u32v2) * frustum_count))};
-    const u32 light_index_list_buffer_size{static_cast<u32>(
-        math::align_size_up<sizeof(math::v4)>(sizeof(u32) * hlsl::MaxAverageLightsPerTile * frustum_count))};
+        static_cast<u32>(math::align_size_up<sizeof(math::v4)>(graphics::light::light_grid_bytes(tiles)))};
+    const u32 light_index_list_buffer_size{
+        static_cast<u32>(math::align_size_up<sizeof(math::v4)>(graphics::light::index_list_bytes(tiles)))};
     const u32 light_grid_and_index_list_buffer_size{light_grid_buffer_size + light_index_list_buffer_size};
 
     D3D12BufferInitInfo info{};
@@ -170,9 +176,7 @@ auto resize(CullingParameters &culler) -> void
 {
     constexpr u32 tile_size{hlsl::LightCullingTileSize};
     assert(culler.view_width >= tile_size && culler.view_height >= tile_size);
-    const math::u32v2 tile_count{
-        .x = static_cast<u32>(math::align_size_up<tile_size>(culler.view_width)) / tile_size,
-        .y = static_cast<u32>(math::align_size_up<tile_size>(culler.view_height)) / tile_size};
+    const math::u32v2 tile_count{graphics::light::tile_count(culler.view_width, culler.view_height)};
 
     culler.frustum_count = tile_count.x * tile_count.y;
 
@@ -207,10 +211,9 @@ auto calculate_grid_frustums(
     memcpy(buffer, &params, sizeof(hlsl::LightCullingDispatchParameters));
 
     // Make frustums buffer writable
-    // TODO: remove pixel_shader_resource flag (it's only there so we can visualize grid frustums).
     barriers.add(
         culler.frustums.buffer(),
-        D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+        D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
         D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     barriers.apply(cmd_list);
 
@@ -224,26 +227,12 @@ auto calculate_grid_frustums(
 
     // Make frustums buffer readable
     // NOTE: cull_lights() will apply this transition.
-    // TODO: remove pixel_shader_resource flag (it's only there so we can visualize grid frustums).
     barriers.add(
         culler.frustums.buffer(),
         D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-        D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 }
 
-PRIMAL_NOINLINE auto resize_and_calculate_grid_frustums(
-    CullingParameters &culler,
-    id3d12_graphics_command_list *const cmd_list,
-    const D3D12FrameInfo &d3d12_info,
-    d3dx::D3D12ResourceBarrier &barriers) -> void
-{
-    culler.camera_fov = d3d12_info.camera->field_of_view();
-    culler.view_width = d3d12_info.surface_width;
-    culler.view_height = d3d12_info.surface_height;
-
-    resize(culler);
-    calculate_grid_frustums(culler, cmd_list, d3d12_info, barriers);
-}
 }
 
 auto initialize() -> bool
@@ -292,6 +281,23 @@ auto remove_culler(const id::id_type id) -> void
     light_cullers.remove(id);
 }
 
+auto prepare(const D3D12FrameInfo &d3d12_info) -> void
+{
+    const id::id_type id{d3d12_info.light_culling_id};
+    assert(id::is_valid(id) && d3d12_info.camera);
+    CullingParameters &culler{light_cullers[id].cullers[d3d12_info.frame_index]};
+
+    if (d3d12_info.surface_width != culler.view_width || d3d12_info.surface_height != culler.view_height ||
+        !math::is_equal(d3d12_info.camera->field_of_view(), culler.camera_fov))
+    {
+        culler.camera_fov = d3d12_info.camera->field_of_view();
+        culler.view_width = d3d12_info.surface_width;
+        culler.view_height = d3d12_info.surface_height;
+        resize(culler);
+        culler.frustums_changed = true;
+    }
+}
+
 auto cull_lights(
     id3d12_graphics_command_list *const cmd_list,
     const D3D12FrameInfo &d3d12_info,
@@ -301,10 +307,10 @@ auto cull_lights(
     assert(id::is_valid(id));
     CullingParameters &culler{light_cullers[id].cullers[d3d12_info.frame_index]};
 
-    if (d3d12_info.surface_width != culler.view_width || d3d12_info.surface_height != culler.view_height ||
-        !math::is_equal(d3d12_info.camera->field_of_view(), culler.camera_fov))
+    if (culler.frustums_changed)
     {
-        resize_and_calculate_grid_frustums(culler, cmd_list, d3d12_info, barriers);
+        calculate_grid_frustums(culler, cmd_list, d3d12_info, barriers);
+        culler.frustums_changed = false;
     }
 
     hlsl::LightCullingDispatchParameters &params{culler.light_culling_dispatch_params};
@@ -357,13 +363,6 @@ auto cull_lights(
         culler.light_grid_and_index_list.buffer(),
         D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
         D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-}
-
-// TODO: temporary for visualizing light culling. Remove later.
-auto frustums(const id::id_type light_culling_id, const u32 frame_index) -> D3D12_GPU_VIRTUAL_ADDRESS
-{
-    assert(frame_index < frame_buffer_count && id::is_valid(light_culling_id));
-    return light_cullers[light_culling_id].cullers[frame_index].frustums.gpu_address();
 }
 
 auto light_grid_opaque(const id::id_type light_culling_id, const u32 frame_index) -> D3D12_GPU_VIRTUAL_ADDRESS

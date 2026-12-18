@@ -49,6 +49,7 @@ target_sources(Engine PRIVATE
         Graphics/Vulkan/VulkanCore.cpp
         Graphics/Vulkan/VulkanGPass.cpp
         Graphics/Vulkan/VulkanLight.cpp
+        Graphics/Vulkan/VulkanLightCulling.cpp
         Graphics/Vulkan/VulkanPostProcess.cpp
         Graphics/Vulkan/VulkanHelpers.cpp
         Graphics/Vulkan/VulkanInterface.cpp

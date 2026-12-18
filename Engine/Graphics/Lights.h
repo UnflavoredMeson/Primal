@@ -7,6 +7,7 @@
 #include "Common/CommonDefinitions.h"
 #include "Common/Id.h"
 #include "Common/PrimitiveTypes.h"
+#include "Utilities/MathTypes.h"
 
 namespace primal::graphics::hlsl
 {
@@ -35,6 +36,15 @@ PRIMAL_API auto rebuild() -> void;
 // This frame's enabled lights in every set, and the sets that have any (statistics).
 [[nodiscard]] PRIMAL_API auto light_count() -> u32;
 [[nodiscard]] PRIMAL_API auto light_set_count() -> u32;
+
+// The tiled culling's sizes, shared by both backends so they cannot drift apart.
+// The tile count of a surface: its size rounded up to the tile size, in tiles (both axes). The tile size is the light
+// culling module's (CommonConstants.hlsli).
+[[nodiscard]] PRIMAL_API auto tile_count(u32 width, u32 height) -> math::u32v2;
+// The light grid's size in bytes: one uint2 per tile (the tile's start offset in the index list and its light counts).
+[[nodiscard]] PRIMAL_API auto light_grid_bytes(math::u32v2 tiles) -> u32;
+// The light index list's size in bytes: the light indices of the tiles, MaxAverageLightsPerTile per tile.
+[[nodiscard]] PRIMAL_API auto index_list_bytes(math::u32v2 tiles) -> u32;
 
 // The GPU copies of a light set for one frame in flight. A backend derives its buffer class from this, owns the
 // buffers, and calls update() once a frame on the copy of that frame's index.

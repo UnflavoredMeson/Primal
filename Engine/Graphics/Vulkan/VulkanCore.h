@@ -22,6 +22,7 @@ struct VulkanFrameInfo
     u32 surface_width{0};
     u32 surface_height{0};
     id::id_type surface_id{id::invalid_id};
+    id::id_type light_culling_id{id::invalid_id}; // the surface's culler (the tiled light culling)
     u32 frame_index{0};
 };
 

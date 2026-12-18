@@ -203,6 +203,8 @@ auto parse_arguments(const std::span<const std::string_view> args) -> std::expec
     bool used_primitive_option{};
     bool used_image_option{};
     bool used_ibl_option{};
+    // The smoothing angle applies to every geometry input: the FBX and the primitive paths both read it.
+    bool used_geometry_option{};
     const bool list_mode{args[0] == "--list"};
     if (list_mode)
     {
@@ -297,7 +299,7 @@ auto parse_arguments(const std::span<const std::string_view> args) -> std::expec
         }
         else if (option == "--smoothing-angle")
         {
-            used_fbx_option = true;
+            used_geometry_option = true;
             const auto value{option_value(args, index)};
             if (!value)
             {
@@ -423,6 +425,7 @@ auto parse_arguments(const std::span<const std::string_view> args) -> std::expec
     const bool is_ibl{command.kind == InputKind::ibl_diffuse || command.kind == InputKind::ibl_specular};
     if ((used_fbx_option && !is_fbx) || (used_primitive_option && !is_primitive) || (used_image_option && !is_image) ||
         (used_ibl_option && !is_ibl) ||
+        (used_geometry_option && !is_fbx && !is_primitive) ||
         (command.options.normal_map && command.options.format != TextureFormat::automatic &&
          command.options.format != TextureFormat::bc5))
     {

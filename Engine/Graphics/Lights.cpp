@@ -10,6 +10,7 @@
 #include "EngineAPI/GameEntity.h"
 #include "EngineAPI/RenderComponents.h"
 #include "Graphics/Shaders/SharedTypes.h"
+#include "Utilities/Math.h"
 #include "Utilities/MathSimd.h"
 #include "Utilities/Vector.h"
 
@@ -245,6 +246,24 @@ auto light_set_count() -> u32
         count += (!set.non_cullable.empty() || !set.cullable.empty() || set.has_ambient) ? 1u : 0u;
     }
     return count;
+}
+
+auto tile_count(const u32 width, const u32 height) -> math::u32v2
+{
+    constexpr u32 tile_size{hlsl::LightCullingTileSize};
+    return {
+        .x = static_cast<u32>(math::align_size_up<tile_size>(width)) / tile_size,
+        .y = static_cast<u32>(math::align_size_up<tile_size>(height)) / tile_size};
+}
+
+auto light_grid_bytes(const math::u32v2 tiles) -> u32
+{
+    return static_cast<u32>(sizeof(math::u32v2)) * tiles.x * tiles.y;
+}
+
+auto index_list_bytes(const math::u32v2 tiles) -> u32
+{
+    return static_cast<u32>(sizeof(u32)) * hlsl::MaxAverageLightsPerTile * tiles.x * tiles.y;
 }
 
 auto LightBuffers::update(const u64 light_set_key) -> void
