@@ -2,8 +2,14 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "VulkanCore.h"
 
+#include "Graphics/Lights.h"
+#include "Graphics/Shaders/SharedTypes.h"
 #include "Graphics/Vulkan/VulkanContent.h"
+#include "Graphics/Vulkan/VulkanGPass.h"
+#include "Graphics/Vulkan/VulkanLight.h"
 #include "Graphics/Vulkan/VulkanMemoryAllocator.h"
+#include "Graphics/Vulkan/VulkanPostProcess.h"
+#include "Graphics/Vulkan/VulkanShaders.h"
 #include "Graphics/Vulkan/VulkanUpload.h"
 #include "Utilities/FreeList.h"
 
@@ -40,7 +46,6 @@ struct VulkanFrame
     VkCommandPool pool{VK_NULL_HANDLE};
     VkCommandBuffer buffer{VK_NULL_HANDLE};
     VkSemaphore timeline{VK_NULL_HANDLE};
-    VkSemaphore image_acquired{VK_NULL_HANDLE};
     u64 fence_value{0};
 };
 
@@ -48,7 +53,6 @@ VulkanFrame frames[frame_buffer_count];
 // The frame in flight. It is atomic: the content is loaded from several threads, and they release resources
 // into the frame's bucket.
 std::atomic<u32> frame_index{0};
-u64 frame_counter{0};
 
 // The samplers the shaders use: the D3D12 static samplers.
 VkSampler static_samplers[static_cast<u32>(vkx::StaticSampler::Type::count)]{VK_NULL_HANDLE};
@@ -73,6 +77,7 @@ struct DeferredReleases
     utl::vector<VkDescriptorPool> pools;
     utl::vector<VkDescriptorSetLayout> layouts;
     utl::vector<VkPipelineLayout> pipeline_layouts;
+    utl::vector<VkPipeline> pipelines;
 };
 
 DeferredReleases deferred_releases[frame_buffer_count];
@@ -89,6 +94,9 @@ u64 timeline_fence_value{0};
 
 using surface_collection = utl::free_list<VulkanSurface>;
 surface_collection surfaces;
+
+// The frames in flight: each has its own constant buffer (the global data, the per-object data and the material data).
+ConstantBuffer constant_buffers[frame_buffer_count];
 
 struct Options
 {
@@ -760,27 +768,21 @@ auto create_frames() -> bool
             log::error(log::Category::vulkan, "vkCreateSemaphore failed.");
             return false;
         }
-
-        const VkSemaphoreCreateInfo binary_info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
-        if (::vkCreateSemaphore(device_handle, &binary_info, nullptr, &frame.image_acquired) != VK_SUCCESS)
-        {
-            log::error(log::Category::vulkan, "vkCreateSemaphore failed.");
-            return false;
-        }
     }
     return true;
 }
 
 auto destroy_frames() -> void
 {
+    // The frames' constant buffers: they are allocated from the memory module, so they go before it.
+    for (u32 i{0}; i < frame_buffer_count; ++i)
+    {
+        constant_buffers[i].release();
+    }
+
     for (u32 i{0}; i < frame_buffer_count; ++i)
     {
         VulkanFrame &frame{frames[i]};
-        if (frame.image_acquired != VK_NULL_HANDLE)
-        {
-            ::vkDestroySemaphore(device_handle, frame.image_acquired, nullptr);
-            frame.image_acquired = VK_NULL_HANDLE;
-        }
         if (frame.timeline != VK_NULL_HANDLE)
         {
             ::vkDestroySemaphore(device_handle, frame.timeline, nullptr);
@@ -797,25 +799,24 @@ auto destroy_frames() -> void
     frame_index.store(0);
 }
 
-// Makes the frame's acquire semaphore again: the acquire signalled it, but the submit that was to consume it
-// failed, and the next acquire needs a semaphore that is not signalled.
-auto reset_acquire_semaphore(VulkanFrame &frame) -> void
+// The samplers the shaders use: the D3D12 static samplers, with the same filtering and the same clamping.
+// The frames' constant buffers: the global data, the per-object data and the material data of the frame. They are
+// allocated from the memory module, so they are made after it.
+auto create_constant_buffers() -> bool
 {
-    if (frame.image_acquired != VK_NULL_HANDLE)
+    for (u32 i{0}; i < frame_buffer_count; ++i)
     {
-        ::vkDestroySemaphore(device_handle, frame.image_acquired, nullptr);
-        frame.image_acquired = VK_NULL_HANDLE;
+        new (&constant_buffers[i]) ConstantBuffer{ConstantBuffer::get_default_init_info(1024 * 1024)};
+        if (!constant_buffers[i].buffer())
+        {
+            log::error(log::Category::vulkan, "The frame's constant buffer could not be made.");
+            return false;
+        }
+        vkx::set_name(constant_buffers[i].buffer(), "Constant Buffer", i);
     }
-
-    const VkSemaphoreCreateInfo binary_info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
-    if (::vkCreateSemaphore(device_handle, &binary_info, nullptr, &frame.image_acquired) != VK_SUCCESS)
-    {
-        log::error(log::Category::vulkan, "The frame's acquire semaphore could not be made again.");
-        frame.image_acquired = VK_NULL_HANDLE;
-    }
+    return true;
 }
 
-// The samplers the shaders use: the D3D12 static samplers, with the same filtering and the same clamping.
 auto create_static_samplers() -> bool
 {
     VkPhysicalDeviceProperties properties{};
@@ -891,6 +892,10 @@ auto process_deferred_releases() -> void
     {
         ::vkDestroyDescriptorSetLayout(device_handle, layout, nullptr);
     }
+    for (const VkPipeline pipeline : releases.pipelines)
+    {
+        ::vkDestroyPipeline(device_handle, pipeline, nullptr);
+    }
     for (const VkPipelineLayout layout : releases.pipeline_layouts)
     {
         ::vkDestroyPipelineLayout(device_handle, layout, nullptr);
@@ -963,8 +968,33 @@ auto initialize() -> bool
     {
         return failed_init();
     }
+    // The frames' constant buffers: they are allocated from the memory module.
+    if (!create_constant_buffers())
+    {
+        return failed_init();
+    }
     // The upload path: it must be ready before anything uploads.
     if (!upload::initialize())
+    {
+        return failed_init();
+    }
+    // The engine shaders: the SPIR-V of the engine shader pack.
+    if (!shaders::initialize())
+    {
+        return failed_init();
+    }
+    // The light buffers: the shared light module's data, in the frame's buffers.
+    if (!light::initialize())
+    {
+        return failed_init();
+    }
+    // The present path: the main buffer into the swapchain image.
+    if (!post_process::initialize())
+    {
+        return failed_init();
+    }
+    // The gpass: the zero buffer the position-only meshes' element buffer is bound to.
+    if (!gpass::initialize())
     {
         return failed_init();
     }
@@ -979,6 +1009,8 @@ auto shutdown() -> void
     {
         if (surfaces.contains(i))
         {
+            // The surface's gpass: its render targets and their slots in the bindless heap.
+            gpass::remove_surface(SurfaceId{i});
             surfaces.remove(i);
         }
     }
@@ -986,6 +1018,9 @@ auto shutdown() -> void
     // The content: the meshes and the textures that were not removed are released (the device goes with the
     // backend).
     content::shutdown();
+
+    // The gpass: the render targets that are left (they take slots in the bindless heap).
+    gpass::shutdown();
 
     // The heap: the slots that were freed are given back (the device is idle), and its set and its pool go with
     // the deferred release, before the device does.
@@ -998,12 +1033,18 @@ auto shutdown() -> void
     // The cached root signatures (the set-0 layouts and the pipeline layouts) go with the deferred release.
     vkx::release_root_signatures();
 
-    // The resources that were waiting to be destroyed: the GPU is idle now.
-    release_deferred_releases();
-
+    // The modules: they give their resources back through the deferred release.
+    post_process::shutdown();
+    light::shutdown();
     upload::shutdown();
+    shaders::shutdown();
     destroy_static_samplers();
     destroy_frames();
+
+    // The resources that were waiting to be destroyed: the GPU is idle now. The modules and the constant buffers
+    // gave theirs back above, so they go with them.
+    release_deferred_releases();
+
     memory::destroy_allocator();
 
     if (messenger != VK_NULL_HANDLE)
@@ -1109,15 +1150,131 @@ auto surface_height(const SurfaceId id) -> u32
     return surfaces.contains(id) ? surfaces[id].height() : 0;
 }
 
-auto render_surface(const SurfaceId id, const FrameInfo) -> void
+namespace
 {
-    if (!surfaces.contains(id))
-    {
-        return;
-    }
-    VulkanSurface &surface{surfaces[id]};
 
-    VulkanFrame &frame{frames[frame_index.load()]};
+// A surface being rendered in this frame: its surface, its frame info and the image it renders to.
+struct SurfaceRecording
+{
+    VulkanSurface *surface{nullptr};
+    VulkanFrameInfo info{};
+    u32 image_index{0};
+};
+
+// Kept between frames (no allocation).
+utl::vector<SurfaceRecording> recordings;
+
+// The frame's info of a surface: the camera, the global shader data and the surface's size.
+auto get_vulkan_frame_info(
+    const FrameInfo &info,
+    const camera::RenderCamera &camera,
+    ConstantBuffer &cbuffer,
+    const VulkanSurface &surface,
+    const SurfaceId surface_id,
+    const u32 frame_idx) -> VulkanFrameInfo
+{
+    hlsl::GlobalShaderData data{};
+
+    math::store(data.View, camera.view());
+    math::store(data.Projection, camera.projection());
+    math::store(data.InvProjection, camera.inverse_projection());
+    math::store(data.ViewProjection, camera.view_projection());
+    math::store(data.InvViewProjection, camera.inverse_view_projection());
+    math::store(data.CameraPosition, camera.position());
+    math::store(data.CameraDirection, camera.direction());
+    data.ViewWidth = static_cast<f32>(surface.width());
+    data.ViewHeight = static_cast<f32>(surface.height());
+    data.NumDirectionalLights = light::non_cullable_light_count(info.light_set_key);
+    data.DeltaTime = info.average_frame_time;
+    data.AmbientLight = light::ambient_light(info.light_set_key);
+
+    hlsl::GlobalShaderData *const shader_data{cbuffer.allocate<hlsl::GlobalShaderData>()};
+    std::memcpy(shader_data, &data, sizeof(hlsl::GlobalShaderData));
+
+    return {
+        .info = &info,
+        .camera = &camera,
+        .global_shader_data = cbuffer.range(shader_data),
+        .surface_width = surface.width(),
+        .surface_height = surface.height(),
+        .surface_id = surface_id,
+        .frame_index = frame_idx};
+}
+
+// The surface's commands in the frame's command buffer.
+auto record_surface(VkCommandBuffer cmd, const SurfaceRecording &recording) -> void
+{
+    const VulkanSurface &surface{*recording.surface};
+    const VulkanFrameInfo &vulkan_info{recording.info};
+
+    vkx::VulkanBarrier barriers{};
+    vkx::set_viewport(cmd, vulkan_info.surface_width, vulkan_info.surface_height);
+
+    // Depth prepass
+    gpass::add_transitions_for_depth_prepass(barriers, vulkan_info);
+    barriers.apply(cmd);
+    gpass::depth_prepass(cmd, vulkan_info);
+
+    // Geometry and lighting pass
+    gpass::add_transitions_for_gpass(barriers, vulkan_info);
+    barriers.apply(cmd);
+    gpass::render(cmd, vulkan_info);
+
+    // Post-process: the main buffer into the swapchain image. The image's old contents are dropped: the pass writes
+    // every pixel.
+    gpass::add_transitions_for_post_process(barriers, vulkan_info);
+    // The swapchain image is acquired at the color attachment output stage (the submit's semaphore wait), so the
+    // transition's first scope starts there (D3D12: PRESENT -> RENDER_TARGET).
+    constexpr vkx::ResourceState acquired{
+        .stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .access = VK_ACCESS_2_NONE,
+        .layout = VK_IMAGE_LAYOUT_UNDEFINED};
+    barriers.add(
+        surface.image(recording.image_index), VK_IMAGE_ASPECT_COLOR_BIT, acquired, vkx::resource_states.render_target);
+    barriers.apply(cmd);
+    post_process::record(cmd, vulkan_info, surface.image_view(recording.image_index), surface.format());
+    vkx::transition_image(
+        cmd,
+        surface.image(recording.image_index),
+        VK_IMAGE_ASPECT_COLOR_BIT,
+        vkx::resource_states.render_target,
+        vkx::resource_states.present);
+}
+
+} // namespace
+
+auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
+{
+    // The surfaces that need a new surface or a new swapchain (a resized window, an out-of-date swapchain): one
+    // flush for all of them.
+    bool flushed{false};
+    for (const SurfaceFrame &surface_frame : surface_frames)
+    {
+        VulkanSurface &surface{surfaces[surface_frame.surface.get_id()]};
+        if (surface.surface_lost())
+        {
+            // The compositor replaced the window's surface: the VkSurfaceKHR and the swapchain are made again.
+            if (!flushed)
+            {
+                flush();
+                flushed = true;
+            }
+            surface.recreate_surface(surface_create_info());
+            continue;
+        }
+        if (surface.needs_resize(options.enable_vsync))
+        {
+            if (!flushed)
+            {
+                flush();
+                flushed = true;
+            }
+            surface.resize(surface_create_info());
+        }
+    }
+
+    const u32 frame_idx{frame_index.load()};
+    VulkanFrame &frame{frames[frame_idx]};
 
     // Wait for the GPU to be done with this frame's resources: they are used by the frame that is three frames old.
     if (frame.fence_value > 0)
@@ -1132,27 +1289,59 @@ auto render_surface(const SurfaceId id, const FrameInfo) -> void
     // The resources that were released in the frame this slot was used for are free now.
     process_deferred_releases();
 
-    if (surface.surface_lost())
+    // The frame's constant buffer.
+    ConstantBuffer &cbuffer{constant_buffers[frame_idx]};
+    cbuffer.clear();
+
+    // Every surface acquires its image. The ones that cannot (a minimized window, a swapchain that has to be
+    // recreated) sit the frame out.
+    recordings.clear();
+    for (const SurfaceFrame &surface_frame : surface_frames)
     {
-        // The compositor replaced the window's surface: the VkSurfaceKHR and the swapchain are made again.
-        flush();
-        surface.recreate_surface(surface_create_info());
+        VulkanSurface &surface{surfaces[surface_frame.surface.get_id()]};
+        u32 image_index{0};
+        if (!surface.acquire_next_image(surface.image_acquired_semaphore(frame_idx), image_index))
+        {
+            continue;
+        }
+        SurfaceRecording recording{};
+        recording.surface = &surface;
+        recording.image_index = image_index;
+        recordings.push_back(recording);
+    }
+
+    if (recordings.empty())
+    {
         return;
     }
 
-    // The window was resized (or the swapchain went out of date): the swapchain is recreated.
-    if (surface.needs_resize(options.enable_vsync))
+    // The preparation, one surface after another: the camera, the frame info, the render targets and the frame data.
+    for (u32 i{0}; i < recordings.size(); ++i)
     {
-        flush();
-        surface.resize(surface_create_info());
+        const SurfaceFrame &surface_frame{surface_frames[i]};
+        const SurfaceId surface_id{surface_frame.surface.get_id()};
+        const VulkanSurface &surface{surfaces[surface_id]};
+
+        camera::RenderCamera frame_camera{
+            render::Camera{},
+            {.x = 0.f, .y = 0.f, .z = 0.f},
+            {.x = 0.f, .y = 0.f, .z = 1.f},
+            {.x = 0.f, .y = 1.f, .z = 0.f}};
+        if (const std::optional<camera::RenderCamera> found_camera{camera::camera_of(surface_frame.info.camera_entity)})
+        {
+            frame_camera = *found_camera;
+        }
+
+        recordings[i].info =
+            get_vulkan_frame_info(surface_frame.info, frame_camera, cbuffer, surface, surface_id, frame_idx);
+
+        gpass::add_surface(surface_id);
+        gpass::set_size(recordings[i].info);
+        gpass::prepare(recordings[i].info);
     }
 
-    u32 image_index{0};
-    if (!surface.acquire_next_image(frame.image_acquired, image_index))
-    {
-        // Nothing to render to: a minimized window, or a swapchain that has to be recreated.
-        return;
-    }
+    // The light buffers: the frame's copy of the light set (the surfaces share it).
+    light::update_light_buffers(recordings[0].info);
 
     VK_CALL(::vkResetCommandPool(device_handle, frame.pool, 0));
 
@@ -1164,68 +1353,11 @@ auto render_surface(const SurfaceId id, const FrameInfo) -> void
         return;
     }
 
-    // The image: undefined → color attachment. The old contents are dropped: the clear writes every pixel.
-    VkImageMemoryBarrier barrier{.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
-    barrier.srcAccessMask = 0;
-    barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-    barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    barrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.image = surface.image(image_index);
-    barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    barrier.subresourceRange.levelCount = 1;
-    barrier.subresourceRange.layerCount = 1;
-    ::vkCmdPipelineBarrier(
-        frame.buffer,
-        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-        0,
-        0,
-        nullptr,
-        0,
-        nullptr,
-        1,
-        &barrier);
-
-    // The clear: a color that changes every frame, so a frame that never reaches the screen is visible.
-    const f32 pulse{static_cast<f32>(frame_counter % 60) / 60.f};
-    const f32 red{0.2f + 0.8f * pulse};
-    const f32 green{0.2f + 0.8f * (1.f - pulse)};
-    const f32 blue{0.5f};
-
-    VkRenderingAttachmentInfo color{.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-    color.imageView = surface.image_view(image_index);
-    color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    color.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    color.clearValue.color = {{red, green, blue, 1.f}};
-
-    VkRenderingInfo rendering{.sType = VK_STRUCTURE_TYPE_RENDERING_INFO};
-    rendering.renderArea.extent = {.width = surface.width(), .height = surface.height()};
-    rendering.layerCount = 1;
-    rendering.colorAttachmentCount = 1;
-    rendering.pColorAttachments = &color;
-
-    ::vkCmdBeginRendering(frame.buffer, &rendering);
-    ::vkCmdEndRendering(frame.buffer);
-
-    // The image: color attachment → present.
-    barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-    barrier.dstAccessMask = 0;
-    barrier.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    barrier.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-    ::vkCmdPipelineBarrier(
-        frame.buffer,
-        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-        VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
-        0,
-        0,
-        nullptr,
-        0,
-        nullptr,
-        1,
-        &barrier);
+    // The surfaces' passes, one surface after another.
+    for (const SurfaceRecording &recording : recordings)
+    {
+        record_surface(frame.buffer, recording);
+    }
 
     if (!VK_CALL(::vkEndCommandBuffer(frame.buffer)))
     {
@@ -1233,52 +1365,74 @@ auto render_surface(const SurfaceId id, const FrameInfo) -> void
         return;
     }
 
-    // The submit waits for the acquired image and signals the frame's timeline semaphore and the present semaphore of
-    // the image.
+    // The submit waits for the acquired images and signals the frame's timeline semaphore and the present
+    // semaphores of the images.
+    utl::vector<VkSemaphore> wait_semaphores;
+    utl::vector<VkPipelineStageFlags> wait_stages;
+    utl::vector<VkSemaphore> signal_semaphores;
+    utl::vector<u64> signal_values;
+    wait_semaphores.reserve(recordings.size());
+    wait_stages.reserve(recordings.size());
+    signal_semaphores.reserve(recordings.size() + 1);
+    signal_values.reserve(recordings.size() + 1);
+
     ++frame.fence_value;
-    const VkPipelineStageFlags wait_stage{VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
-    VkSemaphore signal_semaphores[]{frame.timeline, surface.present_semaphore(image_index)};
-    const u64 signal_values[]{frame.fence_value, 0};
+    signal_semaphores.push_back(frame.timeline);
+    signal_values.push_back(frame.fence_value);
+
+    for (const SurfaceRecording &recording : recordings)
+    {
+        wait_semaphores.push_back(recording.surface->image_acquired_semaphore(frame_idx));
+        wait_stages.push_back(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+        signal_semaphores.push_back(recording.surface->present_semaphore(recording.image_index));
+        signal_values.push_back(0);
+    }
 
     VkTimelineSemaphoreSubmitInfo timeline_info{.sType = VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO};
-    timeline_info.signalSemaphoreValueCount = static_cast<u32>(std::size(signal_values));
-    timeline_info.pSignalSemaphoreValues = signal_values;
+    timeline_info.signalSemaphoreValueCount = static_cast<u32>(signal_values.size());
+    timeline_info.pSignalSemaphoreValues = signal_values.data();
 
     VkSubmitInfo submit_info{.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO};
     submit_info.pNext = &timeline_info;
-    submit_info.waitSemaphoreCount = 1;
-    submit_info.pWaitSemaphores = &frame.image_acquired;
-    submit_info.pWaitDstStageMask = &wait_stage;
-    submit_info.signalSemaphoreCount = static_cast<u32>(std::size(signal_semaphores));
-    submit_info.pSignalSemaphores = signal_semaphores;
+    submit_info.waitSemaphoreCount = static_cast<u32>(wait_semaphores.size());
+    submit_info.pWaitSemaphores = wait_semaphores.data();
+    submit_info.pWaitDstStageMask = wait_stages.data();
+    submit_info.signalSemaphoreCount = static_cast<u32>(signal_semaphores.size());
+    submit_info.pSignalSemaphores = signal_semaphores.data();
     submit_info.commandBufferCount = 1;
     submit_info.pCommandBuffers = &frame.buffer;
 
     const VkResult submit_result{submit_to_graphics_queue(submit_info)};
     if (submit_result != VK_SUCCESS)
     {
-        // The frame's semaphores were not signalled: the present would wait for them forever, and the next use of
+        // The frame's semaphores were not signalled: the presents would wait for them forever, and the next use of
         // this frame slot would wait for a timeline value that never comes. The frame is dropped, and the semaphores
-        // that were not consumed are made again: the image's present semaphore (the submit that was to signal it
-        // failed) and the frame's acquire semaphore (the acquire signalled it, the submit never consumed it).
+        // that were not consumed are made again: the images' present semaphores (the submit that was to signal them
+        // failed) and the surfaces' acquire semaphores (the acquires signalled them, the submit never consumed them).
         log::error(log::Category::vulkan, "vkQueueSubmit failed with {}.", vk_result_name(submit_result));
         --frame.fence_value;
-        surface.reset_present_semaphore(image_index);
-        reset_acquire_semaphore(frame);
+        for (const SurfaceRecording &recording : recordings)
+        {
+            recording.surface->reset_present_semaphore(recording.image_index);
+        }
         return;
     }
 
-    VkPresentInfoKHR present_info{.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
-    const VkSwapchainKHR swapchain{surface.swapchain()};
-    const VkSemaphore present_semaphore{surface.present_semaphore(image_index)};
-    present_info.waitSemaphoreCount = 1;
-    present_info.pWaitSemaphores = &present_semaphore;
-    present_info.swapchainCount = 1;
-    present_info.pSwapchains = &swapchain;
-    present_info.pImageIndices = &image_index;
-    surface.present_result(::vkQueuePresentKHR(queue, &present_info));
+    // Every surface is presented.
+    for (const SurfaceRecording &recording : recordings)
+    {
+        VulkanSurface &surface{*recording.surface};
+        VkPresentInfoKHR present_info{.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
+        const VkSwapchainKHR swapchain{surface.swapchain()};
+        const VkSemaphore present_semaphore{surface.present_semaphore(recording.image_index)};
+        present_info.waitSemaphoreCount = 1;
+        present_info.pWaitSemaphores = &present_semaphore;
+        present_info.swapchainCount = 1;
+        present_info.pSwapchains = &swapchain;
+        present_info.pImageIndices = &recording.image_index;
+        surface.present_result(::vkQueuePresentKHR(queue, &present_info));
+    }
 
-    ++frame_counter;
     // One atomic step: a load and a store would lose an advance if two frames were recorded at once.
     frame_index.store((frame_index.fetch_add(1) + 1) % frame_buffer_count);
 }
@@ -1328,6 +1482,11 @@ auto reset_timeline_fence_value() -> void
 {
     const std::scoped_lock lock{queue_mutex};
     timeline_fence_value = 0;
+}
+
+auto cbuffer() -> ConstantBuffer &
+{
+    return constant_buffers[current_frame_index()];
 }
 
 auto current_frame_index() -> u32
@@ -1413,6 +1572,16 @@ auto deferred_release(const VkShaderModule module) -> void
     deferred_releases[frame_index.load()].shader_modules.push_back(module);
 }
 
+auto deferred_release(const VkPipeline pipeline) -> void
+{
+    if (pipeline == VK_NULL_HANDLE)
+    {
+        return;
+    }
+    const std::scoped_lock lock{deferred_mutex};
+    deferred_releases[frame_index.load()].pipelines.push_back(pipeline);
+}
+
 auto deferred_release(const VkDescriptorPool pool) -> void
 {
     if (pool == VK_NULL_HANDLE)
@@ -1452,7 +1621,7 @@ auto set_deferred_releases_flag(const u32 frame_idx) -> void
 
 auto set_name(const VkObjectType type, const u64 object, const std::string &name) -> void
 {
-    if (::vkSetDebugUtilsObjectNameEXT == nullptr || device_handle == VK_NULL_HANDLE)
+    if (::vkSetDebugUtilsObjectNameEXT == nullptr || device_handle == VK_NULL_HANDLE || object == 0)
     {
         return;
     }

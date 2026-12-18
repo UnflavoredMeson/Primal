@@ -11,6 +11,7 @@ target_sources(Engine PRIVATE
         Components/Entity.cpp
         Components/Script.cpp
         Components/Transform.cpp
+        Content/ContentLoader.cpp
         Content/ContentToEngine.cpp
         Content/EngineShaderBlob.cpp
         Content/ShaderPack.cpp
@@ -46,11 +47,15 @@ target_include_directories(Engine PUBLIC
 target_sources(Engine PRIVATE
         Graphics/Vulkan/VulkanContent.cpp
         Graphics/Vulkan/VulkanCore.cpp
+        Graphics/Vulkan/VulkanGPass.cpp
+        Graphics/Vulkan/VulkanLight.cpp
+        Graphics/Vulkan/VulkanPostProcess.cpp
         Graphics/Vulkan/VulkanHelpers.cpp
         Graphics/Vulkan/VulkanInterface.cpp
         Graphics/Vulkan/VulkanLoader.cpp
         Graphics/Vulkan/VulkanMemoryAllocator.cpp
         Graphics/Vulkan/VulkanResources.cpp
+        Graphics/Vulkan/VulkanShaders.cpp
         Graphics/Vulkan/VulkanSurface.cpp
         Graphics/Vulkan/VulkanUpload.cpp
 )

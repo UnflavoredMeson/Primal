@@ -112,14 +112,17 @@ class D3D12Command
     }
 
     // Signal the fence with the new fence value.
-    auto end_frame(const D3D12Surface &surface) -> void
+    auto end_frame(const std::span<const D3D12Surface *> surfaces) -> void
     {
         DXCall(_cmd_list->Close());
         ID3D12CommandList *const cmd_lists[]{_cmd_list};
         _cmd_queue->ExecuteCommandLists(_countof(cmd_lists), &cmd_lists[0]);
 
         // Presenting swap chain buffers happens in lockstep with frame buffers.
-        surface.present();
+        for (const D3D12Surface *const surface : surfaces)
+        {
+            surface->present();
+        }
 
         const u64 fence_value{++_fence_value};
         CommandFrame &frame{_cmd_frames[_frame_index]};
@@ -339,6 +342,7 @@ auto get_d3d12_frame_info(
     const camera::RenderCamera &camera,
     ConstantBuffer &cbuffer,
     const D3D12Surface &surface,
+    const SurfaceId surface_id,
     const u32 frame_idx) -> D3D12FrameInfo
 {
     hlsl::GlobalShaderData data{};
@@ -367,6 +371,7 @@ auto get_d3d12_frame_info(
         .global_shader_data = cbuffer.gpu_address(shader_data),
         .surface_width = surface.width(),
         .surface_height = surface.height(),
+        .surface_id = surface_id,
         .light_culling_id = surface.light_culling_id(),
         .frame_index = frame_idx,
     };
@@ -791,6 +796,7 @@ auto create_surface(const platform::Window window) -> Surface
 auto remove_surface(const SurfaceId id) -> void
 {
     gfx_command.flush();
+    gpass::remove_surface(id);
     surfaces.remove(id);
 }
 
@@ -810,7 +816,73 @@ auto surface_height(const SurfaceId id) -> u32
     return surfaces[id].height();
 }
 
-auto render_surface(const SurfaceId id, const FrameInfo info) -> void
+namespace
+{
+
+// A surface being rendered in this frame: its surface and its frame info.
+struct SurfaceRecording
+{
+    const D3D12Surface *surface{nullptr};
+    D3D12FrameInfo info{};
+};
+
+// Kept between frames (no allocation).
+utl::vector<SurfaceRecording> recordings;
+// The surfaces to present at the end of the frame.
+utl::vector<const D3D12Surface *> presented_surfaces;
+
+// The surface's commands in the frame's command list.
+auto record_surface(id3d12_graphics_command_list *const cmd_list, const SurfaceRecording &recording) -> void
+{
+    const D3D12Surface &surface{*recording.surface};
+    const D3D12FrameInfo &d3d12_info{recording.info};
+    ID3D12Resource *const current_back_buffer{surface.back_buffer()};
+
+    d3dx::D3D12ResourceBarrier &barriers{resource_barriers};
+
+    // Record commands
+    ID3D12DescriptorHeap *const heaps[]{srv_desc_heap.heap()};
+    cmd_list->SetDescriptorHeaps(1, &heaps[0]);
+
+    cmd_list->RSSetViewports(1, &surface.viewport());
+    cmd_list->RSSetScissorRects(1, &surface.scissor_rect());
+
+    // Depth prepass
+    barriers.add(
+        current_back_buffer,
+        D3D12_RESOURCE_STATE_PRESENT,
+        D3D12_RESOURCE_STATE_RENDER_TARGET,
+        D3D12_RESOURCE_BARRIER_FLAG_BEGIN_ONLY);
+    gpass::add_transitions_for_depth_prepass(barriers, d3d12_info);
+    barriers.apply(cmd_list);
+    gpass::set_render_targets_for_depth_prepass(cmd_list, d3d12_info);
+    gpass::depth_prepass(cmd_list, d3d12_info);
+
+    // Geometry and lighting pass
+    gpass::add_transitions_for_gpass(barriers, d3d12_info);
+    delight::cull_lights(cmd_list, d3d12_info, barriers);
+    barriers.apply(cmd_list);
+    gpass::set_render_targets_for_gpass(cmd_list, d3d12_info);
+    gpass::render(cmd_list, d3d12_info);
+
+    // Post-process
+    gpass::add_transitions_for_post_process(barriers, d3d12_info);
+    barriers.add(
+        current_back_buffer,
+        D3D12_RESOURCE_STATE_PRESENT,
+        D3D12_RESOURCE_STATE_RENDER_TARGET,
+        D3D12_RESOURCE_BARRIER_FLAG_END_ONLY);
+    barriers.apply(cmd_list);
+    // Will write to the current back buffer, so back buffer is a render target
+    fx::post_process(cmd_list, d3d12_info, surface.rtv());
+    // after post process
+    d3dx::transition_resource(
+        cmd_list, current_back_buffer, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
+}
+
+} // namespace
+
+auto render_frame(const std::span<const SurfaceFrame> frames) -> void
 {
     // Wait for the GPU to finish with the command allocator and
     // reset the allocator once the GPU is done with it.
@@ -829,78 +901,44 @@ auto render_surface(const SurfaceId id, const FrameInfo info) -> void
         process_deferred_releases(frame_idx);
     }
 
-    const D3D12Surface &surface{surfaces[id]};
-    ID3D12Resource *const current_back_buffer{surface.back_buffer()};
-
-    camera::RenderCamera frame_camera{
-        render::Camera{},
-        {.x = 0.f, .y = 0.f, .z = 0.f},
-        {.x = 0.f, .y = 0.f, .z = 1.f},
-        {.x = 0.f, .y = 1.f, .z = 0.f}};
-    if (const std::optional<camera::RenderCamera> found_camera{camera::camera_of(info.camera_entity)})
+    // Preparation, one surface after another: the camera, the frame info, the render targets and the frame data.
+    recordings.clear();
+    recordings.resize(frames.size());
+    presented_surfaces.clear();
+    for (u32 i{0}; i < frames.size(); ++i)
     {
-        frame_camera = *found_camera;
+        const SurfaceId surface_id{frames[i].surface.get_id()};
+        const D3D12Surface &surface{surfaces[surface_id]};
+        SurfaceRecording &recording{recordings[i]};
+        recording.surface = &surface;
+
+        camera::RenderCamera frame_camera{
+            render::Camera{},
+            {.x = 0.f, .y = 0.f, .z = 0.f},
+            {.x = 0.f, .y = 0.f, .z = 1.f},
+            {.x = 0.f, .y = 1.f, .z = 0.f}};
+        if (const std::optional<camera::RenderCamera> found_camera{camera::camera_of(frames[i].info.camera_entity)})
+        {
+            frame_camera = *found_camera;
+        }
+
+        recording.info = get_d3d12_frame_info(frames[i].info, frame_camera, cbuffer, surface, surface_id, frame_idx);
+
+        gpass::add_surface(surface_id);
+        gpass::set_size(recording.info);
+        gpass::prepare(recording.info);
+        light::update_light_buffers(recording.info);
+        presented_surfaces.push_back(&surface);
     }
 
-    const D3D12FrameInfo d3d12_info{get_d3d12_frame_info(info, frame_camera, cbuffer, surface, frame_idx)};
+    // The surfaces' passes, one surface after another.
+    for (const SurfaceRecording &recording : recordings)
+    {
+        record_surface(cmd_list, recording);
+    }
 
-    gpass::set_size({.x = d3d12_info.surface_width, .y = d3d12_info.surface_height});
-    d3dx::D3D12ResourceBarrier &barriers{resource_barriers};
-
-    // Record commands
-    ID3D12DescriptorHeap *const heaps[]{srv_desc_heap.heap()};
-    cmd_list->SetDescriptorHeaps(1, &heaps[0]);
-
-    cmd_list->RSSetViewports(1, &surface.viewport());
-    cmd_list->RSSetScissorRects(1, &surface.scissor_rect());
-
-    // Depth prepass
-    barriers.add(
-        current_back_buffer,
-        D3D12_RESOURCE_STATE_PRESENT,
-        D3D12_RESOURCE_STATE_RENDER_TARGET,
-        D3D12_RESOURCE_BARRIER_FLAG_BEGIN_ONLY);
-    gpass::add_transitions_for_depth_prepass(barriers);
-    barriers.apply(cmd_list);
-    gpass::set_render_targets_for_depth_prepass(cmd_list);
-
-#define DRAW_INDIRECT 1
-#if DRAW_INDIRECT
-    gpass::depth_prepass_indirect(cmd_list, d3d12_info);
-#else
-    gpass::depth_prepass(cmd_list, d3d12_info);
-#endif
-
-    // Geometry and lighting pass
-    gpass::add_transitions_for_gpass(barriers);
-    light::update_light_buffers(d3d12_info);
-    delight::cull_lights(cmd_list, d3d12_info, barriers);
-    barriers.apply(cmd_list);
-    gpass::set_render_targets_for_gpass(cmd_list);
-
-#if DRAW_INDIRECT
-    gpass::render_indirect(cmd_list, d3d12_info);
-#else
-    gpass::render(cmd_list, d3d12_info);
-#endif
-#undef DRAW_INDIRECT
-
-    // Post-process
-    gpass::add_transitions_for_post_process(barriers);
-    barriers.add(
-        current_back_buffer,
-        D3D12_RESOURCE_STATE_PRESENT,
-        D3D12_RESOURCE_STATE_RENDER_TARGET,
-        D3D12_RESOURCE_BARRIER_FLAG_END_ONLY);
-    barriers.apply(cmd_list);
-    // Will write to the current back buffer, so back buffer is a render target
-    fx::post_process(cmd_list, d3d12_info, surface.rtv());
-    // after post process
-    d3dx::transition_resource(
-        cmd_list, current_back_buffer, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
-
-    // Done recording commands. Now execute commands,
+    // Done recording commands. Now execute commands, present every surface and
     // signal and increment the fence value for next frame.
-    gfx_command.end_frame(surface);
+    gfx_command.end_frame(std::span<const D3D12Surface *>{presented_surfaces.data(), presented_surfaces.size()});
 }
 }

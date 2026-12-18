@@ -127,8 +127,8 @@ auto post_process(
 
     using idx = FxRootParamIndices;
     cmd_list->SetGraphicsRootConstantBufferView(idx::global_shader_data, d3d12_info.global_shader_data);
-    cmd_list->SetGraphicsRoot32BitConstant(idx::root_constants, gpass::main_buffer().srv().index, 0);
-    cmd_list->SetGraphicsRoot32BitConstant(idx::root_constants, gpass::depth_buffer().srv().index, 1);
+    cmd_list->SetGraphicsRoot32BitConstant(idx::root_constants, gpass::main_buffer(d3d12_info).srv().index, 0);
+    cmd_list->SetGraphicsRoot32BitConstant(idx::root_constants, gpass::depth_buffer(d3d12_info).srv().index, 1);
     cmd_list->SetGraphicsRootShaderResourceView(idx::frustums, delight::frustums(light_culling_id, frame_index));
     cmd_list->SetGraphicsRootShaderResourceView(
         idx::light_grid_opaque, delight::light_grid_opaque(light_culling_id, frame_index));

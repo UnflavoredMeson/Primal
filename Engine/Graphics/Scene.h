@@ -26,9 +26,11 @@ PRIMAL_API auto prepare() -> void;
 PRIMAL_API auto release() -> void;
 [[nodiscard]] PRIMAL_API auto stats() -> Stats;
 
-// For the surface's render(): the visible render items of the last prepare() and their LOD thresholds (distance to
-// the camera of info.camera_entity). The ids and the thresholds stay valid until the next prepare().
-PRIMAL_API auto fill_frame_info(FrameInfo &info) -> void;
+// For render_frame(): the visible render items of the last prepare() and their LOD thresholds (distance to the
+// camera of info.camera_entity). surface_index is the surface's place in the frame; each place keeps its own
+// thresholds, so one surface's camera does not overwrite another's. The ids and the thresholds stay valid until the
+// next prepare().
+PRIMAL_API auto fill_frame_info(FrameInfo &info, u32 surface_index) -> void;
 
 // The backend render item of an entity with a render::MeshRenderer (invalid when it has none).
 [[nodiscard]] PRIMAL_API auto render_item_of(id::id_type entity) -> id::id_type;

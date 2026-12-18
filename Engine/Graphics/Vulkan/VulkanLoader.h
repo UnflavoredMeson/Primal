@@ -98,6 +98,9 @@
     DO(PFN_vkCmdCopyBufferToImage, vkCmdCopyBufferToImage)                                                             \
     DO(PFN_vkCmdCopyImageToBuffer, vkCmdCopyImageToBuffer)                                                             \
     DO(PFN_vkCmdBindPipeline, vkCmdBindPipeline)                                                                       \
+    DO(PFN_vkCmdBindIndexBuffer, vkCmdBindIndexBuffer)                                                                 \
+    DO(PFN_vkCmdDraw, vkCmdDraw)                                                                                       \
+    DO(PFN_vkCmdDrawIndexed, vkCmdDrawIndexed)                                                                         \
     DO(PFN_vkCmdPushConstants, vkCmdPushConstants)                                                                     \
     DO(PFN_vkCmdDispatch, vkCmdDispatch)                                                                               \
     DO(PFN_vkCmdBeginRendering, vkCmdBeginRendering)                                                                   \

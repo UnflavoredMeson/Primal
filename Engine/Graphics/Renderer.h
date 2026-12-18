@@ -5,6 +5,8 @@
 #include "Platform/Window.h"
 #include "Utilities/MathTypes.h"
 
+#include <span>
+
 namespace primal::graphics
 {
 
@@ -63,11 +65,16 @@ class Surface
     PRIMAL_API auto resize(u32 width, u32 height) const -> void;
     PRIMAL_API auto width() const -> u32;
     PRIMAL_API auto height() const -> u32;
-    // Renders the surface. The frame info is filled in from the scene (the render items and their LOD thresholds).
-    PRIMAL_API auto render(FrameInfo &info) const -> void;
 
   private:
     SurfaceId _id{id::invalid_id};
+};
+
+// One surface of a frame and what it shows (render_frame()).
+struct SurfaceFrame
+{
+    Surface surface;
+    FrameInfo info;
 };
 
 struct RenderSurface
@@ -209,6 +216,10 @@ PRIMAL_API auto get_engine_shaders_path(GraphicsPlatform platform) -> const char
 
 PRIMAL_API auto create_surface(platform::Window window) -> Surface;
 PRIMAL_API auto remove_surface(SurfaceId id) -> void;
+// Renders one frame on every surface of `frames`: one wait for the GPU, one submission and one present for all of
+// them. The frame info of each surface is filled in from the scene (the render items and their LOD thresholds) when
+// the caller leaves its render items null. Call graphics::scene::prepare() before it, on the same thread.
+PRIMAL_API auto render_frame(std::span<const SurfaceFrame> frames) -> void;
 
 PRIMAL_API auto add_mesh(const u8 *const data, id::id_type *const ids, u32 count) -> void;
 PRIMAL_API auto remove_mesh(const id::id_type *const ids, u32 count) -> void;

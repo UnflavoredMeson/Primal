@@ -355,9 +355,6 @@ auto transition_resource(
 
 auto create_root_signature(const D3D12_ROOT_SIGNATURE_DESC1 &desc) -> ID3D12RootSignature *;
 
-auto create_command_signature(const D3D12_COMMAND_SIGNATURE_DESC &desc, ID3D12RootSignature *root_signature)
-    -> ID3D12CommandSignature *;
-
 struct D3D12DescriptorRange : public D3D12_DESCRIPTOR_RANGE1
 {
     constexpr explicit D3D12DescriptorRange(
@@ -484,77 +481,6 @@ struct D3D12RootSignatureDesc : public D3D12_ROOT_SIGNATURE_DESC1
     auto create() const -> ID3D12RootSignature *
     {
         return create_root_signature(*this);
-    }
-};
-
-struct D3D12IndirectArgumentDesc : public D3D12_INDIRECT_ARGUMENT_DESC
-{
-    constexpr auto as_constant(const u32 root_param_index, const u32 offset, const u32 count) -> void
-    {
-        Type = D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT;
-        Constant.RootParameterIndex = root_param_index;
-        Constant.DestOffsetIn32BitValues = offset;
-        Constant.Num32BitValuesToSet = count;
-    }
-
-    constexpr auto as_cbv(const u32 root_param_index) -> void
-    {
-        Type = D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT_BUFFER_VIEW;
-        ConstantBufferView.RootParameterIndex = root_param_index;
-    }
-
-    constexpr auto as_srv(const u32 root_param_index) -> void
-    {
-        Type = D3D12_INDIRECT_ARGUMENT_TYPE_SHADER_RESOURCE_VIEW;
-        ShaderResourceView.RootParameterIndex = root_param_index;
-    }
-
-    constexpr auto as_uav(const u32 root_param_index) -> void
-    {
-        Type = D3D12_INDIRECT_ARGUMENT_TYPE_UNORDERED_ACCESS_VIEW;
-        UnorderedAccessView.RootParameterIndex = root_param_index;
-    }
-
-    constexpr auto as_inc_const(const u32 root_param_index, const u32 offset) -> void
-    {
-        Type = D3D12_INDIRECT_ARGUMENT_TYPE_INCREMENTING_CONSTANT;
-        IncrementingConstant.RootParameterIndex = root_param_index;
-        IncrementingConstant.DestOffsetIn32BitValues = offset;
-    }
-
-    constexpr auto as_index_buffer_view() -> void
-    {
-        Type = D3D12_INDIRECT_ARGUMENT_TYPE_INDEX_BUFFER_VIEW;
-    }
-
-    constexpr auto as_draw_indexed() -> void
-    {
-        Type = D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED;
-    }
-
-    constexpr auto as_dispatch() -> void
-    {
-        Type = D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH;
-    }
-};
-
-struct D3D12CommandSignatureDesc : public D3D12_COMMAND_SIGNATURE_DESC
-{
-    constexpr explicit D3D12CommandSignatureDesc(
-        const u32 byte_stride,
-        const u32 args_count,
-        const D3D12_INDIRECT_ARGUMENT_DESC *args)
-        : D3D12_COMMAND_SIGNATURE_DESC{}
-    {
-        ByteStride = byte_stride;
-        NumArgumentDescs = args_count;
-        pArgumentDescs = args;
-        NodeMask = 0;
-    }
-
-    auto create(ID3D12RootSignature *root_signature) const -> ID3D12CommandSignature *
-    {
-        return create_command_signature(*this, root_signature);
     }
 };
 

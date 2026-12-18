@@ -159,6 +159,24 @@ auto create_platform_surface(const VkInstance instance, const platform::NativeWi
 
 }
 
+auto VulkanSurface::create_image_acquired_semaphores() -> bool
+{
+    const VkSemaphoreCreateInfo semaphore_info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    for (u32 i{0}; i < frame_buffer_count; ++i)
+    {
+        if (::vkCreateSemaphore(_device, &semaphore_info, nullptr, &_image_acquired[i]) != VK_SUCCESS)
+        {
+            log::error(
+                log::Category::vulkan,
+                "The acquire semaphore of window {} could not be made.",
+                static_cast<id::id_type>(_window.get_id()));
+            _image_acquired[i] = VK_NULL_HANDLE;
+            return false;
+        }
+    }
+    return true;
+}
+
 auto VulkanSurface::reset_present_semaphore(const u32 index) -> void
 {
     if (index >= _present_semaphores.size() || _device == VK_NULL_HANDLE)
@@ -216,6 +234,12 @@ auto VulkanSurface::create(const SurfaceCreateInfo &info) -> bool
             "The Vulkan queue family {} of window {} cannot present to its surface.",
             info.queue_family,
             static_cast<id::id_type>(_window.get_id()));
+        return false;
+    }
+
+    // The semaphores the image acquisitions are signalled with: one per frame index.
+    if (!create_image_acquired_semaphores())
+    {
         return false;
     }
 
@@ -367,6 +391,12 @@ auto VulkanSurface::release() -> void
         ::vkDestroySemaphore(_device, semaphore, nullptr);
     }
     _present_semaphores.clear();
+
+    for (VkSemaphore &semaphore : _image_acquired)
+    {
+        ::vkDestroySemaphore(_device, semaphore, nullptr);
+        semaphore = VK_NULL_HANDLE;
+    }
 
     if (_surface != VK_NULL_HANDLE)
     {

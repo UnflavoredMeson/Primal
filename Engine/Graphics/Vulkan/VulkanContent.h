@@ -104,6 +104,14 @@ auto get_materials(
 // format, so the module is made when a render item asks for it.
 auto vertex_module(id::id_type material_id, u32 elements_type) -> VkShaderModule;
 
+// The gpass pipeline of a material for a mesh's vertex format and topology: the vertex shader of that format and the
+// material's pixel shader. The depth-only pipeline: the position-only vertex shader (the variant with the key 0) and
+// no pixel shader. Both are made when a render item asks for them.
+[[nodiscard]] auto gpass_pipeline(id::id_type material_id, u32 elements_type, VkPrimitiveTopology topology)
+    -> VkPipeline;
+[[nodiscard]] auto depth_pipeline(id::id_type material_id, u32 elements_type, VkPrimitiveTopology topology)
+    -> VkPipeline;
+
 }
 
 //// RENDER ITEMS ////////////////////////////////////////////////////////////////////////////////
@@ -116,7 +124,8 @@ struct ItemsCache
     id::id_type *const entity_ids;
     id::id_type *const submesh_gpu_ids;
     id::id_type *const material_ids;
-    VkShaderModule *const vertex_modules;
+    VkPipeline *const gpass_pipelines;
+    VkPipeline *const depth_pipelines;
     u32 *const elements_types;
     VkPrimitiveTopology *const primitive_topologies;
 };

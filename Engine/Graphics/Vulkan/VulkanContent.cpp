@@ -9,6 +9,7 @@
 #include "Utilities/FreeList.h"
 #include "Utilities/IOStream.h"
 #include "Utilities/Vector.h"
+#include "VulkanGPass.h"
 
 #include <algorithm>
 #include <array>
@@ -559,6 +560,13 @@ namespace material
 namespace
 {
 
+// The two pipelines a material's render items draw with: the gpass one and the depth-only one.
+struct PipelinePair
+{
+    VkPipeline gpass{VK_NULL_HANDLE};
+    VkPipeline depth{VK_NULL_HANDLE};
+};
+
 // A material: the D3D12 material stream's fields (D7) and the shader modules made from the pack's SPIR-V.
 struct Material
 {
@@ -582,6 +590,8 @@ struct Material
     std::array<u64, ShaderType::count> shader_serials{};
     std::array<VkShaderModule, ShaderType::count> modules{};
     std::unordered_map<u32, VkShaderModule> vertex_modules;
+    // The pipelines made from the shader groups, per vertex format and topology.
+    std::unordered_map<u64, PipelinePair> pipelines;
 };
 
 utl::free_list<Material> materials{};
@@ -624,6 +634,88 @@ auto destroy_modules(Material &material) -> void
         core::deferred_release(module);
     }
     material.vertex_modules.clear();
+
+    for (auto &[key, pipelines] : material.pipelines)
+    {
+        core::deferred_release(pipelines.gpass);
+        core::deferred_release(pipelines.depth);
+    }
+    material.pipelines.clear();
+}
+
+// The SPIR-V of a shader group variant, as the pipeline creation wants it.
+auto to_bytecode(const primal::content::compiled_shader_ptr shader) -> vkx::ShaderBytecode
+{
+    assert(shader);
+    return {
+        .code = reinterpret_cast<const u32 *>(shader->byte_code()),
+        .size = shader->byte_code_size(),
+        .entry_point = vkx::spirv_entry_point};
+}
+
+// The gpass pipeline of a material: the vertex shader of the mesh's vertex format and the material's pixel shader.
+// The depth-only pipeline: the position-only vertex shader (the variant with the key 0) and no pixel shader.
+auto create_pipeline(
+    const Material &material,
+    const u32 elements_type,
+    const VkPrimitiveTopology topology,
+    const bool is_depth) -> VkPipeline
+{
+    const vkx::RootSignature *const signature{vkx::root_signature(material.type, material.flags)};
+    if (!signature)
+    {
+        return VK_NULL_HANDLE;
+    }
+
+    // The depth prepass draws the position-only vertex variant (the key 0).
+    const u32 vertex_elements{is_depth ? 0 : elements_type};
+    const primal::content::compiled_shader_ptr vs{primal::content::find_shader(
+        material.shader_ids[ShaderType::vertex],
+        material.shader_serials[ShaderType::vertex],
+        primal::content::shader_variant_key(ShaderType::vertex, vertex_elements))};
+    if (!vs)
+    {
+        return VK_NULL_HANDLE;
+    }
+
+    primal::content::compiled_shader_ptr ps{nullptr};
+    if (!is_depth && (material.flags & (1u << ShaderType::pixel)))
+    {
+        ps = primal::content::find_shader(
+            material.shader_ids[ShaderType::pixel],
+            material.shader_serials[ShaderType::pixel],
+            primal::content::shader_variant_key(ShaderType::pixel, elements_type));
+        if (!ps)
+        {
+            return VK_NULL_HANDLE;
+        }
+    }
+
+    vkx::GraphicsPipelineDesc desc{};
+    desc.layout = signature->layout;
+    desc.topology = topology;
+    desc.rasterizer = vkx::rasterizer_state.backface_cull;
+    desc.blend = vkx::blend_state.disabled;
+    desc.depth_format = gpass::depth_buffer_format;
+    desc.vs = to_bytecode(vs);
+    if (ps)
+    {
+        desc.ps = to_bytecode(ps);
+    }
+
+    if (is_depth)
+    {
+        // The depth prepass has no color attachment (dynamic rendering): the depth state writes.
+        desc.depth_stencil = vkx::depth_state.reversed;
+    }
+    else
+    {
+        desc.render_target_formats[0] = gpass::main_buffer_format;
+        desc.render_target_count = 1;
+        desc.depth_stencil = vkx::depth_state.reversed_readonly;
+    }
+
+    return vkx::create_graphics_pipeline(desc, is_depth ? "Depth-only Pipeline" : "GPass Pipeline");
 }
 
 }
@@ -761,6 +853,51 @@ auto vertex_module(const id::id_type material_id, const u32 elements_type) -> Vk
     return module;
 }
 
+auto pipeline_pair(Material &material, const u32 elements_type, const VkPrimitiveTopology topology) -> PipelinePair
+{
+    const u64 key{static_cast<u64>(elements_type) | (static_cast<u64>(topology) << 32)};
+    const auto found{material.pipelines.find(key)};
+    if (found != material.pipelines.end())
+    {
+        return found->second;
+    }
+
+    PipelinePair pair{
+        .gpass = create_pipeline(material, elements_type, topology, false),
+        .depth = create_pipeline(material, elements_type, topology, true)};
+    if (pair.gpass == VK_NULL_HANDLE || pair.depth == VK_NULL_HANDLE)
+    {
+        core::deferred_release(pair.gpass);
+        core::deferred_release(pair.depth);
+        return {};
+    }
+
+    material.pipelines.emplace(key, pair);
+    return pair;
+}
+
+auto gpass_pipeline(const id::id_type material_id, const u32 elements_type, const VkPrimitiveTopology topology)
+    -> VkPipeline
+{
+    const std::scoped_lock lock{material_mutex};
+    if (!materials.contains(material_id))
+    {
+        return VK_NULL_HANDLE;
+    }
+    return pipeline_pair(materials[material_id], elements_type, topology).gpass;
+}
+
+auto depth_pipeline(const id::id_type material_id, const u32 elements_type, const VkPrimitiveTopology topology)
+    -> VkPipeline
+{
+    const std::scoped_lock lock{material_mutex};
+    if (!materials.contains(material_id))
+    {
+        return VK_NULL_HANDLE;
+    }
+    return pipeline_pair(materials[material_id], elements_type, topology).depth;
+}
+
 }
 
 //// RENDER ITEMS ////////////////////////////////////////////////////////////////////////////////
@@ -769,13 +906,14 @@ namespace render_item
 namespace
 {
 
-// A render item: the entity, the submesh, the material and the vertex module.
+// A render item: the entity, the submesh, the material and the pipelines it draws with.
 struct Item
 {
     id::id_type entity_id{id::invalid_id};
     id::id_type submesh_gpu_id{id::invalid_id};
     id::id_type material_id{id::invalid_id};
-    VkShaderModule vertex_module{VK_NULL_HANDLE};
+    VkPipeline gpass_pipeline{VK_NULL_HANDLE};
+    VkPipeline depth_pipeline{VK_NULL_HANDLE};
     u32 elements_type{0};
     VkPrimitiveTopology primitive_topology{VK_PRIMITIVE_TOPOLOGY_MAX_ENUM};
 };
@@ -830,10 +968,11 @@ auto add(
         item.material_id = material_ids[i];
         item.elements_type = elements_types[i];
         item.primitive_topology = primitive_topologies[i];
-        item.vertex_module = material::vertex_module(material_ids[i], elements_types[i]);
-        if (item.vertex_module == VK_NULL_HANDLE)
+        item.gpass_pipeline = material::gpass_pipeline(material_ids[i], elements_types[i], item.primitive_topology);
+        item.depth_pipeline = material::depth_pipeline(material_ids[i], elements_types[i], item.primitive_topology);
+        if (item.gpass_pipeline == VK_NULL_HANDLE || item.depth_pipeline == VK_NULL_HANDLE)
         {
-            log::error(log::Category::vulkan, "The material's vertex shader is missing.");
+            log::error(log::Category::vulkan, "The material's pipelines could not be made.");
             return id::invalid_id;
         }
     }
@@ -912,8 +1051,8 @@ auto get_items(const id::id_type *const render_item_ids, const u32 id_count, con
 {
     assert(render_item_ids && id_count);
     assert(
-        cache.entity_ids && cache.submesh_gpu_ids && cache.material_ids && cache.vertex_modules &&
-        cache.elements_types && cache.primitive_topologies);
+        cache.entity_ids && cache.submesh_gpu_ids && cache.material_ids && cache.gpass_pipelines &&
+        cache.depth_pipelines && cache.elements_types && cache.primitive_topologies);
 
     const std::scoped_lock lock{render_item_mutex};
     for (u32 i{0}; i < id_count; ++i)
@@ -922,7 +1061,8 @@ auto get_items(const id::id_type *const render_item_ids, const u32 id_count, con
         cache.entity_ids[i] = item.entity_id;
         cache.submesh_gpu_ids[i] = item.submesh_gpu_id;
         cache.material_ids[i] = item.material_id;
-        cache.vertex_modules[i] = item.vertex_module;
+        cache.gpass_pipelines[i] = item.gpass_pipeline;
+        cache.depth_pipelines[i] = item.depth_pipeline;
         cache.elements_types[i] = item.elements_type;
         cache.primitive_topologies[i] = item.primitive_topology;
     }

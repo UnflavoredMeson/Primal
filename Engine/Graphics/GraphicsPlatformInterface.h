@@ -4,6 +4,8 @@
 #include "CommonHeaders.h"
 #include "Renderer.h"
 
+#include <span>
+
 namespace primal::graphics
 {
 struct PlatformInterface
@@ -11,6 +13,9 @@ struct PlatformInterface
     auto (*initialize)() -> bool;
     auto (*shutdown)() -> void;
     auto (*reload_shaders)() -> bool;
+
+    // One frame on every surface of the span: one wait for the GPU, one submission and one present for all of them.
+    auto (*render_frame)(std::span<const SurfaceFrame>) -> void;
 
     auto (*set_option)(RendererOption, const void *const, u32) -> void;
     auto (*get_option)(RendererOption, void *const, u32) -> void;
@@ -22,7 +27,6 @@ struct PlatformInterface
         auto (*resize)(SurfaceId, u32, u32) -> void;
         auto (*width)(SurfaceId) -> u32;
         auto (*height)(SurfaceId) -> u32;
-        auto (*render)(SurfaceId, FrameInfo) -> void;
     } surface;
 
     struct

@@ -40,7 +40,6 @@ namespace material
 struct MaterialsCache
 {
     ID3D12RootSignature **const root_signatures;
-    ID3D12CommandSignature **const cmd_signatures;
     MaterialType::Type *const material_types;
     u32 **const descriptor_indices;
     u32 *const texture_count;

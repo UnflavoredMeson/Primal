@@ -6,6 +6,7 @@
 #include "Graphics/Camera.h"
 
 #include <memory>
+#include <span>
 
 namespace primal::graphics::d3d12
 {
@@ -17,6 +18,7 @@ struct D3D12FrameInfo
     D3D12_GPU_VIRTUAL_ADDRESS global_shader_data{0};
     u32 surface_width{0};
     u32 surface_height{0};
+    id::id_type surface_id{id::invalid_id};
     id::id_type light_culling_id{id::invalid_id};
     u32 frame_index{0};
 };
@@ -73,5 +75,6 @@ auto remove_surface(SurfaceId id) -> void;
 auto resize_surface(SurfaceId id, u32 width, u32 height) -> void;
 [[nodiscard]] auto surface_width(SurfaceId id) -> u32;
 [[nodiscard]] auto surface_height(SurfaceId id) -> u32;
-auto render_surface(SurfaceId id, FrameInfo info) -> void;
+// One frame on every surface of the span: one wait for the GPU, one submission and one present for all of them.
+auto render_frame(std::span<const SurfaceFrame> frames) -> void;
 }

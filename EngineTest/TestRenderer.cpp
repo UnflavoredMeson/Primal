@@ -18,9 +18,11 @@
 #include "Utilities/Math.h"
 #include "Utilities/Utilities.h"
 
+#include <array>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <span>
 #if TEST_RENDERER
 
 using namespace primal;
@@ -46,7 +48,7 @@ auto buffer_test_worker() -> void
 }
 
 template <class FnPtr, class... Args>
-auto init_test_workers([[maybe_unused]] FnPtr &&fnPtr, Args &&...args) -> void
+auto init_test_workers([[maybe_unused]] FnPtr &&fnPtr, [[maybe_unused]] Args &&...args) -> void
 {
 #if ENABLE_TEST_WORKERS
     shutdown = false;
@@ -285,9 +287,9 @@ auto test_initialize() -> bool
          .width = 800,
          .height = 600},
     };
-    static_assert(_countof(info) == _countof(_surfaces));
+    static_assert(std::size(info) == std::size(_surfaces));
 
-    for (u32 i{0}; i < _countof(_surfaces); ++i)
+    for (u32 i{0}; i < std::size(_surfaces); ++i)
     {
         CameraSurface &surface{_surfaces[i]};
         surface.surface.window = platform::create_window(&info[i]);
@@ -306,7 +308,7 @@ auto test_initialize() -> bool
         }
     }
 
-    if (!graphics::initialize(graphics::GraphicsPlatform::direct3d12))
+    if (!graphics::initialize(test_graphics_platform))
     {
         log::error(
             log::Category::test,
@@ -322,7 +324,7 @@ auto test_initialize() -> bool
         return false;
     }
     is_graphics_initialized = true;
-    shader_hot_reload::watch_engine_shaders(graphics::GraphicsPlatform::direct3d12);
+    shader_hot_reload::watch_engine_shaders(test_graphics_platform);
 
     for (CameraSurface &surface : _surfaces)
     {
@@ -338,7 +340,7 @@ auto test_initialize() -> bool
         return false;
     }
     shader_hot_reload::watch_shader_pack(
-        "../../EngineTest/TestShader.shaders", get_shader_pack_groups(), graphics::GraphicsPlatform::direct3d12);
+        "../../EngineTest/TestShader.shaders", get_shader_pack_groups(), test_graphics_platform);
 
     input::InputSource source{};
     source.binding = std::hash<std::string>()("move");
@@ -389,7 +391,7 @@ auto test_shutdown() -> void
     remove_lights();
     joint_test_workers();
 
-    for (u32 i{0}; i < _countof(_surfaces); ++i)
+    for (u32 i{0}; i < std::size(_surfaces); ++i)
     {
         destroy_camera_surface(_surfaces[i]);
     }
@@ -404,7 +406,7 @@ auto EngineTest::initialize() -> bool
 
 auto EngineTest::run(const f32 dt) -> void
 {
-    static u32 counter{0};
+    [[maybe_unused]] static u32 counter{0};
     static const u32 light_set_key{0};
     ++counter;
     // if ((counter % 90) == 0) light_set_key = (light_set_key + 1) % 2;
@@ -412,18 +414,23 @@ auto EngineTest::run(const f32 dt) -> void
     static_cast<void>(shader_hot_reload::update());
     // test_lights(dt);
     graphics::scene::prepare();
-    for (u32 i{0}; i < _countof(_surfaces); ++i)
-    {
-        if (_surfaces[i].surface.surface.is_valid())
-        {
-            graphics::FrameInfo info{};
-            info.light_set_key = light_set_key;
-            info.average_frame_time = dt;
-            info.camera_entity = _surfaces[i].camera_entity;
 
-            _surfaces[i].surface.surface.render(info);
+    // One frame with every surface in it.
+    std::array<graphics::SurfaceFrame, std::size(_surfaces)> frames{};
+    u32 frame_count{0};
+    for (u32 i{0}; i < std::size(_surfaces); ++i)
+    {
+        if (!_surfaces[i].surface.surface.is_valid())
+        {
+            continue;
         }
+        graphics::SurfaceFrame &frame{frames[frame_count++]};
+        frame.surface = _surfaces[i].surface.surface;
+        frame.info.light_set_key = light_set_key;
+        frame.info.average_frame_time = dt;
+        frame.info.camera_entity = _surfaces[i].camera_entity;
     }
+    graphics::render_frame(std::span<const graphics::SurfaceFrame>{frames.data(), frame_count});
 }
 
 auto EngineTest::shutdown() -> void

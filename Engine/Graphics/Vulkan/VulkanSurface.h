@@ -37,6 +37,8 @@ class VulkanSurface
 
     // Creates the VkSurfaceKHR from the window's native handle and the swapchain.
     auto create(const SurfaceCreateInfo &info) -> bool;
+    // Makes the semaphores the image acquisitions are signalled with.
+    auto create_image_acquired_semaphores() -> bool;
     // Recreates the swapchain for the window's current size. The caller must have made sure the GPU is done with the
     // old images.
     auto resize(const SurfaceCreateInfo &info) -> bool;
@@ -64,6 +66,13 @@ class VulkanSurface
     {
         assert(index < _images.size());
         return _images[index];
+    }
+    // The semaphore vkAcquireNextImageKHR signals, one per frame index: the frame's submit waits on the one of the
+    // frame it renders, so every surface of a frame needs its own.
+    [[nodiscard]] auto image_acquired_semaphore(const u32 frame_index) const -> VkSemaphore
+    {
+        assert(frame_index < frame_buffer_count);
+        return _image_acquired[frame_index];
     }
     [[nodiscard]] auto present_semaphore(const u32 index) const -> VkSemaphore
     {
@@ -107,6 +116,7 @@ class VulkanSurface
     utl::vector<VkImage> _images;
     utl::vector<VkImageView> _image_views;
     utl::vector<VkSemaphore> _present_semaphores;
+    VkSemaphore _image_acquired[frame_buffer_count]{};
     u32 _create_failures{0};
     bool _vsync{true};
     bool _out_of_date{false};
