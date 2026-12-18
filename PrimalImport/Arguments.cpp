@@ -424,8 +424,7 @@ auto parse_arguments(const std::span<const std::string_view> args) -> std::expec
 
     const bool is_ibl{command.kind == InputKind::ibl_diffuse || command.kind == InputKind::ibl_specular};
     if ((used_fbx_option && !is_fbx) || (used_primitive_option && !is_primitive) || (used_image_option && !is_image) ||
-        (used_ibl_option && !is_ibl) ||
-        (used_geometry_option && !is_fbx && !is_primitive) ||
+        (used_ibl_option && !is_ibl) || (used_geometry_option && !is_fbx && !is_primitive) ||
         (command.options.normal_map && command.options.format != TextureFormat::automatic &&
          command.options.format != TextureFormat::bc5))
     {

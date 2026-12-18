@@ -9,6 +9,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 #include <unordered_map>
 
 import primal.shader_pack;
@@ -107,7 +108,7 @@ struct NoexceptMap
 // This constant indicates that an element in geometry_hierarchies is not a pointer, but a gpu_id
 constexpr uintptr_t single_mesh_marker{static_cast<uintptr_t>(0x01)};
 utl::free_list<u8 *> geometry_hierarchies;
-std::mutex geometry_mutex{};
+std::shared_mutex geometry_mutex{};
 
 utl::free_list<NoexceptMap> shader_groups;
 std::mutex shader_mutex{};
@@ -534,7 +535,7 @@ auto find_shader(const id::id_type id, const u64 serial, const u32 shader_key) -
 
 auto get_submesh_gpu_ids(const id::id_type geometry_content_id, const u32 id_count, id::id_type *const gpu_ids) -> void
 {
-    const std::scoped_lock lock{geometry_mutex};
+    const std::shared_lock lock{geometry_mutex};
     u8 *const pointer{geometry_hierarchies[geometry_content_id]};
     if (reinterpret_cast<uintptr_t>(pointer) & single_mesh_marker)
     {
@@ -568,7 +569,7 @@ auto get_lod_offsets(
     assert(geometry_ids && thresholds && id_count);
     assert(offsets.empty());
 
-    const std::scoped_lock lock{geometry_mutex};
+    const std::shared_lock lock{geometry_mutex};
 
     for (u32 i{0}; i < id_count; ++i)
     {

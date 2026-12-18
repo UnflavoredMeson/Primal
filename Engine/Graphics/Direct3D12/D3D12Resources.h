@@ -3,6 +3,8 @@
 #pragma once
 #include "D3D12CommonHeaders.h"
 
+#include <atomic>
+
 namespace primal::graphics::d3d12
 {
 
@@ -177,6 +179,9 @@ class D3D12Buffer
 class ConstantBuffer
 {
   public:
+    // The alignment of an allocation: the constant buffer data placement alignment, which is the same on every device.
+    constexpr static u32 alignment{D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT};
+
     ConstantBuffer() = default;
     explicit ConstantBuffer(const D3D12BufferInitInfo &info);
     DISABLE_COPY_AND_MOVE(ConstantBuffer);
@@ -189,13 +194,17 @@ class ConstantBuffer
     {
         _buffer.release();
         _cpu_address = nullptr;
-        _cpu_offset = 0;
+        _cpu_offset.store(0, std::memory_order_relaxed);
     }
 
-    constexpr auto clear() -> void
+    auto clear() -> void
     {
-        _cpu_offset = 0;
+        _cpu_offset.store(0, std::memory_order_relaxed);
     }
+    // Right after clear(), before the frame's first allocation: makes sure that many bytes fit, with a bigger buffer
+    // (the next power of two) when they don't. The old buffer is released once no frame uses it.
+    auto reserve(u64 bytes) -> void;
+    // Lock-free: any thread may allocate. nullptr when the buffer is full (reserve() at the start of the frame).
     [[nodiscard]] auto allocate(u32 size) -> u8 *const;
 
     template <typename T>
@@ -221,17 +230,17 @@ class ConstantBuffer
         return _cpu_address;
     }
 
+    // The address of an allocation, to bind it as a root CBV. Lock-free: only computes the offset.
     template <typename T>
     [[nodiscard]] constexpr auto gpu_address(T *const allocation) -> D3D12_GPU_VIRTUAL_ADDRESS
     {
-        std::scoped_lock const lock{_mutex};
         assert(_cpu_address);
         if (!_cpu_address)
         {
             return {};
         }
         const u8 *const address{reinterpret_cast<const u8 *>(allocation)};
-        assert(address <= _cpu_address + _cpu_offset);
+        assert(address <= _cpu_address + _cpu_offset.load(std::memory_order_relaxed));
         assert(address >= _cpu_address);
         const u64 offset{static_cast<u64>(address - _cpu_address)};
         return _buffer.gpu_address() + offset;
@@ -242,15 +251,14 @@ class ConstantBuffer
         assert(size);
         D3D12BufferInitInfo info{};
         info.size = size;
-        info.alignment = D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT;
+        info.alignment = alignment;
         return info;
     }
 
   private:
     D3D12Buffer _buffer;
     u8 *_cpu_address{nullptr};
-    u32 _cpu_offset{0};
-    std::mutex _mutex;
+    std::atomic<u32> _cpu_offset{0};
 };
 
 class UavClearableBuffer

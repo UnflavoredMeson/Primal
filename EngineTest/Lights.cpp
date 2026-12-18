@@ -5,6 +5,7 @@
 #include "EngineAPI/GameEntity.h"
 #include "EngineAPI/RenderComponents.h"
 #include "EngineAPI/TransformComponent.h"
+#include "Test.h"
 #include "Utilities/Math.h"
 #include "Utilities/Utilities.h"
 
@@ -188,9 +189,27 @@ auto generate_lights() -> void
     {
         std::srand(37); // NOLINT(bugprone-random-generator-seed): deterministic renderer test placement.
 
+        // The light count: PRIMAL_TEST_LIGHTS=n makes about n point and spot lights per set (the default is 8000).
+        // A measurement wants a scene whose lights do not drown the render items.
+        const u32 light_count{test_env_u32("PRIMAL_TEST_LIGHTS", 8000)};
+        s32 dim{10};
+        if (light_count != 8000)
+        {
+            u32 side{1};
+            while (side * side * side < light_count)
+            {
+                ++side;
+            }
+            dim = static_cast<s32>((side + 1) / 2);
+        }
+        const u32 side_lights{static_cast<u32>(2 * dim)};
+        log::info(
+            log::Category::test,
+            "{} point and spot lights per set (PRIMAL_TEST_LIGHTS)",
+            side_lights * side_lights * side_lights);
+
         constexpr f32 scale1{2};
         constexpr math::v3 scale{.x = 1.f * scale1, .y = 0.5f * scale1, .z = 1.f * scale1};
-        constexpr s32 dim{10};
         for (s32 x{-dim}; x < dim; ++x)
         {
             for (s32 y{0}; y < 2 * dim; ++y)

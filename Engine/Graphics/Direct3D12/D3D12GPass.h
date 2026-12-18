@@ -50,7 +50,17 @@ auto remove_surface(SurfaceId surface_id) -> void;
 // in gpass.
 auto set_size(const D3D12FrameInfo &d3d12_info) -> void;
 // Before the recording: gathers the surface's render items and allocates their data in the frame's constant buffer.
-auto prepare(const D3D12FrameInfo &d3d12_info) -> void;
+// The content gather: the surface's render items and their data (the items, the views and the materials), in jobs.
+// Returns the constant buffer bytes the surface's items need.
+auto collect_render_items(const FrameInfo &info, SurfaceId surface_id) -> u64;
+// The allocation half: the surface's items' place in the frame's constant buffer. The gather filled the cache.
+auto prepare_render_frame(const D3D12FrameInfo &d3d12_info) -> void;
+// The number of render items the surface's frame gathered (the scene's items, after the LOD expansion).
+[[nodiscard]] auto item_count(const D3D12FrameInfo &d3d12_info) -> u32;
+// The number of jobs the surface's frame data takes (the objects' data and the materials' data).
+[[nodiscard]] auto job_count(const D3D12FrameInfo &d3d12_info) -> u32;
+// One job of the surface's frame data: the objects' data or the materials' data.
+auto run_job(const D3D12FrameInfo &d3d12_info, u32 job) -> void;
 // The passes' draws.
 auto depth_prepass(id3d12_graphics_command_list *cmd_list, const D3D12FrameInfo &d3d12_info) -> void;
 auto render(id3d12_graphics_command_list *cmd_list, const D3D12FrameInfo &d3d12_info) -> void;

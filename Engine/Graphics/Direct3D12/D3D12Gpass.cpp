@@ -11,12 +11,26 @@
 #include "Graphics/Shaders/SharedTypes.h"
 #include "Utilities/MathSimd.h"
 
+#include <algorithm>
+
 namespace primal::graphics::d3d12::gpass
 {
 namespace
 {
 
 constexpr math::u32v2 initial_dimensions{.x = 100, .y = 100};
+
+// The render items whose content one job gathers (collect_render_items()).
+constexpr u32 collect_batch_size{1024};
+// The objects and the materials one job fills. A job must be worth waking a worker for: an object's data takes
+// about 50 ns, so a thousand of them are the smallest batch that beats the wake-up.
+constexpr u32 objects_per_job{4096};
+constexpr u32 materials_per_job{4096};
+// A surface with fewer items than this is filled on the frame thread: a job costs more than the work it does.
+constexpr u32 parallel_fill_threshold{16384};
+// The constant buffer space one object's data takes (the per-object data is aligned like the buffer).
+constexpr u32 per_object_stride{
+    static_cast<u32>(math::align_size_up<ConstantBuffer::alignment>(sizeof(hlsl::PerObjectData)))};
 
 #if _DEBUG
 constexpr f32 clear_value[4]{0.5f, 0.5f, 0.5f, 1.f};
@@ -57,34 +71,44 @@ struct GPassCache
     D3D12_GPU_VIRTUAL_ADDRESS *per_object_data{nullptr};
     D3D12_GPU_VIRTUAL_ADDRESS *material_data{nullptr};
 
-    constexpr auto items_cache() const -> content::render_item::ItemsCache
+    // The job plan: the objects' data (the world matrices) and the materials' data (the material surface and the
+    // texture descriptor indices) are filled by jobs.
+    utl::vector<id::id_type> object_entity_ids; // one entry per object
+    utl::vector<u32> item_objects;              // the item's object
+    utl::vector<u32> material_offsets;          // the item's offset in the material data
+    u8 *material_bytes{nullptr};                // the material data's base
+    u8 *objects{nullptr};                       // the objects' data's base
+    u32 object_jobs{0};
+    u32 material_jobs{0};
+
+    constexpr auto items_cache(const u32 offset) const -> content::render_item::ItemsCache
     {
         return {
-            .entity_ids = entity_ids,
-            .submesh_gpu_ids = submesh_gpu_ids,
-            .material_ids = material_ids,
-            .gpass_psos = gpass_pipeline_states,
-            .depth_psos = depth_pipeline_states};
+            .entity_ids = entity_ids + offset,
+            .submesh_gpu_ids = submesh_gpu_ids + offset,
+            .material_ids = material_ids + offset,
+            .gpass_psos = gpass_pipeline_states + offset,
+            .depth_psos = depth_pipeline_states + offset};
     }
 
-    constexpr auto views_cache() const -> content::submesh::ViewsCache
+    constexpr auto views_cache(const u32 offset) const -> content::submesh::ViewsCache
     {
         return {
-            .position_buffers = position_buffers,
-            .element_buffers = element_buffers,
-            .index_buffer_views = index_buffer_views,
-            .primitive_topologies = primitive_topologies,
-            .elements_types = elements_types};
+            .position_buffers = position_buffers + offset,
+            .element_buffers = element_buffers + offset,
+            .index_buffer_views = index_buffer_views + offset,
+            .primitive_topologies = primitive_topologies + offset,
+            .elements_types = elements_types + offset};
     }
 
-    constexpr auto materials_cache() const -> content::material::MaterialsCache
+    constexpr auto materials_cache(const u32 offset) const -> content::material::MaterialsCache
     {
         return {
-            .root_signatures = root_signatures,
-            .material_types = material_types,
-            .descriptor_indices = descriptor_indices,
-            .texture_count = texture_counts,
-            .material_surfaces = material_surfaces};
+            .root_signatures = root_signatures + offset,
+            .material_types = material_types + offset,
+            .descriptor_indices = descriptor_indices + offset,
+            .texture_count = texture_counts + offset,
+            .material_surfaces = material_surfaces + offset};
     }
 
     CONSTEXPR auto size() const -> u32
@@ -252,39 +276,6 @@ auto create_buffers(SurfaceGpass &gpass, const math::u32v2 size) -> bool
     return gpass.main_buffer.resource() && gpass.depth_buffer.resource();
 }
 
-auto fill_per_object_data(const D3D12FrameInfo &d3d12_info, GPassCache &cache) -> void
-{
-    const u32 render_items_count{cache.size()};
-    id::id_type current_entity_id{id::invalid_id};
-    hlsl::PerObjectData *current_data_pointer{nullptr};
-
-    ConstantBuffer &cbuffer{core::cbuffer()};
-
-    for (u32 i{0}; i < render_items_count; ++i)
-    {
-        if (current_entity_id != cache.entity_ids[i])
-        {
-            current_entity_id = cache.entity_ids[i];
-            hlsl::PerObjectData data{};
-            math::m4x4 world_matrix{};
-            math::m4x4 inverse_world_matrix{};
-            transform::get_transform_matrices(
-                game_entity::EntityId{current_entity_id}, world_matrix, inverse_world_matrix);
-            math::store(data.World, math::load(world_matrix));
-            math::store(data.InvWorld, math::load(inverse_world_matrix));
-            const math::mat world{math::load(data.World)};
-            const math::mat wvp{math::mul(world, d3d12_info.camera->view_projection())};
-            math::store(data.WorldViewProjection, wvp);
-
-            current_data_pointer = cbuffer.allocate<hlsl::PerObjectData>();
-            memcpy(current_data_pointer, &data, sizeof(hlsl::PerObjectData));
-        }
-
-        assert(current_data_pointer);
-        cache.per_object_data[i] = cbuffer.gpu_address(current_data_pointer);
-    }
-}
-
 auto set_root_parameters(id3d12_graphics_command_list *const cmd_list, const GPassCache &cache, const u32 cache_index)
     -> void
 {
@@ -366,53 +357,177 @@ auto set_size(const D3D12FrameInfo &d3d12_info) -> void
     }
 }
 
-auto prepare(const D3D12FrameInfo &d3d12_info) -> void
+auto collect_render_items(const FrameInfo &info, const SurfaceId surface_id) -> u64
 {
-    assert(d3d12_info.info && d3d12_info.camera);
-
-    GPassCache &cache{surface_gpass(d3d12_info).cache};
+    GPassCache &cache{surface_gpass(surface_id).cache};
     cache.clear();
-    if (!d3d12_info.info->render_item_ids || !d3d12_info.info->render_item_count)
+    // No camera (e.g. the SURFACES test) or nothing to draw.
+    if (!id::is_valid(info.camera_entity) || !info.render_item_ids || !info.render_item_count)
+    {
+        return 0;
+    }
+
+    using namespace content;
+    // The LOD expansion: the scene's items become the backend's items (a geometry can have several).
+    render_item::get_d3d12_render_item_ids(info, cache.d3d12_render_item_ids);
+    cache.resize();
+    const u32 items_count{cache.size()};
+
+    // The content is read under shared locks, so the surfaces read it at the same time. The items of a surface are
+    // gathered in batches: the lock is taken per batch, not for the whole surface.
+    //
+    // The batches are not jobs: a batch's gather is a few microseconds, and waking a worker costs more (the fork
+    // measured the same). The surfaces are the jobs.
+    u32 descriptor_index_count{0};
+    for (u32 begin{0}; begin < items_count; begin += collect_batch_size)
+    {
+        const u32 end{std::min(begin + collect_batch_size, items_count)};
+        const u32 count{end - begin};
+        const render_item::ItemsCache items_cache{cache.items_cache(begin)};
+        render_item::get_items(&cache.d3d12_render_item_ids[begin], count, items_cache);
+
+        const submesh::ViewsCache views_cache{cache.views_cache(begin)};
+        submesh::get_views(items_cache.submesh_gpu_ids, count, views_cache);
+
+        const material::MaterialsCache materials_cache{cache.materials_cache(begin)};
+        u32 batch_index_count{0};
+        material::get_materials(items_cache.material_ids, count, materials_cache, batch_index_count);
+        descriptor_index_count += batch_index_count;
+    }
+    cache.descriptor_index_count = descriptor_index_count;
+
+    // The constant buffer bytes the surface's items need: the material data and the per-object data. At most: every
+    // item is its own object (the items of an entity share theirs).
+    const u64 material_size{
+        static_cast<u64>(items_count) * sizeof(MaterialSurface) +
+        static_cast<u64>(cache.descriptor_index_count) * sizeof(u32)};
+    return math::align_size_up<ConstantBuffer::alignment>(material_size) +
+           static_cast<u64>(items_count) * per_object_stride;
+}
+
+auto prepare_render_frame(const D3D12FrameInfo &d3d12_info) -> void
+{
+    GPassCache &cache{surface_gpass(d3d12_info).cache};
+    const u32 items_count{cache.size()};
+    // No camera (e.g. the SURFACES test) or nothing to draw: collect_render_items() left the cache empty.
+    if (!items_count || !d3d12_info.camera)
     {
         return;
     }
 
-    using namespace content;
-    render_item::get_d3d12_render_item_ids(*d3d12_info.info, cache.d3d12_render_item_ids);
-    cache.resize();
-    const u32 items_count{cache.size()};
-    const render_item::ItemsCache items_cache{cache.items_cache()};
-    render_item::get_items(cache.d3d12_render_item_ids.data(), items_count, items_cache);
-
-    const submesh::ViewsCache views_cache{cache.views_cache()};
-    submesh::get_views(items_cache.submesh_gpu_ids, items_count, views_cache);
-
-    const material::MaterialsCache materials_cache{cache.materials_cache()};
-    material::get_materials(items_cache.material_ids, items_count, materials_cache, cache.descriptor_index_count);
-
     ConstantBuffer &cbuffer{core::cbuffer()};
     const u32 size{items_count * sizeof(MaterialSurface) + cache.descriptor_index_count * sizeof(u32)};
     u32 *const material_data{static_cast<u32 *>(static_cast<void *>(cbuffer.allocate(size)))};
+    cache.material_bytes = reinterpret_cast<u8 *>(material_data);
+    cache.material_offsets.resize(items_count);
     u32 mtl_data_offset{0};
 
     for (u32 i{0}; i < items_count; ++i)
     {
+        cache.material_offsets[i] = mtl_data_offset;
         cache.material_data[i] = cbuffer.gpu_address(material_data + mtl_data_offset);
 
-        memcpy(&material_data[mtl_data_offset], cache.material_surfaces[i], sizeof(MaterialSurface));
         mtl_data_offset += sizeof(MaterialSurface) / sizeof(u32);
         const u32 texture_count{cache.texture_counts[i]};
 
-        if (texture_count)
-        {
-            memcpy(&material_data[mtl_data_offset], cache.descriptor_indices[i], texture_count * sizeof(u32));
-            mtl_data_offset += texture_count;
-        }
+        mtl_data_offset += texture_count;
     }
 
     assert(mtl_data_offset == size / sizeof(u32));
 
-    fill_per_object_data(d3d12_info, cache);
+    // The per-object data: one per entity (the render items of an entity are next to each other).
+    cache.object_entity_ids.clear();
+    cache.item_objects.resize(items_count);
+    for (u32 i{0}; i < items_count; ++i)
+    {
+        if (cache.object_entity_ids.empty() || cache.object_entity_ids.back() != cache.entity_ids[i])
+        {
+            cache.object_entity_ids.push_back(cache.entity_ids[i]);
+        }
+        cache.item_objects[i] = static_cast<u32>(cache.object_entity_ids.size() - 1);
+    }
+    const u32 object_count{static_cast<u32>(cache.object_entity_ids.size())};
+    cache.objects = cbuffer.allocate(object_count * per_object_stride);
+    assert(cache.objects);
+    for (u32 i{0}; i < items_count; ++i)
+    {
+        u8 *const object{cache.objects + static_cast<size_t>(cache.item_objects[i]) * per_object_stride};
+        cache.per_object_data[i] = cbuffer.gpu_address(object);
+    }
+
+    // The job plan: the objects' data and the materials' data. A small surface is filled on the frame thread: a job
+    // costs more than the work it does.
+    cache.object_jobs = 0;
+    cache.material_jobs = 0;
+    if (items_count > parallel_fill_threshold)
+    {
+        cache.object_jobs = (object_count + objects_per_job - 1) / objects_per_job;
+        cache.material_jobs = (items_count + materials_per_job - 1) / materials_per_job;
+    }
+}
+
+// The objects' data of the objects [begin, end): the world matrices.
+auto fill_objects(const D3D12FrameInfo &d3d12_info, const GPassCache &cache, const u32 begin, const u32 end) -> void
+{
+    const math::mat view_projection{d3d12_info.camera->view_projection()};
+    for (u32 i{begin}; i < end; ++i)
+    {
+        hlsl::PerObjectData data{};
+        math::m4x4 world_matrix{};
+        math::m4x4 inverse_world_matrix{};
+        transform::get_transform_matrices(
+            game_entity::EntityId{cache.object_entity_ids[i]}, world_matrix, inverse_world_matrix);
+        math::store(data.World, math::load(world_matrix));
+        math::store(data.InvWorld, math::load(inverse_world_matrix));
+        const math::mat world{math::load(data.World)};
+        math::store(data.WorldViewProjection, math::mul(world, view_projection));
+
+        std::memcpy(cache.objects + static_cast<size_t>(i) * per_object_stride, &data, sizeof(hlsl::PerObjectData));
+    }
+}
+
+// The materials' data of the items [begin, end): the material surface and the texture descriptor indices.
+auto fill_materials(const GPassCache &cache, const u32 begin, const u32 end) -> void
+{
+    for (u32 i{begin}; i < end; ++i)
+    {
+        u8 *const item_data{cache.material_bytes + cache.material_offsets[i] * sizeof(u32)};
+        std::memcpy(item_data, cache.material_surfaces[i], sizeof(MaterialSurface));
+        const u32 texture_count{cache.texture_counts[i]};
+        if (texture_count)
+        {
+            std::memcpy(item_data + sizeof(MaterialSurface), cache.descriptor_indices[i], texture_count * sizeof(u32));
+        }
+    }
+}
+
+auto run_job(const D3D12FrameInfo &d3d12_info, u32 job) -> void
+{
+    const GPassCache &cache{surface_gpass(d3d12_info).cache};
+    if (job < cache.object_jobs)
+    {
+        const u32 begin{job * objects_per_job};
+        const u32 object_count{static_cast<u32>(cache.object_entity_ids.size())};
+        fill_objects(d3d12_info, cache, begin, std::min(begin + objects_per_job, object_count));
+        return;
+    }
+    job -= cache.object_jobs;
+    if (job < cache.material_jobs)
+    {
+        const u32 begin{job * materials_per_job};
+        fill_materials(cache, begin, std::min(begin + materials_per_job, cache.size()));
+    }
+}
+
+auto item_count(const D3D12FrameInfo &d3d12_info) -> u32
+{
+    return surface_gpass(d3d12_info).cache.size();
+}
+
+auto job_count(const D3D12FrameInfo &d3d12_info) -> u32
+{
+    const GPassCache &cache{surface_gpass(d3d12_info).cache};
+    return cache.object_jobs + cache.material_jobs;
 }
 
 auto depth_prepass(id3d12_graphics_command_list *const cmd_list, const D3D12FrameInfo &d3d12_info) -> void

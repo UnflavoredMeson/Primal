@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "VulkanCore.h"
 
+#include "Graphics/FrameTimings.h"
 #include "Graphics/Lights.h"
 #include "Graphics/Shaders/SharedTypes.h"
 #include "Graphics/Vulkan/VulkanContent.h"
@@ -22,6 +23,8 @@
 #include <mutex>
 #include <string>
 #include <utility>
+
+import primal.jobs;
 
 namespace primal::graphics::vulkan::core
 {
@@ -98,6 +101,10 @@ surface_collection surfaces;
 
 // The frames in flight: each has its own constant buffer (the global data, the per-object data and the material data).
 ConstantBuffer constant_buffers[frame_buffer_count];
+
+// The room the frame's constant buffer reserves for everything but the render items (the global data, the light
+// culling, the post-process).
+constexpr u64 other_constant_bytes{256 * 1024};
 
 struct Options
 {
@@ -1212,7 +1219,13 @@ struct SurfaceRecording
 {
     VulkanSurface *surface{nullptr};
     VulkanFrameInfo info{};
+    // The shared frame info (the scene's render items and their LOD thresholds): the collection reads it.
+    FrameInfo shared_info{};
+    SurfaceId surface_id{id::invalid_id};
     u32 image_index{0};
+    // The surface's jobs in the frame's job list.
+    u32 first_job{0};
+    u32 job_count{0};
 };
 
 // Kept between frames (no allocation).
@@ -1366,6 +1379,8 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
         SurfaceRecording recording{};
         recording.surface = &surface;
         recording.image_index = image_index;
+        recording.surface_id = surface_frame.surface.get_id();
+        recording.shared_info = surface_frame.info;
         recordings.push_back(recording);
     }
 
@@ -1374,11 +1389,44 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
         return;
     }
 
+    // The surfaces' caches: the collection fills them.
+    for (const SurfaceRecording &recording : recordings)
+    {
+        gpass::add_surface(recording.surface_id);
+    }
+
+    // The collection: the surfaces gather their render items' content in jobs.
+    const f32 collect_start{now_ms()};
+    utl::vector<u64> collected_bytes(recordings.size());
+    jobs::parallel_for(
+        static_cast<u32>(recordings.size()),
+        1,
+        [&collected_bytes](const u32 begin, const u32 end)
+        {
+            for (u32 i{begin}; i < end; ++i)
+            {
+                collected_bytes[i] = gpass::collect_render_items(recordings[i].shared_info, recordings[i].surface_id);
+            }
+        });
+
+    // The frame's constant buffer: the surfaces' items and the rest of the frame (the global data, the culling, the
+    // post-process).
+    u64 constant_bytes{other_constant_bytes};
+    for (const u64 bytes : collected_bytes)
+    {
+        constant_bytes += bytes;
+    }
+    cbuffer.reserve(constant_bytes);
+
     // The preparation, one surface after another: the camera, the frame info, the render targets and the frame data.
+    u32 render_items{0};
+    u32 job_count{0};
     for (u32 i{0}; i < recordings.size(); ++i)
     {
-        const SurfaceFrame &surface_frame{surface_frames[i]};
-        const SurfaceId surface_id{surface_frame.surface.get_id()};
+        // The recording carries its own frame: a surface that sat the frame out (a minimized window) shifts the
+        // recordings, so the frame's surfaces and the recordings do not line up.
+        const FrameInfo &frame_info{recordings[i].shared_info};
+        const SurfaceId surface_id{recordings[i].surface_id};
         const VulkanSurface &surface{surfaces[surface_id]};
 
         camera::RenderCamera frame_camera{
@@ -1386,19 +1434,43 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
             {.x = 0.f, .y = 0.f, .z = 0.f},
             {.x = 0.f, .y = 0.f, .z = 1.f},
             {.x = 0.f, .y = 1.f, .z = 0.f}};
-        if (const std::optional<camera::RenderCamera> found_camera{camera::camera_of(surface_frame.info.camera_entity)})
+        if (const std::optional<camera::RenderCamera> found_camera{camera::camera_of(frame_info.camera_entity)})
         {
             frame_camera = *found_camera;
         }
 
-        recordings[i].info =
-            get_vulkan_frame_info(surface_frame.info, frame_camera, cbuffer, surface, surface_id, frame_idx);
+        recordings[i].info = get_vulkan_frame_info(frame_info, frame_camera, cbuffer, surface, surface_id, frame_idx);
 
-        gpass::add_surface(surface_id);
         gpass::set_size(recordings[i].info);
-        gpass::prepare(recordings[i].info);
+        gpass::prepare_render_frame(recordings[i].info);
+        render_items += gpass::item_count(recordings[i].info);
         // The culling's buffers are resized before the frame is recorded.
         delight::prepare(recordings[i].info);
+
+        recordings[i].first_job = job_count;
+        recordings[i].job_count = gpass::job_count(recordings[i].info);
+        job_count += recordings[i].job_count;
+    }
+    const f32 collect_ms{now_ms() - collect_start};
+
+    // The job pass: every surface's frame data (the objects' and the materials' data), in one parallel pass.
+    if (job_count)
+    {
+        jobs::parallel_for(
+            job_count,
+            1,
+            [](const u32 begin, const u32 end)
+            {
+                u32 r{0};
+                for (u32 job{begin}; job < end; ++job)
+                {
+                    while (job >= recordings[r].first_job + recordings[r].job_count)
+                    {
+                        ++r;
+                    }
+                    gpass::run_job(recordings[r].info, job - recordings[r].first_job);
+                }
+            });
     }
 
     // The light buffers: the frame's copy of the light set (the surfaces share it).
@@ -1415,10 +1487,12 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
     }
 
     // The surfaces' passes, one surface after another.
+    const f32 record_start{now_ms()};
     for (const SurfaceRecording &recording : recordings)
     {
         record_surface(frame.buffer, recording);
     }
+    const f32 record_ms{now_ms() - record_start};
 
     if (!VK_CALL(::vkEndCommandBuffer(frame.buffer)))
     {
@@ -1463,6 +1537,7 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
     submit_info.commandBufferCount = 1;
     submit_info.pCommandBuffers = &frame.buffer;
 
+    const f32 submit_start{now_ms()};
     const VkResult submit_result{submit_to_graphics_queue(submit_info)};
     if (submit_result != VK_SUCCESS)
     {
@@ -1493,6 +1568,8 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
         present_info.pImageIndices = &recording.image_index;
         surface.present_result(::vkQueuePresentKHR(queue, &present_info));
     }
+
+    graphics::report_frame_timings(collect_ms, record_ms, now_ms() - submit_start, render_items);
 
     // One atomic step: a load and a store would lose an advance if two frames were recorded at once.
     frame_index.store((frame_index.fetch_add(1) + 1) % frame_buffer_count);

@@ -13,10 +13,13 @@
 #include "D3D12Shaders.h"
 #include "D3D12Surface.h"
 #include "D3D12Upload.h"
+#include "Graphics/FrameTimings.h"
 #include "Graphics/Shaders/SharedTypes.h"
 
 #include <cstring>
 #include <optional>
+
+import primal.jobs;
 
 using namespace Microsoft::WRL;
 
@@ -224,6 +227,10 @@ D3D12Command gfx_command;
 surface_collection surfaces;
 d3dx::D3D12ResourceBarrier resource_barriers{};
 ConstantBuffer constant_buffers[frame_buffer_count];
+
+// The room the frame's constant buffer reserves for everything but the render items (the global data, the light
+// culling, the post-process).
+constexpr u64 other_constant_bytes{256 * 1024};
 
 DescriptorHeap rtv_desc_heap{D3D12_DESCRIPTOR_HEAP_TYPE_RTV};
 DescriptorHeap dsv_desc_heap{D3D12_DESCRIPTOR_HEAP_TYPE_DSV};
@@ -824,6 +831,9 @@ struct SurfaceRecording
 {
     const D3D12Surface *surface{nullptr};
     D3D12FrameInfo info{};
+    // The surface's jobs in the frame's job list.
+    u32 first_job{0};
+    u32 job_count{0};
 };
 
 // Kept between frames (no allocation).
@@ -901,7 +911,38 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
         process_deferred_releases(frame_idx);
     }
 
+    // The surfaces' caches: the collection fills them.
+    for (const SurfaceFrame &frame : frames)
+    {
+        gpass::add_surface(frame.surface.get_id());
+    }
+
+    // The collection: the surfaces gather their render items' content in jobs.
+    const f32 collect_start{now_ms()};
+    utl::vector<u64> collected_bytes(frames.size());
+    jobs::parallel_for(
+        static_cast<u32>(frames.size()),
+        1,
+        [&frames, &collected_bytes](const u32 begin, const u32 end)
+        {
+            for (u32 i{begin}; i < end; ++i)
+            {
+                collected_bytes[i] = gpass::collect_render_items(frames[i].info, frames[i].surface.get_id());
+            }
+        });
+
+    // The frame's constant buffer: the surfaces' items and the rest of the frame (the global data, the culling, the
+    // post-process).
+    u64 constant_bytes{other_constant_bytes};
+    for (const u64 bytes : collected_bytes)
+    {
+        constant_bytes += bytes;
+    }
+    cbuffer.reserve(constant_bytes);
+
     // Preparation, one surface after another: the camera, the frame info, the render targets and the frame data.
+    u32 render_items{0};
+    u32 job_count{0};
     recordings.clear();
     recordings.resize(frames.size());
     presented_surfaces.clear();
@@ -924,23 +965,52 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
 
         recording.info = get_d3d12_frame_info(frames[i].info, frame_camera, cbuffer, surface, surface_id, frame_idx);
 
-        gpass::add_surface(surface_id);
         gpass::set_size(recording.info);
-        gpass::prepare(recording.info);
+        gpass::prepare_render_frame(recording.info);
+        render_items += gpass::item_count(recording.info);
         light::update_light_buffers(recording.info);
         // The culling's buffers are resized before the frame is recorded.
         delight::prepare(recording.info);
         presented_surfaces.push_back(&surface);
+
+        recording.first_job = job_count;
+        recording.job_count = gpass::job_count(recording.info);
+        job_count += recording.job_count;
     }
 
+    // The job pass: every surface's frame data (the objects' and the materials' data), in one parallel pass.
+    if (job_count)
+    {
+        jobs::parallel_for(
+            job_count,
+            1,
+            [](const u32 begin, const u32 end)
+            {
+                u32 r{0};
+                for (u32 job{begin}; job < end; ++job)
+                {
+                    while (job >= recordings[r].first_job + recordings[r].job_count)
+                    {
+                        ++r;
+                    }
+                    gpass::run_job(recordings[r].info, job - recordings[r].first_job);
+                }
+            });
+    }
+    const f32 collect_ms{now_ms() - collect_start};
+
     // The surfaces' passes, one surface after another.
+    const f32 record_start{now_ms()};
     for (const SurfaceRecording &recording : recordings)
     {
         record_surface(cmd_list, recording);
     }
+    const f32 record_ms{now_ms() - record_start};
 
     // Done recording commands. Now execute commands, present every surface and
     // signal and increment the fence value for next frame.
+    const f32 submit_start{now_ms()};
     gfx_command.end_frame(std::span<const D3D12Surface *>{presented_surfaces.data(), presented_surfaces.size()});
+    graphics::report_frame_timings(collect_ms, record_ms, now_ms() - submit_start, render_items);
 }
 }

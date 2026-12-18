@@ -90,6 +90,13 @@
       "description": "The renderer test on the Vulkan backend. Uses the shared x64/Debug/ output folder; the last Debug build wins.",
       "inherits": "linux-debug",
       "cacheVariables": { "PRIMAL_ENGINE_TEST": "RENDERER" }
+    },
+    {
+      "name": "linux-release-renderer",
+      "displayName": "Linux Release (clang), EngineTest: renderer",
+      "description": "The renderer test on the Vulkan backend, optimized: the numbers the renderer issues ask for.",
+      "inherits": "linux-release",
+      "cacheVariables": { "PRIMAL_ENGINE_TEST": "RENDERER" }
     }
   ],
   "buildPresets": [
@@ -102,6 +109,7 @@
     { "name": "linux-debug-window", "configurePreset": "linux-debug-window" },
     { "name": "linux-debug-entity-components", "configurePreset": "linux-debug-entity-components" },
     { "name": "linux-debug-surfaces", "configurePreset": "linux-debug-surfaces" },
-    { "name": "linux-debug-renderer", "configurePreset": "linux-debug-renderer" }
+    { "name": "linux-debug-renderer", "configurePreset": "linux-debug-renderer" },
+    { "name": "linux-release-renderer", "configurePreset": "linux-release-renderer" }
   ]
 }

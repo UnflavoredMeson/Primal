@@ -12,6 +12,7 @@
 
 #include <array>
 #include <cstring>
+#include <shared_mutex>
 
 namespace primal::graphics::d3d12::content
 {
@@ -56,7 +57,7 @@ struct D3D12RenderItem
 
 utl::free_list<ID3D12Resource *> mesh_buffers{};
 utl::free_list<SubmeshView> submesh_views{};
-std::mutex mesh_mutex{};
+std::shared_mutex mesh_mutex{};
 
 utl::free_list<D3D12Texture> textures;
 utl::free_list<u32> descriptor_indices;
@@ -66,20 +67,21 @@ utl::vector<ID3D12RootSignature *> root_signatures;
 std::unordered_map<u64, id::id_type>
     mtl_rs_map; // maps a material's type and shader flags to an index in the array of root signatures.
 utl::free_list<std::unique_ptr<u8[]>> materials;
-std::mutex material_mutex{};
+std::shared_mutex material_mutex{};
 
 utl::free_list<D3D12RenderItem> render_items;
 utl::free_list<std::unique_ptr<id::id_type[]>> render_item_ids;
-std::mutex render_item_mutex{};
+std::shared_mutex render_item_mutex{};
 
 utl::vector<ID3D12PipelineState *> pipeline_states;
 utl::vector<PsoSource> pipeline_sources;
 std::unordered_map<u64, id::id_type> pso_map;
-std::mutex pso_mutex{};
+std::shared_mutex pso_mutex{};
 constexpr u64 aligned_stream_size{math::align_size_up<sizeof(u64)>(sizeof(d3dx::D3D12PipelineStateSubobjectStream))};
 constexpr u64 pso_key_data_size{aligned_stream_size + ShaderType::count * primal::content::CompiledShader::hash_length};
 
-struct
+// The LOD selection's scratch buffers: per thread, because the surfaces collect their render items in parallel.
+thread_local struct
 {
     utl::vector<primal::content::LodOffset> lod_offsets;
     utl::vector<id::id_type> geometry_ids;
@@ -982,7 +984,7 @@ auto get_views(const id::id_type *const gpu_ids, const u32 id_count, const Views
         cache.position_buffers && cache.element_buffers && cache.index_buffer_views && cache.primitive_topologies &&
         cache.elements_types);
 
-    std::scoped_lock const lock{mesh_mutex};
+    const std::shared_lock lock{mesh_mutex};
     for (u32 i{0}; i < id_count; ++i)
     {
         const SubmeshView &view{submesh_views[gpu_ids[i]]};
@@ -1072,7 +1074,7 @@ auto get_materials(
 {
     assert(material_ids && material_count);
     assert(cache.root_signatures && cache.material_types);
-    std::scoped_lock const lock{material_mutex};
+    const std::shared_lock lock{material_mutex};
 
     u32 total_index_count{0};
 
@@ -1184,7 +1186,7 @@ auto get_d3d12_render_item_ids(const FrameInfo &info, utl::vector<id::id_type> &
     frame_cache.geometry_ids.clear();
     const u32 count{info.render_item_count};
 
-    std::scoped_lock const lock{render_item_mutex};
+    const std::shared_lock lock{render_item_mutex};
 
     for (u32 i{0}; i < count; ++i)
     {
@@ -1223,7 +1225,8 @@ auto get_items(const id::id_type *const d3d12_render_item_ids, const u32 id_coun
     assert(d3d12_render_item_ids && id_count);
     assert(cache.entity_ids && cache.submesh_gpu_ids && cache.material_ids && cache.gpass_psos && cache.depth_psos);
 
-    std::scoped_lock const lock{render_item_mutex, pso_mutex};
+    const std::shared_lock items_lock{render_item_mutex};
+    const std::shared_lock pso_lock{pso_mutex};
 
     for (u32 i{0}; i < id_count; ++i)
     {
