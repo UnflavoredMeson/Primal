@@ -64,6 +64,13 @@
       }
     },
     {
+      "name": "linux-tsan-renderer",
+      "displayName": "Linux Debug with ThreadSanitizer (clang), EngineTest: renderer",
+      "description": "The renderer test under ThreadSanitizer: the parallel preparation and the parallel recording. Uses the shared x64/Debug/ output folder; the last Debug build wins.",
+      "inherits": "linux-tsan",
+      "cacheVariables": { "PRIMAL_ENGINE_TEST": "RENDERER" }
+    },
+    {
       "name": "linux-debug-window",
       "displayName": "Linux Debug (clang), EngineTest: window",
       "description": "Uses the shared x64/Debug/ output folder; the last Debug build wins.",
@@ -106,6 +113,7 @@
     { "name": "linux-gcc-release", "configurePreset": "linux-gcc-release" },
     { "name": "linux-debug-asan", "configurePreset": "linux-debug-asan" },
     { "name": "linux-tsan", "configurePreset": "linux-tsan" },
+    { "name": "linux-tsan-renderer", "configurePreset": "linux-tsan-renderer" },
     { "name": "linux-debug-window", "configurePreset": "linux-debug-window" },
     { "name": "linux-debug-entity-components", "configurePreset": "linux-debug-entity-components" },
     { "name": "linux-debug-surfaces", "configurePreset": "linux-debug-surfaces" },

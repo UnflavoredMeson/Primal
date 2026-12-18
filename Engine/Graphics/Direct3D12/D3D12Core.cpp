@@ -16,8 +16,12 @@
 #include "Graphics/FrameTimings.h"
 #include "Graphics/Shaders/SharedTypes.h"
 
+#include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <optional>
+#include <string_view>
+#include <vector>
 
 import primal.jobs;
 
@@ -40,6 +44,8 @@ class D3D12Command
 
     explicit D3D12Command(id3d12_device *const device, const D3D12_COMMAND_LIST_TYPE type)
     {
+        _device = device;
+        _type = type;
         HRESULT hr{S_OK};
         D3D12_COMMAND_QUEUE_DESC desc{};
         desc.Flags = D3D12_COMMAND_QUEUE_FLAG_NONE;
@@ -86,6 +92,7 @@ class D3D12Command
             type == D3D12_COMMAND_LIST_TYPE_DIRECT    ? L"GFX Command List"
             : type == D3D12_COMMAND_LIST_TYPE_COMPUTE ? L"Compute Command List"
                                                       : L"Command List");
+        _lists.push_back(_cmd_list);
 
         DXCall(hr = device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&_fence)));
         if (FAILED(hr))
@@ -111,15 +118,45 @@ class D3D12Command
         CommandFrame const &frame{_cmd_frames[_frame_index]};
         frame.wait(_fence);
         DXCall(frame.cmd_allocator->Reset());
+        _queued.clear();
+        _list_index = 0;
+        _cmd_list = _lists[0];
         DXCall(_cmd_list->Reset(frame.cmd_allocator, nullptr));
     }
 
-    // Signal the fence with the new fence value.
+    // Closes the command list being recorded, queues it and then 'lists' (the closed command lists the jobs
+    // recorded), and continues the frame in another of this frame's command lists. A new list starts with no state set.
+    auto queue_and_continue(id3d12_graphics_command_list *const *const lists, const u32 count) -> void
+    {
+        DXCall(_cmd_list->Close());
+        _queued.push_back(_cmd_list);
+        for (u32 i{0}; i < count; ++i)
+        {
+            _queued.push_back(lists[i]);
+        }
+
+        ID3D12CommandAllocator *const allocator{_cmd_frames[_frame_index].cmd_allocator};
+        if (++_list_index == _lists.size())
+        {
+            id3d12_graphics_command_list *list{nullptr};
+            DXCall(_device->CreateCommandList(0, _type, allocator, nullptr, IID_PPV_ARGS(&list)));
+            NAME_D3D12_OBJECT_INDEXED(list, _list_index, L"GFX Command List");
+            _lists.push_back(list);
+        }
+        else
+        {
+            DXCall(_lists[_list_index]->Reset(allocator, nullptr));
+        }
+        _cmd_list = _lists[_list_index];
+    }
+
+    // Executes the frame's command lists in one call, presents every surface of 'surfaces', and signals the fence
+    // with the new fence value.
     auto end_frame(const std::span<const D3D12Surface *> surfaces) -> void
     {
         DXCall(_cmd_list->Close());
-        ID3D12CommandList *const cmd_lists[]{_cmd_list};
-        _cmd_queue->ExecuteCommandLists(_countof(cmd_lists), &cmd_lists[0]);
+        _queued.push_back(_cmd_list);
+        _cmd_queue->ExecuteCommandLists(static_cast<u32>(_queued.size()), _queued.data());
 
         // Presenting swap chain buffers happens in lockstep with frame buffers.
         for (const D3D12Surface *const surface : surfaces)
@@ -154,7 +191,13 @@ class D3D12Command
         _fence_value = 0;
 
         core::release(_cmd_queue);
-        core::release(_cmd_list);
+        // The frame's command lists: the one being recorded and the ones the frame continued in.
+        for (id3d12_graphics_command_list *&list : _lists)
+        {
+            core::release(list);
+        }
+        _lists.clear();
+        _cmd_list = nullptr;
 
         for (u32 i{0}; i < frame_buffer_count; ++i)
         {
@@ -208,8 +251,16 @@ class D3D12Command
     ID3D12CommandQueue *_cmd_queue{nullptr};
     id3d12_graphics_command_list *_cmd_list{nullptr};
     ID3D12Fence1 *_fence{nullptr};
+    id3d12_device *_device{nullptr};
+    D3D12_COMMAND_LIST_TYPE _type{D3D12_COMMAND_LIST_TYPE_DIRECT};
     u64 _fence_value{0};
     CommandFrame _cmd_frames[frame_buffer_count]{};
+
+    // The frame's command lists: the one being recorded (_cmd_list) and the ones the jobs recorded. They are all
+    // from the frame's allocator, and they are executed in the order they were queued.
+    std::vector<id3d12_graphics_command_list *> _lists{};
+    std::vector<ID3D12CommandList *> _queued{};
+    size_t _list_index{0};
     u32 _frame_index{0};
 };
 
@@ -225,6 +276,22 @@ id3d12_device *main_device{nullptr};
 IDXGIFactory7 *dxgi_factory{nullptr};
 D3D12Command gfx_command;
 surface_collection surfaces;
+
+// The command lists of the threads that record the batches: one list per thread and per frame, so the threads never
+// touch the same list.
+struct ThreadCommandLists
+{
+    ID3D12CommandAllocator *allocators[frame_buffer_count]{};
+    utl::vector<id3d12_graphics_command_list *> lists[frame_buffer_count];
+    u32 used[frame_buffer_count]{};
+};
+
+utl::vector<std::unique_ptr<ThreadCommandLists>> thread_command_lists;
+
+// The surface being recorded: its viewport and its scissor. The frame thread sets them, and every command list of
+// the frame (the batches' too) sets them again.
+D3D12_VIEWPORT current_viewport{};
+D3D12_RECT current_scissor_rect{};
 d3dx::D3D12ResourceBarrier resource_barriers{};
 ConstantBuffer constant_buffers[frame_buffer_count];
 
@@ -251,6 +318,10 @@ struct Options
     bool enable_dxr{false};  // enable/disable DXR (ray tracing)
     u32 msaa_samples{1};     // MSAA samples (1, 2, 4, 8)
 } options;
+
+// The parallel recording: the draws of a surface with many items are recorded in jobs.
+// PRIMAL_D3D12_PARALLEL_RECORDING=0 turns it off (for the measurements).
+bool parallel_recording{true};
 
 auto failed_init() -> bool
 {
@@ -415,6 +486,11 @@ auto deferred_free(std::unique_ptr<u8[]> &resource) -> void
 
 auto initialize() -> bool
 {
+    parallel_recording = graphics::env_flag("PRIMAL_D3D12_PARALLEL_RECORDING", true);
+    log::info(
+        log::Category::d3d12,
+        "The parallel recording is {}.",
+        parallel_recording ? "on (PRIMAL_D3D12_PARALLEL_RECORDING=0 turns it off)" : "off");
     // determine what is the maximum feature level that is supported
     // create a ID3D12Device (this a virtual adapter).
 
@@ -593,7 +669,9 @@ auto initialize() -> bool
 
 auto shutdown() -> void
 {
+    // The GPU first: the thread command lists and their allocators may still be in use.
     gfx_command.release();
+    release_thread_command_lists();
 
     // NOTE: we don't call process_deferred_releases at the end because
     //       some resources (such as swap chains) can't be released before
@@ -793,6 +871,11 @@ auto vsync_enabled() -> bool
     return options.enable_vsync;
 }
 
+auto parallel_recording_enabled() -> bool
+{
+    return parallel_recording;
+}
+
 auto create_surface(const platform::Window window) -> Surface
 {
     const SurfaceId id{surfaces.add(window)};
@@ -823,6 +906,120 @@ auto surface_height(const SurfaceId id) -> u32
     return surfaces[id].height();
 }
 
+// The frame's state: the descriptor heap, the viewport and the scissor. A command list inherits nothing, so every
+// list of the frame sets them.
+auto set_frame_state(id3d12_graphics_command_list *const cmd_list) -> void
+{
+    ID3D12DescriptorHeap *const heaps[]{srv_desc_heap.heap()};
+    cmd_list->SetDescriptorHeaps(1, &heaps[0]);
+    cmd_list->RSSetViewports(1, &current_viewport);
+    cmd_list->RSSetScissorRects(1, &current_scissor_rect);
+}
+
+// The command lists of the threads that record the batches:
+// - prepare_thread_command_lists(): called by the recording thread before it starts the jobs; creates the lists for
+//   the workers and the frame thread.
+// - begin_thread_command_list(): called from a job; returns the calling thread's command list for the current frame,
+//   with the frame's state set. The caller closes it.
+// - execute_thread_command_lists(): called by the recording thread; queues the lists and continues the frame in
+//   another of its command lists.
+auto prepare_thread_command_lists() -> void
+{
+    const u32 slots{jobs::worker_count() + 1};
+    while (thread_command_lists.size() < slots)
+    {
+        auto lists{std::make_unique<ThreadCommandLists>()};
+        for (u32 i{0}; i < frame_buffer_count; ++i)
+        {
+            DXCall(main_device->CreateCommandAllocator(
+                D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&lists->allocators[i])));
+            NAME_D3D12_OBJECT_INDEXED(
+                lists->allocators[i],
+                thread_command_lists.size() * frame_buffer_count + i,
+                L"Thread Command Allocator");
+        }
+        thread_command_lists.emplace_back(std::move(lists));
+    }
+}
+
+auto reset_thread_command_lists(const u32 frame_idx) -> void
+{
+    for (const std::unique_ptr<ThreadCommandLists> &lists : thread_command_lists)
+    {
+        DXCall(lists->allocators[frame_idx]->Reset());
+        lists->used[frame_idx] = 0;
+    }
+}
+
+auto release_thread_command_lists() -> void
+{
+    for (const std::unique_ptr<ThreadCommandLists> &lists : thread_command_lists)
+    {
+        for (u32 i{0}; i < frame_buffer_count; ++i)
+        {
+            for (id3d12_graphics_command_list *&list : lists->lists[i])
+            {
+                release(list);
+            }
+            release(lists->allocators[i]);
+        }
+    }
+    thread_command_lists.clear();
+}
+
+auto begin_thread_command_list(const u32 surface_width, const u32 surface_height) -> id3d12_graphics_command_list *
+{
+    const u32 worker{jobs::worker_index()};
+    const u32 slot{worker == u32_invalid_id ? jobs::worker_count() : worker};
+    assert(slot < thread_command_lists.size() && "Call prepare_thread_command_lists() before recording in jobs.");
+    ThreadCommandLists &lists{*thread_command_lists[slot]};
+    const u32 frame_idx{gfx_command.frame_index()};
+    ID3D12CommandAllocator *const allocator{lists.allocators[frame_idx]};
+
+    utl::vector<id3d12_graphics_command_list *> &frame_lists{lists.lists[frame_idx]};
+    const u32 index{lists.used[frame_idx]++};
+    if (index == frame_lists.size())
+    {
+        // A new list is created recording.
+        id3d12_graphics_command_list *list{nullptr};
+        const HRESULT hr{
+            main_device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator, nullptr, IID_PPV_ARGS(&list))};
+        if (FAILED(hr) || list == nullptr)
+        {
+            log::error(log::Category::d3d12, "CreateCommandList failed: 0x{:08x}", static_cast<u32>(hr));
+            return nullptr;
+        }
+        NAME_D3D12_OBJECT_INDEXED(list, slot * frame_buffer_count + index, L"Thread Command List");
+        frame_lists.push_back(list);
+    }
+    else
+    {
+        DXCall(frame_lists[index]->Reset(allocator, nullptr));
+    }
+
+    id3d12_graphics_command_list *const cmd_list{frame_lists[index]};
+    // The surface's viewport: the jobs of several surfaces record at the same time.
+    const D3D12_VIEWPORT viewport{
+        .TopLeftX = 0.f,
+        .TopLeftY = 0.f,
+        .Width = static_cast<f32>(surface_width),
+        .Height = static_cast<f32>(surface_height),
+        .MinDepth = 0.f,
+        .MaxDepth = 1.f};
+    const D3D12_RECT scissor_rect{0, 0, static_cast<s32>(surface_width), static_cast<s32>(surface_height)};
+    ID3D12DescriptorHeap *const heaps[]{srv_desc_heap.heap()};
+    cmd_list->SetDescriptorHeaps(1, &heaps[0]);
+    cmd_list->RSSetViewports(1, &viewport);
+    cmd_list->RSSetScissorRects(1, &scissor_rect);
+    return cmd_list;
+}
+
+auto execute_thread_command_lists(id3d12_graphics_command_list *const *const lists, const u32 count) -> void
+{
+    gfx_command.queue_and_continue(lists, count);
+    set_frame_state(gfx_command.command_list());
+}
+
 namespace
 {
 
@@ -842,20 +1039,25 @@ utl::vector<SurfaceRecording> recordings;
 utl::vector<const D3D12Surface *> presented_surfaces;
 
 // The surface's commands in the frame's command list.
-auto record_surface(id3d12_graphics_command_list *const cmd_list, const SurfaceRecording &recording) -> void
+auto record_surface(const SurfaceRecording &recording) -> void
 {
     const D3D12Surface &surface{*recording.surface};
     const D3D12FrameInfo &d3d12_info{recording.info};
     ID3D12Resource *const current_back_buffer{surface.back_buffer()};
+    // NOTE: the gpass passes may continue the frame in another command list (the parallel recording): the list is
+    // taken again after them.
+    id3d12_graphics_command_list *cmd_list{gfx_command.command_list()};
 
     d3dx::D3D12ResourceBarrier &barriers{resource_barriers};
 
     // Record commands
+    current_viewport = surface.viewport();
+    current_scissor_rect = surface.scissor_rect();
     ID3D12DescriptorHeap *const heaps[]{srv_desc_heap.heap()};
     cmd_list->SetDescriptorHeaps(1, &heaps[0]);
 
-    cmd_list->RSSetViewports(1, &surface.viewport());
-    cmd_list->RSSetScissorRects(1, &surface.scissor_rect());
+    cmd_list->RSSetViewports(1, &current_viewport);
+    cmd_list->RSSetScissorRects(1, &current_scissor_rect);
 
     // Depth prepass
     barriers.add(
@@ -867,6 +1069,7 @@ auto record_surface(id3d12_graphics_command_list *const cmd_list, const SurfaceR
     barriers.apply(cmd_list);
     gpass::set_render_targets_for_depth_prepass(cmd_list, d3d12_info);
     gpass::depth_prepass(cmd_list, d3d12_info);
+    cmd_list = gfx_command.command_list();
 
     // Geometry and lighting pass
     gpass::add_transitions_for_gpass(barriers, d3d12_info);
@@ -874,6 +1077,7 @@ auto record_surface(id3d12_graphics_command_list *const cmd_list, const SurfaceR
     barriers.apply(cmd_list);
     gpass::set_render_targets_for_gpass(cmd_list, d3d12_info);
     gpass::render(cmd_list, d3d12_info);
+    cmd_list = gfx_command.command_list();
 
     // Post-process
     gpass::add_transitions_for_post_process(barriers, d3d12_info);
@@ -898,7 +1102,6 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
     // reset the allocator once the GPU is done with it.
     // This frees the memory that was used to store commands.
     gfx_command.begin_frame();
-    id3d12_graphics_command_list *const cmd_list{gfx_command.command_list()};
 
     const u32 frame_idx{current_frame_index()};
 
@@ -910,6 +1113,9 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
     {
         process_deferred_releases(frame_idx);
     }
+
+    // The frame's batch command lists aren't in use anymore.
+    reset_thread_command_lists(frame_idx);
 
     // The surfaces' caches: the collection fills them.
     for (const SurfaceFrame &frame : frames)
@@ -974,13 +1180,17 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
         presented_surfaces.push_back(&surface);
 
         recording.first_job = job_count;
-        recording.job_count = gpass::job_count(recording.info);
+        recording.job_count = gpass::plan_jobs(recording.info);
         job_count += recording.job_count;
     }
 
-    // The job pass: every surface's frame data (the objects' and the materials' data), in one parallel pass.
+    // The job pass: every surface's frame data (the objects' and the materials' data) and the recording's batches,
+    // in one parallel pass. It is timed on its own: the recording it does belongs to no other phase.
+    const f32 jobs_start{now_ms()};
     if (job_count)
     {
+        // The jobs that record the batches need a command list of their own.
+        prepare_thread_command_lists();
         jobs::parallel_for(
             job_count,
             1,
@@ -998,12 +1208,13 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
             });
     }
     const f32 collect_ms{now_ms() - collect_start};
+    const f32 jobs_ms{now_ms() - jobs_start};
 
     // The surfaces' passes, one surface after another.
     const f32 record_start{now_ms()};
     for (const SurfaceRecording &recording : recordings)
     {
-        record_surface(cmd_list, recording);
+        record_surface(recording);
     }
     const f32 record_ms{now_ms() - record_start};
 
@@ -1011,6 +1222,6 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
     // signal and increment the fence value for next frame.
     const f32 submit_start{now_ms()};
     gfx_command.end_frame(std::span<const D3D12Surface *>{presented_surfaces.data(), presented_surfaces.size()});
-    graphics::report_frame_timings(collect_ms, record_ms, now_ms() - submit_start, render_items);
+    graphics::report_frame_timings(collect_ms, jobs_ms, record_ms, now_ms() - submit_start, render_items);
 }
 }

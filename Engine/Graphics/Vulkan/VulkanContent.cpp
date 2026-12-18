@@ -1255,7 +1255,7 @@ auto add_material(const MaterialInitInfo &info) -> id::id_type
 auto material_descriptor_index(const id::id_type material_id, const u32 texture_index)
     -> std::expected<u32, ContentError>
 {
-    const std::scoped_lock lock{material::material_mutex};
+    const std::shared_lock lock{material::material_mutex};
     if (!material::materials.contains(material_id))
     {
         return std::unexpected{ContentError::no_such_material};

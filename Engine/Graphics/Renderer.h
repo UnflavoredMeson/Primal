@@ -206,6 +206,9 @@ PRIMAL_API auto set_platform_interface(const PlatformInterface &backend) -> bool
 PRIMAL_API auto set_option(RendererOption option, const void *const parameter, u32 parameter_size) -> void;
 PRIMAL_API auto get_option(RendererOption option, void *const parameter, u32 parameter_size) -> void;
 
+// An environment variable's flag: on unless the value is "0". The backends' switches use it.
+[[nodiscard]] auto env_flag(const char *const name, const bool fallback) -> bool;
+
 // Get the location of compiled engine shaders relative to the executable's path.
 // The path is for the graphics API that's currently in use.
 PRIMAL_API auto get_engine_shaders_path() -> const char *;

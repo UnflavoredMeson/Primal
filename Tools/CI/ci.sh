@@ -99,6 +99,13 @@ tsan() {
     cmake --build --preset linux-tsan --parallel "$jobs"
     PRIMAL_REQUIRE_GPU=1 TSAN_OPTIONS="$tsan_options" ctest --test-dir build/linux-tsan --output-on-failure
     printf 'q\n' | TSAN_OPTIONS="$tsan_options" x64/Debug/EngineTest
+
+    # The renderer test under TSan: the parallel preparation and the parallel recording. The stress spheres make the
+    # scene big enough for the jobs to run.
+    cmake --preset linux-tsan-renderer
+    cmake --build --preset linux-tsan-renderer --parallel "$jobs"
+    PRIMAL_TEST_EXTRA_SPHERES=6400 PRIMAL_TEST_LIGHTS=64 PRIMAL_TEST_VSYNC=0 PRIMAL_TEST_FRAMES=120 \
+        TSAN_OPTIONS="$tsan_options" x64/Debug/EngineTest
 }
 
 if (($# == 0)); then

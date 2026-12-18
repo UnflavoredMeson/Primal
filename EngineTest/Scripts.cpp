@@ -7,6 +7,7 @@
 #include "ECS/Ecs.h"
 #include "EngineAPI/GameScript.h"
 #include "EngineAPI/Input.h"
+#include "Test.h"
 #include "Utilities/Math.h"
 #include "Utilities/MathTypes.h"
 
@@ -75,7 +76,9 @@ class EngineTestSystems : public script::GameScript
 
     auto update(const f32 dt) -> void override
     {
-        frame_dt = dt;
+        // PRIMAL_TEST_STATIC=1 freezes the scene: the rotators and the wobbly object do not move, so a picture can be
+        // compared between two runs (the camera's seek is driven by the input, not by the time).
+        frame_dt = test_env_bool("PRIMAL_TEST_STATIC", false) ? 0.f : dt;
     }
 };
 

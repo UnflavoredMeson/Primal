@@ -22,6 +22,9 @@ constexpr math::u32v2 initial_dimensions{.x = 100, .y = 100};
 
 // The render items whose content one job gathers (collect_render_items()).
 constexpr u32 collect_batch_size{1024};
+// The render items one command list records. Up to this many, the items are recorded on the frame thread: a command
+// list of its own costs more than it saves.
+constexpr u32 batch_size{512};
 // The objects and the materials one job fills. A job must be worth waking a worker for: an object's data takes
 // about 50 ns, so a thousand of them are the smallest batch that beats the wake-up.
 constexpr u32 objects_per_job{4096};
@@ -81,6 +84,11 @@ struct GPassCache
     u32 object_jobs{0};
     u32 material_jobs{0};
 
+    // The batches of the recording: the depth prepass's and the gpass's command lists.
+    utl::vector<id3d12_graphics_command_list *> depth_lists;
+    utl::vector<id3d12_graphics_command_list *> gpass_lists;
+    u32 batch_count{0};
+
     constexpr auto items_cache(const u32 offset) const -> content::render_item::ItemsCache
     {
         return {
@@ -120,6 +128,13 @@ struct GPassCache
     {
         d3d12_render_item_ids.clear();
         descriptor_index_count = 0;
+        // The job plan: a surface with nothing to draw contributes no jobs, and its data is not written.
+        object_jobs = 0;
+        material_jobs = 0;
+        batch_count = 0;
+        object_entity_ids.clear();
+        objects = nullptr;
+        material_bytes = nullptr;
     }
 
     CONSTEXPR auto resize() -> void
@@ -299,6 +314,124 @@ auto set_root_parameters(id3d12_graphics_command_list *const cmd_list, const GPa
 // Good boy!
 #undef CONSTEXPR
 
+// The depth prepass's draws of the items [begin, end).
+auto record_depth_items(
+    id3d12_graphics_command_list *const cmd_list,
+    const D3D12FrameInfo &d3d12_info,
+    const GPassCache &cache,
+    const u32 begin,
+    const u32 end) -> void
+{
+    ID3D12RootSignature *current_root_signature{nullptr};
+    ID3D12PipelineState *current_pipeline_state{nullptr};
+
+    for (u32 i{begin}; i < end; ++i)
+    {
+        if (current_root_signature != cache.root_signatures[i])
+        {
+            current_root_signature = cache.root_signatures[i];
+            cmd_list->SetGraphicsRootSignature(current_root_signature);
+            cmd_list->SetGraphicsRootConstantBufferView(
+                OpaqueRootParameter::global_shader_data, d3d12_info.global_shader_data);
+        }
+
+        if (current_pipeline_state != cache.depth_pipeline_states[i])
+        {
+            current_pipeline_state = cache.depth_pipeline_states[i];
+            cmd_list->SetPipelineState(current_pipeline_state);
+        }
+
+        set_root_parameters(cmd_list, cache, i);
+
+        const D3D12_INDEX_BUFFER_VIEW &ibv{cache.index_buffer_views[i]};
+        const u32 index_count{ibv.SizeInBytes >> (ibv.Format == DXGI_FORMAT_R16_UINT ? 1 : 2)};
+
+        cmd_list->IASetIndexBuffer(&ibv);
+        cmd_list->IASetPrimitiveTopology(cache.primitive_topologies[i]);
+        cmd_list->DrawIndexedInstanced(index_count, 1, 0, 0, 0);
+    }
+}
+
+// The gpass's draws of the items [begin, end).
+auto record_gpass_items(
+    id3d12_graphics_command_list *const cmd_list,
+    const D3D12FrameInfo &d3d12_info,
+    const GPassCache &cache,
+    const u32 begin,
+    const u32 end) -> void
+{
+    const u32 frame_index{d3d12_info.frame_index};
+    const id::id_type light_culling_id{d3d12_info.light_culling_id};
+
+    ID3D12RootSignature *current_root_signature{nullptr};
+    ID3D12PipelineState *current_pipeline_state{nullptr};
+
+    for (u32 i{begin}; i < end; ++i)
+    {
+        if (current_root_signature != cache.root_signatures[i])
+        {
+            using idx = OpaqueRootParameter;
+            current_root_signature = cache.root_signatures[i];
+            cmd_list->SetGraphicsRootSignature(current_root_signature);
+            cmd_list->SetGraphicsRootConstantBufferView(idx::global_shader_data, d3d12_info.global_shader_data);
+            cmd_list->SetGraphicsRootShaderResourceView(
+                idx::directional_lights, light::non_cullable_light_buffer(frame_index));
+            cmd_list->SetGraphicsRootShaderResourceView(
+                idx::cullable_lights, light::cullable_light_buffer(frame_index));
+            cmd_list->SetGraphicsRootShaderResourceView(
+                idx::light_grid, delight::light_grid_opaque(light_culling_id, frame_index));
+            cmd_list->SetGraphicsRootShaderResourceView(
+                idx::light_index_list, delight::light_index_list_opaque(light_culling_id, frame_index));
+        }
+
+        if (current_pipeline_state != cache.gpass_pipeline_states[i])
+        {
+            current_pipeline_state = cache.gpass_pipeline_states[i];
+            cmd_list->SetPipelineState(current_pipeline_state);
+        }
+
+        set_root_parameters(cmd_list, cache, i);
+
+        const D3D12_INDEX_BUFFER_VIEW &ibv{cache.index_buffer_views[i]};
+        const u32 index_count{ibv.SizeInBytes >> (ibv.Format == DXGI_FORMAT_R16_UINT ? 1 : 2)};
+
+        cmd_list->IASetIndexBuffer(&ibv);
+        cmd_list->IASetPrimitiveTopology(cache.primitive_topologies[i]);
+        cmd_list->DrawIndexedInstanced(index_count, 1, 0, 0, 0);
+    }
+}
+
+// True when every batch of the pass was recorded: a missing one means the pass cannot be executed.
+auto batch_lists_valid(const utl::vector<id3d12_graphics_command_list *> &lists) -> bool
+{
+    for (const id3d12_graphics_command_list *const list : lists)
+    {
+        if (list == nullptr)
+        {
+            log::error(log::Category::d3d12, "A recording batch failed: the pass is skipped.");
+            return false;
+        }
+    }
+    return true;
+}
+
+// The batch's render targets: the frame's list cleared them, so the batch only binds them.
+auto bind_render_targets_for_depth_prepass(
+    id3d12_graphics_command_list *const cmd_list,
+    const D3D12FrameInfo &d3d12_info) -> void
+{
+    const D3D12_CPU_DESCRIPTOR_HANDLE dsv{surface_gpass(d3d12_info).depth_buffer.dsv()};
+    cmd_list->OMSetRenderTargets(0, nullptr, 0, &dsv);
+}
+
+auto bind_render_targets_for_gpass(id3d12_graphics_command_list *const cmd_list, const D3D12FrameInfo &d3d12_info)
+    -> void
+{
+    const D3D12_CPU_DESCRIPTOR_HANDLE rtv{surface_gpass(d3d12_info).main_buffer.rtv(0)};
+    const D3D12_CPU_DESCRIPTOR_HANDLE dsv{surface_gpass(d3d12_info).depth_buffer.dsv()};
+    cmd_list->OMSetRenderTargets(1, &rtv, 0, &dsv);
+}
+
 }
 
 auto initialize() -> bool
@@ -405,6 +538,41 @@ auto collect_render_items(const FrameInfo &info, const SurfaceId surface_id) -> 
            static_cast<u64>(items_count) * per_object_stride;
 }
 
+// The objects' data of the objects [begin, end): the world matrices.
+auto fill_objects(const D3D12FrameInfo &d3d12_info, const GPassCache &cache, const u32 begin, const u32 end) -> void
+{
+    const math::mat view_projection{d3d12_info.camera->view_projection()};
+    for (u32 i{begin}; i < end; ++i)
+    {
+        hlsl::PerObjectData data{};
+        math::m4x4 world_matrix{};
+        math::m4x4 inverse_world_matrix{};
+        transform::get_transform_matrices(
+            game_entity::EntityId{cache.object_entity_ids[i]}, world_matrix, inverse_world_matrix);
+        math::store(data.World, math::load(world_matrix));
+        math::store(data.InvWorld, math::load(inverse_world_matrix));
+        const math::mat world{math::load(data.World)};
+        math::store(data.WorldViewProjection, math::mul(world, view_projection));
+
+        std::memcpy(cache.objects + static_cast<size_t>(i) * per_object_stride, &data, sizeof(hlsl::PerObjectData));
+    }
+}
+
+// The materials' data of the items [begin, end): the material surface and the texture descriptor indices.
+auto fill_materials(const GPassCache &cache, const u32 begin, const u32 end) -> void
+{
+    for (u32 i{begin}; i < end; ++i)
+    {
+        u8 *const item_data{cache.material_bytes + cache.material_offsets[i] * sizeof(u32)};
+        std::memcpy(item_data, cache.material_surfaces[i], sizeof(MaterialSurface));
+        const u32 texture_count{cache.texture_counts[i]};
+        if (texture_count)
+        {
+            std::memcpy(item_data + sizeof(MaterialSurface), cache.descriptor_indices[i], texture_count * sizeof(u32));
+        }
+    }
+}
+
 auto prepare_render_frame(const D3D12FrameInfo &d3d12_info) -> void
 {
     GPassCache &cache{surface_gpass(d3d12_info).cache};
@@ -464,46 +632,17 @@ auto prepare_render_frame(const D3D12FrameInfo &d3d12_info) -> void
         cache.object_jobs = (object_count + objects_per_job - 1) / objects_per_job;
         cache.material_jobs = (items_count + materials_per_job - 1) / materials_per_job;
     }
-}
-
-// The objects' data of the objects [begin, end): the world matrices.
-auto fill_objects(const D3D12FrameInfo &d3d12_info, const GPassCache &cache, const u32 begin, const u32 end) -> void
-{
-    const math::mat view_projection{d3d12_info.camera->view_projection()};
-    for (u32 i{begin}; i < end; ++i)
+    else
     {
-        hlsl::PerObjectData data{};
-        math::m4x4 world_matrix{};
-        math::m4x4 inverse_world_matrix{};
-        transform::get_transform_matrices(
-            game_entity::EntityId{cache.object_entity_ids[i]}, world_matrix, inverse_world_matrix);
-        math::store(data.World, math::load(world_matrix));
-        math::store(data.InvWorld, math::load(inverse_world_matrix));
-        const math::mat world{math::load(data.World)};
-        math::store(data.WorldViewProjection, math::mul(world, view_projection));
-
-        std::memcpy(cache.objects + static_cast<size_t>(i) * per_object_stride, &data, sizeof(hlsl::PerObjectData));
-    }
-}
-
-// The materials' data of the items [begin, end): the material surface and the texture descriptor indices.
-auto fill_materials(const GPassCache &cache, const u32 begin, const u32 end) -> void
-{
-    for (u32 i{begin}; i < end; ++i)
-    {
-        u8 *const item_data{cache.material_bytes + cache.material_offsets[i] * sizeof(u32)};
-        std::memcpy(item_data, cache.material_surfaces[i], sizeof(MaterialSurface));
-        const u32 texture_count{cache.texture_counts[i]};
-        if (texture_count)
-        {
-            std::memcpy(item_data + sizeof(MaterialSurface), cache.descriptor_indices[i], texture_count * sizeof(u32));
-        }
+        // The data is written here, on the frame thread.
+        fill_objects(d3d12_info, cache, 0, object_count);
+        fill_materials(cache, 0, items_count);
     }
 }
 
 auto run_job(const D3D12FrameInfo &d3d12_info, u32 job) -> void
 {
-    const GPassCache &cache{surface_gpass(d3d12_info).cache};
+    GPassCache &cache{surface_gpass(d3d12_info).cache};
     if (job < cache.object_jobs)
     {
         const u32 begin{job * objects_per_job};
@@ -516,7 +655,36 @@ auto run_job(const D3D12FrameInfo &d3d12_info, u32 job) -> void
     {
         const u32 begin{job * materials_per_job};
         fill_materials(cache, begin, std::min(begin + materials_per_job, cache.size()));
+        return;
     }
+    job -= cache.material_jobs;
+
+    // The recording's batches: the depth prepass's and the gpass's. Each batch is a command list of the calling
+    // thread.
+    const u32 batch_count{cache.batch_count};
+    assert(job < 2 * batch_count);
+    const bool is_gpass{job >= batch_count};
+    const u32 batch{is_gpass ? job - batch_count : job};
+    id3d12_graphics_command_list *const batch_list{
+        core::begin_thread_command_list(d3d12_info.surface_width, d3d12_info.surface_height)};
+    if (batch_list == nullptr)
+    {
+        return; // the batch stays empty and the pass is skipped
+    }
+    const u32 begin{batch * batch_size};
+    const u32 end{std::min(begin + batch_size, cache.size())};
+    if (is_gpass)
+    {
+        bind_render_targets_for_gpass(batch_list, d3d12_info);
+        record_gpass_items(batch_list, d3d12_info, cache, begin, end);
+    }
+    else
+    {
+        bind_render_targets_for_depth_prepass(batch_list, d3d12_info);
+        record_depth_items(batch_list, d3d12_info, cache, begin, end);
+    }
+    DXCall(batch_list->Close());
+    (is_gpass ? cache.gpass_lists : cache.depth_lists)[batch] = batch_list;
 }
 
 auto item_count(const D3D12FrameInfo &d3d12_info) -> u32
@@ -524,90 +692,27 @@ auto item_count(const D3D12FrameInfo &d3d12_info) -> u32
     return surface_gpass(d3d12_info).cache.size();
 }
 
-auto job_count(const D3D12FrameInfo &d3d12_info) -> u32
+auto plan_jobs(const D3D12FrameInfo &d3d12_info) -> u32
 {
-    const GPassCache &cache{surface_gpass(d3d12_info).cache};
-    return cache.object_jobs + cache.material_jobs;
-}
-
-auto depth_prepass(id3d12_graphics_command_list *const cmd_list, const D3D12FrameInfo &d3d12_info) -> void
-{
-    const GPassCache &cache{surface_gpass(d3d12_info).cache};
+    GPassCache &cache{surface_gpass(d3d12_info).cache};
     const u32 items_count{cache.size()};
-
-    ID3D12RootSignature *current_root_signature{nullptr};
-    ID3D12PipelineState *current_pipeline_state{nullptr};
-
-    for (u32 i{0}; i < items_count; ++i)
+    const u32 fill_jobs{cache.object_jobs + cache.material_jobs};
+    cache.batch_count = 0;
+    // Up to batch_size items, the draws are recorded on the frame thread: a command list of its own costs more than
+    // it saves.
+    if (!core::parallel_recording_enabled() || items_count <= batch_size)
     {
-        if (current_root_signature != cache.root_signatures[i])
-        {
-            current_root_signature = cache.root_signatures[i];
-            cmd_list->SetGraphicsRootSignature(current_root_signature);
-            cmd_list->SetGraphicsRootConstantBufferView(
-                OpaqueRootParameter::global_shader_data, d3d12_info.global_shader_data);
-        }
-
-        if (current_pipeline_state != cache.depth_pipeline_states[i])
-        {
-            current_pipeline_state = cache.depth_pipeline_states[i];
-            cmd_list->SetPipelineState(current_pipeline_state);
-        }
-
-        set_root_parameters(cmd_list, cache, i);
-
-        const D3D12_INDEX_BUFFER_VIEW &ibv{cache.index_buffer_views[i]};
-        const u32 index_count{ibv.SizeInBytes >> (ibv.Format == DXGI_FORMAT_R16_UINT ? 1 : 2)};
-
-        cmd_list->IASetIndexBuffer(&ibv);
-        cmd_list->IASetPrimitiveTopology(cache.primitive_topologies[i]);
-        cmd_list->DrawIndexedInstanced(index_count, 1, 0, 0, 0);
+        return fill_jobs;
     }
-}
 
-auto render(id3d12_graphics_command_list *const cmd_list, const D3D12FrameInfo &d3d12_info) -> void
-{
-    const GPassCache &cache{surface_gpass(d3d12_info).cache};
-    const u32 items_count{cache.size()};
-    const u32 frame_index{d3d12_info.frame_index};
-    const id::id_type light_culling_id{d3d12_info.light_culling_id};
-
-    ID3D12RootSignature *current_root_signature{nullptr};
-    ID3D12PipelineState *current_pipeline_state{nullptr};
-
-    for (u32 i{0}; i < items_count; ++i)
-    {
-        if (current_root_signature != cache.root_signatures[i])
-        {
-            using idx = OpaqueRootParameter;
-            current_root_signature = cache.root_signatures[i];
-            cmd_list->SetGraphicsRootSignature(current_root_signature);
-            cmd_list->SetGraphicsRootConstantBufferView(idx::global_shader_data, d3d12_info.global_shader_data);
-            cmd_list->SetGraphicsRootShaderResourceView(
-                idx::directional_lights, light::non_cullable_light_buffer(frame_index));
-            cmd_list->SetGraphicsRootShaderResourceView(
-                idx::cullable_lights, light::cullable_light_buffer(frame_index));
-            cmd_list->SetGraphicsRootShaderResourceView(
-                idx::light_grid, delight::light_grid_opaque(light_culling_id, frame_index));
-            cmd_list->SetGraphicsRootShaderResourceView(
-                idx::light_index_list, delight::light_index_list_opaque(light_culling_id, frame_index));
-        }
-
-        if (current_pipeline_state != cache.gpass_pipeline_states[i])
-        {
-            current_pipeline_state = cache.gpass_pipeline_states[i];
-            cmd_list->SetPipelineState(current_pipeline_state);
-        }
-
-        set_root_parameters(cmd_list, cache, i);
-
-        const D3D12_INDEX_BUFFER_VIEW &ibv{cache.index_buffer_views[i]};
-        const u32 index_count{ibv.SizeInBytes >> (ibv.Format == DXGI_FORMAT_R16_UINT ? 1 : 2)};
-
-        cmd_list->IASetIndexBuffer(&ibv);
-        cmd_list->IASetPrimitiveTopology(cache.primitive_topologies[i]);
-        cmd_list->DrawIndexedInstanced(index_count, 1, 0, 0, 0);
-    }
+    const u32 batch_count{(items_count + batch_size - 1) / batch_size};
+    // The handles are cleared: a batch that is not recorded this frame must not be executed with the frame before's.
+    cache.depth_lists.clear();
+    cache.depth_lists.resize(batch_count, nullptr);
+    cache.gpass_lists.clear();
+    cache.gpass_lists.resize(batch_count, nullptr);
+    cache.batch_count = batch_count;
+    return fill_jobs + 2 * batch_count;
 }
 
 auto add_transitions_for_depth_prepass(d3dx::D3D12ResourceBarrier &barriers, const D3D12FrameInfo &d3d12_info) -> void
@@ -664,4 +769,37 @@ auto set_render_targets_for_gpass(id3d12_graphics_command_list *const cmd_list, 
     cmd_list->OMSetRenderTargets(1, &rtv, 0, &dsv);
 }
 
+// The depth prepass: the batches are recorded by the jobs, so the frame's list only queues them.
+auto depth_prepass(id3d12_graphics_command_list *const cmd_list, const D3D12FrameInfo &d3d12_info) -> void
+{
+    const GPassCache &cache{surface_gpass(d3d12_info).cache};
+    if (!cache.batch_count)
+    {
+        record_depth_items(cmd_list, d3d12_info, cache, 0, cache.size());
+        return;
+    }
+    if (!batch_lists_valid(cache.depth_lists))
+    {
+        // A batch that failed to be recorded: the pass is skipped, not executed with a stale handle.
+        return;
+    }
+    core::execute_thread_command_lists(cache.depth_lists.data(), cache.batch_count);
+}
+
+// The gpass: the batches are recorded by the jobs, so the frame's list only queues them.
+auto render(id3d12_graphics_command_list *const cmd_list, const D3D12FrameInfo &d3d12_info) -> void
+{
+    const GPassCache &cache{surface_gpass(d3d12_info).cache};
+    if (!cache.batch_count)
+    {
+        record_gpass_items(cmd_list, d3d12_info, cache, 0, cache.size());
+        return;
+    }
+    if (!batch_lists_valid(cache.gpass_lists))
+    {
+        // A batch that failed to be recorded: the pass is skipped, not executed with a stale handle.
+        return;
+    }
+    core::execute_thread_command_lists(cache.gpass_lists.data(), cache.batch_count);
+}
 }

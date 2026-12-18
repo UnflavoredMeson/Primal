@@ -316,6 +316,8 @@ TEST_CASE("a device resolves every device function [gpu]")
     CHECK(::vkCmdBindDescriptorSets != nullptr);
     CHECK(::vkCreateGraphicsPipelines != nullptr);
     CHECK(::vkCmdPushDescriptorSetKHR != nullptr);
+    // The parallel recording's function: the secondary command buffers are executed with it.
+    CHECK(::vkCmdExecuteCommands != nullptr);
 
     // The optional ones stay null without their extension.
     loader::load_optional_device_functions(device);

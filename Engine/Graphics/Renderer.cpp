@@ -16,7 +16,9 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <iterator>
+#include <string_view>
 #include <utility>
 
 namespace primal::graphics
@@ -48,6 +50,7 @@ struct TimingAccumulator
 {
     f32 scene_prepare_ms{0.f};
     f32 collect_ms{0.f};
+    f32 jobs_ms{0.f};
     f32 record_ms{0.f};
     f32 submit_ms{0.f};
     f32 total_ms{0.f};
@@ -174,10 +177,15 @@ auto reset_validation_stats(const bool is_enabled) -> void
     validation_is_enabled = is_enabled;
 }
 
-auto report_frame_timings(const f32 collect_ms, const f32 record_ms, const f32 submit_ms, const u32 render_items)
-    -> void
+auto report_frame_timings(
+    const f32 collect_ms,
+    const f32 jobs_ms,
+    const f32 record_ms,
+    const f32 submit_ms,
+    const u32 render_items) -> void
 {
     timings.collect_ms += collect_ms;
+    timings.jobs_ms += jobs_ms;
     timings.record_ms += record_ms;
     timings.submit_ms += submit_ms;
     timings.render_items = render_items;
@@ -198,6 +206,7 @@ auto frame_timings() -> FrameTimings
         result = {
             .scene_prepare_ms = timings.scene_prepare_ms / count,
             .collect_ms = timings.collect_ms / count,
+            .jobs_ms = timings.jobs_ms / count,
             .record_ms = timings.record_ms / count,
             .submit_ms = timings.submit_ms / count,
             .total_ms = timings.total_ms / count,
@@ -212,6 +221,29 @@ auto frame_timings() -> FrameTimings
 auto set_option(const RendererOption option, const void *const parameter, const u32 parameter_size) -> void
 {
     gfx.set_option(option, parameter, parameter_size);
+}
+
+auto env_flag(const char *const name, const bool fallback) -> bool
+{
+#ifdef _MSC_VER
+    // std::getenv is deprecated by MSVC (C4996).
+    char *env{nullptr};
+    size_t size{0};
+    if (_dupenv_s(&env, &size, name) != 0 || !env)
+    {
+        return fallback;
+    }
+    const bool enabled{std::string_view{env} != "0"};
+    std::free(env);
+    return enabled;
+#else
+    const char *const env{std::getenv(name)};
+    if (!env)
+    {
+        return fallback;
+    }
+    return std::string_view{env} != "0";
+#endif
 }
 
 auto get_option(const RendererOption option, void *const parameter, const u32 parameter_size) -> void

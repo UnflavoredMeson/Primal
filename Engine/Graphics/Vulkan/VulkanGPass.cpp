@@ -24,6 +24,9 @@ namespace
 
 // The render items whose content one job gathers (collect_render_items()).
 constexpr u32 collect_batch_size{1024};
+// The render items one command buffer records. Up to this many, the items are recorded on the frame thread: a
+// secondary command buffer costs more than it saves.
+constexpr u32 batch_size{512};
 // The objects and the materials one job fills. A job must be worth waking a worker for: an object's data takes
 // about 50 ns, so a thousand of them are the smallest batch that beats the wake-up.
 constexpr u32 objects_per_job{4096};
@@ -100,6 +103,11 @@ struct GpassCache
     u32 object_jobs{0};
     u32 material_jobs{0};
 
+    // The batches of the recording: the depth prepass's and the gpass's secondary command buffers.
+    utl::vector<VkCommandBuffer> depth_secondaries;
+    utl::vector<VkCommandBuffer> gpass_secondaries;
+    u32 batch_count{0};
+
     constexpr auto items_cache(const u32 offset) const -> content::render_item::ItemsCache
     {
         return {
@@ -141,6 +149,13 @@ struct GpassCache
     {
         render_item_ids.clear();
         descriptor_index_count = 0;
+        // The job plan: a surface with nothing to draw contributes no jobs, and its data is not written.
+        object_jobs = 0;
+        material_jobs = 0;
+        batch_count = 0;
+        object_entity_ids.clear();
+        objects = nullptr;
+        material_bytes = nullptr;
     }
 
     auto resize() -> void
@@ -316,13 +331,18 @@ auto draw_item(VkCommandBuffer cmd, const GpassCache &cache, const u32 cache_ind
     ::vkCmdDrawIndexed(cmd, index_count, 1, 0, 0, 0);
 }
 
-// The depth prepass's draws.
-auto record_depth_items(VkCommandBuffer cmd, const VulkanFrameInfo &vulkan_info, const GpassCache &cache) -> void
+// The depth prepass's draws of the items [begin, end).
+auto record_depth_items(
+    VkCommandBuffer cmd,
+    const VulkanFrameInfo &vulkan_info,
+    const GpassCache &cache,
+    const u32 begin,
+    const u32 end) -> void
 {
     VkPipelineLayout current_layout{VK_NULL_HANDLE};
     VkPipeline current_pipeline{VK_NULL_HANDLE};
 
-    for (u32 i{0}; i < cache.size(); ++i)
+    for (u32 i{begin}; i < end; ++i)
     {
         vkx::RootDescriptors root{};
         const vkx::RootSignature &signature{*cache.root_signatures[i]};
@@ -345,13 +365,18 @@ auto record_depth_items(VkCommandBuffer cmd, const VulkanFrameInfo &vulkan_info,
     }
 }
 
-// The gpass's draws.
-auto record_gpass_items(VkCommandBuffer cmd, const VulkanFrameInfo &vulkan_info, const GpassCache &cache) -> void
+// The gpass's draws of the items [begin, end).
+auto record_gpass_items(
+    VkCommandBuffer cmd,
+    const VulkanFrameInfo &vulkan_info,
+    const GpassCache &cache,
+    const u32 begin,
+    const u32 end) -> void
 {
     VkPipelineLayout current_layout{VK_NULL_HANDLE};
     VkPipeline current_pipeline{VK_NULL_HANDLE};
 
-    for (u32 i{0}; i < cache.size(); ++i)
+    for (u32 i{begin}; i < end; ++i)
     {
         vkx::RootDescriptors root{};
         const vkx::RootSignature &signature{*cache.root_signatures[i]};
@@ -382,6 +407,63 @@ auto record_gpass_items(VkCommandBuffer cmd, const VulkanFrameInfo &vulkan_info,
         draw_item(cmd, cache, i);
     }
 }
+
+// One rendering pass over the surface's items: into the primary command buffer, or, when the jobs recorded the
+// pass's batches into secondary command buffers, by executing those in order.
+using record_function = auto (*)(VkCommandBuffer, const VulkanFrameInfo &, const GpassCache &, u32, u32) -> void;
+
+auto record_pass(
+    VkCommandBuffer cmd,
+    VkRenderingInfo rendering,
+    const VulkanFrameInfo &vulkan_info,
+    const GpassCache &cache,
+    const utl::vector<VkCommandBuffer> &secondaries,
+    record_function record) -> void
+{
+    if (!cache.batch_count)
+    {
+        ::vkCmdBeginRendering(cmd, &rendering);
+        record(cmd, vulkan_info, cache, 0, cache.size());
+        ::vkCmdEndRendering(cmd);
+        return;
+    }
+
+    for (const VkCommandBuffer secondary : secondaries)
+    {
+        if (secondary == VK_NULL_HANDLE)
+        {
+            // A batch that failed to be recorded: the pass is skipped, not executed with a stale handle.
+            log::error(log::Category::vulkan, "A recording batch failed: the pass is skipped.");
+            return;
+        }
+    }
+
+    rendering.flags |= VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT;
+    ::vkCmdBeginRendering(cmd, &rendering);
+    ::vkCmdExecuteCommands(cmd, cache.batch_count, secondaries.data());
+    ::vkCmdEndRendering(cmd);
+}
+
+// What a secondary command buffer recorded for a render pass instance of vkCmdBeginRendering() states: its formats.
+struct PassInheritance
+{
+    VkFormat color_format{VK_FORMAT_UNDEFINED};
+    VkCommandBufferInheritanceRenderingInfo rendering{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_RENDERING_INFO};
+    VkCommandBufferInheritanceInfo info{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO};
+
+    explicit PassInheritance(const VkFormat format)
+        : color_format{format}
+    {
+        rendering.colorAttachmentCount = color_format == VK_FORMAT_UNDEFINED ? 0 : 1;
+        rendering.pColorAttachmentFormats = &color_format;
+        rendering.depthAttachmentFormat = depth_buffer_format;
+        rendering.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+        info.pNext = &rendering;
+    }
+    DISABLE_COPY_AND_MOVE(PassInheritance);
+    ~PassInheritance() = default;
+};
 
 }
 
@@ -494,6 +576,41 @@ auto collect_render_items(const FrameInfo &info, const SurfaceId surface_id) -> 
            static_cast<u64>(items_count) * per_object_stride;
 }
 
+// The objects' data of the objects [begin, end): the world matrices.
+auto fill_objects(const VulkanFrameInfo &vulkan_info, const GpassCache &cache, const u32 begin, const u32 end) -> void
+{
+    const math::mat view_projection{vulkan_info.camera->view_projection()};
+    for (u32 i{begin}; i < end; ++i)
+    {
+        hlsl::PerObjectData data{};
+        math::m4x4 world_matrix{};
+        math::m4x4 inverse_world_matrix{};
+        transform::get_transform_matrices(
+            game_entity::EntityId{cache.object_entity_ids[i]}, world_matrix, inverse_world_matrix);
+        math::store(data.World, math::load(world_matrix));
+        math::store(data.InvWorld, math::load(inverse_world_matrix));
+        const math::mat world{math::load(data.World)};
+        math::store(data.WorldViewProjection, math::mul(world, view_projection));
+
+        std::memcpy(cache.objects + static_cast<size_t>(i) * per_object_stride, &data, sizeof(hlsl::PerObjectData));
+    }
+}
+
+// The materials' data of the items [begin, end): the material surface and the texture descriptor indices.
+auto fill_materials(const GpassCache &cache, const u32 begin, const u32 end) -> void
+{
+    for (u32 i{begin}; i < end; ++i)
+    {
+        u8 *const item_data{cache.material_bytes + cache.material_offsets[i] * sizeof(u32)};
+        std::memcpy(item_data, cache.material_surfaces[i], sizeof(MaterialSurface));
+        const u32 texture_count{cache.texture_counts[i]};
+        if (texture_count)
+        {
+            std::memcpy(item_data + sizeof(MaterialSurface), cache.descriptor_indices[i], texture_count * sizeof(u32));
+        }
+    }
+}
+
 auto prepare_render_frame(const VulkanFrameInfo &vulkan_info) -> void
 {
     GpassCache &cache{surface_cache(vulkan_info)};
@@ -554,46 +671,17 @@ auto prepare_render_frame(const VulkanFrameInfo &vulkan_info) -> void
         cache.object_jobs = (object_count + objects_per_job - 1) / objects_per_job;
         cache.material_jobs = (items_count + materials_per_job - 1) / materials_per_job;
     }
-}
-
-// The objects' data of the objects [begin, end): the world matrices.
-auto fill_objects(const VulkanFrameInfo &vulkan_info, const GpassCache &cache, const u32 begin, const u32 end) -> void
-{
-    const math::mat view_projection{vulkan_info.camera->view_projection()};
-    for (u32 i{begin}; i < end; ++i)
+    else
     {
-        hlsl::PerObjectData data{};
-        math::m4x4 world_matrix{};
-        math::m4x4 inverse_world_matrix{};
-        transform::get_transform_matrices(
-            game_entity::EntityId{cache.object_entity_ids[i]}, world_matrix, inverse_world_matrix);
-        math::store(data.World, math::load(world_matrix));
-        math::store(data.InvWorld, math::load(inverse_world_matrix));
-        const math::mat world{math::load(data.World)};
-        math::store(data.WorldViewProjection, math::mul(world, view_projection));
-
-        std::memcpy(cache.objects + static_cast<size_t>(i) * per_object_stride, &data, sizeof(hlsl::PerObjectData));
-    }
-}
-
-// The materials' data of the items [begin, end): the material surface and the texture descriptor indices.
-auto fill_materials(const GpassCache &cache, const u32 begin, const u32 end) -> void
-{
-    for (u32 i{begin}; i < end; ++i)
-    {
-        u8 *const item_data{cache.material_bytes + cache.material_offsets[i] * sizeof(u32)};
-        std::memcpy(item_data, cache.material_surfaces[i], sizeof(MaterialSurface));
-        const u32 texture_count{cache.texture_counts[i]};
-        if (texture_count)
-        {
-            std::memcpy(item_data + sizeof(MaterialSurface), cache.descriptor_indices[i], texture_count * sizeof(u32));
-        }
+        // The data is written here, on the frame thread.
+        fill_objects(vulkan_info, cache, 0, object_count);
+        fill_materials(cache, 0, items_count);
     }
 }
 
 auto run_job(const VulkanFrameInfo &vulkan_info, u32 job) -> void
 {
-    const GpassCache &cache{surface_cache(vulkan_info)};
+    GpassCache &cache{surface_cache(vulkan_info)};
     if (job < cache.object_jobs)
     {
         const u32 begin{job * objects_per_job};
@@ -606,7 +694,33 @@ auto run_job(const VulkanFrameInfo &vulkan_info, u32 job) -> void
     {
         const u32 begin{job * materials_per_job};
         fill_materials(cache, begin, std::min(begin + materials_per_job, cache.size()));
+        return;
     }
+    job -= cache.material_jobs;
+
+    // The recording's batches: the depth prepass's and the gpass's. Each batch is a secondary command buffer of the
+    // calling thread's pool.
+    const u32 batch_count{cache.batch_count};
+    assert(job < 2 * batch_count);
+    const bool is_gpass{job >= batch_count};
+    const u32 batch{is_gpass ? job - batch_count : job};
+    const PassInheritance inheritance{is_gpass ? main_buffer_format : VK_FORMAT_UNDEFINED};
+
+    // The viewport and the scissor are dynamic state, which a secondary command buffer doesn't inherit.
+    const VkCommandBuffer secondary{core::begin_secondary(inheritance.info)};
+    vkx::set_viewport(secondary, vulkan_info.surface_width, vulkan_info.surface_height);
+    const u32 begin{batch * batch_size};
+    const u32 end{std::min(begin + batch_size, cache.size())};
+    if (is_gpass)
+    {
+        record_gpass_items(secondary, vulkan_info, cache, begin, end);
+    }
+    else
+    {
+        record_depth_items(secondary, vulkan_info, cache, begin, end);
+    }
+    VK_CALL(::vkEndCommandBuffer(secondary));
+    (is_gpass ? cache.gpass_secondaries : cache.depth_secondaries)[batch] = secondary;
 }
 
 auto item_count(const VulkanFrameInfo &vulkan_info) -> u32
@@ -614,10 +728,27 @@ auto item_count(const VulkanFrameInfo &vulkan_info) -> u32
     return surface_cache(vulkan_info).size();
 }
 
-auto job_count(const VulkanFrameInfo &vulkan_info) -> u32
+auto plan_jobs(const VulkanFrameInfo &vulkan_info) -> u32
 {
-    const GpassCache &cache{surface_cache(vulkan_info)};
-    return cache.object_jobs + cache.material_jobs;
+    GpassCache &cache{surface_cache(vulkan_info)};
+    const u32 items_count{cache.size()};
+    const u32 fill_jobs{cache.object_jobs + cache.material_jobs};
+    cache.batch_count = 0;
+    // Up to batch_size items, the draws are recorded on the frame thread: a secondary command buffer costs more
+    // than it saves.
+    if (!core::parallel_recording_enabled() || items_count <= batch_size)
+    {
+        return fill_jobs;
+    }
+
+    const u32 batch_count{(items_count + batch_size - 1) / batch_size};
+    // The handles are cleared: a batch that is not recorded this frame must not be executed with the frame before's.
+    cache.depth_secondaries.clear();
+    cache.depth_secondaries.resize(batch_count, VK_NULL_HANDLE);
+    cache.gpass_secondaries.clear();
+    cache.gpass_secondaries.resize(batch_count, VK_NULL_HANDLE);
+    cache.batch_count = batch_count;
+    return fill_jobs + 2 * batch_count;
 }
 
 auto depth_prepass(VkCommandBuffer cmd, const VulkanFrameInfo &vulkan_info) -> void
@@ -640,9 +771,7 @@ auto depth_prepass(VkCommandBuffer cmd, const VulkanFrameInfo &vulkan_info) -> v
     rendering.layerCount = 1;
     rendering.pDepthAttachment = &depth_attachment;
 
-    ::vkCmdBeginRendering(cmd, &rendering);
-    record_depth_items(cmd, vulkan_info, cache);
-    ::vkCmdEndRendering(cmd);
+    record_pass(cmd, rendering, vulkan_info, cache, cache.depth_secondaries, &record_depth_items);
 }
 
 auto render(VkCommandBuffer cmd, const VulkanFrameInfo &vulkan_info) -> void
@@ -672,9 +801,7 @@ auto render(VkCommandBuffer cmd, const VulkanFrameInfo &vulkan_info) -> void
     rendering.pColorAttachments = &color_attachment;
     rendering.pDepthAttachment = &depth_attachment;
 
-    ::vkCmdBeginRendering(cmd, &rendering);
-    record_gpass_items(cmd, vulkan_info, cache);
-    ::vkCmdEndRendering(cmd);
+    record_pass(cmd, rendering, vulkan_info, cache, cache.gpass_secondaries, &record_gpass_items);
 }
 
 auto add_transitions_for_depth_prepass(vkx::VulkanBarrier &barriers, const VulkanFrameInfo &vulkan_info) -> void

@@ -68,6 +68,22 @@ auto get_option(RendererOption option, void *parameter, u32 parameter_size) -> v
 [[nodiscard]] auto current_frame_index() -> u32;
 auto set_deferred_releases_flag(u32 frame_idx) -> void;
 
+// The command lists of the threads that record the batches:
+// - prepare_thread_command_lists(): called by the recording thread before it starts the jobs; creates the lists for
+//   the workers and the frame thread.
+// - begin_thread_command_list(): called from a job; returns the calling thread's command list for the current frame,
+//   with the frame's state set. The caller closes it.
+// - execute_thread_command_lists(): called by the recording thread; queues the lists and continues the frame in
+//   another of its command lists.
+auto prepare_thread_command_lists() -> void;
+[[nodiscard]] auto begin_thread_command_list(u32 surface_width, u32 surface_height) -> id3d12_graphics_command_list *;
+auto execute_thread_command_lists(id3d12_graphics_command_list *const *const lists, u32 count) -> void;
+auto reset_thread_command_lists(u32 frame_idx) -> void;
+auto release_thread_command_lists() -> void;
+
+// PRIMAL_D3D12_PARALLEL_RECORDING=0 turns the parallel recording off (for the measurements).
+[[nodiscard]] auto parallel_recording_enabled() -> bool;
+
 [[nodiscard]] auto allow_tearing() -> bool;
 [[nodiscard]] auto vsync_enabled() -> bool;
 [[nodiscard]] auto create_surface(platform::Window window) -> Surface;

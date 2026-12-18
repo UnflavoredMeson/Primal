@@ -435,9 +435,11 @@ auto EngineTest::run(const f32 dt) -> void
         const graphics::FrameTimings timings{graphics::frame_timings()};
         log::info(
             log::Category::test,
-            "Frame phases (ms): scene {:.3f}, collect {:.3f}, record {:.3f}, submit {:.3f}, total {:.3f}, {} items",
+            "Frame phases (ms): scene {:.3f}, collect {:.3f}, jobs {:.3f}, record {:.3f}, submit {:.3f}, total {:.3f}, "
+            "{} items",
             timings.scene_prepare_ms,
             timings.collect_ms,
+            timings.jobs_ms,
             timings.record_ms,
             timings.submit_ms,
             timings.total_ms,
