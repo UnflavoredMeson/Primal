@@ -58,6 +58,7 @@
     </ClInclude>
     <ClInclude Include="Graphics\Camera.h" />
     <ClInclude Include="Graphics\FramesInFlight.h" />
+    <ClInclude Include="Graphics\FrameTimings.h" />
     <ClInclude Include="Graphics\Lights.h" />
     <ClInclude Include="Graphics\Scene.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12Light.h" />

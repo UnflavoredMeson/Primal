@@ -8,6 +8,7 @@
 #include "Content/ContentToEngine.h"
 #include "ECS/Ecs.h"
 #include "EngineAPI/RenderComponents.h"
+#include "Graphics/FrameTimings.h"
 #include "Graphics/Renderer.h"
 #include "Graphics/Scene.h"
 #include "Input/Input.h"
@@ -324,6 +325,10 @@ auto test_initialize() -> bool
         return false;
     }
     is_graphics_initialized = true;
+    // The vsync is on unless PRIMAL_TEST_VSYNC=0: a measurement wants the frame time, not the display's pace. The
+    // swapchains are made after this, so they get the present mode.
+    bool vsync{test_env_bool("PRIMAL_TEST_VSYNC", true)};
+    graphics::set_option(graphics::RendererOption::vsync, &vsync, sizeof(vsync));
     shader_hot_reload::watch_engine_shaders(test_graphics_platform);
 
     for (CameraSurface &surface : _surfaces)
@@ -411,9 +416,35 @@ auto EngineTest::run(const f32 dt) -> void
     ++counter;
     // if ((counter % 90) == 0) light_set_key = (light_set_key + 1) % 2;
 
+    // The frame limit: PRIMAL_TEST_FRAMES=n ends the run after n frames, so a measurement ends by itself.
+    static const u32 frame_limit{test_env_u32("PRIMAL_TEST_FRAMES", 0)};
+    if (frame_limit && counter >= frame_limit)
+    {
+        platform::post_quit();
+        return;
+    }
+
     static_cast<void>(shader_hot_reload::update());
     // test_lights(dt);
     graphics::scene::prepare();
+
+    // The frame's phases: the averages since the last print.
+    static u32 timing_counter{0};
+    if ((++timing_counter % 100) == 0)
+    {
+        const graphics::FrameTimings timings{graphics::frame_timings()};
+        log::info(
+            log::Category::test,
+            "Frame phases (ms): scene {:.3f}, collect {:.3f}, jobs {:.3f}, record {:.3f}, submit {:.3f}, total {:.3f}, "
+            "{} items",
+            timings.scene_prepare_ms,
+            timings.collect_ms,
+            timings.jobs_ms,
+            timings.record_ms,
+            timings.submit_ms,
+            timings.total_ms,
+            timings.render_items);
+    }
 
     // One frame with every surface in it.
     std::array<graphics::SurfaceFrame, std::size(_surfaces)> frames{};

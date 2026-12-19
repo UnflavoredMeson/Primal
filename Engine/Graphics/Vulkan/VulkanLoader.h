@@ -105,6 +105,7 @@
     DO(PFN_vkCmdDispatch, vkCmdDispatch)                                                                               \
     DO(PFN_vkCmdBeginRendering, vkCmdBeginRendering)                                                                   \
     DO(PFN_vkCmdEndRendering, vkCmdEndRendering)                                                                       \
+    DO(PFN_vkCmdExecuteCommands, vkCmdExecuteCommands)                                                                 \
     DO(PFN_vkCmdSetViewport, vkCmdSetViewport)                                                                         \
     DO(PFN_vkCmdSetScissor, vkCmdSetScissor)                                                                           \
     DO(PFN_vkCmdCopyBuffer, vkCmdCopyBuffer)                                                                           \

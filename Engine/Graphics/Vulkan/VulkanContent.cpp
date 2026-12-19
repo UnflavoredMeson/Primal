@@ -16,6 +16,7 @@
 #include <cstring>
 #include <mutex>
 #include <numeric>
+#include <shared_mutex>
 #include <unordered_map>
 
 namespace primal::graphics::vulkan::content
@@ -62,7 +63,7 @@ struct SubmeshInfo
 
 utl::free_list<VulkanBuffer> mesh_buffers{};
 utl::free_list<View> submesh_views{};
-std::mutex mesh_mutex{};
+std::shared_mutex mesh_mutex{};
 
 auto vulkan_primitive_topology(const PrimitiveTopology::Type topology) -> VkPrimitiveTopology
 {
@@ -265,7 +266,7 @@ auto get_views(const id::id_type *const gpu_ids, const u32 id_count, const Views
         cache.position_buffers && cache.element_buffers && cache.index_buffers && cache.primitive_topologies &&
         cache.elements_types);
 
-    const std::scoped_lock lock{mesh_mutex};
+    const std::shared_lock lock{mesh_mutex};
     for (u32 i{0}; i < id_count; ++i)
     {
         if (!submesh_views.contains(gpu_ids[i]))
@@ -595,7 +596,7 @@ struct Material
 };
 
 utl::free_list<Material> materials{};
-std::mutex material_mutex{};
+std::shared_mutex material_mutex{};
 
 // The SPIR-V module of a shader group. Null when the group has no such variant.
 auto make_shader_module(
@@ -806,7 +807,7 @@ auto get_materials(
         cache.root_signatures && cache.material_types && cache.descriptor_indices && cache.texture_count &&
         cache.material_surfaces);
 
-    const std::scoped_lock lock{material_mutex};
+    const std::shared_lock lock{material_mutex};
     u32 total_index_count{0};
     for (u32 i{0}; i < material_count; ++i)
     {
@@ -921,9 +922,10 @@ struct Item
 utl::free_list<Item> render_items{};
 // The id list of an entity: the geometry id, the render item ids and an invalid id at the end.
 utl::free_list<utl::vector<id::id_type>> render_item_id_lists{};
-std::mutex render_item_mutex{};
+std::shared_mutex render_item_mutex{};
 
-struct
+// The LOD selection's scratch buffers: per thread, because the surfaces collect their render items in parallel.
+thread_local struct
 {
     utl::vector<primal::content::LodOffset> lod_offsets;
     utl::vector<id::id_type> geometry_ids;
@@ -1016,7 +1018,7 @@ auto get_render_item_ids(const FrameInfo &info, utl::vector<id::id_type> &render
     frame_cache.geometry_ids.clear();
     const u32 count{info.render_item_count};
 
-    const std::scoped_lock lock{render_item_mutex};
+    const std::shared_lock lock{render_item_mutex};
     for (u32 i{0}; i < count; ++i)
     {
         frame_cache.geometry_ids.push_back(render_item_id_lists[info.render_item_ids[i]][0]);
@@ -1054,7 +1056,7 @@ auto get_items(const id::id_type *const render_item_ids, const u32 id_count, con
         cache.entity_ids && cache.submesh_gpu_ids && cache.material_ids && cache.gpass_pipelines &&
         cache.depth_pipelines && cache.elements_types && cache.primitive_topologies);
 
-    const std::scoped_lock lock{render_item_mutex};
+    const std::shared_lock lock{render_item_mutex};
     for (u32 i{0}; i < id_count; ++i)
     {
         const Item &item{render_items[render_item_ids[i]]};
@@ -1253,7 +1255,7 @@ auto add_material(const MaterialInitInfo &info) -> id::id_type
 auto material_descriptor_index(const id::id_type material_id, const u32 texture_index)
     -> std::expected<u32, ContentError>
 {
-    const std::scoped_lock lock{material::material_mutex};
+    const std::shared_lock lock{material::material_mutex};
     if (!material::materials.contains(material_id))
     {
         return std::unexpected{ContentError::no_such_material};

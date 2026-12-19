@@ -6,11 +6,13 @@
 #include "ECS/Ecs.h"
 #include "EngineAPI/GameEntity.h"
 #include "EngineAPI/RenderComponents.h"
+#include "Graphics/FrameTimings.h"
 #include "Lights.h"
 #include "Utilities/MathSimd.h"
 #include "Utilities/Vector.h"
 
 #include <cassert>
+#include <chrono>
 #include <cstring>
 #include <unordered_map>
 #include <utility>
@@ -171,6 +173,8 @@ auto update_visible_items() -> void
 
 auto prepare() -> void
 {
+    const f32 start{now_ms()};
+
     ecs::World &world{game_entity::world()};
     ++state.pass;
 
@@ -180,6 +184,8 @@ auto prepare() -> void
         update_visible_items();
     }
     light::rebuild();
+
+    report_scene_prepare(now_ms() - start);
 }
 
 auto release() -> void

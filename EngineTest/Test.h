@@ -2,10 +2,14 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "../Engine/Common/PlatformDetection.h"
+#include "../Engine/Common/PrimitiveTypes.h"
 #include "../Engine/Core/Log.h"
 
+#include <charconv>
 #include <chrono>
+#include <cstdlib>
 #include <string>
+#include <string_view>
 #include <thread>
 
 #ifndef TEST_ENTITY_COMPONENTS
@@ -85,3 +89,52 @@ class TimeIt
     time_stamp _start;
     time_stamp _seconds{clock::now()};
 };
+
+// An environment variable's value: empty when it is not set.
+[[nodiscard]] inline auto test_env_value(const char *const name) -> std::string
+{
+#ifdef _MSC_VER
+    // std::getenv is deprecated by MSVC (C4996).
+    char *env{nullptr};
+    size_t size{0};
+    if (_dupenv_s(&env, &size, name) != 0 || !env)
+    {
+        return {};
+    }
+    std::string value{env};
+    std::free(env);
+    return value;
+#else
+    const char *const env{std::getenv(name)};
+    return env ? std::string{env} : std::string{};
+#endif
+}
+
+// An environment variable's number: the fallback when it is not set or not a number.
+[[nodiscard]] inline auto test_env_u32(const char *const name, const u32 fallback) -> u32
+{
+    const std::string value{test_env_value(name)};
+    if (value.empty())
+    {
+        return fallback;
+    }
+    u32 result{fallback};
+    const auto [end, error]{std::from_chars(value.data(), value.data() + value.size(), result)};
+    if (error != std::errc{} || end != value.data() + value.size())
+    {
+        primal::log::error(primal::log::Category::test, "'{}' is not a number: '{}'", name, value);
+        return fallback;
+    }
+    return result;
+}
+
+// An environment variable's flag: the fallback when it is not set, false when it is "0", true otherwise.
+[[nodiscard]] inline auto test_env_bool(const char *const name, const bool fallback) -> bool
+{
+    const std::string value{test_env_value(name)};
+    if (value.empty())
+    {
+        return fallback;
+    }
+    return value != "0";
+}

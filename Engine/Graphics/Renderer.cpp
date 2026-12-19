@@ -4,6 +4,7 @@
 
 #include "Content/ContentToEngine.h"
 #include "Core/Log.h"
+#include "Graphics/FrameTimings.h"
 #include "GraphicsPlatformInterface.h"
 #include "Scene.h"
 #if PRIMAL_GRAPHICS_D3D12
@@ -14,7 +15,10 @@
 #endif
 
 #include <atomic>
+#include <chrono>
+#include <cstdlib>
 #include <iterator>
+#include <string_view>
 #include <utility>
 
 namespace primal::graphics
@@ -39,6 +43,22 @@ utl::vector<SurfaceFrame> filled_frames;
 std::atomic<u32> validation_error_count{0};
 std::atomic<u32> validation_warning_count{0};
 bool validation_is_enabled{false};
+
+// The frame's phases, summed over the frames since the last frame_timings() call. The frame thread writes them and
+// reads them, so no lock is needed.
+struct TimingAccumulator
+{
+    f32 scene_prepare_ms{0.f};
+    f32 collect_ms{0.f};
+    f32 jobs_ms{0.f};
+    f32 record_ms{0.f};
+    f32 submit_ms{0.f};
+    f32 total_ms{0.f};
+    u32 frames{0};
+    u32 render_items{0};
+};
+
+TimingAccumulator timings{};
 
 auto add_content_material(const void *const data) -> id::id_type
 {
@@ -157,9 +177,73 @@ auto reset_validation_stats(const bool is_enabled) -> void
     validation_is_enabled = is_enabled;
 }
 
+auto report_frame_timings(
+    const f32 collect_ms,
+    const f32 jobs_ms,
+    const f32 record_ms,
+    const f32 submit_ms,
+    const u32 render_items) -> void
+{
+    timings.collect_ms += collect_ms;
+    timings.jobs_ms += jobs_ms;
+    timings.record_ms += record_ms;
+    timings.submit_ms += submit_ms;
+    timings.render_items = render_items;
+}
+
+auto report_scene_prepare(const f32 ms) -> void
+{
+    timings.scene_prepare_ms += ms;
+}
+
+auto frame_timings() -> FrameTimings
+{
+    FrameTimings result{};
+    const u32 frames{timings.frames};
+    if (frames)
+    {
+        const f32 count{static_cast<f32>(frames)};
+        result = {
+            .scene_prepare_ms = timings.scene_prepare_ms / count,
+            .collect_ms = timings.collect_ms / count,
+            .jobs_ms = timings.jobs_ms / count,
+            .record_ms = timings.record_ms / count,
+            .submit_ms = timings.submit_ms / count,
+            .total_ms = timings.total_ms / count,
+            .frames = frames,
+            .render_items = timings.render_items,
+        };
+    }
+    timings = {};
+    return result;
+}
+
 auto set_option(const RendererOption option, const void *const parameter, const u32 parameter_size) -> void
 {
     gfx.set_option(option, parameter, parameter_size);
+}
+
+auto env_flag(const char *const name, const bool fallback) -> bool
+{
+#ifdef _MSC_VER
+    // std::getenv is deprecated by MSVC (C4996).
+    char *env{nullptr};
+    size_t size{0};
+    if (_dupenv_s(&env, &size, name) != 0 || !env)
+    {
+        return fallback;
+    }
+    const bool enabled{std::string_view{env} != "0"};
+    std::free(env);
+    return enabled;
+#else
+    const char *const env{std::getenv(name)};
+    if (!env)
+    {
+        return fallback;
+    }
+    return std::string_view{env} != "0";
+#endif
 }
 
 auto get_option(const RendererOption option, void *const parameter, const u32 parameter_size) -> void
@@ -191,6 +275,7 @@ auto remove_surface(const SurfaceId id) -> void
 auto render_frame(const std::span<const SurfaceFrame> frames) -> void
 {
     assert(gfx.render_frame);
+    const f32 start{now_ms()};
     // The frame infos are filled in place, so the caller's frames are copied into the shared layer's own.
     filled_frames.clear();
     for (const SurfaceFrame &frame : frames)
@@ -207,6 +292,8 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
         }
     }
     gfx.render_frame(std::span<const SurfaceFrame>{filled_frames.data(), filled_frames.size()});
+    timings.total_ms += now_ms() - start;
+    ++timings.frames;
 }
 
 auto Surface::resize(const u32 width, const u32 height) const -> void

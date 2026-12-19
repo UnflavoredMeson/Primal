@@ -48,6 +48,10 @@ game_entity::EntityId lab_entity_id{id::invalid_id};
 game_entity::EntityId fembot_entity_id{id::invalid_id};
 game_entity::EntityId sphere_entity_ids[12];
 
+// The stress spheres (PRIMAL_TEST_EXTRA_SPHERES): a grid of extra render items, so the renderer has thousands of
+// them to draw and to record.
+std::vector<game_entity::EntityId> extra_sphere_entity_ids;
+
 enum class TextureUsage : u32
 {
     ambient_occlusion = 0,
@@ -365,6 +369,29 @@ auto create_render_items() -> bool
         sphere_entity_ids[i] = create_one_game_entity({.x = x, .y = y, .z = z}, {}).get_id();
         add_mesh_renderer(sphere_entity_ids[i], sphere_model_id, &material_id, 1);
     }
+
+    // The stress spheres: PRIMAL_TEST_EXTRA_SPHERES=n makes n more spheres in a grid over the scene, so the renderer
+    // has thousands of render items (the parallel recording starts above 512 items).
+    const u32 extra_count{test_env_u32("PRIMAL_TEST_EXTRA_SPHERES", 0)};
+    if (extra_count)
+    {
+        constexpr f32 spacing{1.5f};
+        u32 side{1};
+        while (side * side < extra_count)
+        {
+            ++side;
+        }
+        extra_sphere_entity_ids.reserve(extra_count);
+        for (u32 i{0}; i < extra_count; ++i)
+        {
+            const f32 x{(static_cast<f32>(i % side) - static_cast<f32>(side) / 2.f) * spacing};
+            const f32 z{(static_cast<f32>(i / side) - static_cast<f32>(side) / 2.f) * spacing};
+            const id::id_type material_id{pbr_mtl_ids[i % std::size(pbr_mtl_ids)]};
+            extra_sphere_entity_ids.push_back(create_one_game_entity({.x = x, .y = 12.f, .z = z}, {}).get_id());
+            add_mesh_renderer(extra_sphere_entity_ids.back(), sphere_model_id, &material_id, 1);
+        }
+        log::info(log::Category::test, "{} extra spheres (PRIMAL_TEST_EXTRA_SPHERES)", extra_count);
+    }
     return true;
 }
 
@@ -386,6 +413,11 @@ auto destroy_render_items() -> void
     {
         remove_if_alive(id);
     }
+    for (const game_entity::EntityId id : extra_sphere_entity_ids)
+    {
+        remove_if_alive(id);
+    }
+    extra_sphere_entity_ids.clear();
     remove_if_alive(ibl_light_entity_id);
     const game_entity::EntityId invalid_entity{id::invalid_id};
     lab_entity_id = fan_entity_id = int_entity_id = fembot_entity_id = invalid_entity;

@@ -33,8 +33,18 @@ auto remove_surface(SurfaceId surface_id) -> void;
 // Makes the surface's render targets at least as large as the surface. Call it every frame before rendering anything
 // in gpass.
 auto set_size(const VulkanFrameInfo &vulkan_info) -> void;
-// Before the recording: gathers the surface's render items and allocates their data in the frame's constant buffer.
-auto prepare(const VulkanFrameInfo &vulkan_info) -> void;
+// The content gather: the surface's render items and their data (the items, the views and the materials), in jobs.
+// Returns the constant buffer bytes the surface's items need.
+auto collect_render_items(const FrameInfo &info, SurfaceId surface_id) -> u64;
+// The allocation half: the surface's items' place in the frame's constant buffer. The gather filled the cache.
+auto prepare_render_frame(const VulkanFrameInfo &vulkan_info) -> void;
+// The number of render items the surface's frame gathered (the scene's items, after the LOD expansion).
+[[nodiscard]] auto item_count(const VulkanFrameInfo &vulkan_info) -> u32;
+// The number of jobs the surface's frame takes: the data's jobs (the objects' data and the materials' data) and the
+// recording's batches. The plan is made after the preparation, because the batches depend on the item count.
+auto plan_jobs(const VulkanFrameInfo &vulkan_info) -> u32;
+// One job of the surface's frame: the objects' data, the materials' data, or a recording batch.
+auto run_job(const VulkanFrameInfo &vulkan_info, u32 job) -> void;
 // The passes' draws.
 auto depth_prepass(VkCommandBuffer cmd, const VulkanFrameInfo &vulkan_info) -> void;
 auto render(VkCommandBuffer cmd, const VulkanFrameInfo &vulkan_info) -> void;

@@ -78,6 +78,17 @@ auto reset_timeline_fence_value() -> void;
 // The frame's constant buffer: the global data, the per-object data and the material data.
 [[nodiscard]] auto cbuffer() -> ConstantBuffer &;
 
+// The command pools of the threads that record the secondary command buffers:
+// - prepare_thread_command_pools(): called by the recording thread before it starts the jobs; creates the pools
+//   for the workers and the frame thread.
+// - begin_secondary(): called from a job; returns a begun secondary command buffer of the calling thread's pool for
+//   the current frame. The caller ends it.
+auto prepare_thread_command_pools() -> void;
+[[nodiscard]] auto begin_secondary(const VkCommandBufferInheritanceInfo &inheritance) -> VkCommandBuffer;
+
+// PRIMAL_VULKAN_PARALLEL_RECORDING=0 turns the parallel recording off (for the measurements).
+[[nodiscard]] auto parallel_recording_enabled() -> bool;
+
 // Submits to the graphics queue. The queue is locked, because the content is loaded from several threads.
 auto submit_to_graphics_queue(const VkSubmitInfo &info) -> VkResult;
 

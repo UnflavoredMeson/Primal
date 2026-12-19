@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "VulkanCore.h"
 
+#include "Graphics/FrameTimings.h"
 #include "Graphics/Lights.h"
 #include "Graphics/Shaders/SharedTypes.h"
 #include "Graphics/Vulkan/VulkanContent.h"
@@ -22,6 +23,8 @@
 #include <mutex>
 #include <string>
 #include <utility>
+
+import primal.jobs;
 
 namespace primal::graphics::vulkan::core
 {
@@ -54,6 +57,17 @@ VulkanFrame frames[frame_buffer_count];
 // The frame in flight. It is atomic: the content is loaded from several threads, and they release resources
 // into the frame's bucket.
 std::atomic<u32> frame_index{0};
+
+// The command pools of the threads that record the secondary command buffers: one pool per thread and per frame, so
+// the threads never touch the same pool and a frame's pools are reset when its fence was waited for.
+struct ThreadCommandPools
+{
+    std::array<VkCommandPool, frame_buffer_count> pools{};
+    std::array<utl::vector<VkCommandBuffer>, frame_buffer_count> buffers{};
+    std::array<u32, frame_buffer_count> used{};
+};
+
+utl::vector<std::unique_ptr<ThreadCommandPools>> thread_command_pools;
 
 // The samplers the shaders use: the D3D12 static samplers.
 VkSampler static_samplers[static_cast<u32>(vkx::StaticSampler::Type::count)]{VK_NULL_HANDLE};
@@ -99,10 +113,18 @@ surface_collection surfaces;
 // The frames in flight: each has its own constant buffer (the global data, the per-object data and the material data).
 ConstantBuffer constant_buffers[frame_buffer_count];
 
+// The room the frame's constant buffer reserves for everything but the render items (the global data, the light
+// culling, the post-process).
+constexpr u64 other_constant_bytes{256 * 1024};
+
 struct Options
 {
     bool enable_vsync{true};
 } options;
+
+// The parallel recording: the draws of a surface with many items are recorded in jobs.
+// PRIMAL_VULKAN_PARALLEL_RECORDING=0 turns it off (for the measurements).
+bool parallel_recording{true};
 
 auto failed_init() -> bool
 {
@@ -846,6 +868,52 @@ auto destroy_frames() -> void
     frame_index.store(0);
 }
 
+auto create_thread_command_pools() -> std::unique_ptr<ThreadCommandPools>
+{
+    auto pools{std::make_unique<ThreadCommandPools>()};
+    VkCommandPoolCreateInfo pool_info{.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+    pool_info.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+    pool_info.queueFamilyIndex = graphics_queue_family;
+    for (VkCommandPool &pool : pools->pools)
+    {
+        if (::vkCreateCommandPool(device_handle, &pool_info, nullptr, &pool) != VK_SUCCESS)
+        {
+            log::error(log::Category::vulkan, "A thread command pool could not be created.");
+            return pools;
+        }
+    }
+    return pools;
+}
+
+// After the frame's fence was waited for: its secondary command buffers aren't in use anymore.
+auto reset_thread_command_pools(const u32 frame_idx) -> void
+{
+    for (const std::unique_ptr<ThreadCommandPools> &pools : thread_command_pools)
+    {
+        if (pools->used[frame_idx])
+        {
+            VK_CALL(::vkResetCommandPool(device_handle, pools->pools[frame_idx], 0));
+            pools->used[frame_idx] = 0;
+        }
+    }
+}
+
+// After the GPU is idle (flush()). Destroying a pool frees its command buffers.
+auto release_thread_command_pools() -> void
+{
+    for (const std::unique_ptr<ThreadCommandPools> &pools : thread_command_pools)
+    {
+        for (const VkCommandPool pool : pools->pools)
+        {
+            if (pool)
+            {
+                ::vkDestroyCommandPool(device_handle, pool, nullptr);
+            }
+        }
+    }
+    thread_command_pools.clear();
+}
+
 // The samplers the shaders use: the D3D12 static samplers, with the same filtering and the same clamping.
 // The frames' constant buffers: the global data, the per-object data and the material data of the frame. They are
 // allocated from the memory module, so they are made after it.
@@ -995,6 +1063,11 @@ auto surface_create_info() -> SurfaceCreateInfo
 
 auto initialize() -> bool
 {
+    parallel_recording = graphics::env_flag("PRIMAL_VULKAN_PARALLEL_RECORDING", true);
+    log::info(
+        log::Category::vulkan,
+        "The parallel recording is {}.",
+        parallel_recording ? "on (PRIMAL_VULKAN_PARALLEL_RECORDING=0 turns it off)" : "off");
     if (!create_instance())
     {
         return failed_init();
@@ -1093,6 +1166,7 @@ auto shutdown() -> void
     upload::shutdown();
     shaders::shutdown();
     destroy_static_samplers();
+    release_thread_command_pools();
     destroy_frames();
 
     // The resources that were waiting to be destroyed: the GPU is idle now. The modules and the constant buffers
@@ -1212,7 +1286,13 @@ struct SurfaceRecording
 {
     VulkanSurface *surface{nullptr};
     VulkanFrameInfo info{};
+    // The shared frame info (the scene's render items and their LOD thresholds): the collection reads it.
+    FrameInfo shared_info{};
+    SurfaceId surface_id{id::invalid_id};
     u32 image_index{0};
+    // The surface's jobs in the frame's job list.
+    u32 first_job{0};
+    u32 job_count{0};
 };
 
 // Kept between frames (no allocation).
@@ -1348,6 +1428,9 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
     // The resources that were released in the frame this slot was used for are free now.
     process_deferred_releases();
 
+    // The frame's secondary command buffers aren't in use anymore.
+    reset_thread_command_pools(frame_idx);
+
     // The frame's constant buffer.
     ConstantBuffer &cbuffer{constant_buffers[frame_idx]};
     cbuffer.clear();
@@ -1366,19 +1449,56 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
         SurfaceRecording recording{};
         recording.surface = &surface;
         recording.image_index = image_index;
+        recording.surface_id = surface_frame.surface.get_id();
+        recording.shared_info = surface_frame.info;
         recordings.push_back(recording);
     }
 
     if (recordings.empty())
     {
+        // A frame with no surface to draw: the phases are reported, so the averages are not diluted.
+        graphics::report_frame_timings(0.f, 0.f, 0.f, 0.f, 0);
         return;
     }
 
+    // The surfaces' caches: the collection fills them.
+    for (const SurfaceRecording &recording : recordings)
+    {
+        gpass::add_surface(recording.surface_id);
+    }
+
+    // The collection: the surfaces gather their render items' content in jobs.
+    const f32 collect_start{now_ms()};
+    utl::vector<u64> collected_bytes(recordings.size());
+    jobs::parallel_for(
+        static_cast<u32>(recordings.size()),
+        1,
+        [&collected_bytes](const u32 begin, const u32 end)
+        {
+            for (u32 i{begin}; i < end; ++i)
+            {
+                collected_bytes[i] = gpass::collect_render_items(recordings[i].shared_info, recordings[i].surface_id);
+            }
+        });
+
+    // The frame's constant buffer: the surfaces' items and the rest of the frame (the global data, the culling, the
+    // post-process).
+    u64 constant_bytes{other_constant_bytes};
+    for (const u64 bytes : collected_bytes)
+    {
+        constant_bytes += bytes;
+    }
+    cbuffer.reserve(constant_bytes);
+
     // The preparation, one surface after another: the camera, the frame info, the render targets and the frame data.
+    u32 render_items{0};
+    u32 job_count{0};
     for (u32 i{0}; i < recordings.size(); ++i)
     {
-        const SurfaceFrame &surface_frame{surface_frames[i]};
-        const SurfaceId surface_id{surface_frame.surface.get_id()};
+        // The recording carries its own frame: a surface that sat the frame out (a minimized window) shifts the
+        // recordings, so the frame's surfaces and the recordings do not line up.
+        const FrameInfo &frame_info{recordings[i].shared_info};
+        const SurfaceId surface_id{recordings[i].surface_id};
         const VulkanSurface &surface{surfaces[surface_id]};
 
         camera::RenderCamera frame_camera{
@@ -1386,20 +1506,50 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
             {.x = 0.f, .y = 0.f, .z = 0.f},
             {.x = 0.f, .y = 0.f, .z = 1.f},
             {.x = 0.f, .y = 1.f, .z = 0.f}};
-        if (const std::optional<camera::RenderCamera> found_camera{camera::camera_of(surface_frame.info.camera_entity)})
+        if (const std::optional<camera::RenderCamera> found_camera{camera::camera_of(frame_info.camera_entity)})
         {
             frame_camera = *found_camera;
         }
 
-        recordings[i].info =
-            get_vulkan_frame_info(surface_frame.info, frame_camera, cbuffer, surface, surface_id, frame_idx);
+        recordings[i].info = get_vulkan_frame_info(frame_info, frame_camera, cbuffer, surface, surface_id, frame_idx);
 
-        gpass::add_surface(surface_id);
         gpass::set_size(recordings[i].info);
-        gpass::prepare(recordings[i].info);
+        gpass::prepare_render_frame(recordings[i].info);
+        render_items += gpass::item_count(recordings[i].info);
         // The culling's buffers are resized before the frame is recorded.
         delight::prepare(recordings[i].info);
+
+        recordings[i].first_job = job_count;
+        recordings[i].job_count = gpass::plan_jobs(recordings[i].info);
+        job_count += recordings[i].job_count;
     }
+    const f32 collect_ms{now_ms() - collect_start};
+
+    // The job pass: every surface's frame data (the objects' and the materials' data) and the recording's batches,
+    // in one parallel pass. It is timed on its own: the recording it does belongs to no other phase.
+    const f32 jobs_start{now_ms()};
+    if (job_count)
+    {
+        // The jobs that record the batches need a command pool of their own.
+        prepare_thread_command_pools();
+        jobs::parallel_for(
+            job_count,
+            1,
+            [](const u32 begin, const u32 end)
+            {
+                u32 r{0};
+                for (u32 job{begin}; job < end; ++job)
+                {
+                    while (job >= recordings[r].first_job + recordings[r].job_count)
+                    {
+                        ++r;
+                    }
+                    gpass::run_job(recordings[r].info, job - recordings[r].first_job);
+                }
+            });
+    }
+
+    const f32 jobs_ms{now_ms() - jobs_start};
 
     // The light buffers: the frame's copy of the light set (the surfaces share it).
     light::update_light_buffers(recordings[0].info);
@@ -1411,18 +1561,22 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
     if (!VK_CALL(::vkBeginCommandBuffer(frame.buffer, &begin_info)))
     {
         log::error(log::Category::vulkan, "The frame's command buffer could not be started.");
+        graphics::report_frame_timings(collect_ms, 0.f, 0.f, 0.f, 0);
         return;
     }
 
     // The surfaces' passes, one surface after another.
+    const f32 record_start{now_ms()};
     for (const SurfaceRecording &recording : recordings)
     {
         record_surface(frame.buffer, recording);
     }
+    const f32 record_ms{now_ms() - record_start};
 
     if (!VK_CALL(::vkEndCommandBuffer(frame.buffer)))
     {
         log::error(log::Category::vulkan, "The frame's command buffer could not be finished.");
+        graphics::report_frame_timings(collect_ms, jobs_ms, record_ms, 0.f, render_items);
         return;
     }
 
@@ -1463,6 +1617,7 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
     submit_info.commandBufferCount = 1;
     submit_info.pCommandBuffers = &frame.buffer;
 
+    const f32 submit_start{now_ms()};
     const VkResult submit_result{submit_to_graphics_queue(submit_info)};
     if (submit_result != VK_SUCCESS)
     {
@@ -1476,6 +1631,7 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
         {
             recording.surface->reset_present_semaphore(recording.image_index);
         }
+        graphics::report_frame_timings(collect_ms, jobs_ms, record_ms, 0.f, render_items);
         return;
     }
 
@@ -1494,8 +1650,71 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
         surface.present_result(::vkQueuePresentKHR(queue, &present_info));
     }
 
+    graphics::report_frame_timings(collect_ms, jobs_ms, record_ms, now_ms() - submit_start, render_items);
+
     // One atomic step: a load and a store would lose an advance if two frames were recorded at once.
     frame_index.store((frame_index.fetch_add(1) + 1) % frame_buffer_count);
+}
+
+// The command pools of the threads that record the secondary command buffers:
+// - prepare_thread_command_pools(): called by the recording thread before it starts the jobs; creates the pools for
+//   the workers and the frame thread.
+// - begin_secondary(): called from a job; returns a begun secondary command buffer of the calling thread's pool for
+//   the current frame. The caller ends it.
+auto prepare_thread_command_pools() -> void
+{
+    // One slot per worker, and one for a thread that is not a worker (a thread outside the pool).
+    const u32 slots{jobs::worker_count() + 1};
+    while (thread_command_pools.size() < slots)
+    {
+        thread_command_pools.emplace_back(create_thread_command_pools());
+    }
+}
+
+auto begin_secondary(const VkCommandBufferInheritanceInfo &inheritance) -> VkCommandBuffer
+{
+    const u32 worker{jobs::worker_index()};
+    const u32 slot{worker == u32_invalid_id ? jobs::worker_count() : worker};
+    if (slot >= thread_command_pools.size())
+    {
+        log::error(log::Category::vulkan, "A recording job ran without the thread command pools.");
+        return VK_NULL_HANDLE;
+    }
+    ThreadCommandPools &pools{*thread_command_pools[slot]};
+    const u32 frame_idx{current_frame_index()};
+
+    utl::vector<VkCommandBuffer> &buffers{pools.buffers[frame_idx]};
+    const u32 index{pools.used[frame_idx]++};
+    if (index == buffers.size())
+    {
+        VkCommandBufferAllocateInfo alloc_info{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+        alloc_info.commandPool = pools.pools[frame_idx];
+        alloc_info.level = VK_COMMAND_BUFFER_LEVEL_SECONDARY;
+        alloc_info.commandBufferCount = 1;
+        VkCommandBuffer cmd{VK_NULL_HANDLE};
+        if (::vkAllocateCommandBuffers(device_handle, &alloc_info, &cmd) != VK_SUCCESS || cmd == VK_NULL_HANDLE)
+        {
+            log::error(log::Category::vulkan, "A secondary command buffer could not be allocated.");
+            return VK_NULL_HANDLE;
+        }
+        buffers.push_back(cmd);
+    }
+
+    VkCommandBufferBeginInfo begin_info{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT | VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT;
+    begin_info.pInheritanceInfo = &inheritance;
+    if (::vkBeginCommandBuffer(buffers[index], &begin_info) != VK_SUCCESS)
+    {
+        log::error(log::Category::vulkan, "A secondary command buffer could not be started.");
+        return VK_NULL_HANDLE;
+    }
+    return buffers[index];
+}
+
+// PRIMAL_VULKAN_PARALLEL_RECORDING=0 turns the parallel recording off (for the measurements).
+auto parallel_recording_enabled() -> bool
+{
+    return parallel_recording;
 }
 
 auto validation_stats() -> ValidationStats
