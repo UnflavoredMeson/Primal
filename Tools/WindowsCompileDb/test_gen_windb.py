@@ -52,14 +52,14 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
 
             self.assertEqual(result, 0)
             databases = sorted(output.glob("*/compile_commands.json"))
-            self.assertEqual(len(databases), 21)
+            self.assertEqual(len(databases), 23)
             database_names = json.loads((output / "databases.json").read_text(encoding="utf-8"))
             self.assertEqual(set(database_names), {database.parent.name for database in databases})
             self.assertIn("headers", database_names)
             entries = [(database, json.loads(database.read_text(encoding="utf-8"))) for database in databases]
             self.assertEqual(
                 sum(len(items) for database, items in entries if database.parent.name != "headers"),
-                364,
+                372,
             )
 
             for _, items in entries:

@@ -3,6 +3,9 @@
 ###############################################################################
 * text=auto
 
+# Reflection goldens are compared byte for byte; keep their committed LF line endings on every OS.
+UnitTests/Data/Reflection/*.generated.h -text
+
 ###############################################################################
 # Set default behavior for command prompt diff.
 #
