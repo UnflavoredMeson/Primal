@@ -9,6 +9,7 @@
 #include "VulkanLightCulling.h"
 #include "VulkanPostProcess.h"
 #include "VulkanShaders.h"
+#include "VulkanUiPass.h"
 
 namespace primal::graphics::vulkan
 {
@@ -70,7 +71,11 @@ auto reload_shaders() -> bool
     {
         return false;
     }
-    return post_process::reload();
+    if (!post_process::reload())
+    {
+        return false;
+    }
+    return ui_pass::reload();
 }
 
 }
@@ -85,10 +90,13 @@ auto get_platform_interface(PlatformInterface &pi) -> void
     pi.get_option = core::get_option;
 
     pi.surface.create = core::create_surface;
+    pi.surface.create_offscreen = core::create_offscreen_surface;
+    pi.surface.is_offscreen = core::is_offscreen_surface;
     pi.surface.remove = core::remove_surface;
     pi.surface.resize = core::resize_surface;
     pi.surface.width = core::surface_width;
     pi.surface.height = core::surface_height;
+    pi.request_readback = core::request_readback;
 
     pi.resources.add_mesh = add_mesh;
     pi.resources.remove_mesh = remove_mesh;

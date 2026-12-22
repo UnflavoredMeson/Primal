@@ -15,6 +15,8 @@ add_executable(GraphicsTests
     WindowTests.cpp
     SurfaceTests.cpp
     SceneTests.cpp
+    UiPassTests.cpp
+    OffscreenSurfaceTests.cpp
 )
 
 # doctest is downloaded at configure time (cmake/PrimalDependencies.cmake). ShaderCompiler: the tests compile the

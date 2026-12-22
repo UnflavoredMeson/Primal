@@ -266,6 +266,25 @@ auto create_surface(const platform::Window window) -> Surface
     return gfx.surface.create(window);
 }
 
+auto create_offscreen_surface(const u32 width, const u32 height) -> Surface
+{
+    return gfx.surface.create_offscreen(width, height);
+}
+
+auto is_offscreen_surface(const SurfaceId id) -> bool
+{
+    return gfx.surface.is_offscreen(id);
+}
+
+auto request_readback(const SurfaceId id, readback_callback callback) -> bool
+{
+    if (!gfx.request_readback)
+    {
+        return false; // no backend yet
+    }
+    return gfx.request_readback(id, std::move(callback));
+}
+
 auto remove_surface(const SurfaceId id) -> void
 {
     assert(id::is_valid(id));

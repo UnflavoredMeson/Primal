@@ -6,6 +6,8 @@
 #include "D3D12LightCulling.h"
 #include "Platform/PlatformTypes.h"
 
+#include <algorithm>
+
 namespace primal::graphics::d3d12
 {
 namespace
@@ -109,6 +111,70 @@ auto D3D12Surface::create_swap_chain(IDXGIFactory7 *const factory, ID3D12Command
     return true;
 }
 
+D3D12Surface::D3D12Surface(const u32 width, const u32 height)
+    : _is_offscreen{true}
+{
+    set_size(std::max(width, 1u), std::max(height, 1u));
+}
+
+auto D3D12Surface::create_offscreen() -> bool
+{
+    assert(_is_offscreen);
+    D3D12_RESOURCE_DESC desc{};
+    desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    desc.Width = width();
+    desc.Height = height();
+    desc.DepthOrArraySize = 1;
+    desc.MipLevels = 1;
+    desc.Format = default_back_buffer_format;
+    desc.SampleDesc = {.Count = 1, .Quality = 0};
+    desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+    desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+
+    D3D12TextureInitInfo info{};
+    info.desc = &desc;
+    // A render-target initial state with a clear value is cleared at creation.
+    info.initial_state = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    info.clear_value.Format = desc.Format;
+    _offscreen = D3D12RenderTexture{info};
+    if (!_offscreen.resource())
+    {
+        return false;
+    }
+    d3dx::set_name(_offscreen.resource(), L"Offscreen Surface");
+
+    if (!id::is_valid(_light_culling_id))
+    {
+        _light_culling_id = delight::add_culler();
+    }
+    return true;
+}
+
+auto D3D12Surface::resize_offscreen(const u32 width, const u32 height) -> bool
+{
+    assert(_is_offscreen);
+    const u32 new_width{std::max(width, 1u)};
+    const u32 new_height{std::max(height, 1u)};
+    if (new_width == this->width() && new_height == this->height())
+    {
+        return false;
+    }
+    set_size(new_width, new_height);
+    _offscreen.release();
+    return create_offscreen();
+}
+
+auto D3D12Surface::set_size(const u32 width, const u32 height) -> void
+{
+    _viewport.TopLeftX = 0.f;
+    _viewport.TopLeftY = 0.f;
+    _viewport.Width = static_cast<f32>(width);
+    _viewport.Height = static_cast<f32>(height);
+    _viewport.MinDepth = 0.f;
+    _viewport.MaxDepth = 1.f;
+    _scissor_rect = {.left = 0, .top = 0, .right = static_cast<s32>(width), .bottom = static_cast<s32>(height)};
+}
+
 auto D3D12Surface::present() const -> void
 {
     const u32 sync_interval{core::vsync_enabled() ? u32{1} : u32{0}};
@@ -172,7 +238,9 @@ auto D3D12Surface::release() -> void
     if (id::is_valid(_light_culling_id))
     {
         delight::remove_culler(_light_culling_id);
+        _light_culling_id = id::invalid_id;
     }
+    _offscreen.release();
 
     for (u32 i{0}; i < buffer_count; ++i)
     {

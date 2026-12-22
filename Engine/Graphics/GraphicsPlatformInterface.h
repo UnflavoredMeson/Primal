@@ -23,11 +23,17 @@ struct PlatformInterface
     struct
     {
         auto (*create)(platform::Window) -> graphics::Surface;
+        auto (*create_offscreen)(u32, u32) -> graphics::Surface;
+        auto (*is_offscreen)(SurfaceId) -> bool;
         auto (*remove)(SurfaceId) -> void;
         auto (*resize)(SurfaceId, u32, u32) -> void;
         auto (*width)(SurfaceId) -> u32;
         auto (*height)(SurfaceId) -> u32;
     } surface;
+
+    // The offscreen surface's picture, copied back after the UI pass and handed to the callback at the end of a later
+    // render_frame().
+    auto (*request_readback)(SurfaceId, readback_callback) -> bool;
 
     struct
     {

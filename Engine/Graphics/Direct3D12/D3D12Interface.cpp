@@ -8,6 +8,7 @@
 #include "D3D12LightCulling.h"
 #include "D3D12PostProcess.h"
 #include "D3D12Shaders.h"
+#include "D3D12UiPass.h"
 #include "Graphics/GraphicsPlatformInterface.h"
 
 namespace primal::graphics::d3d12
@@ -22,8 +23,9 @@ auto reload_shaders() -> bool
 
     const bool light_culling_rebuilt{delight::recreate_pipelines()};
     const bool post_process_rebuilt{fx::recreate_pipelines()};
+    const bool ui_pass_rebuilt{ui_pass::recreate_pipelines()};
     const u32 rebuilt_count{content::rebuild_pipelines()};
-    if (!light_culling_rebuilt || !post_process_rebuilt)
+    if (!light_culling_rebuilt || !post_process_rebuilt || !ui_pass_rebuilt)
     {
         log::error(log::Category::graphics, "Shader reload succeeded, but one or more pipeline rebuilds failed");
         return false;
@@ -42,10 +44,14 @@ auto get_platform_interface(PlatformInterface &pi) -> void
     pi.get_option = core::get_option;
 
     pi.surface.create = core::create_surface;
+    pi.surface.create_offscreen = core::create_offscreen_surface;
+    pi.surface.is_offscreen = core::is_offscreen_surface;
     pi.surface.remove = core::remove_surface;
     pi.surface.resize = core::resize_surface;
     pi.surface.width = core::surface_width;
     pi.surface.height = core::surface_height;
+
+    pi.request_readback = core::request_readback;
 
     pi.resources.add_mesh = content::submesh::add;
     pi.resources.remove_mesh = content::submesh::remove;

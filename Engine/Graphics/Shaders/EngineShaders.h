@@ -18,6 +18,8 @@ struct EngineShader
         post_process_ps,
         grid_frustums_cs,
         light_culling_cs,
+        ui_pass_vs,
+        ui_pass_ps,
 
         count
     };
@@ -48,6 +50,8 @@ inline constexpr EngineShaderInfo engine_shader_table[] = {
      .file_name = "CullLights.hlsl",
      .function = "CullLightsCS",
      .type = ShaderType::compute},
+    {.id = EngineShader::ui_pass_vs, .file_name = "UiPass.hlsl", .function = "UiPassVS", .type = ShaderType::vertex},
+    {.id = EngineShader::ui_pass_ps, .file_name = "UiPass.hlsl", .function = "UiPassPS", .type = ShaderType::pixel},
 };
 
 static_assert(std::size(engine_shader_table) == EngineShader::count);

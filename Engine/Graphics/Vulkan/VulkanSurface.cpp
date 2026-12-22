@@ -7,6 +7,7 @@
 
 #include "Platform/PlatformTypes.h"
 #include "VulkanLightCulling.h"
+#include "VulkanUpload.h"
 
 #include <algorithm>
 #include <utility>
@@ -160,6 +161,90 @@ auto create_platform_surface(const VkInstance instance, const platform::NativeWi
 
 }
 
+auto VulkanSurface::create_offscreen_texture() -> bool
+{
+    assert(_is_offscreen);
+    VkImageCreateInfo image_info{.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    image_info.imageType = VK_IMAGE_TYPE_2D;
+    image_info.format = _format;
+    image_info.extent = {.width = _extent.width, .height = _extent.height, .depth = 1};
+    image_info.mipLevels = 1;
+    image_info.arrayLayers = 1;
+    image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+    image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    image_info.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    const VulkanTextureInitInfo texture_info{.image_info = &image_info};
+    _offscreen = VulkanRenderTexture{texture_info};
+    if (!_offscreen.image())
+    {
+        log::error(
+            log::Category::vulkan,
+            "The offscreen surface's texture ({}x{}) could not be created.",
+            _extent.width,
+            _extent.height);
+        return false;
+    }
+    vkx::set_name(_offscreen.image(), "Offscreen Surface");
+
+    // The texture is cleared before anything samples it: a UI may show the surface before it renders. The loader has
+    // no vkCmdClearColorImage, so the clear is a one-shot dynamic-rendering scope.
+    upload::VulkanUploadContext context{4};
+    if (!context.is_valid())
+    {
+        log::error(log::Category::vulkan, "The offscreen surface's clear could not be recorded.");
+        _offscreen.release();
+        return false;
+    }
+    const VkCommandBuffer cmd{context.command_buffer()};
+    vkx::transition_image(
+        cmd,
+        _offscreen.image(),
+        VK_IMAGE_ASPECT_COLOR_BIT,
+        vkx::resource_states.undefined,
+        vkx::resource_states.render_target);
+
+    VkClearValue clear_value{};
+    clear_value.color = VkClearColorValue{{0.f, 0.f, 0.f, 0.f}};
+    VkRenderingAttachmentInfo color_attachment{.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+    color_attachment.imageView = _offscreen.rtv(0);
+    color_attachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    color_attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    color_attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    color_attachment.clearValue = clear_value;
+
+    VkRenderingInfo rendering{.sType = VK_STRUCTURE_TYPE_RENDERING_INFO};
+    rendering.renderArea = {.offset = {.x = 0, .y = 0}, .extent = _extent};
+    rendering.layerCount = 1;
+    rendering.colorAttachmentCount = 1;
+    rendering.pColorAttachments = &color_attachment;
+    ::vkCmdBeginRendering(cmd, &rendering);
+    ::vkCmdEndRendering(cmd);
+
+    vkx::transition_image(
+        cmd,
+        _offscreen.image(),
+        VK_IMAGE_ASPECT_COLOR_BIT,
+        vkx::resource_states.render_target,
+        vkx::resource_states.pixel_shader_resource);
+    context.end_upload();
+    return true;
+}
+
+auto VulkanSurface::resize_offscreen(const u32 width, const u32 height) -> void
+{
+    assert(_is_offscreen);
+    const VkExtent2D extent{.width = std::max(width, 1u), .height = std::max(height, 1u)};
+    if (extent.width == _extent.width && extent.height == _extent.height)
+    {
+        return;
+    }
+    _extent = extent;
+    _offscreen.release();
+    create_offscreen_texture();
+}
+
 auto VulkanSurface::create_image_acquired_semaphores() -> bool
 {
     const VkSemaphoreCreateInfo semaphore_info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
@@ -201,6 +286,19 @@ auto VulkanSurface::reset_present_semaphore(const u32 index) -> void
 
 auto VulkanSurface::create(const SurfaceCreateInfo &info) -> bool
 {
+    _device = info.device;
+    if (_is_offscreen)
+    {
+        if (!create_offscreen_texture())
+        {
+            return false;
+        }
+        // The surface's culler: the tiled light culling is per surface, because it depends on the surface's camera
+        // and size.
+        _light_culling_id = delight::add_culler();
+        return true;
+    }
+
     // The surface functions come with the VK_KHR_surface extension, which the instance must have.
     if (::vkGetPhysicalDeviceSurfaceSupportKHR == nullptr || ::vkGetPhysicalDeviceSurfaceCapabilitiesKHR == nullptr ||
         ::vkGetPhysicalDeviceSurfaceFormatsKHR == nullptr || ::vkGetPhysicalDeviceSurfacePresentModesKHR == nullptr ||
@@ -211,7 +309,6 @@ auto VulkanSurface::create(const SurfaceCreateInfo &info) -> bool
     }
 
     _instance = info.instance;
-    _device = info.device;
     _surface = create_platform_surface(info.instance, *_window.handle());
     if (_surface == VK_NULL_HANDLE)
     {
@@ -309,6 +406,10 @@ auto VulkanSurface::recreate_surface(const SurfaceCreateInfo &info) -> bool
 
 auto VulkanSurface::needs_resize(const bool vsync) const -> bool
 {
+    if (_is_offscreen)
+    {
+        return false;
+    }
     // The requested extent, not the clamped one: a window system that fixes the size would otherwise be resized
     // every frame.
     return _out_of_date || _vsync != vsync || _window.width() != _requested_extent.width ||
@@ -392,6 +493,7 @@ auto VulkanSurface::present_result(const VkResult result) -> void
 auto VulkanSurface::release() -> void
 {
     release_swapchain();
+    _offscreen.release();
 
     // The surface's culler goes with it.
     if (id::is_valid(_light_culling_id))

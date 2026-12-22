@@ -68,6 +68,7 @@ if (PrimalTestAssetSources)
 else ()
     add_custom_target(EngineTestAssets
             COMMAND "${CMAKE_COMMAND}"
+                    -G "${CMAKE_GENERATOR}"
                     "-DFETCHCONTENT_BASE_DIR=${CMAKE_BINARY_DIR}/_deps"
                     "-DPRIMAL_TEST_ASSET_OUTPUT_DIR=$<TARGET_FILE_DIR:EngineTest>/assets"
                     -S "${CMAKE_CURRENT_SOURCE_DIR}/FetchTestAssets"

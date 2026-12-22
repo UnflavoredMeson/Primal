@@ -19,6 +19,7 @@ target_sources(Engine PRIVATE
         Core/Jobs.cpp
         Graphics/Camera.cpp
         Graphics/Lights.cpp
+        Graphics/Readback.cpp
         Graphics/Renderer.cpp
         Graphics/Scene.cpp
         Input/Input.cpp
@@ -58,6 +59,7 @@ target_sources(Engine PRIVATE
         Graphics/Vulkan/VulkanResources.cpp
         Graphics/Vulkan/VulkanShaders.cpp
         Graphics/Vulkan/VulkanSurface.cpp
+        Graphics/Vulkan/VulkanUiPass.cpp
         Graphics/Vulkan/VulkanUpload.cpp
 )
 

@@ -12,15 +12,18 @@
 #include "D3D12PostProcess.h"
 #include "D3D12Shaders.h"
 #include "D3D12Surface.h"
+#include "D3D12UiPass.h"
 #include "D3D12Upload.h"
 #include "Graphics/FrameTimings.h"
 #include "Graphics/Shaders/SharedTypes.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <optional>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 import primal.jobs;
@@ -294,6 +297,28 @@ D3D12_VIEWPORT current_viewport{};
 D3D12_RECT current_scissor_rect{};
 d3dx::D3D12ResourceBarrier resource_barriers{};
 ConstantBuffer constant_buffers[frame_buffer_count];
+
+// Offscreen surfaces whose texture was made since the last frame: it was created in the render-target state (cleared
+// at creation), and is moved to the readable state before any surface samples it.
+std::vector<id::id_type> new_offscreen_surfaces;
+
+// request_readback(): a copy of an offscreen surface's picture. The next frame that renders the surface records the
+// copy; the callback runs when that frame's index comes round again (its fence has passed, so the copy is done).
+struct Readback
+{
+    id::id_type surface_id{id::invalid_id};
+    readback_callback callback;
+    ID3D12Resource *buffer{nullptr};
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};
+    u64 size{0};
+    u32 width{0};
+    u32 height{0};
+    u32 frame_index{u32_invalid_id}; // the frame that copies it; u32_invalid_id until one does
+    bool failed{false};              // an earlier buffer creation failed
+};
+std::vector<Readback> readbacks;
+std::vector<Readback> finished_readbacks;
+std::vector<u16> readback_pixels;
 
 // The room the frame's constant buffer reserves for everything but the render items (the global data, the light
 // culling, the post-process).
@@ -729,6 +754,11 @@ auto initialize() -> bool
         return failed_init();
     }
     ++initialized_module_count;
+    if (!ui_pass::initialize())
+    {
+        return failed_init();
+    }
+    ++initialized_module_count;
 
     d3dx::set_name(main_device, L"Main D3D12 Device");
     d3dx::set_name(rtv_desc_heap.heap(), L"RTV Descriptor Heap");
@@ -754,6 +784,10 @@ auto shutdown() -> void
     }
 
     // Shutdown only modules that completed initialization.
+    if (initialized_module_count >= 7)
+    {
+        ui_pass::shutdown();
+    }
     if (initialized_module_count >= 6)
     {
         delight::shutdown();
@@ -779,6 +813,18 @@ auto shutdown() -> void
         shaders::shutdown();
     }
     initialized_module_count = 0;
+
+    for (Readback &readback : readbacks)
+    {
+        release(readback.buffer);
+    }
+    readbacks.clear();
+    for (Readback &readback : finished_readbacks)
+    {
+        release(readback.buffer);
+    }
+    finished_readbacks.clear();
+    new_offscreen_surfaces.clear();
 
     release(dxgi_factory);
 
@@ -953,6 +999,172 @@ auto parallel_recording_enabled() -> bool
     return parallel_recording;
 }
 
+namespace
+{
+
+auto mark_new_offscreen_surface(const id::id_type id) -> void
+{
+    if (std::find(new_offscreen_surfaces.begin(), new_offscreen_surfaces.end(), id) == new_offscreen_surfaces.end())
+    {
+        new_offscreen_surfaces.push_back(id);
+    }
+}
+
+// Drops the surface's readbacks without calling them. The GPU must be done with them.
+auto drop_readbacks(const id::id_type surface_id) -> void
+{
+    std::erase_if(
+        readbacks,
+        [surface_id](Readback &readback)
+        {
+            if (readback.surface_id != surface_id)
+            {
+                return false;
+            }
+            release(readback.buffer);
+            return true;
+        });
+}
+
+// Records the copies of the surface's pending readbacks. Its texture is a render target before, and a copy source
+// after if this returns true.
+auto record_readbacks(
+    id3d12_graphics_command_list *const cmd_list,
+    const D3D12Surface &surface,
+    const D3D12FrameInfo &info) -> bool
+{
+    bool copied{false};
+    ID3D12Resource *const texture{surface.back_buffer()};
+    for (Readback &readback : readbacks)
+    {
+        if (readback.surface_id != info.surface_id || readback.frame_index != u32_invalid_id)
+        {
+            continue;
+        }
+
+        const D3D12_RESOURCE_DESC texture_desc{texture->GetDesc()};
+        main_device->GetCopyableFootprints(
+            &texture_desc, 0, 1, 0, &readback.footprint, nullptr, nullptr, &readback.size);
+        D3D12_RESOURCE_DESC desc{};
+        desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        desc.Width = readback.size;
+        desc.Height = 1;
+        desc.DepthOrArraySize = 1;
+        desc.MipLevels = 1;
+        desc.Format = DXGI_FORMAT_UNKNOWN;
+        desc.SampleDesc = {1, 0};
+        desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        const HRESULT hr{main_device->CreateCommittedResource(
+            &d3dx::heap_properties.readback_heap,
+            D3D12_HEAP_FLAG_NONE,
+            &desc,
+            D3D12_RESOURCE_STATE_COPY_DEST,
+            nullptr,
+            IID_PPV_ARGS(&readback.buffer))};
+        if (FAILED(hr))
+        {
+            readback.buffer = nullptr;
+            if (readback.failed)
+            {
+                log::error(
+                    log::Category::d3d12,
+                    "Creating the readback buffer for surface {} failed: 0x{:08x}",
+                    info.surface_id,
+                    static_cast<u32>(hr));
+            }
+            readback.failed = true;
+            // Tried again by the next frame that renders the surface.
+            continue;
+        }
+        d3dx::set_name(readback.buffer, L"Readback Buffer");
+
+        if (!copied)
+        {
+            d3dx::transition_resource(
+                cmd_list, texture, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            copied = true;
+        }
+        D3D12_TEXTURE_COPY_LOCATION destination{};
+        destination.pResource = readback.buffer;
+        destination.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        destination.PlacedFootprint = readback.footprint;
+        D3D12_TEXTURE_COPY_LOCATION source{};
+        source.pResource = texture;
+        source.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        source.SubresourceIndex = 0;
+        cmd_list->CopyTextureRegion(&destination, 0, 0, 0, &source, nullptr);
+        readback.width = surface.width();
+        readback.height = surface.height();
+        readback.frame_index = info.frame_index;
+    }
+    return copied;
+}
+
+// Takes the readbacks that the frame of frame_idx copied (its fence passed); call_finished_readbacks() calls them.
+auto collect_finished_readbacks(const u32 frame_idx) -> void
+{
+    assert(finished_readbacks.empty());
+    for (Readback &readback : readbacks)
+    {
+        if (readback.frame_index == frame_idx)
+        {
+            finished_readbacks.push_back(std::move(readback));
+        }
+    }
+    std::erase_if(readbacks, [frame_idx](const Readback &readback) { return readback.frame_index == frame_idx; });
+}
+
+// Calls the collected readbacks after the frame's submit: a callback may request another readback, or remove or
+// resize surfaces (a flush), so the pending readbacks and the frame's state may change meanwhile.
+auto call_finished_readbacks() -> void
+{
+    for (Readback &readback : finished_readbacks)
+    {
+        const size_t row_values{static_cast<size_t>(readback.width) * 4};
+        readback_pixels.resize(row_values * readback.height);
+        const D3D12_RANGE read_range{0, static_cast<SIZE_T>(readback.size)};
+        void *data{nullptr};
+        if (SUCCEEDED(readback.buffer->Map(0, &read_range, &data)))
+        {
+            // The rows are D3D12_TEXTURE_DATA_PITCH_ALIGNMENT apart in the buffer, tightly packed in the image.
+            const auto *const bytes{static_cast<const u8 *>(data) + readback.footprint.Offset};
+            for (u32 row{0}; row < readback.height; ++row)
+            {
+                std::memcpy(
+                    readback_pixels.data() + row * row_values,
+                    bytes + static_cast<size_t>(row) * readback.footprint.Footprint.RowPitch,
+                    row_values * sizeof(u16));
+            }
+            const D3D12_RANGE written{0, 0};
+            readback.buffer->Unmap(0, &written);
+            readback.callback({.width = readback.width, .height = readback.height, .pixels = readback_pixels});
+        }
+        release(readback.buffer);
+    }
+    finished_readbacks.clear();
+}
+
+// Moves the offscreen surfaces made or resized since the last frame to the readable state, before any surface
+// samples them (their texture was cleared when it was created).
+auto make_new_offscreen_surfaces_readable(id3d12_graphics_command_list *const cmd_list) -> void
+{
+    for (const id::id_type id : new_offscreen_surfaces)
+    {
+        if (!surfaces.contains(id) || !surfaces[id].back_buffer())
+        {
+            continue;
+        }
+        d3dx::transition_resource(
+            cmd_list,
+            surfaces[id].back_buffer(),
+            D3D12_RESOURCE_STATE_RENDER_TARGET,
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    }
+    new_offscreen_surfaces.clear();
+}
+
+} // namespace
+
 auto create_surface(const platform::Window window) -> Surface
 {
     const SurfaceId id{surfaces.add(window)};
@@ -968,15 +1180,59 @@ auto create_surface(const platform::Window window) -> Surface
     return Surface{id};
 }
 
+auto create_offscreen_surface(const u32 width, const u32 height) -> Surface
+{
+    const SurfaceId id{surfaces.add(width, height)};
+    if (!surfaces[id].create_offscreen())
+    {
+        log::error(log::Category::d3d12, "The offscreen surface {}x{} could not be created.", width, height);
+        surfaces.remove(id);
+        return Surface{};
+    }
+    mark_new_offscreen_surface(id);
+    return Surface{id};
+}
+
+auto is_offscreen_surface(const SurfaceId id) -> bool
+{
+    return surfaces.contains(id) && surfaces[id].is_offscreen();
+}
+
+auto offscreen_surface_srv(const SurfaceId id) -> u32
+{
+    return d3d12::core::is_offscreen_surface(id) ? surfaces[id].offscreen_srv().index : u32_invalid_id;
+}
+
+auto request_readback(const SurfaceId id, readback_callback callback) -> bool
+{
+    if (!d3d12::core::is_offscreen_surface(id))
+    {
+        return false;
+    }
+    readbacks.push_back({.surface_id = id, .callback = std::move(callback)});
+    return true;
+}
+
 auto remove_surface(const SurfaceId id) -> void
 {
     gfx_command.flush();
+    drop_readbacks(id);
+    std::erase(new_offscreen_surfaces, static_cast<id::id_type>(id));
     gpass::remove_surface(id);
     surfaces.remove(id);
 }
 
-auto resize_surface(const SurfaceId id, const u32, const u32) -> void
+auto resize_surface(const SurfaceId id, const u32 width, const u32 height) -> void
 {
+    // An offscreen surface's old texture is released once the frames that use it are done: no flush.
+    if (surfaces[id].is_offscreen())
+    {
+        if (surfaces[id].resize_offscreen(width, height))
+        {
+            mark_new_offscreen_surface(id);
+        }
+        return;
+    }
     gfx_command.flush();
     surfaces[id].resize();
 }
@@ -1108,11 +1364,12 @@ auto execute_thread_command_lists(id3d12_graphics_command_list *const *const lis
 namespace
 {
 
-// A surface being rendered in this frame: its surface and its frame info.
+// A surface being rendered in this frame: its surface, its frame info and its UI.
 struct SurfaceRecording
 {
     const D3D12Surface *surface{nullptr};
     D3D12FrameInfo info{};
+    const UiDrawData *ui{nullptr};
     // The surface's jobs in the frame's job list.
     u32 first_job{0};
     u32 job_count{0};
@@ -1144,12 +1401,13 @@ auto record_surface(const SurfaceRecording &recording) -> void
     cmd_list->RSSetViewports(1, &current_viewport);
     cmd_list->RSSetScissorRects(1, &current_scissor_rect);
 
+    // An offscreen surface's texture is readable by shaders between its frames.
+    const D3D12_RESOURCE_STATES idle_state{
+        surface.is_offscreen() ? D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE : D3D12_RESOURCE_STATE_PRESENT};
+
     // Depth prepass
     barriers.add(
-        current_back_buffer,
-        D3D12_RESOURCE_STATE_PRESENT,
-        D3D12_RESOURCE_STATE_RENDER_TARGET,
-        D3D12_RESOURCE_BARRIER_FLAG_BEGIN_ONLY);
+        current_back_buffer, idle_state, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_BARRIER_FLAG_BEGIN_ONLY);
     gpass::add_transitions_for_depth_prepass(barriers, d3d12_info);
     barriers.apply(cmd_list);
     gpass::set_render_targets_for_depth_prepass(cmd_list, d3d12_info);
@@ -1170,17 +1428,33 @@ auto record_surface(const SurfaceRecording &recording) -> void
     // Post-process
     gpass::add_transitions_for_post_process(barriers, d3d12_info);
     barriers.add(
-        current_back_buffer,
-        D3D12_RESOURCE_STATE_PRESENT,
-        D3D12_RESOURCE_STATE_RENDER_TARGET,
-        D3D12_RESOURCE_BARRIER_FLAG_END_ONLY);
+        current_back_buffer, idle_state, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_BARRIER_FLAG_END_ONLY);
     barriers.apply(cmd_list);
     // Will write to the current back buffer, so back buffer is a render target
     {
         const d3dx::ScopedMarker marker{cmd_list, L"Post-process"};
         fx::post_process(cmd_list, d3d12_info, surface.rtv());
     }
-    // after post process
+    if (recording.ui)
+    {
+        const d3dx::ScopedMarker marker{cmd_list, L"UI"};
+        ui_pass::record(cmd_list, *recording.ui, d3d12_info, surface.rtv());
+        // The UI pass sets its own viewport and scissor rectangles.
+        cmd_list->RSSetViewports(1, &current_viewport);
+        cmd_list->RSSetScissorRects(1, &current_scissor_rect);
+    }
+    // After the post-process and the UI. An offscreen surface goes back to the readable state; a readback's copy
+    // leaves it in the copy-source state until the transition below.
+    if (surface.is_offscreen())
+    {
+        const bool copied{!readbacks.empty() && record_readbacks(cmd_list, surface, d3d12_info)};
+        d3dx::transition_resource(
+            cmd_list,
+            current_back_buffer,
+            copied ? D3D12_RESOURCE_STATE_COPY_SOURCE : D3D12_RESOURCE_STATE_RENDER_TARGET,
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        return;
+    }
     d3dx::transition_resource(
         cmd_list, current_back_buffer, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
 }
@@ -1203,6 +1477,12 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
     if (deferred_releases_flag[frame_idx])
     {
         process_deferred_releases(frame_idx);
+    }
+
+    // The readbacks copied by the frame that used this frame index before: its fence passed in begin_frame().
+    if (!readbacks.empty())
+    {
+        collect_finished_readbacks(frame_idx);
     }
 
     // The frame's batch command lists aren't in use anymore.
@@ -1228,12 +1508,16 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
             }
         });
 
-    // The frame's constant buffer: the surfaces' items and the rest of the frame (the global data, the culling, the
-    // post-process).
+    // The frame's constant buffer: the surfaces' items, the UI and the rest of the frame (the global data, the
+    // culling, the post-process).
     u64 constant_bytes{other_constant_bytes};
     for (const u64 bytes : collected_bytes)
     {
         constant_bytes += bytes;
+    }
+    for (const SurfaceFrame &frame : frames)
+    {
+        constant_bytes += ui_pass::frame_bytes(frame.ui);
     }
     cbuffer.reserve(constant_bytes);
 
@@ -1249,6 +1533,7 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
         const D3D12Surface &surface{surfaces[surface_id]};
         SurfaceRecording &recording{recordings[i]};
         recording.surface = &surface;
+        recording.ui = frames[i].ui;
 
         camera::RenderCamera frame_camera{
             render::Camera{},
@@ -1268,7 +1553,10 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
         light::update_light_buffers(recording.info);
         // The culling's buffers are resized before the frame is recorded.
         delight::prepare(recording.info);
-        presented_surfaces.push_back(&surface);
+        if (!surface.is_offscreen())
+        {
+            presented_surfaces.push_back(&surface);
+        }
 
         recording.first_job = job_count;
         recording.job_count = gpass::plan_jobs(recording.info);
@@ -1301,8 +1589,13 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
     const f32 collect_ms{now_ms() - collect_start};
     const f32 jobs_ms{now_ms() - jobs_start};
 
-    // The surfaces' passes, one surface after another.
+    // The surfaces' passes, one surface after another. New offscreen surfaces are made readable before any surface
+    // samples them.
     const f32 record_start{now_ms()};
+    if (!new_offscreen_surfaces.empty())
+    {
+        make_new_offscreen_surfaces_readable(gfx_command.command_list());
+    }
     for (const SurfaceRecording &recording : recordings)
     {
         record_surface(recording);
@@ -1313,6 +1606,10 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
     // signal and increment the fence value for next frame.
     const f32 submit_start{now_ms()};
     gfx_command.end_frame(std::span<const D3D12Surface *>{presented_surfaces.data(), presented_surfaces.size()});
+    if (!finished_readbacks.empty())
+    {
+        call_finished_readbacks();
+    }
     graphics::report_frame_timings(collect_ms, jobs_ms, record_ms, now_ms() - submit_start, render_items);
 }
 }

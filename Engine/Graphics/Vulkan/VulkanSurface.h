@@ -3,6 +3,9 @@
 #pragma once
 #include "Utilities/Vector.h"
 #include "VulkanCommonHeaders.h"
+#include "VulkanResources.h"
+
+#include <algorithm>
 
 namespace primal::graphics::vulkan
 {
@@ -17,7 +20,8 @@ struct SurfaceCreateInfo
     bool vsync{true};
 };
 
-// A window's VkSurfaceKHR and swapchain (the counterpart of D3D12Surface).
+// A window's VkSurfaceKHR and swapchain (the counterpart of D3D12Surface), or an offscreen surface: its own RGBA16F
+// texture instead of the swapchain images, readable by shaders between frames.
 class VulkanSurface
 {
   public:
@@ -29,14 +33,41 @@ class VulkanSurface
     {
         assert(_window.handle());
     }
+    // An offscreen surface of the given size (at least 1x1).
+    VulkanSurface(const u32 width, const u32 height)
+        : _format{VK_FORMAT_R16G16B16A16_SFLOAT}
+        , _extent{.width = std::max(width, 1u), .height = std::max(height, 1u)}
+        , _is_offscreen{true}
+    {
+    }
     DISABLE_COPY_AND_MOVE(VulkanSurface);
     ~VulkanSurface()
     {
         release();
     }
 
-    // Creates the VkSurfaceKHR from the window's native handle and the swapchain.
+    // Creates the VkSurfaceKHR from the window's native handle and the swapchain, or the offscreen texture.
     auto create(const SurfaceCreateInfo &info) -> bool;
+    // An offscreen surface's new size (at least 1x1): a new texture, cleared and readable by shaders. The old one is
+    // released through the deferred release.
+    auto resize_offscreen(u32 width, u32 height) -> void;
+    [[nodiscard]] auto is_offscreen() const -> bool
+    {
+        return _is_offscreen;
+    }
+    // The offscreen texture's SRV slot; invalid for a window's surface.
+    [[nodiscard]] auto offscreen_srv() const -> DescriptorHandle
+    {
+        return _offscreen.srv();
+    }
+    [[nodiscard]] auto offscreen_image() const -> VkImage
+    {
+        return _offscreen.image();
+    }
+    [[nodiscard]] auto offscreen_view() const -> VkImageView
+    {
+        return _offscreen.rtv(0);
+    }
     // Makes the semaphores the image acquisitions are signalled with.
     auto create_image_acquired_semaphores() -> bool;
     // Recreates the swapchain for the window's current size. The caller must have made sure the GPU is done with the
@@ -109,6 +140,7 @@ class VulkanSurface
     auto release() -> void;
     auto release_swapchain() -> void;
     auto create_swapchain(const SurfaceCreateInfo &info) -> bool;
+    auto create_offscreen_texture() -> bool;
 
     platform::Window _window;
     VkInstance _instance{VK_NULL_HANDLE};
@@ -123,10 +155,12 @@ class VulkanSurface
     utl::vector<VkImageView> _image_views;
     utl::vector<VkSemaphore> _present_semaphores;
     VkSemaphore _image_acquired[frame_buffer_count]{};
+    VulkanRenderTexture _offscreen;
     id::id_type _light_culling_id{id::invalid_id};
     u32 _create_failures{0};
     bool _vsync{true};
     bool _out_of_date{false};
     bool _surface_lost{false};
+    bool _is_offscreen{false};
 };
 }
