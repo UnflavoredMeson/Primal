@@ -17,6 +17,7 @@
 #include "Utilities/Utilities.h"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <filesystem>
 #include <iterator>
@@ -46,7 +47,9 @@ game_entity::EntityId fan_entity_id{id::invalid_id};
 game_entity::EntityId int_entity_id{id::invalid_id};
 game_entity::EntityId lab_entity_id{id::invalid_id};
 game_entity::EntityId fembot_entity_id{id::invalid_id};
-game_entity::EntityId sphere_entity_ids[12];
+// The spheres are entities, so an empty one is an invalid id: a default entity id is 0, and 0 is a valid entity (the
+// world's first).
+std::array<game_entity::Entity, 12> sphere_entity_ids{};
 
 // The stress spheres (PRIMAL_TEST_EXTRA_SPHERES): a grid of extra render items, so the renderer has thousands of
 // them to draw and to record.
@@ -366,8 +369,8 @@ auto create_render_items() -> bool
         const f32 x{-6.f + i % 6};
         const f32 y{(i < 6) ? 7.f : 5.5f};
         const f32 z{x};
-        sphere_entity_ids[i] = create_one_game_entity({.x = x, .y = y, .z = z}, {}).get_id();
-        add_mesh_renderer(sphere_entity_ids[i], sphere_model_id, &material_id, 1);
+        sphere_entity_ids[i] = create_one_game_entity({.x = x, .y = y, .z = z}, {});
+        add_mesh_renderer(sphere_entity_ids[i].get_id(), sphere_model_id, &material_id, 1);
     }
 
     // The stress spheres: PRIMAL_TEST_EXTRA_SPHERES=n makes n more spheres in a grid over the scene, so the renderer
@@ -409,9 +412,9 @@ auto destroy_render_items() -> void
     remove_if_alive(int_entity_id);
     remove_if_alive(fembot_entity_id);
 
-    for (const game_entity::EntityId id : sphere_entity_ids)
+    for (const game_entity::Entity &sphere : sphere_entity_ids)
     {
-        remove_if_alive(id);
+        remove_if_alive(sphere.get_id());
     }
     for (const game_entity::EntityId id : extra_sphere_entity_ids)
     {
@@ -422,7 +425,7 @@ auto destroy_render_items() -> void
     const game_entity::EntityId invalid_entity{id::invalid_id};
     lab_entity_id = fan_entity_id = int_entity_id = fembot_entity_id = invalid_entity;
     ibl_light_entity_id = invalid_entity;
-    std::ranges::fill(sphere_entity_ids, invalid_entity);
+    sphere_entity_ids.fill(game_entity::Entity{});
 
     // The scene's render items go before the content they use.
     graphics::scene::release();

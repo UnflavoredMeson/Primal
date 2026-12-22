@@ -173,6 +173,9 @@ tsan() {
     # scene big enough for the jobs to run. It opens windows, so it needs a display like the graphics tests.
     cmake --preset linux-tsan-renderer
     cmake --build --preset linux-tsan-renderer --parallel "$jobs"
+    # The renderer test draws the test models, so it needs the assets: the hash-pinned finished-asset archive (the
+    # local source assets are not in the repository).
+    cmake --build --preset linux-tsan-renderer --target EngineTestAssets --parallel "$jobs"
     PRIMAL_TEST_EXTRA_SPHERES=6400 PRIMAL_TEST_LIGHTS=64 PRIMAL_TEST_VSYNC=0 PRIMAL_TEST_FRAMES=120 \
         TSAN_OPTIONS="$tsan_options" run_renderer_test_or_skip Debug
 }
