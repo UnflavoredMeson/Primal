@@ -36,9 +36,7 @@ constexpr auto window_id_property = "primal.window_id";
 constexpr u8 background_color[3]{26, 48, 76};
 
 utl::free_list<WindowInfo> windows;
-u32 window_count{0};
 bool quit_requested{false};
-bool is_pumping_events{false};
 
 auto get_from_id(const u32 id) -> WindowInfo &
 {
@@ -63,6 +61,8 @@ auto get_id_from_sdl(const SDL_WindowID sdl_id, WindowId &id) -> bool
     return true;
 }
 
+// NOTE: SDL video stays initialized once started. Quitting it when the last window closes and initializing it again
+//       for the next window failed with no available video device under xvfb-run in CI.
 auto init_video() -> bool
 {
     if (::SDL_WasInit(SDL_INIT_VIDEO))
@@ -83,16 +83,6 @@ auto init_video() -> bool
         return false;
     }
     return true;
-}
-
-// NOTE: deferred while pump_events() runs: an event callback may remove all windows and then
-//       create new ones (e.g. a restart), and SDL must stay initialized for the rest of the loop.
-auto shutdown_video() -> void
-{
-    if (window_count == 0 && !is_pumping_events && ::SDL_WasInit(SDL_INIT_VIDEO))
-    {
-        ::SDL_QuitSubSystem(SDL_INIT_VIDEO);
-    }
 }
 
 auto query_native_handle(SDL_Window *const sdl_window, NativeWindowHandle &handle) -> bool
@@ -328,7 +318,6 @@ auto create_window(const WindowInitInfo *const init_info /* = nullptr */) -> Win
     if (!sdl_window)
     {
         log::error(log::Category::core, "SDL_CreateWindowWithProperties failed: {}", ::SDL_GetError());
-        shutdown_video();
         return {};
     }
 
@@ -338,12 +327,10 @@ auto create_window(const WindowInitInfo *const init_info /* = nullptr */) -> Win
     if (!query_native_handle(sdl_window, info.native))
     {
         ::SDL_DestroyWindow(sdl_window);
-        shutdown_video();
         return {};
     }
 
     const WindowId id{windows.add(info)};
-    ++window_count;
     ::SDL_SetNumberProperty(
         ::SDL_GetWindowProperties(sdl_window), window_id_property, static_cast<s64>(static_cast<id::id_type>(id)));
     paint_background(windows[id]);
@@ -355,9 +342,6 @@ auto remove_window(const WindowId id) -> void
     const WindowInfo &info{get_from_id(id)};
     ::SDL_DestroyWindow(info.sdl_window);
     windows.remove(id);
-    assert(window_count > 0);
-    --window_count;
-    shutdown_video();
 }
 
 auto executable_directory() -> std::filesystem::path
@@ -399,7 +383,6 @@ auto pump_events() -> bool
 {
     if (::SDL_WasInit(SDL_INIT_EVENTS))
     {
-        is_pumping_events = true;
         SDL_Event e;
         while (::SDL_PollEvent(&e))
         {
@@ -420,8 +403,6 @@ auto pump_events() -> bool
                 input::process_input_event(e);
             }
         }
-        is_pumping_events = false;
-        shutdown_video();
     }
 
     return !quit_requested;

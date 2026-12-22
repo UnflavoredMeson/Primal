@@ -956,7 +956,15 @@ auto parallel_recording_enabled() -> bool
 auto create_surface(const platform::Window window) -> Surface
 {
     const SurfaceId id{surfaces.add(window)};
-    surfaces[id].create_swap_chain(dxgi_factory, gfx_command.command_queue());
+    if (!surfaces[id].create_swap_chain(dxgi_factory, gfx_command.command_queue()))
+    {
+        log::error(
+            log::Category::d3d12,
+            "The D3D12 surface of window {} could not be created.",
+            static_cast<id::id_type>(window.get_id()));
+        surfaces.remove(id);
+        return Surface{};
+    }
     return Surface{id};
 }
 

@@ -56,7 +56,7 @@ class D3D12Surface
         release();
     }
 
-    auto create_swap_chain(IDXGIFactory7 *factory, ID3D12CommandQueue *cmd_queue) -> void;
+    auto create_swap_chain(IDXGIFactory7 *factory, ID3D12CommandQueue *cmd_queue) -> bool;
     auto present() const -> void;
     auto resize() -> void;
 

@@ -104,7 +104,7 @@ build() {
 
 tidy() {
     cmake --preset linux-debug
-    cmake --build --preset linux-debug --target Engine EngineTest ShaderCompilerTool UnitTests GraphicsTests --parallel "$jobs"
+    cmake --build --preset linux-debug --target Engine EngineMain EngineTest ShaderCompilerTool UnitTests GraphicsTests --parallel "$jobs"
     run-clang-tidy -p build/linux-debug -j "$jobs" '-warnings-as-errors=*' \
         'Engine/(?!CMakeFiles/)|Engine/Graphics/Vulkan/|ContentTools/(?!ThirdParty/)|PrimalImport/|EngineTest/|GraphicsTests/|ReflectionTool/|ShaderCompilerTool/|EngineDLL/Shader(Compilation|Manifest|HotReload)\.cpp$|UnitTests/(ShaderCompiler|ShaderLayout|ShaderSharedTypes|ShaderManifest|ShaderPack|ShaderHotReload|Ibl|TextureImport|FbxImport|PrimitiveMesh|Platform|VulkanLoader|VulkanDevice|VulkanResource|VulkanContent|EnginePacking|PrimalImport|Camera|LightSet|Scene)Tests\.cpp$'
 }
@@ -123,16 +123,17 @@ sanitizers() {
 }
 
 tsan() {
-    local tsan_options="${TSAN_OPTIONS:+${TSAN_OPTIONS}:}halt_on_error=1"
+    # Third-party threads (lavapipe, LLVM, the Vulkan validation layer) are not built with TSan, so their races and
+    # lock orders are suppressed (Tools/CI/tsan.supp).
+    local tsan_options="${TSAN_OPTIONS:+${TSAN_OPTIONS}:}halt_on_error=1:suppressions=${PWD}/Tools/CI/tsan.supp"
 
     cmake --preset linux-tsan
     cmake --build --preset linux-tsan --parallel "$jobs"
     PRIMAL_REQUIRE_GPU=1 TSAN_OPTIONS="$tsan_options" ctest --test-dir build/linux-tsan --output-on-failure -LE graphics
     printf 'q\n' | TSAN_OPTIONS="$tsan_options" x64/Debug/EngineTest
 
-    # The graphics tests under TSan: the renderer, its jobs and the parallel recording. lavapipe's own threads and
-    # the LLVM it uses are not built with TSan, so its races are suppressed (Tools/CI/tsan.supp).
-    TSAN_OPTIONS="$tsan_options:suppressions=${PWD}/Tools/CI/tsan.supp" run_graphics_tests_or_skip Debug
+    # The graphics tests under TSan: the renderer, its jobs and the parallel recording.
+    TSAN_OPTIONS="$tsan_options" run_graphics_tests_or_skip Debug
 
     # The renderer test under TSan: the parallel preparation and the parallel recording. The stress spheres make the
     # scene big enough for the jobs to run.
