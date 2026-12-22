@@ -26,16 +26,16 @@
     <BuildDependency Project="Engine/Engine.vcxproj" />
     <BuildType Solution="Debug|*" Project="Debug" />
     <BuildType Solution="Release|*" Project="Release" />
-    <BuildType Solution="DebugEditor|*" Project="Debug" />
-    <BuildType Solution="ReleaseEditor|*" Project="Release" />
+    <BuildType Solution="DebugEditor|*" Project="DebugEditor" />
+    <BuildType Solution="ReleaseEditor|*" Project="ReleaseEditor" />
   </Project>
   <Project Path="Engine/Engine.vcxproj" Id="fca0e998-f996-4f06-b797-b2aa744845d9">
     <BuildDependency Project="ReflectionTool/ReflectionTool.vcxproj" />
   </Project>
   <Project Path="ShaderCompilerTool/ShaderCompilerTool.vcxproj" Id="e70ae1de-124a-4e70-b404-403f1d9d41dd">
     <BuildDependency Project="Engine/Engine.vcxproj" />
-    <BuildType Solution="DebugEditor|*" Project="Debug" />
-    <BuildType Solution="ReleaseEditor|*" Project="Release" />
+    <BuildType Solution="DebugEditor|*" Project="DebugEditor" />
+    <BuildType Solution="ReleaseEditor|*" Project="ReleaseEditor" />
   </Project>
   <Project Path="EngineMain/EngineMain.vcxproj" Id="420000d1-83c8-4343-aebe-7dd37ae1bbc4">
     <BuildDependency Project="Engine/Engine.vcxproj" />
@@ -67,6 +67,15 @@
   	<BuildType Solution="ReleaseEditor|*" Project="Release" />
   	<Build Solution="DebugEditor|*" Project="false" />
   	<Build Solution="ReleaseEditor|*" Project="false" />
+  </Project>
+  <Project Path="GraphicsTests/GraphicsTests.vcxproj" Id="47bbfe24-6d6b-4696-a134-a8f15bedf9d8">
+    <BuildDependency Project="Engine/Engine.vcxproj" />
+    <BuildDependency Project="ReflectionTool/ReflectionTool.vcxproj" />
+    <BuildDependency Project="ShaderCompilerTool/ShaderCompilerTool.vcxproj" />
+    <BuildType Solution="DebugEditor|*" Project="Debug" />
+    <BuildType Solution="ReleaseEditor|*" Project="Release" />
+    <Build Solution="DebugEditor|*" Project="false" />
+    <Build Solution="ReleaseEditor|*" Project="false" />
   </Project>
   <Project Path="ReflectionTool/ReflectionTool.vcxproj" Id="cbab8bb1-a6f1-4af7-b62a-c338be463b49">
     <BuildType Solution="DebugEditor|*" Project="Debug" />

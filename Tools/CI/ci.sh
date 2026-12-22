@@ -9,6 +9,8 @@
 #   Tools/CI/ci.sh tidy
 #   Tools/CI/ci.sh sanitizers
 #   Tools/CI/ci.sh tsan
+#   Tools/CI/ci.sh coverage
+#   Tools/CI/ci.sh graphics [Debug|Release]
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -16,16 +18,44 @@ cd "$(dirname "$0")/../.."
 readonly jobs=${PRIMAL_CI_JOBS:-$(nproc)}
 
 usage() {
-    printf 'Usage: %s {checks|build <preset>|tidy|sanitizers|tsan}\n' "$0" >&2
+    printf 'Usage: %s {checks|build <preset>|tidy|sanitizers|tsan|coverage|graphics [Debug|Release]}\n' "$0" >&2
     printf 'Build presets: linux-debug, linux-release, linux-gcc-debug, linux-gcc-release\n' >&2
+}
+
+# The graphics tests (GraphicsTests/, doctest) open windows and render. With xvfb-run installed they run on a virtual
+# X display; a machine with neither xvfb-run nor a display cannot run them (not a broken renderer).
+# Returns 2 when it cannot run (no display), 1 when the tests failed.
+run_graphics_tests() {
+    local config=$1
+    local -a runner=()
+    if command -v xvfb-run > /dev/null 2>&1; then
+        runner=(xvfb-run -a)
+    elif [[ -z ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
+        printf 'The graphics tests need a display: install xvfb-run (xorg-server-xvfb) or run in a desktop session.\n' >&2
+        return 2
+    fi
+    printf 'Running the graphics tests (%s)\n' "$config"
+    "${runner[@]}" env PRIMAL_TEST_REQUIRE_VALIDATION=1 PRIMAL_REQUIRE_GPU=1 "x64/${config}/GraphicsTests"
+}
+
+# The graphics tests need a display: a machine without one skips them.
+run_graphics_tests_or_skip() {
+    local status=0
+    run_graphics_tests "$1" || status=$?
+    if ((status == 2)); then
+        printf 'Skipping the graphics tests: no display.\n'
+        return 0
+    fi
+    return "$status"
 }
 
 run_tests() {
     local preset=$1
     local configuration=$2
 
-    PRIMAL_REQUIRE_GPU=1 ctest --test-dir "build/${preset}" --output-on-failure
+    PRIMAL_REQUIRE_GPU=1 ctest --test-dir "build/${preset}" --output-on-failure -LE graphics
     printf 'q\n' | "x64/${configuration}/EngineTest"
+    run_graphics_tests_or_skip "${configuration}"
 }
 
 checks() {
@@ -74,9 +104,9 @@ build() {
 
 tidy() {
     cmake --preset linux-debug
-    cmake --build --preset linux-debug --target Engine EngineTest ShaderCompilerTool UnitTests --parallel "$jobs"
+    cmake --build --preset linux-debug --target Engine EngineMain EngineTest ShaderCompilerTool UnitTests GraphicsTests --parallel "$jobs"
     run-clang-tidy -p build/linux-debug -j "$jobs" '-warnings-as-errors=*' \
-        'Engine/(?!CMakeFiles/)|Engine/Graphics/Vulkan/|ContentTools/(?!ThirdParty/)|PrimalImport/|EngineTest/|ReflectionTool/|ShaderCompilerTool/|EngineDLL/Shader(Compilation|Manifest|HotReload)\.cpp$|UnitTests/(ShaderCompiler|ShaderLayout|ShaderSharedTypes|ShaderManifest|ShaderPack|ShaderHotReload|Ibl|TextureImport|FbxImport|PrimitiveMesh|Platform|VulkanLoader|VulkanDevice|VulkanResource|VulkanContent|EnginePacking|PrimalImport|Camera|LightSet|Scene)Tests\.cpp$'
+        'Engine/(?!CMakeFiles/)|Engine/Graphics/Vulkan/|ContentTools/(?!ThirdParty/)|PrimalImport/|EngineTest/|GraphicsTests/|ReflectionTool/|ShaderCompilerTool/|EngineDLL/Shader(Compilation|Manifest|HotReload)\.cpp$|UnitTests/(ShaderCompiler|ShaderLayout|ShaderSharedTypes|ShaderManifest|ShaderPack|ShaderHotReload|Ibl|TextureImport|FbxImport|PrimitiveMesh|Platform|VulkanLoader|VulkanDevice|VulkanResource|VulkanContent|EnginePacking|PrimalImport|Camera|LightSet|Scene)Tests\.cpp$'
 }
 
 sanitizers() {
@@ -88,17 +118,22 @@ sanitizers() {
         -DCMAKE_CXX_COMPILER=clang++ \
         -DPRIMAL_ENABLE_SANITIZERS=ON
     cmake --build "$build_dir" --parallel "$jobs"
-    PRIMAL_REQUIRE_GPU=1 LSAN_OPTIONS="$lsan_options" ctest --test-dir "$build_dir" --output-on-failure
+    PRIMAL_REQUIRE_GPU=1 LSAN_OPTIONS="$lsan_options" ctest --test-dir "$build_dir" --output-on-failure -LE graphics
     printf 'q\n' | PRIMAL_REQUIRE_GPU=1 LSAN_OPTIONS="$lsan_options" x64/Debug/EngineTest
 }
 
 tsan() {
-    local tsan_options="${TSAN_OPTIONS:+${TSAN_OPTIONS}:}halt_on_error=1"
+    # Third-party threads (lavapipe, LLVM, the Vulkan validation layer) are not built with TSan, so their races and
+    # lock orders are suppressed (Tools/CI/tsan.supp).
+    local tsan_options="${TSAN_OPTIONS:+${TSAN_OPTIONS}:}halt_on_error=1:suppressions=${PWD}/Tools/CI/tsan.supp"
 
     cmake --preset linux-tsan
     cmake --build --preset linux-tsan --parallel "$jobs"
-    PRIMAL_REQUIRE_GPU=1 TSAN_OPTIONS="$tsan_options" ctest --test-dir build/linux-tsan --output-on-failure
+    PRIMAL_REQUIRE_GPU=1 TSAN_OPTIONS="$tsan_options" ctest --test-dir build/linux-tsan --output-on-failure -LE graphics
     printf 'q\n' | TSAN_OPTIONS="$tsan_options" x64/Debug/EngineTest
+
+    # The graphics tests under TSan: the renderer, its jobs and the parallel recording.
+    TSAN_OPTIONS="$tsan_options" run_graphics_tests_or_skip Debug
 
     # The renderer test under TSan: the parallel preparation and the parallel recording. The stress spheres make the
     # scene big enough for the jobs to run.
@@ -106,6 +141,34 @@ tsan() {
     cmake --build --preset linux-tsan-renderer --parallel "$jobs"
     PRIMAL_TEST_EXTRA_SPHERES=6400 PRIMAL_TEST_LIGHTS=64 PRIMAL_TEST_VSYNC=0 PRIMAL_TEST_FRAMES=120 \
         TSAN_OPTIONS="$tsan_options" x64/Debug/EngineTest
+}
+
+# Code coverage of the unit and graphics tests (clang's source-based coverage): a summary and an HTML report in
+# build/coverage/. Counts the engine, not the tests themselves, third-party code or generated files.
+coverage() {
+    local build_dir=build/linux-debug-coverage
+    local output_dir=build/coverage
+
+    cmake --preset linux-debug -B "$build_dir" -DPRIMAL_ENABLE_COVERAGE=ON
+    cmake --build "$build_dir" --target UnitTests GraphicsTests --parallel "$jobs"
+
+    rm -rf "$output_dir"
+    mkdir -p "$output_dir/profiles"
+    # %p: one file per process; %m: per binary.
+    export LLVM_PROFILE_FILE="${PWD}/${output_dir}/profiles/%p-%m.profraw"
+    "x64/Debug/UnitTests"
+    run_graphics_tests_or_skip Debug
+    unset LLVM_PROFILE_FILE
+
+    llvm-profdata merge -sparse "${output_dir}"/profiles/*.profraw -o "${output_dir}/tests.profdata"
+    local -a objects=(x64/Debug/libPrimalEngine.so -object x64/Debug/UnitTests -object x64/Debug/GraphicsTests)
+    local -a options=(
+        -instr-profile="${output_dir}/tests.profdata"
+        -ignore-filename-regex='(^|/)(build|_deps|ThirdParty|UnitTests|GraphicsTests)/|^/usr/|\.generated\.h$'
+    )
+    llvm-cov report "${objects[@]}" "${options[@]}" | tee "${output_dir}/summary.txt"
+    llvm-cov show "${objects[@]}" "${options[@]}" -format=html -output-dir="${output_dir}/html" -show-line-counts-or-regions
+    printf 'HTML report: %s/html/index.html\n' "$output_dir"
 }
 
 if (($# == 0)); then
@@ -133,6 +196,14 @@ case "$1" in
     tsan)
         (($# == 1)) || { usage; exit 2; }
         tsan
+        ;;
+    coverage)
+        (($# == 1)) || { usage; exit 2; }
+        coverage
+        ;;
+    graphics)
+        (($# <= 2)) || { usage; exit 2; }
+        run_graphics_tests "${2:-Debug}"
         ;;
     *)
         usage

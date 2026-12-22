@@ -78,7 +78,9 @@ SamplerState PointSampler : register(s0, space0);
 void main()
 {
     const float3 position = Positions[Indices[0]];
-    Result[0] = float4(position, 1.0f);
+    const float4 sampled =
+        Texture2D<float4>(ResourceDescriptorHeap[0]).SampleLevel(PointSampler, position.xy, 0.0f);
+    Result[0] = float4(position, 1.0f) + sampled;
 }
 )"};
 

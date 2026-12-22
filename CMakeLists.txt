@@ -26,6 +26,7 @@ set_property(CACHE PRIMAL_ENGINE_TEST PROPERTY STRINGS ENTITY_COMPONENTS WINDOW 
 option(PRIMAL_WARNINGS_AS_ERRORS "Treat compiler warnings as errors (-Werror)" ON)
 option(PRIMAL_ENABLE_SANITIZERS "Build with AddressSanitizer + UndefinedBehaviorSanitizer" OFF)
 option(PRIMAL_ENABLE_TSAN "Build with ThreadSanitizer (not together with PRIMAL_ENABLE_SANITIZERS)" OFF)
+option(PRIMAL_ENABLE_COVERAGE "Build with clang's source-based code coverage (Tools/CI/ci.sh coverage)" OFF)
 
 # Programs and shared libraries go to x64/<Config>/, like the MSBuild build. Static libraries stay in the build
 # folder: each preset links its own, so a clang build never picks up a GCC or sanitizer build's archive.
@@ -47,6 +48,9 @@ add_subdirectory(EngineTest)
 # The automated tests (doctest), also registered with CTest.
 enable_testing()
 add_subdirectory(UnitTests)
+
+# The graphics tests: they open windows and render, so they need a display and a GPU (Xvfb and lavapipe will do).
+add_subdirectory(GraphicsTests)
 
 # Self-contained header check (target header_check, not built by default).
 include(PrimalHeaderCheck)

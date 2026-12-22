@@ -29,7 +29,7 @@ auto get_flags() -> u32
 
 }
 
-auto D3D12Surface::create_swap_chain(IDXGIFactory7 *const factory, ID3D12CommandQueue *const cmd_queue) -> void
+auto D3D12Surface::create_swap_chain(IDXGIFactory7 *const factory, ID3D12CommandQueue *const cmd_queue) -> bool
 {
     assert(factory && cmd_queue);
     release();
@@ -52,10 +52,40 @@ auto D3D12Surface::create_swap_chain(IDXGIFactory7 *const factory, ID3D12Command
     const platform::NativeWindowHandle *const native_handle{_window.handle()};
     assert(native_handle->kind == platform::NativeWindowHandle::Kind::win32);
     const HWND hwnd{reinterpret_cast<HWND>(native_handle->window)};
-    DXCall(factory->CreateSwapChainForHwnd(cmd_queue, hwnd, &desc, nullptr, nullptr, &swap_chain));
-    DXCall(factory->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER));
-    DXCall(swap_chain->QueryInterface(IID_PPV_ARGS(&_swap_chain)));
+    // A window without a swapchain (a non-interactive session, for example) is not a fatal error: the caller gets
+    // an invalid surface.
+    HRESULT hr{factory->CreateSwapChainForHwnd(cmd_queue, hwnd, &desc, nullptr, nullptr, &swap_chain)};
+    if (FAILED(hr))
+    {
+        log::error(
+            log::Category::d3d12,
+            "CreateSwapChainForHwnd failed for window {}: 0x{:08x}",
+            static_cast<id::id_type>(_window.get_id()),
+            static_cast<u32>(hr));
+        return false;
+    }
+    hr = factory->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER);
+    if (FAILED(hr))
+    {
+        log::error(
+            log::Category::d3d12,
+            "MakeWindowAssociation failed for window {}: 0x{:08x}",
+            static_cast<id::id_type>(_window.get_id()),
+            static_cast<u32>(hr));
+        core::release(swap_chain);
+        return false;
+    }
+    hr = swap_chain->QueryInterface(IID_PPV_ARGS(&_swap_chain));
     core::release(swap_chain);
+    if (FAILED(hr))
+    {
+        log::error(
+            log::Category::d3d12,
+            "Querying the swapchain of window {} failed: 0x{:08x}",
+            static_cast<id::id_type>(_window.get_id()),
+            static_cast<u32>(hr));
+        return false;
+    }
 
     _current_bb_index = _swap_chain->GetCurrentBackBufferIndex();
 
@@ -64,10 +94,19 @@ auto D3D12Surface::create_swap_chain(IDXGIFactory7 *const factory, ID3D12Command
         _render_target_data[i].rtv = core::rtv_heap().allocate();
     }
 
+    log::info(
+        log::Category::d3d12,
+        "Swapchain created for window {}: {}x{}, {} buffers",
+        static_cast<id::id_type>(_window.get_id()),
+        desc.Width,
+        desc.Height,
+        buffer_count);
+
     finalize();
 
     assert(!id::is_valid(_light_culling_id));
     _light_culling_id = delight::add_culler();
+    return true;
 }
 
 auto D3D12Surface::present() const -> void

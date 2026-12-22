@@ -5,6 +5,8 @@
 #include "Common/PlatformDetection.h"
 #include "ContentTools.h"
 #include "EngineFormatReader.h"
+#include "EnvMapProcessing.h"
+#include "GpuTestHelpers.h"
 
 #include <DirectXTex.h>
 #include <doctest.h>
@@ -21,6 +23,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #if PRIMAL_PLATFORM_WINDOWS
@@ -87,6 +90,22 @@ class BatchRuntime
     BatchRuntime(const BatchRuntime &) = delete;
     auto operator=(const BatchRuntime &) -> BatchRuntime & = delete;
 };
+
+[[nodiscard]] auto gpu_ready() -> bool
+{
+    const auto probe{tools::ibl::brdf_integration_lut(16)};
+    if (!probe && probe.error() == tools::ibl::IblError::no_device)
+    {
+        (void)gpu_unavailable("No compatible Vulkan compute device is available");
+        return false;
+    }
+    if (!probe)
+    {
+        CHECK_MESSAGE(false, "The Vulkan device probe failed with error " << std::to_underlying(probe.error()));
+        return false;
+    }
+    return true;
+}
 
 [[nodiscard]] auto parse(const std::initializer_list<std::string_view> args) -> std::expected<Command, ArgumentError>
 {
@@ -396,13 +415,16 @@ TEST_SUITE("PrimalImport")
         CHECK(bc5.format == DXGI_FORMAT_BC5_UNORM);
         CHECK((bc5.flags & content::TextureFlags::is_imported_as_normal_map) == 0);
 
-        const auto lut_output{folder.path() / "brdf.texture"};
-        REQUIRE(exit_code(tool_command() + " brdf-lut " + quote(path_utf8(lut_output))) == 0);
-        const auto lut_bytes{read_file(lut_output)};
-        const auto lut{require_value(test::engine_format::read_texture(lut_bytes))};
-        CHECK(lut.width == 256);
-        CHECK(lut.height == 256);
-        CHECK(lut.format == DXGI_FORMAT_R16G16_FLOAT);
+        if (gpu_ready())
+        {
+            const auto lut_output{folder.path() / "brdf.texture"};
+            REQUIRE(exit_code(tool_command() + " brdf-lut " + quote(path_utf8(lut_output))) == 0);
+            const auto lut_bytes{read_file(lut_output)};
+            const auto lut{require_value(test::engine_format::read_texture(lut_bytes))};
+            CHECK(lut.width == 256);
+            CHECK(lut.height == 256);
+            CHECK(lut.format == DXGI_FORMAT_R16G16_FLOAT);
+        }
     }
 
     TEST_CASE("usage errors exit with 2")
@@ -485,15 +507,20 @@ TEST_SUITE("PrimalImport")
         const auto output_dir{folder.path() / "output"};
         std::filesystem::create_directories(source_dir);
         const auto manifest{folder.path() / "assets.import"};
+        const bool gpu{gpu_ready()};
+        const u32 expected{gpu ? 2u : 1u};
         {
             std::ofstream file{manifest};
             file << "primitive:cube cube.model\n";
-            file << "brdf-lut ibl/brdf_lut.texture\n";
+            if (gpu)
+            {
+                file << "brdf-lut ibl/brdf_lut.texture\n";
+            }
         }
 
         const auto first{run_batch(manifest, source_dir, output_dir)};
         REQUIRE(first);
-        CHECK(*first == 2);
+        CHECK(*first == expected);
 
         const auto second{run_batch(manifest, source_dir, output_dir)};
         REQUIRE(second);
@@ -503,7 +530,7 @@ TEST_SUITE("PrimalImport")
         std::filesystem::last_write_time(manifest, output_time + std::chrono::seconds{2});
         const auto after_manifest_change{run_batch(manifest, source_dir, output_dir)};
         REQUIRE(after_manifest_change);
-        CHECK(*after_manifest_change == 2);
+        CHECK(*after_manifest_change == expected);
     }
 
     TEST_CASE("an invalid batch line is reported even when its output is up to date")

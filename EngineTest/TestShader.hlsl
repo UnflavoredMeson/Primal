@@ -188,9 +188,13 @@ float3 CookTorranceBRDF(Surface S, float3 L)
     // NOTE: See "Practical multiple scattering compensation for microfacet models"
     //       https://blog.selfshadow.com/publications/turquin/ms_comp_final.pdf
     //       Eq. (16) with Ess == BrdfLut.x
-    float2 BrdfLut = Sample(GlobalData.AmbientLight.BrdfLutSrvIndex, LinearSampler, float2(NoV, S.PerceptualRoughness), 0).rg;
-    float3 energyCompensation = 1.f + S.SpecularColor * (rcp(BrdfLut.x) - 1.f);
-    specularBRDF *= energyCompensation;
+    // The scene's ambient light owns the BRDF LUT; without one its index is invalid.
+    if (GlobalData.AmbientLight.Intensity > 0)
+    {
+        float2 BrdfLut = Sample(GlobalData.AmbientLight.BrdfLutSrvIndex, LinearSampler, float2(NoV, S.PerceptualRoughness), 0).rg;
+        float3 energyCompensation = 1.f + S.SpecularColor * (rcp(BrdfLut.x) - 1.f);
+        specularBRDF *= energyCompensation;
+    }
 
     return (diffuseBRDF + S.SpecularStrength * specularBRDF) * NoL;
 }

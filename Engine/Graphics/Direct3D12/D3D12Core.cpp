@@ -58,7 +58,7 @@ class D3D12Command
         {
             goto _error;
         }
-        NAME_D3D12_OBJECT(
+        d3dx::set_name(
             _cmd_queue,
             type == D3D12_COMMAND_LIST_TYPE_DIRECT    ? L"GFX Command Queue"
             : type == D3D12_COMMAND_LIST_TYPE_COMPUTE ? L"Compute Command Queue"
@@ -72,12 +72,12 @@ class D3D12Command
             {
                 goto _error;
             }
-            NAME_D3D12_OBJECT_INDEXED(
+            d3dx::set_name(
                 frame.cmd_allocator,
-                i,
                 type == D3D12_COMMAND_LIST_TYPE_DIRECT    ? L"GFX Command Allocator"
                 : type == D3D12_COMMAND_LIST_TYPE_COMPUTE ? L"Compute Command Allocator"
-                                                          : L"Command Allocator");
+                                                          : L"Command Allocator",
+                i);
         }
 
         DXCall(
@@ -87,7 +87,7 @@ class D3D12Command
             goto _error;
         }
         DXCall(_cmd_list->Close());
-        NAME_D3D12_OBJECT(
+        d3dx::set_name(
             _cmd_list,
             type == D3D12_COMMAND_LIST_TYPE_DIRECT    ? L"GFX Command List"
             : type == D3D12_COMMAND_LIST_TYPE_COMPUTE ? L"Compute Command List"
@@ -99,7 +99,7 @@ class D3D12Command
         {
             goto _error;
         }
-        NAME_D3D12_OBJECT(_fence, L"D3D12 Fence");
+        d3dx::set_name(_fence, L"D3D12 Fence");
 
         return;
 
@@ -140,7 +140,7 @@ class D3D12Command
         {
             id3d12_graphics_command_list *list{nullptr};
             DXCall(_device->CreateCommandList(0, _type, allocator, nullptr, IID_PPV_ARGS(&list)));
-            NAME_D3D12_OBJECT_INDEXED(list, _list_index, L"GFX Command List");
+            d3dx::set_name(list, L"GFX Command List", _list_index);
             _lists.push_back(list);
         }
         else
@@ -457,6 +457,71 @@ auto get_d3d12_frame_info(
     return d3d12_info;
 }
 
+#ifdef _DEBUG
+// The debug layer's messages reach the log and the shared validation counters through this callback. It runs on the
+// thread that made the D3D call.
+ID3D12InfoQueue1 *validation_info_queue{nullptr};
+DWORD validation_callback_cookie{0};
+
+// NOLINTNEXTLINE(modernize-use-trailing-return-type): a D3D12 callback with a calling convention.
+void CALLBACK validation_message(
+    D3D12_MESSAGE_CATEGORY /*category*/,
+    const D3D12_MESSAGE_SEVERITY severity,
+    D3D12_MESSAGE_ID /*id*/,
+    LPCSTR description,
+    void * /*context*/)
+{
+    const std::string_view message{description ? description : ""};
+    switch (severity)
+    {
+        case D3D12_MESSAGE_SEVERITY_CORRUPTION:
+        case D3D12_MESSAGE_SEVERITY_ERROR:
+            graphics::report_validation_message(true);
+            log::error(log::Category::d3d12, "D3D12 validation: {}", message);
+            break;
+        case D3D12_MESSAGE_SEVERITY_WARNING:
+            graphics::report_validation_message(false);
+            log::warning(log::Category::d3d12, "D3D12 validation: {}", message);
+            break;
+        case D3D12_MESSAGE_SEVERITY_INFO:
+        case D3D12_MESSAGE_SEVERITY_MESSAGE:
+        default: break;
+    }
+}
+
+// Needs ID3D12InfoQueue1 (Windows 11, or the Agility SDK's debug layer); without it the layer stays uncounted.
+auto start_validation_logging(ID3D12InfoQueue *const info_queue) -> void
+{
+    ComPtr<ID3D12InfoQueue1> info_queue1;
+    if (FAILED(info_queue->QueryInterface(IID_PPV_ARGS(&info_queue1))))
+    {
+        log::debug(log::Category::d3d12, "ID3D12InfoQueue1 is not available: validation messages are not counted.");
+        return;
+    }
+
+    if (FAILED(info_queue1->RegisterMessageCallback(
+            &validation_message, D3D12_MESSAGE_CALLBACK_FLAG_NONE, nullptr, &validation_callback_cookie)))
+    {
+        log::warning(log::Category::d3d12, "Could not register the validation message callback.");
+        return;
+    }
+
+    validation_info_queue = info_queue1.Detach();
+    graphics::reset_validation_stats(true);
+}
+
+// Before the device is released: the layer reports the leaks at the device's destruction.
+auto stop_validation_logging() -> void
+{
+    if (validation_info_queue)
+    {
+        validation_info_queue->UnregisterMessageCallback(validation_callback_cookie);
+        validation_callback_cookie = 0;
+        release(validation_info_queue);
+    }
+}
+#endif
+
 }
 
 namespace detail
@@ -594,9 +659,16 @@ auto initialize() -> bool
         filter.DenyList.pIDList = disabled_messages;
         info_queue->AddStorageFilterEntries(&filter);
 
-        info_queue->SetBreakOnSeverity(D3D12_MESSAGE_SEVERITY_CORRUPTION, true);
-        info_queue->SetBreakOnSeverity(D3D12_MESSAGE_SEVERITY_WARNING, true);
-        info_queue->SetBreakOnSeverity(D3D12_MESSAGE_SEVERITY_ERROR, true);
+        // Only in a debugger: without one, the break ends the program, and a program that counts the messages would
+        // never see the rest.
+        if (::IsDebuggerPresent())
+        {
+            info_queue->SetBreakOnSeverity(D3D12_MESSAGE_SEVERITY_CORRUPTION, true);
+            info_queue->SetBreakOnSeverity(D3D12_MESSAGE_SEVERITY_WARNING, true);
+            info_queue->SetBreakOnSeverity(D3D12_MESSAGE_SEVERITY_ERROR, true);
+        }
+
+        start_validation_logging(info_queue.Get());
     }
 #endif
 
@@ -613,7 +685,7 @@ auto initialize() -> bool
     for (u32 i{0}; i < frame_buffer_count; ++i)
     {
         new (&constant_buffers[i]) ConstantBuffer{ConstantBuffer::get_default_init_info(1024 * 1024)};
-        NAME_D3D12_OBJECT_INDEXED(constant_buffers[i].buffer(), i, L"Global Constant Buffer");
+        d3dx::set_name(constant_buffers[i].buffer(), L"Global Constant Buffer", i);
         if (!constant_buffers[i].buffer())
         {
             return failed_init();
@@ -658,11 +730,11 @@ auto initialize() -> bool
     }
     ++initialized_module_count;
 
-    NAME_D3D12_OBJECT(main_device, L"Main D3D12 Device");
-    NAME_D3D12_OBJECT(rtv_desc_heap.heap(), L"RTV Descriptor Heap");
-    NAME_D3D12_OBJECT(dsv_desc_heap.heap(), L"DSV Descriptor Heap");
-    NAME_D3D12_OBJECT(srv_desc_heap.heap(), L"SRV Descriptor Heap");
-    NAME_D3D12_OBJECT(uav_desc_heap.heap(), L"UAV Descriptor Heap");
+    d3dx::set_name(main_device, L"Main D3D12 Device");
+    d3dx::set_name(rtv_desc_heap.heap(), L"RTV Descriptor Heap");
+    d3dx::set_name(dsv_desc_heap.heap(), L"DSV Descriptor Heap");
+    d3dx::set_name(srv_desc_heap.heap(), L"SRV Descriptor Heap");
+    d3dx::set_name(uav_desc_heap.heap(), L"UAV Descriptor Heap");
 
     return true;
 }
@@ -742,6 +814,11 @@ auto shutdown() -> void
             info_queue->SetBreakOnSeverity(D3D12_MESSAGE_SEVERITY_WARNING, false);
             info_queue->SetBreakOnSeverity(D3D12_MESSAGE_SEVERITY_ERROR, false);
         }
+
+        stop_validation_logging();
+        const ValidationStats stats{graphics::validation_stats()};
+        log::info(
+            log::Category::d3d12, "D3D12 validation: {} errors, {} warnings", stats.error_count, stats.warning_count);
 
         ComPtr<ID3D12DebugDevice2> debug_device;
         DXCall(main_device->QueryInterface(IID_PPV_ARGS(&debug_device)));
@@ -879,7 +956,15 @@ auto parallel_recording_enabled() -> bool
 auto create_surface(const platform::Window window) -> Surface
 {
     const SurfaceId id{surfaces.add(window)};
-    surfaces[id].create_swap_chain(dxgi_factory, gfx_command.command_queue());
+    if (!surfaces[id].create_swap_chain(dxgi_factory, gfx_command.command_queue()))
+    {
+        log::error(
+            log::Category::d3d12,
+            "The D3D12 surface of window {} could not be created.",
+            static_cast<id::id_type>(window.get_id()));
+        surfaces.remove(id);
+        return Surface{};
+    }
     return Surface{id};
 }
 
@@ -933,10 +1018,10 @@ auto prepare_thread_command_lists() -> void
         {
             DXCall(main_device->CreateCommandAllocator(
                 D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&lists->allocators[i])));
-            NAME_D3D12_OBJECT_INDEXED(
+            d3dx::set_name(
                 lists->allocators[i],
-                thread_command_lists.size() * frame_buffer_count + i,
-                L"Thread Command Allocator");
+                L"Thread Command Allocator",
+                thread_command_lists.size() * frame_buffer_count + i);
         }
         thread_command_lists.emplace_back(std::move(lists));
     }
@@ -989,7 +1074,7 @@ auto begin_thread_command_list(const u32 surface_width, const u32 surface_height
             log::error(log::Category::d3d12, "CreateCommandList failed: 0x{:08x}", static_cast<u32>(hr));
             return nullptr;
         }
-        NAME_D3D12_OBJECT_INDEXED(list, slot * frame_buffer_count + index, L"Thread Command List");
+        d3dx::set_name(list, L"Thread Command List", slot * frame_buffer_count + index);
         frame_lists.push_back(list);
     }
     else
@@ -1073,7 +1158,10 @@ auto record_surface(const SurfaceRecording &recording) -> void
 
     // Geometry and lighting pass
     gpass::add_transitions_for_gpass(barriers, d3d12_info);
-    delight::cull_lights(cmd_list, d3d12_info, barriers);
+    {
+        const d3dx::ScopedMarker marker{cmd_list, L"Light culling"};
+        delight::cull_lights(cmd_list, d3d12_info, barriers);
+    }
     barriers.apply(cmd_list);
     gpass::set_render_targets_for_gpass(cmd_list, d3d12_info);
     gpass::render(cmd_list, d3d12_info);
@@ -1088,7 +1176,10 @@ auto record_surface(const SurfaceRecording &recording) -> void
         D3D12_RESOURCE_BARRIER_FLAG_END_ONLY);
     barriers.apply(cmd_list);
     // Will write to the current back buffer, so back buffer is a render target
-    fx::post_process(cmd_list, d3d12_info, surface.rtv());
+    {
+        const d3dx::ScopedMarker marker{cmd_list, L"Post-process"};
+        fx::post_process(cmd_list, d3d12_info, surface.rtv());
+    }
     // after post process
     d3dx::transition_resource(
         cmd_list, current_back_buffer, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);

@@ -139,7 +139,7 @@ D3D12Buffer::D3D12Buffer(const D3D12BufferInitInfo &info, const bool is_cpu_acce
     _buffer = d3dx::create_buffer(
         info.data, _size, is_cpu_accessible, info.initial_state, info.flags, info.heap, info.allocation_info.Offset);
     _gpu_address = _buffer->GetGPUVirtualAddress();
-    NAME_D3D12_OBJECT_INDEXED(_buffer, _size, L"D3D12 Buffer - size");
+    d3dx::set_name(_buffer, L"D3D12 Buffer - size", _size);
 }
 
 auto D3D12Buffer::release() -> void
@@ -152,7 +152,7 @@ auto D3D12Buffer::release() -> void
 ConstantBuffer::ConstantBuffer(const D3D12BufferInitInfo &info)
     : _buffer{info, true}
 {
-    NAME_D3D12_OBJECT_INDEXED(buffer(), size(), L"Constant Buffer - size");
+    d3dx::set_name(buffer(), L"Constant Buffer - size", size());
 
     const D3D12_RANGE range{};
     DXCall(buffer()->Map(0, &range, reinterpret_cast<void **>(&_cpu_address)));
@@ -206,7 +206,7 @@ UavClearableBuffer::UavClearableBuffer(const D3D12BufferInitInfo &info)
     : _buffer{info, false}
 {
     assert(info.size && info.alignment);
-    NAME_D3D12_OBJECT_INDEXED(buffer(), info.size, L"UAV Clearable Buffer - size");
+    d3dx::set_name(buffer(), L"UAV Clearable Buffer - size", info.size);
 
     assert(info.flags & D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
     _uav = core::uav_heap().allocate();

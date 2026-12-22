@@ -71,13 +71,13 @@ class D3D12LightBuffer final : public graphics::light::LightBuffers
         }
 
         _buffers[type].buffer = D3D12Buffer{ConstantBuffer::get_default_init_info(size), true};
-        NAME_D3D12_OBJECT_INDEXED(
+        d3dx::set_name(
             _buffers[type].buffer.buffer(),
-            core::current_frame_index(),
             type == non_cullable_light   ? L"Non-cullable Light Buffer"
             : type == cullable_light     ? L"Cullable Light Buffer"
             : type == Type::culling_info ? L"Light Culling Info Buffer"
-                                         : L"Bounding Spheres Buffer");
+                                         : L"Bounding Spheres Buffer",
+            core::current_frame_index());
 
         const D3D12_RANGE range{};
         DXCall(_buffers[type].buffer.buffer()->Map(0, &range, reinterpret_cast<void **>(&_buffers[type].cpu_address)));

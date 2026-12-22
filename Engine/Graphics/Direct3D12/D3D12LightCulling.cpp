@@ -77,7 +77,7 @@ auto create_root_signatures() -> bool
     parameters[param::light_index_list_opaque].as_uav(D3D12_SHADER_VISIBILITY_ALL, 3);
 
     light_culling_root_signature = d3dx::D3D12RootSignatureDesc{&parameters[0], _countof(parameters)}.create();
-    NAME_D3D12_OBJECT(light_culling_root_signature, L"Light Culling Root Signature");
+    d3dx::set_name(light_culling_root_signature, L"Light Culling Root Signature");
 
     return light_culling_root_signature;
 }
@@ -92,7 +92,7 @@ auto create_psos() -> bool
             shaders::get_engine_shader(graphics::EngineShader::grid_frustums_cs)};
     } grid_stream;
     grid_frustum_pso = d3dx::create_pipeline_state(&grid_stream, sizeof(grid_stream));
-    NAME_D3D12_OBJECT(grid_frustum_pso, L"Grid Frustums PSO");
+    d3dx::set_name(grid_frustum_pso, L"Grid Frustums PSO");
 
     struct
     {
@@ -101,7 +101,7 @@ auto create_psos() -> bool
             shaders::get_engine_shader(graphics::EngineShader::light_culling_cs)};
     } culling_stream;
     light_culling_pso = d3dx::create_pipeline_state(&culling_stream, sizeof(culling_stream));
-    NAME_D3D12_OBJECT(light_culling_pso, L"Light Culling PSO");
+    d3dx::set_name(light_culling_pso, L"Light Culling PSO");
 
     return grid_frustum_pso && light_culling_pso;
 }
@@ -147,7 +147,7 @@ auto resize_buffers(CullingParameters &culler) -> void
     {
         info.size = frustums_buffer_size;
         culler.frustums = D3D12Buffer{info, false};
-        NAME_D3D12_OBJECT_INDEXED(culler.frustums.buffer(), frustum_count, L"Light Grid Frustums Buffer - count");
+        d3dx::set_name(culler.frustums.buffer(), L"Light Grid Frustums Buffer - count", frustum_count);
     }
 
     if (light_grid_and_index_list_buffer_size > culler.light_grid_and_index_list.size())
@@ -157,17 +157,17 @@ auto resize_buffers(CullingParameters &culler) -> void
 
         const D3D12_GPU_VIRTUAL_ADDRESS light_grid_opaque_buffer{culler.light_grid_and_index_list.gpu_address()};
         culler.light_index_list_opaque_buffer = light_grid_opaque_buffer + light_grid_buffer_size;
-        NAME_D3D12_OBJECT_INDEXED(
+        d3dx::set_name(
             culler.light_grid_and_index_list.buffer(),
-            light_grid_and_index_list_buffer_size,
-            L"Light Grid and Index List Buffer - size");
+            L"Light Grid and Index List Buffer - size",
+            light_grid_and_index_list_buffer_size);
 
         if (!culler.light_index_counter.buffer())
         {
             info = UavClearableBuffer::get_default_init_info(1);
             culler.light_index_counter = UavClearableBuffer{info};
-            NAME_D3D12_OBJECT_INDEXED(
-                culler.light_index_counter.buffer(), core::current_frame_index(), L"Light Index Counter Buffer");
+            d3dx::set_name(
+                culler.light_index_counter.buffer(), L"Light Index Counter Buffer", core::current_frame_index());
         }
     }
 }
@@ -261,8 +261,8 @@ auto recreate_pipelines() -> bool
         return false;
     }
 
-    NAME_D3D12_OBJECT(replacement_grid_pso, L"Reloaded Grid Frustums PSO");
-    NAME_D3D12_OBJECT(replacement_culling_pso, L"Reloaded Light Culling PSO");
+    d3dx::set_name(replacement_grid_pso, L"Reloaded Grid Frustums PSO");
+    d3dx::set_name(replacement_culling_pso, L"Reloaded Light Culling PSO");
     core::deferred_release(grid_frustum_pso);
     core::deferred_release(light_culling_pso);
     grid_frustum_pso = replacement_grid_pso;
