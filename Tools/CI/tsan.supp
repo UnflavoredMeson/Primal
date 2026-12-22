@@ -11,3 +11,9 @@ race:libLLVM.so
 # Vulkan validation layer 1.4 (the CI image): its internal rwlocks are taken in opposite orders across image
 # creation and device teardown.
 deadlock:libVkLayer_khronos_validation.so
+# The AMD RADV driver (a local machine with an AMD GPU): two threads that load a mesh at the same time race inside
+# the driver's own buffer creation (a malloc in one thread, a memcmp of it in the other).
+race:libvulkan_radeon.so
+# The Vulkan validation layer 1.4: two threads that create an image at the same time race inside the layer's own
+# bookkeeping for it (a copy of it in one thread, a copy of the same in the other).
+race:libVkLayer_khronos_validation.so

@@ -100,17 +100,22 @@ auto create_buffer(const BufferCreateInfo &info, VkBuffer &buffer) -> std::expec
     }
 
     VmaAllocation allocation{};
-    const VkResult result{vmaCreateBufferWithAlignment(
-        allocator, &buffer_info, &allocation_info, info.alignment, &buffer, &allocation, nullptr)};
+    VkResult result{VK_SUCCESS};
+    {
+        // The allocation is under the lock: VMA's vkAllocateMemory needs external synchronization (the Vulkan spec
+        // asks for it), and the map of the allocations has to stay in step with it.
+        const std::scoped_lock lock{allocations_mutex};
+        result = vmaCreateBufferWithAlignment(
+            allocator, &buffer_info, &allocation_info, info.alignment, &buffer, &allocation, nullptr);
+        if (result == VK_SUCCESS)
+        {
+            buffer_allocations[buffer] = allocation;
+        }
+    }
     if (result != VK_SUCCESS)
     {
         log::error(log::Category::vulkan, "A Vulkan buffer of {} bytes could not be allocated.", info.size);
         return std::unexpected(MemoryError::allocation_failed);
-    }
-
-    {
-        const std::scoped_lock lock{allocations_mutex};
-        buffer_allocations[buffer] = allocation;
     }
     return {};
 }
@@ -178,16 +183,21 @@ auto create_image(const ImageCreateInfo &info, VkImage &image) -> std::expected<
     }
 
     VmaAllocation allocation{};
-    const VkResult result{vmaCreateImage(allocator, info.image_info, &allocation_info, &image, &allocation, nullptr)};
+    VkResult result{VK_SUCCESS};
+    {
+        // The allocation is under the lock: VMA's vkAllocateMemory needs external synchronization (the Vulkan spec
+        // asks for it), and the map of the allocations has to stay in step with it.
+        const std::scoped_lock lock{allocations_mutex};
+        result = vmaCreateImage(allocator, info.image_info, &allocation_info, &image, &allocation, nullptr);
+        if (result == VK_SUCCESS)
+        {
+            image_allocations[image] = allocation;
+        }
+    }
     if (result != VK_SUCCESS)
     {
         log::error(log::Category::vulkan, "A Vulkan image could not be allocated.");
         return std::unexpected(MemoryError::allocation_failed);
-    }
-
-    {
-        const std::scoped_lock lock{allocations_mutex};
-        image_allocations[image] = allocation;
     }
     return {};
 }

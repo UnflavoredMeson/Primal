@@ -22,20 +22,30 @@ usage() {
     printf 'Build presets: linux-debug, linux-release, linux-gcc-debug, linux-gcc-release\n' >&2
 }
 
+# Runs a command with a display: xvfb-run when it is installed, the session's display otherwise. Returns 2 when
+# there is neither, so the caller can skip the program.
+run_with_display() {
+    local -a runner=()
+    if command -v xvfb-run > /dev/null 2>&1; then
+        runner=(xvfb-run -a)
+    elif [[ -z ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
+        return 2
+    fi
+    "${runner[@]}" "$@"
+}
+
 # The graphics tests (GraphicsTests/, doctest) open windows and render. With xvfb-run installed they run on a virtual
 # X display; a machine with neither xvfb-run nor a display cannot run them (not a broken renderer).
 # Returns 2 when it cannot run (no display), 1 when the tests failed.
 run_graphics_tests() {
     local config=$1
-    local -a runner=()
-    if command -v xvfb-run > /dev/null 2>&1; then
-        runner=(xvfb-run -a)
-    elif [[ -z ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
-        printf 'The graphics tests need a display: install xvfb-run (xorg-server-xvfb) or run in a desktop session.\n' >&2
-        return 2
-    fi
     printf 'Running the graphics tests (%s)\n' "$config"
-    "${runner[@]}" env PRIMAL_TEST_REQUIRE_VALIDATION=1 PRIMAL_REQUIRE_GPU=1 "x64/${config}/GraphicsTests"
+    local status=0
+    run_with_display env PRIMAL_TEST_REQUIRE_VALIDATION=1 PRIMAL_REQUIRE_GPU=1 "x64/${config}/GraphicsTests" || status=$?
+    if ((status == 2)); then
+        printf 'The graphics tests need a display: install xvfb-run (xorg-server-xvfb) or run in a desktop session.\n' >&2
+    fi
+    return "$status"
 }
 
 # The graphics tests need a display: a machine without one skips them.
@@ -44,6 +54,30 @@ run_graphics_tests_or_skip() {
     run_graphics_tests "$1" || status=$?
     if ((status == 2)); then
         printf 'Skipping the graphics tests: no display.\n'
+        return 0
+    fi
+    return "$status"
+}
+
+# The renderer test (EngineTest) opens windows too, so it needs a display like the graphics tests. Returns 2 when it
+# cannot run (no display), 1 when the test failed.
+run_renderer_test() {
+    local config=$1
+    printf 'Running the renderer test (%s)\n' "$config"
+    local status=0
+    run_with_display "x64/${config}/EngineTest" || status=$?
+    if ((status == 2)); then
+        printf 'The renderer test needs a display: install xvfb-run (xorg-server-xvfb) or run in a desktop session.\n' >&2
+    fi
+    return "$status"
+}
+
+# The renderer test needs a display: a machine without one skips it.
+run_renderer_test_or_skip() {
+    local status=0
+    run_renderer_test "$1" || status=$?
+    if ((status == 2)); then
+        printf 'Skipping the renderer test: no display.\n'
         return 0
     fi
     return "$status"
@@ -136,11 +170,11 @@ tsan() {
     TSAN_OPTIONS="$tsan_options" run_graphics_tests_or_skip Debug
 
     # The renderer test under TSan: the parallel preparation and the parallel recording. The stress spheres make the
-    # scene big enough for the jobs to run.
+    # scene big enough for the jobs to run. It opens windows, so it needs a display like the graphics tests.
     cmake --preset linux-tsan-renderer
     cmake --build --preset linux-tsan-renderer --parallel "$jobs"
     PRIMAL_TEST_EXTRA_SPHERES=6400 PRIMAL_TEST_LIGHTS=64 PRIMAL_TEST_VSYNC=0 PRIMAL_TEST_FRAMES=120 \
-        TSAN_OPTIONS="$tsan_options" x64/Debug/EngineTest
+        TSAN_OPTIONS="$tsan_options" run_renderer_test_or_skip Debug
 }
 
 # Code coverage of the unit and graphics tests (clang's source-based coverage): a summary and an HTML report in
