@@ -101,6 +101,8 @@
     <ClCompile Include="WindowTests.cpp" />
     <ClCompile Include="SurfaceTests.cpp" />
     <ClCompile Include="SceneTests.cpp" />
+    <ClCompile Include="UiPassTests.cpp" />
+    <ClCompile Include="OffscreenSurfaceTests.cpp" />
     <ClCompile Include="..\EngineDLL\ShaderManifest.cpp" />
     <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp" />
     <ClCompile Include="..\EngineDLL\ShaderHotReload.cpp" />

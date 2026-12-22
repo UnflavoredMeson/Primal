@@ -38,6 +38,14 @@ auto set_option(RendererOption option, const void *const parameter, u32 paramete
 auto get_option(RendererOption option, void *const parameter, u32 parameter_size) -> void;
 
 auto create_surface(platform::Window window) -> Surface;
+auto create_offscreen_surface(u32 width, u32 height) -> Surface;
+[[nodiscard]] auto is_offscreen_surface(SurfaceId id) -> bool;
+// The offscreen surface's texture as a slot in the resource heap; u32_invalid_id if `id` is not a live offscreen
+// surface.
+[[nodiscard]] auto offscreen_surface_srv(SurfaceId id) -> u32;
+// Copies an offscreen surface's picture back after the UI pass and hands it to the callback at the end of a later
+// render_frame(). False for a window's surface.
+auto request_readback(SurfaceId id, readback_callback callback) -> bool;
 auto remove_surface(SurfaceId id) -> void;
 auto resize_surface(SurfaceId id, u32 width, u32 height) -> void;
 [[nodiscard]] auto surface_width(SurfaceId id) -> u32;

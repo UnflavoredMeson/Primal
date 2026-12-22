@@ -21,6 +21,13 @@ constexpr struct
         .MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN,
         .CreationNodeMask = 0,
         .VisibleNodeMask = 0};
+
+    const D3D12_HEAP_PROPERTIES readback_heap{
+        .Type = D3D12_HEAP_TYPE_READBACK,
+        .CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN,
+        .MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN,
+        .CreationNodeMask = 0,
+        .VisibleNodeMask = 0};
 } heap_properties;
 
 constexpr struct

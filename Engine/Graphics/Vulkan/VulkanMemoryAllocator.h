@@ -23,6 +23,8 @@ struct BufferCreateInfo
     u32 alignment{0};
     bool host_visible{false};
     bool persistently_mapped{false};
+    // The host reads the buffer (the GPU writes it): random host access instead of sequential write.
+    bool host_readable{false};
 };
 
 // An image and its memory.

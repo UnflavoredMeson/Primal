@@ -12,6 +12,7 @@
 #include "Graphics/Vulkan/VulkanMemoryAllocator.h"
 #include "Graphics/Vulkan/VulkanPostProcess.h"
 #include "Graphics/Vulkan/VulkanShaders.h"
+#include "Graphics/Vulkan/VulkanUiPass.h"
 #include "Graphics/Vulkan/VulkanUpload.h"
 #include "Utilities/FreeList.h"
 
@@ -98,6 +99,11 @@ struct DeferredReleases
 DeferredReleases deferred_releases[frame_buffer_count];
 std::mutex deferred_mutex;
 
+// How many slot visits the deferred releases have waited. A release made between frames (the shader hot reload)
+// lands in the next frame's slot, while the frames before it may still use the resource: like the D3D12 backend,
+// the slot's releases wait until this reaches frame_buffer_count.
+u32 deferred_releases_flag[frame_buffer_count]{};
+
 // The frames whose heap slots are waiting to be freed.
 bool deferred_releases_pending[frame_buffer_count]{};
 
@@ -109,6 +115,22 @@ u64 timeline_fence_value{0};
 
 using surface_collection = utl::free_list<VulkanSurface>;
 surface_collection surfaces;
+
+// request_readback(): a copy of an offscreen surface's picture. The next frame that renders the surface records the
+// copy; the callback runs when that frame's index comes round again (its fence passed, so the copy is done).
+struct Readback
+{
+    id::id_type surface_id{id::invalid_id};
+    readback_callback callback;
+    VkBuffer buffer{VK_NULL_HANDLE};
+    u32 width{0};
+    u32 height{0};
+    u32 frame_index{u32_invalid_id}; // the frame that copies it; u32_invalid_id until one does
+    u32 failures{0};                 // consecutive buffer creation failures
+};
+
+utl::vector<Readback> readbacks;
+utl::vector<Readback> finished_readbacks;
 
 // The frames in flight: each has its own constant buffer (the global data, the per-object data and the material data).
 ConstantBuffer constant_buffers[frame_buffer_count];
@@ -968,13 +990,23 @@ auto destroy_static_samplers() -> void
     }
 }
 
-// Destroys the resources that were released frame_buffer_count frames ago: the GPU is done with them.
-auto process_deferred_releases() -> void
+// Destroys the resources that were released a few frames ago: the GPU is done with them.
+auto process_deferred_releases(const u32 frame_idx, const bool force_release = false) -> void
 {
+    assert(frame_idx < frame_buffer_count);
+
     DeferredReleases releases;
     {
         const std::scoped_lock lock{deferred_mutex};
-        releases = std::move(deferred_releases[frame_index.load()]);
+        // A release made between frames lands in the next frame's slot, while the frames before it may still use the
+        // resource: wait another round before destroying them. force_release is the shutdown path, where the GPU is
+        // idle and there is nothing to wait for.
+        if (!force_release && ++deferred_releases_flag[frame_idx] < frame_buffer_count)
+        {
+            return;
+        }
+        deferred_releases_flag[frame_idx] = 0;
+        releases = std::move(deferred_releases[frame_idx]);
     }
 
     // The views go before the images they look at, and the set layout before the pool that holds the set.
@@ -1019,10 +1051,10 @@ auto process_deferred_releases() -> void
     // The heap's slots that were freed in the frame this slot was used for are free now.
     {
         const std::scoped_lock lock{deferred_mutex};
-        if (deferred_releases_pending[frame_index.load()])
+        if (deferred_releases_pending[frame_idx])
         {
-            deferred_releases_pending[frame_index.load()] = false;
-            srv_heap_instance.process_deferred_free(frame_index.load());
+            deferred_releases_pending[frame_idx] = false;
+            srv_heap_instance.process_deferred_free(frame_idx);
         }
     }
 }
@@ -1030,13 +1062,10 @@ auto process_deferred_releases() -> void
 // Destroys every resource that is still waiting. The GPU must be idle: the caller waits for it.
 auto release_deferred_releases() -> void
 {
-    const u32 current{frame_index.load()};
     for (u32 i{0}; i < frame_buffer_count; ++i)
     {
-        frame_index.store(i);
-        process_deferred_releases();
+        process_deferred_releases(i, true);
     }
-    frame_index.store(current);
 }
 
 // Waits for the GPU to be done with everything.
@@ -1057,6 +1086,157 @@ auto surface_create_info() -> SurfaceCreateInfo
         .queue_family = graphics_queue_family,
         .vsync = options.enable_vsync,
     };
+}
+
+auto destroy_readback_buffer(Readback &readback) -> void
+{
+    if (readback.buffer != VK_NULL_HANDLE)
+    {
+        memory::destroy_buffer(readback.buffer);
+        readback.buffer = VK_NULL_HANDLE;
+    }
+}
+
+// Drops the surface's readbacks without calling them. The caller makes sure the GPU is done with them.
+auto drop_readbacks(const id::id_type surface_id) -> void
+{
+    for (u64 i{0}; i < readbacks.size();)
+    {
+        if (readbacks[i].surface_id == surface_id)
+        {
+            destroy_readback_buffer(readbacks[i]);
+            readbacks.erase(i);
+        }
+        else
+        {
+            ++i;
+        }
+    }
+}
+
+// Records the copies of the surface's pending readbacks. Its texture is a render target before, and a copy source
+// after if this returns true.
+auto record_readbacks(const VkCommandBuffer cmd, const VulkanSurface &surface, const VulkanFrameInfo &info) -> bool
+{
+    bool copied{false};
+    for (Readback &readback : readbacks)
+    {
+        if (readback.surface_id != info.surface_id || readback.frame_index != u32_invalid_id)
+        {
+            continue;
+        }
+
+        const u64 size{static_cast<u64>(surface.width()) * surface.height() * 4 * sizeof(u16)};
+        if (size > u32_invalid_id)
+        {
+            log::error(
+                log::Category::vulkan,
+                "The readback of offscreen surface {} is too large ({} bytes).",
+                readback.surface_id,
+                size);
+            continue;
+        }
+        const memory::BufferCreateInfo buffer_info{
+            .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            .size = static_cast<u32>(size),
+            .alignment = 16,
+            .host_visible = true,
+            .persistently_mapped = true,
+            .host_readable = true,
+        };
+        VkBuffer buffer{VK_NULL_HANDLE};
+        const auto created{memory::create_buffer(buffer_info, buffer)};
+        if (!created)
+        {
+            // Tried again by the next frame that renders the surface.
+            ++readback.failures;
+            if (readback.failures > 1)
+            {
+                log::error(
+                    log::Category::vulkan,
+                    "The readback buffer of offscreen surface {} could not be created ({} attempts in a row).",
+                    readback.surface_id,
+                    readback.failures);
+            }
+            continue;
+        }
+        readback.buffer = buffer;
+        readback.failures = 0;
+        vkx::set_name(readback.buffer, "Readback Buffer");
+
+        if (!copied)
+        {
+            vkx::transition_image(
+                cmd,
+                surface.offscreen_image(),
+                VK_IMAGE_ASPECT_COLOR_BIT,
+                vkx::resource_states.render_target,
+                vkx::resource_states.copy_source);
+            copied = true;
+        }
+        VkBufferImageCopy region{};
+        region.imageSubresource = {
+            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = 0, .baseArrayLayer = 0, .layerCount = 1};
+        region.imageExtent = {.width = surface.width(), .height = surface.height(), .depth = 1};
+        ::vkCmdCopyImageToBuffer(
+            cmd, surface.offscreen_image(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer, 1, &region);
+        readback.width = surface.width();
+        readback.height = surface.height();
+        readback.frame_index = info.frame_index;
+    }
+
+    if (copied)
+    {
+        // The host reads the buffers after the frame's fence.
+        VkMemoryBarrier2 barrier{.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+        barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        barrier.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT;
+        barrier.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+        VkDependencyInfo dependency{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dependency.memoryBarrierCount = 1;
+        dependency.pMemoryBarriers = &barrier;
+        ::vkCmdPipelineBarrier2(cmd, &dependency);
+    }
+    return copied;
+}
+
+// Takes the readbacks that the frame of frame_idx copied (its fence passed); call_finished_readbacks() calls them.
+auto collect_finished_readbacks(const u32 frame_idx) -> void
+{
+    assert(finished_readbacks.empty());
+    for (u64 i{0}; i < readbacks.size();)
+    {
+        if (readbacks[i].frame_index == frame_idx)
+        {
+            finished_readbacks.push_back(std::move(readbacks[i]));
+            readbacks.erase(i);
+        }
+        else
+        {
+            ++i;
+        }
+    }
+}
+
+// Calls the collected readbacks, after the frame is submitted: a callback may ask for another readback, or remove or
+// resize surfaces, so readbacks and the frame's state may change meanwhile.
+auto call_finished_readbacks() -> void
+{
+    for (u64 i{0}; i < finished_readbacks.size(); ++i)
+    {
+        Readback &readback{finished_readbacks[i]};
+        memory::invalidate_buffer(readback.buffer);
+        const auto *const pixels{static_cast<const u16 *>(memory::mapped_address(readback.buffer))};
+        assert(pixels);
+        if (pixels)
+        {
+            const size_t count{static_cast<size_t>(readback.width) * readback.height * 4};
+            readback.callback({.width = readback.width, .height = readback.height, .pixels = {pixels, count}});
+        }
+        destroy_readback_buffer(readback);
+    }
+    finished_readbacks.clear();
 }
 
 }
@@ -1113,6 +1293,11 @@ auto initialize() -> bool
     {
         return failed_init();
     }
+    // The UI pass: the UI over the target, after the post-process.
+    if (!ui_pass::initialize())
+    {
+        return failed_init();
+    }
     // The gpass: the zero buffer the position-only meshes' element buffer is bound to.
     if (!gpass::initialize())
     {
@@ -1140,6 +1325,18 @@ auto shutdown() -> void
         }
     }
 
+    // Readbacks still waiting are dropped without their callbacks (their surfaces are gone).
+    for (Readback &readback : readbacks)
+    {
+        destroy_readback_buffer(readback);
+    }
+    readbacks.clear();
+    for (Readback &readback : finished_readbacks)
+    {
+        destroy_readback_buffer(readback);
+    }
+    finished_readbacks.clear();
+
     // The content: the meshes and the textures that were not removed are released (the device goes with the
     // backend).
     content::shutdown();
@@ -1160,6 +1357,7 @@ auto shutdown() -> void
 
     // The modules: they give their resources back through the deferred release.
     post_process::shutdown();
+    ui_pass::shutdown();
     // The light culling: the surfaces' cullers are gone with the surfaces, which were removed above.
     delight::shutdown();
     light::shutdown();
@@ -1244,6 +1442,41 @@ auto create_surface(const platform::Window window) -> Surface
     return Surface{id};
 }
 
+auto create_offscreen_surface(const u32 width, const u32 height) -> Surface
+{
+    const SurfaceId id{surfaces.add(width, height)};
+    if (!surfaces[id].create(surface_create_info()))
+    {
+        log::error(log::Category::vulkan, "The offscreen surface ({}x{}) could not be created.", width, height);
+        surfaces.remove(id);
+        return Surface{};
+    }
+    return Surface{id};
+}
+
+auto is_offscreen_surface(const SurfaceId id) -> bool
+{
+    return surfaces.contains(id) && surfaces[id].is_offscreen();
+}
+
+auto offscreen_surface_srv(const SurfaceId id) -> u32
+{
+    return core::is_offscreen_surface(id) ? surfaces[id].offscreen_srv().index : u32_invalid_id;
+}
+
+auto request_readback(const SurfaceId id, readback_callback callback) -> bool
+{
+    if (!core::is_offscreen_surface(id))
+    {
+        return false;
+    }
+    Readback readback{};
+    readback.surface_id = id;
+    readback.callback = std::move(callback);
+    readbacks.push_back(std::move(readback));
+    return true;
+}
+
 auto remove_surface(const SurfaceId id) -> void
 {
     if (!surfaces.contains(id))
@@ -1251,13 +1484,21 @@ auto remove_surface(const SurfaceId id) -> void
         return;
     }
     flush();
+    drop_readbacks(id);
+    gpass::remove_surface(id);
     surfaces.remove(id);
 }
 
-auto resize_surface(const SurfaceId id, const u32, const u32) -> void
+auto resize_surface(const SurfaceId id, const u32 width, const u32 height) -> void
 {
     if (!surfaces.contains(id))
     {
+        return;
+    }
+    if (surfaces[id].is_offscreen())
+    {
+        // The old texture goes through the deferred release: no flush.
+        surfaces[id].resize_offscreen(width, height);
         return;
     }
     flush();
@@ -1288,6 +1529,7 @@ struct SurfaceRecording
     VulkanFrameInfo info{};
     // The shared frame info (the scene's render items and their LOD thresholds): the collection reads it.
     FrameInfo shared_info{};
+    const UiDrawData *ui{nullptr};
     SurfaceId surface_id{id::invalid_id};
     u32 image_index{0};
     // The surface's jobs in the frame's job list.
@@ -1341,6 +1583,9 @@ auto record_surface(VkCommandBuffer cmd, const SurfaceRecording &recording) -> v
 {
     const VulkanSurface &surface{*recording.surface};
     const VulkanFrameInfo &vulkan_info{recording.info};
+    const bool offscreen{surface.is_offscreen()};
+    const VkImage target_image{offscreen ? surface.offscreen_image() : surface.image(recording.image_index)};
+    const VkImageView target_view{offscreen ? surface.offscreen_view() : surface.image_view(recording.image_index)};
 
     vkx::VulkanBarrier barriers{};
     vkx::set_viewport(cmd, vulkan_info.surface_width, vulkan_info.surface_height);
@@ -1368,28 +1613,45 @@ auto record_surface(VkCommandBuffer cmd, const SurfaceRecording &recording) -> v
         gpass::render(cmd, vulkan_info);
     }
 
-    // Post-process: the main buffer into the swapchain image. The image's old contents are dropped: the pass writes
+    // Post-process: the main buffer into the surface's target. The target's old contents are dropped: the pass writes
     // every pixel.
     gpass::add_transitions_for_post_process(barriers, vulkan_info);
     // The swapchain image is acquired at the color attachment output stage (the submit's semaphore wait), so the
-    // transition's first scope starts there (D3D12: PRESENT -> RENDER_TARGET).
+    // transition's first scope starts there (D3D12: PRESENT -> RENDER_TARGET). An offscreen surface's texture was
+    // readable by shaders since its last frame (another surface's UI may have sampled it).
     constexpr vkx::ResourceState acquired{
         .stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
         .access = VK_ACCESS_2_NONE,
         .layout = VK_IMAGE_LAYOUT_UNDEFINED};
     barriers.add(
-        surface.image(recording.image_index), VK_IMAGE_ASPECT_COLOR_BIT, acquired, vkx::resource_states.render_target);
+        target_image,
+        VK_IMAGE_ASPECT_COLOR_BIT,
+        offscreen ? vkx::resource_states.pixel_shader_resource : acquired,
+        vkx::resource_states.render_target);
     barriers.apply(cmd);
     {
         const vkx::ScopedMarker marker{cmd, "Post-process"};
-        post_process::record(cmd, vulkan_info, surface.image_view(recording.image_index), surface.format());
+        post_process::record(cmd, vulkan_info, target_view, surface.format());
+    }
+    if (recording.ui)
+    {
+        const vkx::ScopedMarker marker{cmd, "UI"};
+        ui_pass::record(cmd, *recording.ui, vulkan_info, target_view, surface.format());
+    }
+    if (offscreen)
+    {
+        // An offscreen surface's texture stays readable by shaders until its next frame (after its readbacks' copies).
+        const bool copied{record_readbacks(cmd, surface, vulkan_info)};
+        vkx::transition_image(
+            cmd,
+            target_image,
+            VK_IMAGE_ASPECT_COLOR_BIT,
+            copied ? vkx::resource_states.copy_source : vkx::resource_states.render_target,
+            vkx::resource_states.pixel_shader_resource);
+        return;
     }
     vkx::transition_image(
-        cmd,
-        surface.image(recording.image_index),
-        VK_IMAGE_ASPECT_COLOR_BIT,
-        vkx::resource_states.render_target,
-        vkx::resource_states.present);
+        cmd, target_image, VK_IMAGE_ASPECT_COLOR_BIT, vkx::resource_states.render_target, vkx::resource_states.present);
 }
 
 } // namespace
@@ -1437,8 +1699,18 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
         VK_CALL(::vkWaitSemaphores(device_handle, &wait_info, UINT64_MAX));
     }
 
-    // The resources that were released in the frame this slot was used for are free now.
-    process_deferred_releases();
+    // The resources that were released in the frame this slot was used for are free now, once they waited their
+    // rounds.
+    if (deferred_releases_flag[frame_idx])
+    {
+        process_deferred_releases(frame_idx);
+    }
+
+    // The readbacks the frame this slot was used for copied are done: call them after this frame's submit.
+    if (!readbacks.empty())
+    {
+        collect_finished_readbacks(frame_idx);
+    }
 
     // The frame's secondary command buffers aren't in use anymore.
     reset_thread_command_pools(frame_idx);
@@ -1454,13 +1726,21 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
     {
         VulkanSurface &surface{surfaces[surface_frame.surface.get_id()]};
         u32 image_index{0};
-        if (!surface.acquire_next_image(surface.image_acquired_semaphore(frame_idx), image_index))
+        if (surface.is_offscreen())
+        {
+            if (surface.offscreen_image() == VK_NULL_HANDLE)
+            {
+                continue;
+            }
+        }
+        else if (!surface.acquire_next_image(surface.image_acquired_semaphore(frame_idx), image_index))
         {
             continue;
         }
         SurfaceRecording recording{};
         recording.surface = &surface;
         recording.image_index = image_index;
+        recording.ui = surface_frame.ui;
         recording.surface_id = surface_frame.surface.get_id();
         recording.shared_info = surface_frame.info;
         recordings.push_back(recording);
@@ -1469,6 +1749,7 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
     if (recordings.empty())
     {
         // A frame with no surface to draw: the phases are reported, so the averages are not diluted.
+        call_finished_readbacks();
         graphics::report_frame_timings(0.f, 0.f, 0.f, 0.f, 0);
         return;
     }
@@ -1494,11 +1775,15 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
         });
 
     // The frame's constant buffer: the surfaces' items and the rest of the frame (the global data, the culling, the
-    // post-process).
+    // post-process, the UI).
     u64 constant_bytes{other_constant_bytes};
     for (const u64 bytes : collected_bytes)
     {
         constant_bytes += bytes;
+    }
+    for (const SurfaceFrame &surface_frame : surface_frames)
+    {
+        constant_bytes += ui_pass::frame_bytes(surface_frame.ui);
     }
     cbuffer.reserve(constant_bytes);
 
@@ -1573,6 +1858,7 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
     if (!VK_CALL(::vkBeginCommandBuffer(frame.buffer, &begin_info)))
     {
         log::error(log::Category::vulkan, "The frame's command buffer could not be started.");
+        call_finished_readbacks();
         graphics::report_frame_timings(collect_ms, 0.f, 0.f, 0.f, 0);
         return;
     }
@@ -1588,6 +1874,7 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
     if (!VK_CALL(::vkEndCommandBuffer(frame.buffer)))
     {
         log::error(log::Category::vulkan, "The frame's command buffer could not be finished.");
+        call_finished_readbacks();
         graphics::report_frame_timings(collect_ms, jobs_ms, record_ms, 0.f, render_items);
         return;
     }
@@ -1609,6 +1896,10 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
 
     for (const SurfaceRecording &recording : recordings)
     {
+        if (recording.surface->is_offscreen())
+        {
+            continue;
+        }
         wait_semaphores.push_back(recording.surface->image_acquired_semaphore(frame_idx));
         wait_stages.push_back(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
         signal_semaphores.push_back(recording.surface->present_semaphore(recording.image_index));
@@ -1641,16 +1932,25 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
         --frame.fence_value;
         for (const SurfaceRecording &recording : recordings)
         {
+            if (recording.surface->is_offscreen())
+            {
+                continue;
+            }
             recording.surface->reset_present_semaphore(recording.image_index);
         }
+        call_finished_readbacks();
         graphics::report_frame_timings(collect_ms, jobs_ms, record_ms, 0.f, render_items);
         return;
     }
 
-    // Every surface is presented.
+    // Every window's surface is presented; an offscreen surface has no swapchain.
     for (const SurfaceRecording &recording : recordings)
     {
         VulkanSurface &surface{*recording.surface};
+        if (surface.is_offscreen())
+        {
+            continue;
+        }
         VkPresentInfoKHR present_info{.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
         const VkSwapchainKHR swapchain{surface.swapchain()};
         const VkSemaphore present_semaphore{surface.present_semaphore(recording.image_index)};
@@ -1662,6 +1962,7 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
         surface.present_result(::vkQueuePresentKHR(queue, &present_info));
     }
 
+    call_finished_readbacks();
     graphics::report_frame_timings(collect_ms, jobs_ms, record_ms, now_ms() - submit_start, render_items);
 
     // One atomic step: a load and a store would lose an advance if two frames were recorded at once.
@@ -1821,7 +2122,9 @@ auto deferred_release(const VkBuffer buffer) -> void
         return;
     }
     const std::scoped_lock lock{deferred_mutex};
-    deferred_releases[frame_index.load()].buffers.push_back(buffer);
+    const u32 frame_idx{frame_index.load()};
+    deferred_releases[frame_idx].buffers.push_back(buffer);
+    deferred_releases_flag[frame_idx] = 1;
 }
 
 auto deferred_release(const VkImage image) -> void
@@ -1831,7 +2134,9 @@ auto deferred_release(const VkImage image) -> void
         return;
     }
     const std::scoped_lock lock{deferred_mutex};
-    deferred_releases[frame_index.load()].images.push_back(image);
+    const u32 frame_idx{frame_index.load()};
+    deferred_releases[frame_idx].images.push_back(image);
+    deferred_releases_flag[frame_idx] = 1;
 }
 
 auto deferred_release(const VkImageView view) -> void
@@ -1841,7 +2146,9 @@ auto deferred_release(const VkImageView view) -> void
         return;
     }
     const std::scoped_lock lock{deferred_mutex};
-    deferred_releases[frame_index.load()].views.push_back(view);
+    const u32 frame_idx{frame_index.load()};
+    deferred_releases[frame_idx].views.push_back(view);
+    deferred_releases_flag[frame_idx] = 1;
 }
 
 auto deferred_release(const VkSampler sampler) -> void
@@ -1851,7 +2158,9 @@ auto deferred_release(const VkSampler sampler) -> void
         return;
     }
     const std::scoped_lock lock{deferred_mutex};
-    deferred_releases[frame_index.load()].samplers.push_back(sampler);
+    const u32 frame_idx{frame_index.load()};
+    deferred_releases[frame_idx].samplers.push_back(sampler);
+    deferred_releases_flag[frame_idx] = 1;
 }
 
 auto deferred_release(const VkShaderModule module) -> void
@@ -1861,7 +2170,9 @@ auto deferred_release(const VkShaderModule module) -> void
         return;
     }
     const std::scoped_lock lock{deferred_mutex};
-    deferred_releases[frame_index.load()].shader_modules.push_back(module);
+    const u32 frame_idx{frame_index.load()};
+    deferred_releases[frame_idx].shader_modules.push_back(module);
+    deferred_releases_flag[frame_idx] = 1;
 }
 
 auto deferred_release(const VkPipeline pipeline) -> void
@@ -1871,7 +2182,9 @@ auto deferred_release(const VkPipeline pipeline) -> void
         return;
     }
     const std::scoped_lock lock{deferred_mutex};
-    deferred_releases[frame_index.load()].pipelines.push_back(pipeline);
+    const u32 frame_idx{frame_index.load()};
+    deferred_releases[frame_idx].pipelines.push_back(pipeline);
+    deferred_releases_flag[frame_idx] = 1;
 }
 
 auto deferred_release(const VkDescriptorPool pool) -> void
@@ -1881,7 +2194,9 @@ auto deferred_release(const VkDescriptorPool pool) -> void
         return;
     }
     const std::scoped_lock lock{deferred_mutex};
-    deferred_releases[frame_index.load()].pools.push_back(pool);
+    const u32 frame_idx{frame_index.load()};
+    deferred_releases[frame_idx].pools.push_back(pool);
+    deferred_releases_flag[frame_idx] = 1;
 }
 
 auto deferred_release(const VkDescriptorSetLayout layout) -> void
@@ -1891,7 +2206,9 @@ auto deferred_release(const VkDescriptorSetLayout layout) -> void
         return;
     }
     const std::scoped_lock lock{deferred_mutex};
-    deferred_releases[frame_index.load()].layouts.push_back(layout);
+    const u32 frame_idx{frame_index.load()};
+    deferred_releases[frame_idx].layouts.push_back(layout);
+    deferred_releases_flag[frame_idx] = 1;
 }
 
 auto deferred_release(const VkPipelineLayout layout) -> void
@@ -1901,7 +2218,9 @@ auto deferred_release(const VkPipelineLayout layout) -> void
         return;
     }
     const std::scoped_lock lock{deferred_mutex};
-    deferred_releases[frame_index.load()].pipeline_layouts.push_back(layout);
+    const u32 frame_idx{frame_index.load()};
+    deferred_releases[frame_idx].pipeline_layouts.push_back(layout);
+    deferred_releases_flag[frame_idx] = 1;
 }
 
 auto set_deferred_releases_flag(const u32 frame_idx) -> void
@@ -1909,6 +2228,7 @@ auto set_deferred_releases_flag(const u32 frame_idx) -> void
     assert(frame_idx < frame_buffer_count);
     const std::scoped_lock lock{deferred_mutex};
     deferred_releases_pending[frame_idx] = true;
+    deferred_releases_flag[frame_idx] = 1;
 }
 
 auto set_name(const VkObjectType type, const u64 object, const std::string &name) -> void

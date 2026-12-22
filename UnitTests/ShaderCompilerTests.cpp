@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Content/EngineShaderBlob.h"
 #include "Graphics/Renderer.h"
+#include "Graphics/Shaders/EngineShaders.h"
 #include "Graphics/Shaders/ShaderBindings.h"
 #include "Platform/Platform.h"
 #include "ShaderCompilation.h"
@@ -196,7 +197,7 @@ TEST_CASE("compile_shaders writes shaders.bin and its key")
 
     std::vector<u64> aligned((bytes.size() + sizeof(u64) - 1) / sizeof(u64));
     std::memcpy(aligned.data(), bytes.data(), bytes.size());
-    std::array<content::compiled_shader_ptr, 4> shaders{};
+    std::array<content::compiled_shader_ptr, graphics::EngineShader::count> shaders{};
     const auto parsed{content::engine_shader_blob::read(
         std::span<const u8>{reinterpret_cast<const u8 *>(aligned.data()), bytes.size()}, shaders)};
     REQUIRE(parsed);

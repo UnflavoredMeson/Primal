@@ -133,7 +133,27 @@ struct PerObjectData
     float4x4 WorldViewProjection;
 };
 
+// One vertex of the UI pass (graphics::UiVertex), read from a structured buffer.
+struct UiVertex
+{
+    float2 Position;
+    float2 UV;
+    uint   Color; // RGBA8, R in the low byte, sRGB
+};
+
+// The UI pass's constants for one draw command.
+struct UiPassConstants
+{
+    float2 Scale;        // pixels -> clip space
+    float2 Translate;
+    uint   TextureIndex; // in ResourceDescriptorHeap
+    uint   VertexOffset; // the command's first vertex in the vertex buffer
+    uint   IndexOffset;  // the command's first index in the index buffer
+    uint   Padding;
+};
+
 #ifdef __cplusplus
+static_assert(sizeof(UiVertex) == 20, "UiVertex is graphics::UiVertex, 20 bytes.");
 static_assert((sizeof(PerObjectData) % 16) == 0,
               "Make sure PerObjectData is formatted in 16-byte chunks without any implicit padding.");
 static_assert((sizeof(LightParameters) % 16) == 0,

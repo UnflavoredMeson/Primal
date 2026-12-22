@@ -21,6 +21,12 @@
     <ClCompile Include="SceneTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="UiPassTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="OffscreenSurfaceTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\EngineDLL\ShaderManifest.cpp">
       <Filter>EngineDLL</Filter>
     </ClCompile>

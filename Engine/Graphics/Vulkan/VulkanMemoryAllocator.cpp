@@ -88,8 +88,10 @@ auto create_buffer(const BufferCreateInfo &info, VkBuffer &buffer) -> std::expec
     allocation_info.usage = info.host_visible ? VMA_MEMORY_USAGE_AUTO_PREFER_HOST : VMA_MEMORY_USAGE_AUTO;
     if (info.host_visible)
     {
-        // The upload path writes into the buffer and the GPU reads it: host access, sequentially written.
-        allocation_info.flags |= VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+        // The upload path writes into the buffer and the GPU reads it: host access, sequentially written. A readback
+        // buffer is the other way round: the GPU writes it and the host reads it at random.
+        allocation_info.flags |= info.host_readable ? VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT
+                                                    : VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
     }
     if (info.persistently_mapped)
     {

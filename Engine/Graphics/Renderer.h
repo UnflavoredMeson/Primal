@@ -2,6 +2,8 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "CommonHeaders.h"
+#include "Graphics/Readback.h"
+#include "Graphics/UiDrawData.h"
 #include "Platform/Window.h"
 #include "Utilities/MathTypes.h"
 
@@ -75,6 +77,9 @@ struct SurfaceFrame
 {
     Surface surface;
     FrameInfo info;
+    // The UI drawn over the surface after the post-processing (null: no UI). The data must stay valid until
+    // render_frame() returns, which copies it.
+    const UiDrawData *ui{nullptr};
 };
 
 struct RenderSurface
@@ -218,7 +223,16 @@ PRIMAL_API auto get_engine_shaders_path() -> const char *;
 PRIMAL_API auto get_engine_shaders_path(GraphicsPlatform platform) -> const char *;
 
 PRIMAL_API auto create_surface(platform::Window window) -> Surface;
+// A surface without a window (the editor's viewports): it renders like a window's, into its own RGBA16F texture,
+// which another surface's UI shows with UiDrawCommand::surface_id.
+PRIMAL_API auto create_offscreen_surface(u32 width, u32 height) -> Surface;
+PRIMAL_API auto is_offscreen_surface(SurfaceId id) -> bool;
 PRIMAL_API auto remove_surface(SurfaceId id) -> void;
+// Copies the offscreen surface's picture after the next render_frame() that renders it, and calls `callback` with it
+// at the end of a later render_frame() (at most frame_buffer_count frames later; the callback may request readbacks
+// and remove or resize surfaces). Removing the surface first drops the request without calling it. False: `id` isn't
+// an offscreen surface.
+[[nodiscard]] PRIMAL_API auto request_readback(SurfaceId id, readback_callback callback) -> bool;
 // Renders one frame on every surface of `frames`: one wait for the GPU, one submission and one present for all of
 // them. The frame info of each surface is filled in from the scene (the render items and their LOD thresholds) when
 // the caller leaves its render items null. Call graphics::scene::prepare() before it, on the same thread.
