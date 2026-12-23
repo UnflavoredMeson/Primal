@@ -8,7 +8,7 @@
 
 file(GLOB_RECURSE _primal_headers RELATIVE ${PROJECT_SOURCE_DIR} CONFIGURE_DEPENDS
         ${PROJECT_SOURCE_DIR}/Engine/*.h
-        ${PROJECT_SOURCE_DIR}/EngineDLL/*.h
+        ${PROJECT_SOURCE_DIR}/ShaderCompiler/*.h
         ${PROJECT_SOURCE_DIR}/EngineTest/*.h
 )
 # Third-party code, Windows-only headers, and IncludeWindowCpp.h (it includes a .cpp into the platform TU).

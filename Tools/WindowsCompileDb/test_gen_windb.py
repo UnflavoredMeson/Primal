@@ -15,7 +15,7 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
             repo = Path(temporary_directory)
             for relative_path in (
                 "Engine/Engine.h",
-                "EngineDLL/Dll.h",
+                "ShaderCompiler/Compiler.h",
                 "EngineTest/Test.h",
                 "ContentTools/Tool.h",
                 "ContentTools/MikkTSpace/mikktspace.h",
@@ -36,8 +36,8 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
                     "ContentTools/FbxImporter.h",
                     "ContentTools/Tool.h",
                     "Engine/Engine.h",
-                    "EngineDLL/Dll.h",
                     "EngineTest/Test.h",
+                    "ShaderCompiler/Compiler.h",
                 ],
             )
 
@@ -52,14 +52,14 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
 
             self.assertEqual(result, 0)
             databases = sorted(output.glob("*/compile_commands.json"))
-            self.assertEqual(len(databases), 23)
+            self.assertEqual(len(databases), 21)
             database_names = json.loads((output / "databases.json").read_text(encoding="utf-8"))
             self.assertEqual(set(database_names), {database.parent.name for database in databases})
             self.assertIn("headers", database_names)
             entries = [(database, json.loads(database.read_text(encoding="utf-8"))) for database in databases]
             self.assertEqual(
                 sum(len(items) for database, items in entries if database.parent.name != "headers"),
-                384,
+                374,
             )
 
             for _, items in entries:

@@ -8,9 +8,9 @@
     <ClCompile Include="RenderItem.cpp" />
     <ClCompile Include="Lights.cpp" />
     <ClCompile Include="Scripts.cpp" />
-    <ClCompile Include="..\EngineDLL\ShaderManifest.cpp" />
-    <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp" />
-    <ClCompile Include="..\EngineDLL\ShaderHotReload.cpp" />
+    <ClCompile Include="..\ShaderCompiler\ShaderManifest.cpp" />
+    <ClCompile Include="..\ShaderCompiler\ShaderCompilation.cpp" />
+    <ClCompile Include="..\ShaderCompiler\ShaderHotReload.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Test.h" />
@@ -19,7 +19,7 @@
     <ClInclude Include="TestRenderer.h" />
     <ClInclude Include="TestSurfaces.h" />
     <ClInclude Include="Scripts.h" />
-    <ClInclude Include="..\EngineDLL\ShaderHotReload.h" />
+    <ClInclude Include="..\ShaderCompiler\ShaderHotReload.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />

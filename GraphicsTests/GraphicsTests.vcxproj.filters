@@ -27,14 +27,14 @@
     <ClCompile Include="OffscreenSurfaceTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\EngineDLL\ShaderManifest.cpp">
-      <Filter>EngineDLL</Filter>
+    <ClCompile Include="..\ShaderCompiler\ShaderManifest.cpp">
+      <Filter>ShaderCompiler</Filter>
     </ClCompile>
-    <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp">
-      <Filter>EngineDLL</Filter>
+    <ClCompile Include="..\ShaderCompiler\ShaderCompilation.cpp">
+      <Filter>ShaderCompiler</Filter>
     </ClCompile>
-    <ClCompile Include="..\EngineDLL\ShaderHotReload.cpp">
-      <Filter>EngineDLL</Filter>
+    <ClCompile Include="..\ShaderCompiler\ShaderHotReload.cpp">
+      <Filter>ShaderCompiler</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -44,13 +44,13 @@
     <ClInclude Include="TestContent.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\EngineDLL\ShaderCompilation.h">
+    <ClInclude Include="..\ShaderCompiler\ShaderCompilation.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\EngineDLL\ShaderManifest.h">
+    <ClInclude Include="..\ShaderCompiler\ShaderManifest.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\EngineDLL\ShaderHotReload.h">
+    <ClInclude Include="..\ShaderCompiler\ShaderHotReload.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\UnitTests\GpuTestHelpers.h">
@@ -65,7 +65,7 @@
     <Filter Include="Header Files">
       <UniqueIdentifier>{99596711-233f-4cd6-a48d-df33b8d1ba54}</UniqueIdentifier>
     </Filter>
-    <Filter Include="EngineDLL">
+    <Filter Include="ShaderCompiler">
       <UniqueIdentifier>{bb240a3b-7a5c-4a11-8162-a030f68b0edd}</UniqueIdentifier>
     </Filter>
   </ItemGroup>

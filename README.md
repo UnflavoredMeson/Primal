@@ -10,7 +10,7 @@ Primal_Plus_Plus is my rebuild of [Arash Khatami's Primal](https://github.com/Th
 
 S0-S5 are done: Linux and Windows builds, one shared engine library, math, ECS/actors groundwork, reflection, build-time shaders, and ContentTools + `PrimalImport` on both OSes. S6 Renderer is next: shared renderer modules, D3D12 refit, Vulkan backend, graphics tests, UI pass and offscreen surfaces.
 
-The old WPF editor is frozen in `PrimalEditor/` as reference and is not part of the normal build. The new editor is C++ on Dear ImGui inside the engine; actor editing, content browser and game code building/run are later stages. The old `EngineDLL` remains only until S6 retires it.
+The old WPF editor is frozen in `PrimalEditor/` as reference and is not part of the normal build. The new editor is C++ on Dear ImGui inside the engine; actor editing, content browser and game code building/run are later stages.
 
 ## Repository layout
 
@@ -22,7 +22,7 @@ The old WPF editor is frozen in `PrimalEditor/` as reference and is not part of 
 - `PrimalImport/` — command-line importer and batch manifest runner.
 - `ShaderCompilerTool/` — `PrimalShaderCompiler`: DXC build of engine shaders and shader packs.
 - `ReflectionTool/` — `PrimalReflectGen` marker generator.
-- `EngineDLL/` — old WPF editor C API (retiring in S6).
+- `ShaderCompiler/` — shader compiler and hot reload library, used by the tools and the test programs.
 - `PrimalEditor/` — frozen WPF editor, reference only.
 - `Tools/` — CI, lint, Windows VM, compile-database and source-check scripts.
 

@@ -67,7 +67,7 @@
       <TreatWarningAsError Condition="'$(PrimalWarningsAsErrors)' != 'false'">true</TreatWarningAsError>
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)EngineDLL\</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ShaderCompiler\</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
@@ -111,13 +111,13 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Main.cpp" />
-    <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp" />
-    <ClCompile Include="..\EngineDLL\ShaderManifest.cpp" />
+    <ClCompile Include="..\ShaderCompiler\ShaderCompilation.cpp" />
+    <ClCompile Include="..\ShaderCompiler\ShaderManifest.cpp" />
     <ClCompile Include="Spirv.cpp" />
     <ClCompile Include="ShaderLayoutCheck.cpp" />
     <ClInclude Include="Spirv.h" />
     <ClInclude Include="ShaderLayoutCheck.h" />
-    <ClInclude Include="..\EngineDLL\ShaderManifest.h" />
+    <ClInclude Include="..\ShaderCompiler\ShaderManifest.h" />
     <None Include="packages.config" />
   </ItemGroup>
   <ItemGroup>

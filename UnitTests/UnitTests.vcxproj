@@ -63,7 +63,7 @@
 	      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
 	      <SDLCheck>true</SDLCheck>
 	      <ConformanceMode>true</ConformanceMode>
-       <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)EngineDLL\;$(SolutionDir)ReflectionTool\;$(SolutionDir)ShaderCompilerTool\;$(SolutionDir)ContentTools\;$(SolutionDir)PrimalImport\;$(PrimalDirectXTexDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+       <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ShaderCompiler\;$(SolutionDir)ReflectionTool\;$(SolutionDir)ShaderCompilerTool\;$(SolutionDir)ContentTools\;$(SolutionDir)PrimalImport\;$(PrimalDirectXTexDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
        <PreprocessorDefinitions>NOMINMAX;PRIMAL_TEST_DATA_DIR="$(ProjectDir.Replace('\','/'))Data/";PRIMAL_IMPORT_PATH="$(SolutionDir.Replace('\','/'))x64/$(Configuration)/PrimalImport.exe";%(PreprocessorDefinitions)</PreprocessorDefinitions>
 	      <LanguageStandard>stdcpp23</LanguageStandard>
 	      <MultiProcessorCompilation>true</MultiProcessorCompilation>
@@ -133,9 +133,9 @@
      <ClCompile Include="ShaderManifestTests.cpp" />
      <ClCompile Include="ShaderPackTests.cpp" />
      <ClCompile Include="ShaderHotReloadTests.cpp" />
-     <ClCompile Include="..\EngineDLL\ShaderHotReload.cpp" />
-     <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp" />
-     <ClCompile Include="..\EngineDLL\ShaderManifest.cpp" />
+     <ClCompile Include="..\ShaderCompiler\ShaderHotReload.cpp" />
+     <ClCompile Include="..\ShaderCompiler\ShaderCompilation.cpp" />
+     <ClCompile Include="..\ShaderCompiler\ShaderManifest.cpp" />
 	    <ClCompile Include="..\ShaderCompilerTool\Spirv.cpp" />
 	    <ClCompile Include="..\ShaderCompilerTool\ShaderLayoutCheck.cpp" />
 	    <ClCompile Include="VectorTests.cpp" />
@@ -157,9 +157,9 @@
      <ClCompile Include="..\ReflectionTool\ReflectWriter.cpp" />
 	  </ItemGroup>
    <ItemGroup>
-     <ClInclude Include="..\EngineDLL\ShaderCompilation.h" />
-     <ClInclude Include="..\EngineDLL\ShaderManifest.h" />
-     <ClInclude Include="..\EngineDLL\ShaderHotReload.h" />
+     <ClInclude Include="..\ShaderCompiler\ShaderCompilation.h" />
+     <ClInclude Include="..\ShaderCompiler\ShaderManifest.h" />
+     <ClInclude Include="..\ShaderCompiler\ShaderHotReload.h" />
 	    <ClInclude Include="ShaderCompilerTestHelpers.h" />
 	    <ClInclude Include="..\ShaderCompilerTool\Spirv.h" />
 	    <ClInclude Include="..\ShaderCompilerTool\ShaderLayoutCheck.h" />

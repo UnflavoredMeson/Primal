@@ -65,7 +65,7 @@
       <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)EngineDLL\;$(SolutionDir)ShaderCompilerTool\;$(SolutionDir)UnitTests\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ShaderCompiler\;$(SolutionDir)ShaderCompilerTool\;$(SolutionDir)UnitTests\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <FloatingPointModel>Fast</FloatingPointModel>
@@ -103,16 +103,16 @@
     <ClCompile Include="SceneTests.cpp" />
     <ClCompile Include="UiPassTests.cpp" />
     <ClCompile Include="OffscreenSurfaceTests.cpp" />
-    <ClCompile Include="..\EngineDLL\ShaderManifest.cpp" />
-    <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp" />
-    <ClCompile Include="..\EngineDLL\ShaderHotReload.cpp" />
+    <ClCompile Include="..\ShaderCompiler\ShaderManifest.cpp" />
+    <ClCompile Include="..\ShaderCompiler\ShaderCompilation.cpp" />
+    <ClCompile Include="..\ShaderCompiler\ShaderHotReload.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="TestSession.h" />
     <ClInclude Include="TestContent.h" />
-    <ClInclude Include="..\EngineDLL\ShaderCompilation.h" />
-    <ClInclude Include="..\EngineDLL\ShaderManifest.h" />
-    <ClInclude Include="..\EngineDLL\ShaderHotReload.h" />
+    <ClInclude Include="..\ShaderCompiler\ShaderCompilation.h" />
+    <ClInclude Include="..\ShaderCompiler\ShaderManifest.h" />
+    <ClInclude Include="..\ShaderCompiler\ShaderHotReload.h" />
     <ClInclude Include="..\UnitTests\GpuTestHelpers.h" />
     <None Include="packages.config" />
   </ItemGroup>

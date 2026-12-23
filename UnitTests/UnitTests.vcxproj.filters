@@ -82,10 +82,10 @@
     <ClCompile Include="ShaderHotReloadTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\EngineDLL\ShaderHotReload.cpp">
+    <ClCompile Include="..\ShaderCompiler\ShaderHotReload.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp">
+    <ClCompile Include="..\ShaderCompiler\ShaderCompilation.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="EngineShaderBlobTests.cpp">
@@ -145,13 +145,13 @@
     <ClInclude Include="TypeRegistryTests.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\EngineDLL\ShaderCompilation.h">
+    <ClInclude Include="..\ShaderCompiler\ShaderCompilation.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\EngineDLL\ShaderManifest.h">
+    <ClInclude Include="..\ShaderCompiler\ShaderManifest.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\EngineDLL\ShaderHotReload.h">
+    <ClInclude Include="..\ShaderCompiler\ShaderHotReload.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ShaderCompilerTestHelpers.h">

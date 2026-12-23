@@ -6,10 +6,10 @@
     <ClCompile Include="Main.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp">
+    <ClCompile Include="..\ShaderCompiler\ShaderCompilation.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\EngineDLL\ShaderManifest.cpp">
+    <ClCompile Include="..\ShaderCompiler\ShaderManifest.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Spirv.cpp">
@@ -27,7 +27,7 @@
     <ClInclude Include="ShaderLayoutCheck.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\EngineDLL\ShaderManifest.h">
+    <ClInclude Include="..\ShaderCompiler\ShaderManifest.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <Filter Include="Source Files">
