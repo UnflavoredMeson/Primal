@@ -31,7 +31,7 @@ set_target_properties(header_check PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
 # These generated translation units only include headers; scanning them for C++ module dependencies triggers a Ninja
 # dyndep assertion with the standard-library module sources.
 set_property(TARGET header_check PROPERTY CXX_SCAN_FOR_MODULES OFF)
-target_link_libraries(header_check PRIVATE Engine EditorUI ShaderCompiler Vulkan::Headers)
+target_link_libraries(header_check PRIVATE Engine EditorCore EditorUI ShaderCompiler Vulkan::Headers)
 target_compile_definitions(header_check PRIVATE VK_NO_PROTOTYPES)
 add_dependencies(header_check Engine)
 # The Vulkan Memory Allocator is downloaded; the engine's Vulkan headers include it.

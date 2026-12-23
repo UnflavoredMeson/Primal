@@ -34,6 +34,10 @@ auto new_frame(f32 delta_seconds) -> void;
 // until the next new_frame(); pass it to the renderer as SurfaceFrame::ui.
 [[nodiscard]] auto render() -> const graphics::UiDrawData &;
 
+// An offscreen surface's picture as an ImGui texture (graphics::create_offscreen_surface()). Render the surface before
+// the window in render_frame() to show this frame's picture. An invalid surface draws nothing.
+[[nodiscard]] auto surface_image(graphics::Surface surface) -> ImTextureID;
+
 // For tests: the display size in pixels and the scale, instead of the window's.
 auto set_display_size_for_tests(f32 width, f32 height, f32 scale) -> void;
 // For tests: replaces graphics::add_texture()/remove_texture() (used when InitInfo::create_textures is true).

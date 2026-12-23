@@ -103,13 +103,17 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="Canvas.h" />
     <ClInclude Include="ImGuiBackend.h" />
     <ClInclude Include="ImGuiConfig.h" />
+    <ClInclude Include="Layout.h" />
     <ClInclude Include="Theme.h" />
     <ClInclude Include="Widgets.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Canvas.cpp" />
     <ClCompile Include="ImGuiBackend.cpp" />
+    <ClCompile Include="Layout.cpp" />
     <ClCompile Include="Theme.cpp" />
     <ClCompile Include="Widgets.cpp" />
   </ItemGroup>

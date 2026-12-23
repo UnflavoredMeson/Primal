@@ -25,6 +25,9 @@ namespace
 // its alpha, and the UI pass takes the colour from the vertices.
 constexpr u32 format_r8g8b8a8_unorm{28};
 
+// An ImTextureID with this bit names a surface (surface_image()), not an engine texture.
+constexpr ImTextureID surface_bit{ImTextureID{1} << 63U};
+
 struct ConvertedList
 {
     std::vector<graphics::UiVertex> vertices;
@@ -268,16 +271,19 @@ auto convert(const ImDrawData &im_data) -> void
             {
                 continue; // its texture couldn't be created (update_texture())
             }
+            const bool is_surface{(texture_id & surface_bit) != 0};
+            const auto id{static_cast<id::id_type>(texture_id & ~surface_bit)};
             list.commands.push_back({
                 .clip_rect =
                     {.x = im_command.ClipRect.x,
                      .y = im_command.ClipRect.y,
                      .z = im_command.ClipRect.z,
                      .w = im_command.ClipRect.w},
-                .texture_id = static_cast<id::id_type>(texture_id),
+                .texture_id = is_surface ? id::invalid_id : id,
                 .index_offset = im_command.IdxOffset,
                 .index_count = im_command.ElemCount,
                 .vertex_offset = im_command.VtxOffset,
+                .surface_id = is_surface ? id : id::invalid_id,
             });
         }
         state.lists.push_back({.vertices = list.vertices, .indices = list.indices, .commands = list.commands});
@@ -455,6 +461,11 @@ auto render() -> const graphics::UiDrawData &
     }
     convert(*im_data);
     return state.draw_data;
+}
+
+auto surface_image(const graphics::Surface surface) -> ImTextureID
+{
+    return surface.is_valid() ? surface_bit | static_cast<ImTextureID>(surface.get_id()) : ImTextureID_Invalid;
 }
 
 auto set_texture_functions_for_tests(const add_texture_function add, const remove_texture_function remove) -> void

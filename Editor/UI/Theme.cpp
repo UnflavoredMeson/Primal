@@ -91,6 +91,9 @@ constexpr u32 axis_x{0xd95252};
 constexpr u32 axis_y{0x6bb852};
 constexpr u32 axis_z{0x5280d9};
 constexpr u32 axis_w{0x808080};
+constexpr u32 grid{0xffffff};
+constexpr f32 grid_alpha{0.11f};
+constexpr f32 grid_major_alpha{0.25f};
 constexpr f32 selection_alpha{0.45f};
 
 auto set_colors(ImGuiStyle &style) -> void
@@ -209,7 +212,8 @@ auto fonts() -> Fonts
 
 auto color(const Color c) -> u32
 {
-    const auto packed{[](const u32 hex) { return ImGui::ColorConvertFloat4ToU32(rgb(hex)); }};
+    const auto packed{[](const u32 hex, const f32 alpha = 1.f)
+                      { return ImGui::ColorConvertFloat4ToU32(rgb(hex, alpha)); }};
     switch (c)
     {
         case Color::text: return packed(text);
@@ -222,6 +226,8 @@ auto color(const Color c) -> u32
         case Color::axis_y: return packed(axis_y);
         case Color::axis_z: return packed(axis_z);
         case Color::axis_w: return packed(axis_w);
+        case Color::grid: return packed(grid, grid_alpha);
+        case Color::grid_major: return packed(grid, grid_major_alpha);
     }
     return packed(text);
 }

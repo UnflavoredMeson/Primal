@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 Charles Smith
+     Distributed under the MIT license. See the LICENSE file in the project root for more information. -->
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="App" />
+    <Filter Include="ShaderCompiler" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="App\PrimalEditor.manifest">
+      <Filter>App</Filter>
+    </None>
+    <ClInclude Include="App\EditorApp.h">
+      <Filter>App</Filter>
+    </ClInclude>
+    <ClCompile Include="App\EditorApp.cpp">
+      <Filter>App</Filter>
+    </ClCompile>
+    <ClCompile Include="App\Main.cpp">
+      <Filter>App</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ShaderCompiler\ShaderCompilation.cpp">
+      <Filter>ShaderCompiler</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ShaderCompiler\ShaderHotReload.cpp">
+      <Filter>ShaderCompiler</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ShaderCompiler\ShaderManifest.cpp">
+      <Filter>ShaderCompiler</Filter>
+    </ClCompile>
+  </ItemGroup>
+</Project>

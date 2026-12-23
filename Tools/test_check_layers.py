@@ -42,6 +42,25 @@ class LayerCheckTests(unittest.TestCase):
 
         self.assertEqual(violations, [("Engine/Graphics/Ui.cpp", 1), ("Editor/Panels/Log.cpp", 2)])
 
+    def test_the_editor_model_uses_no_ui_and_the_panels_no_app(self):
+        for header in ("UI/Widgets.h", "Model/State.h", "Panels/Log.h", "App/App.h"):
+            self.write(f"Editor/{header}")
+        self.write("Editor/Model/State.cpp", '#include "State.h"\n#include "Widgets.h"\n')
+        self.write("Editor/UI/Widgets.cpp", '#include "Widgets.h"\n#include "Model/State.h"\n')
+        self.write("Editor/Panels/Log.cpp", '#include "Log.h"\n#include "Widgets.h"\n#include "../App/App.h"\n')
+        self.write("Editor/App/App.cpp", '#include "App.h"\n#include "Panels/Log.h"\n#include "Widgets.h"\n')
+
+        self.assertEqual(
+            check_layers.find_editor_layer_violations(self.repo_root),
+            [
+                ("Editor/Model/State.cpp", 2, "Model", "UI"),
+                ("Editor/Panels/Log.cpp", 3, "Panels", "App"),
+                ("Editor/UI/Widgets.cpp", 2, "UI", "Model"),
+            ],
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(check_layers.main([str(self.repo_root)]), 1)
+
     def test_the_test_engine_is_only_used_by_the_unit_tests(self):
         self.write("UnitTests/UiTestEngine.cpp", "#include <imgui_te_engine.h>\n")
         self.write("UnitTests/CMakeLists.txt", "target_link_libraries(UnitTests PRIVATE EditorUITest)\n")

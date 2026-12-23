@@ -12,7 +12,9 @@ set(PRIMAL_EDITOR_UI_SOURCES
     "${imgui_SOURCE_DIR}/imgui_tables.cpp"
     "${imgui_SOURCE_DIR}/imgui_widgets.cpp"
     "${imgui_SOURCE_DIR}/misc/freetype/imgui_freetype.cpp"
+    Canvas.cpp
     ImGuiBackend.cpp
+    Layout.cpp
     Theme.cpp
     Widgets.cpp
 )

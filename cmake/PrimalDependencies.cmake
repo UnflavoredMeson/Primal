@@ -174,3 +174,12 @@ FetchContent_Declare(icons_lucide
         SOURCE_SUBDIR not-built
 )
 FetchContent_MakeAvailable(inter lucide_font lucide_license icons_lucide)
+
+# nlohmann/json (one header) for the editor's files. Keep the version and hash in sync with
+# msbuild/PrimalDependencies.targets.
+FetchContent_Declare(nlohmann_json
+        URL      https://github.com/nlohmann/json/releases/download/v3.12.0/json.hpp
+        URL_HASH SHA256=aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63
+        DOWNLOAD_NO_EXTRACT TRUE
+)
+FetchContent_MakeAvailable(nlohmann_json)

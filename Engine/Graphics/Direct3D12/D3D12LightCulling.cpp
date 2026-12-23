@@ -175,7 +175,8 @@ auto resize_buffers(CullingParameters &culler) -> void
 auto resize(CullingParameters &culler) -> void
 {
     constexpr u32 tile_size{hlsl::LightCullingTileSize};
-    assert(culler.view_width >= tile_size && culler.view_height >= tile_size);
+    // tile_count() rounds up: a view smaller than a tile (a docked panel can be) has one.
+    assert(culler.view_width > 0 && culler.view_height > 0);
     const math::u32v2 tile_count{graphics::light::tile_count(culler.view_width, culler.view_height)};
 
     culler.frustum_count = tile_count.x * tile_count.y;

@@ -18,6 +18,8 @@ PROJECTS = {
     "Engine": Path("Engine/Engine.vcxproj"),
     "EngineTest": Path("EngineTest/EngineTest.vcxproj"),
     "EditorUI": Path("Editor/UI/EditorUI.vcxproj"),
+    "EditorCore": Path("Editor/EditorCore.vcxproj"),
+    "PrimalEditor": Path("Editor/PrimalEditor.vcxproj"),
     "ContentTools": Path("ContentTools/ContentTools.vcxproj"),
     "ContentToolsGeometry": Path("ContentTools/ContentToolsGeometry.vcxproj"),
     "PrimalImport": Path("PrimalImport/PrimalImport.vcxproj"),
@@ -245,7 +247,7 @@ def project_extra_includes(
     project_name: str, repo: Path, xwin: Path, packages: dict[str, Path]
 ) -> list[Path]:
     extras: list[Path] = []
-    if project_name in {"Engine", "EditorUI", "EngineTest", "PrimalImport", "UnitTests"}:
+    if project_name in {"Engine", "EditorUI", "EditorCore", "PrimalEditor", "EngineTest", "PrimalImport", "UnitTests"}:
         extras.append(repo / "build" / "linux-debug" / "Engine" / "reflection" / "Engine")
     if project_name in {"Engine", "EngineTest"}:
         for package in ("D3D12", "DXC"):
@@ -254,9 +256,11 @@ def project_extra_includes(
         extras.extend([xwin / "vk-include", repo / "build" / "_deps" / "msbuild" / "VulkanMemoryAllocator-3.5.0" / "include"])
     if project_name == "EngineTest":
         extras.extend([repo / "ShaderCompiler", repo / "ContentTools"])
-    if project_name in {"EditorUI", "UnitTests"}:
+    if project_name in {"EditorUI", "EditorCore", "PrimalEditor", "UnitTests"}:
         dependencies = repo / "build" / "linux-debug" / "_deps"
         extras.extend([dependencies / "imgui-src", dependencies / "icons_lucide-src"])
+        if project_name in {"EditorCore", "UnitTests"}:
+            extras.append(dependencies / "nlohmann_json-src")
         if project_name == "UnitTests":
             extras.append(dependencies / "imgui_test_engine-src" / "imgui_test_engine")
     if project_name == "ContentTools":

@@ -114,6 +114,17 @@ ALLOWED_DEPENDENCIES = {
     },
 }
 
+# The editor's layers, the folders of Editor/, and what each may include besides the engine. Only the UI layer includes
+# Dear ImGui (above).
+EDITOR_ROOT = Path("Editor")
+EDITOR_INCLUDE_DIRS = (EDITOR_ROOT, EDITOR_ROOT / "UI")
+EDITOR_ALLOWED_DEPENDENCIES = {
+    "Model": set(),
+    "UI": set(),
+    "Panels": {"Model", "UI"},
+    "App": {"Model", "UI", "Panels"},
+}
+
 PUBLIC_API_HEADERS = {
     "Engine/Common/CommonDefinitions.h",
     "Engine/Common/Id.h",
@@ -249,6 +260,29 @@ def find_imgui_violations(repo_root: Path | str) -> list[tuple[str, int]]:
     return violations
 
 
+def editor_layer_for(source: str) -> str | None:
+    parts = Path(source).parts
+    return parts[1] if len(parts) > 2 and parts[0] == EDITOR_ROOT.as_posix() else None
+
+
+def find_editor_layer_violations(repo_root: Path | str) -> list[tuple[str, int, str, str]]:
+    repo_root = Path(repo_root).resolve()
+    known_files = set(discover_sources(repo_root, EDITOR_ROOT))
+    violations = []
+    for source in sorted(known_files):
+        layer = editor_layer_for(source)
+        contents = (repo_root / source).read_text(encoding="utf-8", errors="replace")
+        for match in INCLUDE_PATTERN.finditer(contents):
+            for base in (Path(source).parent, *EDITOR_INCLUDE_DIRS):
+                target = Path(os.path.normpath(base / match.group(2))).as_posix()
+                if target in known_files:
+                    target_layer = editor_layer_for(target)
+                    if target_layer != layer and target_layer not in EDITOR_ALLOWED_DEPENDENCIES.get(layer, set()):
+                        violations.append((source, contents.count("\n", 0, match.end()) + 1, layer, target_layer))
+                    break
+    return violations
+
+
 def find_test_engine_violations(repo_root: Path | str) -> list[tuple[str, int]]:
     repo_root = Path(repo_root).resolve()
     violations = []
@@ -305,6 +339,7 @@ def main(argv: list[str] | None = None) -> int:
     api_violations = find_api_include_violations(repo_root, graph)
     imgui_violations = find_imgui_violations(repo_root)
     test_engine_violations = find_test_engine_violations(repo_root)
+    editor_violations = find_editor_layer_violations(repo_root)
 
     if arguments.graph:
         print_graph(graph)
@@ -317,13 +352,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{source}:{line}: Dear ImGui may only be included in {', '.join(IMGUI_ALLOWED_ROOTS)}")
     for source, line in test_engine_violations:
         print(f"{source}:{line}: Dear ImGui Test Engine (EditorUITest) may only be used in {TEST_ENGINE_ALLOWED_ROOT}")
+    for source, line, source_layer, target_layer in editor_violations:
+        print(f"{source}:{line}: the editor's {source_layer} layer may not use its {target_layer} layer")
 
     print(
         f"{len(graph)} engine files, {len(layer_dependencies)} cross-layer dependencies, "
         f"{len(layer_violations)} unreviewed dependency edge(s), {len(api_violations)} game API include violation(s), "
-        f"{len(imgui_violations)} ImGui include violation(s), {len(test_engine_violations)} Test Engine violation(s)"
+        f"{len(imgui_violations)} ImGui include violation(s), {len(test_engine_violations)} Test Engine violation(s), "
+        f"{len(editor_violations)} editor layer violation(s)"
     )
-    return 1 if layer_violations or api_violations or imgui_violations or test_engine_violations else 0
+    violations = (layer_violations, api_violations, imgui_violations, test_engine_violations, editor_violations)
+    return 1 if any(violations) else 0
 
 
 if __name__ == "__main__":

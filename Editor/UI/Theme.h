@@ -25,6 +25,8 @@ enum class Color : u8
     axis_y,
     axis_z,
     axis_w,
+    grid, // the viewport's ground lines, see-through
+    grid_major,
 };
 // Packed as ImGui packs colors (0xAABBGGRR).
 [[nodiscard]] auto color(Color c) -> u32;

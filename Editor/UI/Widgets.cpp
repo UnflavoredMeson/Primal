@@ -60,6 +60,45 @@ auto icon_button(const char *const label, const char *const tooltip, const bool 
     return is_pressed;
 }
 
+auto toggle_button(const char *const label, bool &value, const char *const tooltip) -> bool
+{
+    const bool was_on{value};
+    if (!was_on)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, color(Color::disabled));
+    }
+    const bool is_pressed{icon_button(label, tooltip)};
+    if (!was_on)
+    {
+        ImGui::PopStyleColor();
+    }
+    value = is_pressed ? !was_on : was_on;
+    return is_pressed;
+}
+
+auto text(const Color text_color, const std::string_view text) -> void
+{
+    ImGui::PushStyleColor(ImGuiCol_Text, color(text_color));
+    // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): the end goes with it
+    ImGui::TextUnformatted(text.data(), text.data() + text.size());
+    ImGui::PopStyleColor();
+}
+
+auto separator() -> void
+{
+    ImGui::Separator();
+}
+
+auto same_line() -> void
+{
+    ImGui::SameLine();
+}
+
+auto frame_time() -> f32
+{
+    return ImGui::GetIO().DeltaTime;
+}
+
 auto checkbox(const char *const label, bool &value) -> EditResult
 {
     const bool changed{ImGui::Checkbox(label, &value)};
@@ -148,6 +187,24 @@ auto text_field(const char *const label, std::string &value) -> EditResult
         result.changed = true;
     }
     return result;
+}
+
+auto search_field(const char *const label, std::string &value, const char *const hint, const f32 width) -> bool
+{
+    ImGui::SetNextItemWidth(width * ImGui::GetFontSize());
+    return ImGui::InputTextWithHint(
+        label, hint, value.data(), value.capacity() + 1, ImGuiInputTextFlags_CallbackResize, &resize_callback, &value);
+}
+
+auto begin_dropdown(const char *const label, const char *const title, const f32 width) -> bool
+{
+    ImGui::SetNextItemWidth(width * ImGui::GetFontSize());
+    return ImGui::BeginCombo(label, title, ImGuiComboFlags_HeightLarge);
+}
+
+auto end_dropdown() -> void
+{
+    ImGui::EndCombo();
 }
 
 auto combo(const char *const label, const std::span<const std::string> items, u32 &selected) -> EditResult
