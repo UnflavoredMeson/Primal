@@ -30,29 +30,29 @@ class FakeZenity
     // `answer` is what the script prints: the chosen paths, one per line. An empty one is a cancelled dialog.
     explicit FakeZenity(const std::string_view answer)
     {
-        std::filesystem::remove_all(folder);
-        std::filesystem::create_directories(folder);
-        std::ofstream{folder / "answer"} << answer;
-        const std::filesystem::path script{folder / "zenity"};
+        std::filesystem::remove_all(_folder);
+        std::filesystem::create_directories(_folder);
+        std::ofstream{_folder / "answer"} << answer;
+        const std::filesystem::path script{_folder / "zenity"};
         std::ofstream{script} << "#!/bin/sh\n"
                                  "case \"$1\" in --version) echo 4.0.0; exit 0;; esac\n"
                                  "printf '%s\\n' \"$@\" > '"
-                              << (folder / "arguments").string() << "'\ncat '" << (folder / "answer").string()
-                              << "'\ntest -s '" << (folder / "answer").string() << "'\n";
+                              << (_folder / "arguments").string() << "'\ncat '" << (_folder / "answer").string()
+                              << "'\ntest -s '" << (_folder / "answer").string() << "'\n";
         std::filesystem::permissions(script, std::filesystem::perms::owner_all);
         if (const char *const path{std::getenv("PATH")})
         {
-            old_path = path;
+            _old_path = path;
         }
-        ::setenv("PATH", (folder.string() + ":" + old_path).c_str(), 1);
+        ::setenv("PATH", (_folder.string() + ":" + _old_path).c_str(), 1);
         ::SDL_SetHint(SDL_HINT_FILE_DIALOG_DRIVER, "zenity");
     }
     ~FakeZenity()
     {
         ::SDL_ResetHint(SDL_HINT_FILE_DIALOG_DRIVER);
-        ::setenv("PATH", old_path.c_str(), 1);
+        ::setenv("PATH", _old_path.c_str(), 1);
         std::error_code error;
-        std::filesystem::remove_all(folder, error);
+        std::filesystem::remove_all(_folder, error);
     }
     FakeZenity(const FakeZenity &) = delete;
     auto operator=(const FakeZenity &) -> FakeZenity & = delete;
@@ -61,13 +61,13 @@ class FakeZenity
 
     [[nodiscard]] auto arguments() const -> std::string
     {
-        std::ifstream stream{folder / "arguments"};
+        std::ifstream stream{_folder / "arguments"};
         return {std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{}};
     }
 
   private:
-    std::filesystem::path folder{std::filesystem::temp_directory_path() / "primal_fake_zenity"};
-    std::string old_path;
+    std::filesystem::path _folder{std::filesystem::temp_directory_path() / "primal_fake_zenity"};
+    std::string _old_path;
 };
 
 // Pumps events until the dialog has answered, for ten seconds at most.
@@ -108,8 +108,7 @@ TEST_CASE("the chosen file arrives in pump_events() on the main thread")
     CHECK_FALSE(is_done);
     REQUIRE(wait_for(is_done));
     CHECK(thread == std::this_thread::get_id());
-    REQUIRE(chosen.has_value());
-    CHECK(*chosen == std::filesystem::path{u8"/tmp/My Game ü/game.primal"});
+    CHECK(chosen == std::filesystem::path{u8"/tmp/My Game ü/game.primal"});
     const std::string arguments{zenity.arguments()};
     CHECK(arguments.contains("*.[pP][rR][iI][mM][aA][lL]"));
     CHECK(arguments.contains("Images"));

@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026 Charles Smith
+  Distributed under the MIT license. See the LICENSE file in the project root for more information.
+
+  EditorUITest.lib: EditorUI.lib's sources with Dear ImGui's test engine hooks, plus Dear ImGui Test Engine, for
+  UnitTests.vcxproj only. Same as the EditorUITest target in Editor/UI/CMakeLists.txt. The test engine's license isn't
+  MIT: no program the project ships links this library.
+-->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>16.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{6c0e2a7d-3f51-4b8e-9a4c-d27b85e1f3a9}</ProjectGuid>
+    <RootNamespace>EditorUITest</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <PrimalFetchImGuiTestEngine>true</PrimalFetchImGuiTestEngine>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="$(SolutionDir)msbuild\PrimalDependencies.targets" />
+  <Import Project="$(MSBuildProjectDirectory)\..\..\msbuild\PrimalBuildSettings.targets" />
+  <PropertyGroup>
+    <IntDir>$(SolutionDir)$(Platform)\$(Configuration)\EditorUITest\</IntDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <SDLCheck>true</SDLCheck>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(PrimalImGuiDir);$(PrimalImGuiTestEngineDir);$(PrimalIconsLucideDir);$(PrimalFreeTypeDir)include;$(SolutionDir)Engine\;$(SolutionDir)Engine\Common\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <!-- ImGui's user configuration, for ImGui's sources and every file that includes imgui.h. -->
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG="ImGuiConfig.h";IMGUI_ENABLE_TEST_ENGINE;IMGUI_TEST_ENGINE_ENABLE_COROUTINE_STDTHREAD_IMPL=1;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <FloatingPointModel>Fast</FloatingPointModel>
+      <EnableEnhancedInstructionSet>AdvancedVectorExtensions2</EnableEnhancedInstructionSet>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClInclude Include="ImGuiBackend.h" />
+    <ClInclude Include="ImGuiConfig.h" />
+    <ClInclude Include="Theme.h" />
+    <ClInclude Include="Widgets.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="ImGuiBackend.cpp" />
+    <ClCompile Include="Theme.cpp" />
+    <ClCompile Include="Widgets.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Dear ImGui's sources with its FreeType font loader, without their warnings. -->
+    <ImGuiSource Include="imgui;imgui_demo;imgui_draw;imgui_tables;imgui_widgets;misc\freetype\imgui_freetype" />
+    <ClCompile Include="@(ImGuiSource-&gt;'$(PrimalImGuiDir)%(Identity).cpp')">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <SDLCheck>false</SDLCheck>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Dear ImGui Test Engine's sources, without their warnings. -->
+    <ImGuiTestEngineSource Include="imgui_capture_tool;imgui_te_context;imgui_te_coroutine;imgui_te_engine;imgui_te_exporters;imgui_te_perftool;imgui_te_ui;imgui_te_utils" />
+    <ClCompile Include="@(ImGuiTestEngineSource-&gt;'$(PrimalImGuiTestEngineDir)%(Identity).cpp')">
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <SDLCheck>false</SDLCheck>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- FreeType.lib goes into this library, so the programs that link it don't change. -->
+    <ProjectReference Include="FreeType.vcxproj">
+      <Project>{2009cfd3-2c6b-4894-a8c8-1b521f3e2400}</Project>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

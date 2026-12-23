@@ -42,6 +42,21 @@ class LayerCheckTests(unittest.TestCase):
 
         self.assertEqual(violations, [("Engine/Graphics/Ui.cpp", 1), ("Editor/Panels/Log.cpp", 2)])
 
+    def test_the_test_engine_is_only_used_by_the_unit_tests(self):
+        self.write("UnitTests/UiTestEngine.cpp", "#include <imgui_te_engine.h>\n")
+        self.write("UnitTests/CMakeLists.txt", "target_link_libraries(UnitTests PRIVATE EditorUITest)\n")
+        self.write("Editor/UI/CMakeLists.txt", "add_library(EditorUITest STATIC)\n")
+        self.write("Editor/UI/Widgets.cpp", "#include <imgui.h>\n#include <imgui_te_context.h>\n")
+        self.write("Editor/App/CMakeLists.txt", "target_link_libraries(Editor PRIVATE EditorUITest)\n")
+        self.write("EngineTest/EngineTest.vcxproj", '<ProjectReference Include="..\\Editor\\UI\\EditorUITest.vcxproj">\n')
+
+        violations = check_layers.find_test_engine_violations(self.repo_root)
+
+        self.assertEqual(
+            sorted(violations),
+            [("Editor/App/CMakeLists.txt", 1), ("Editor/UI/Widgets.cpp", 2), ("EngineTest/EngineTest.vcxproj", 1)],
+        )
+
     def test_unreviewed_dependency_fails(self):
         self.write("Engine/Utilities/Source.h", '#include "Graphics/Renderer.h"\n')
         self.write("Engine/Graphics/Renderer.h")

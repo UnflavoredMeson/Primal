@@ -130,3 +130,47 @@ FetchContent_Declare(imgui
         SOURCE_SUBDIR not-built
 )
 FetchContent_MakeAvailable(imgui)
+
+# FreeType renders the editor's fonts (Dear ImGui's misc/freetype loader). Linux uses the system package; on Windows
+# Editor/UI/FreeType.vcxproj builds the sources that msbuild/PrimalDependencies.targets downloads.
+find_package(Freetype REQUIRED)
+
+# Dear ImGui Test Engine, for the editor's UI tests only (EditorUITest, linked by UnitTests). Its own license (free for
+# individuals and open-source projects) is not MIT: it never goes into the editor, the engine or EditorUI.
+# Keep the version and hash in sync with msbuild/PrimalDependencies.targets.
+FetchContent_Declare(imgui_test_engine
+        URL      https://github.com/ocornut/imgui_test_engine/archive/refs/tags/v1.93.0.zip
+        URL_HASH SHA256=0894b56a3abb017fab39daa2b7eb6369b432b807b5721e902658be1c4c95175d
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        SOURCE_SUBDIR not-built
+)
+FetchContent_MakeAvailable(imgui_test_engine)
+
+# The editor's fonts (Editor/UI/Theme.cpp): Inter 4.1 (SIL OFL 1.1) and Lucide 1.79.0's icon font (ISC), with
+# IconFontCppHeaders' IconsLucide.h (zlib) for the icons' code points, pinned to a commit. Keep the versions
+# and hashes in sync with msbuild/PrimalDependencies.targets.
+FetchContent_Declare(inter
+        URL      https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip
+        URL_HASH SHA256=9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        SOURCE_SUBDIR not-built
+)
+FetchContent_Declare(lucide_font
+        URL      https://github.com/lucide-icons/lucide/releases/download/1.79.0/lucide-font-1.79.0.zip
+        URL_HASH SHA256=f128284e6b30a43cf3b70e191ba27fad4f7677cf4b02d4e2862e1e4b6adb25e3
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        SOURCE_SUBDIR not-built
+)
+FetchContent_Declare(lucide_license
+        URL      https://raw.githubusercontent.com/lucide-icons/lucide/1.79.0/LICENSE
+        URL_HASH SHA256=b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57
+        DOWNLOAD_NO_EXTRACT TRUE
+        SOURCE_SUBDIR not-built
+)
+FetchContent_Declare(icons_lucide
+        URL      https://raw.githubusercontent.com/juliettef/IconFontCppHeaders/210b5a399a64270674560d633638952d1e8d804d/IconsLucide.h
+        URL_HASH SHA256=ad2e0fcef96dddadd05abc51ead1ad2966092bba79af3d12dd2e969ea2a59f8d
+        DOWNLOAD_NO_EXTRACT TRUE
+        SOURCE_SUBDIR not-built
+)
+FetchContent_MakeAvailable(inter lucide_font lucide_license icons_lucide)

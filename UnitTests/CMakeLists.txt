@@ -41,7 +41,10 @@ add_executable(UnitTests
         LogTests.cpp
         InputSDLTests.cpp
         DialogTests.cpp
+        EditorThemeTests.cpp
         EditorUiTests.cpp
+        EditorWidgetTests.cpp
+        UiTestEngine.cpp
         SharedStateTests.cpp
         EcsTests.cpp
         HierarchyTests.cpp
@@ -60,7 +63,7 @@ add_dependencies(UnitTests EngineShaders)
 add_dependencies(UnitTests PrimalImport)
 
 # doctest is downloaded at configure time (cmake/PrimalDependencies.cmake).
-target_link_libraries(UnitTests PRIVATE Engine EditorUI ContentTools ShaderCompiler PrimalReflectTool primal::doctest ${CMAKE_DL_LIBS})
+target_link_libraries(UnitTests PRIVATE Engine EditorUITest ContentTools ShaderCompiler PrimalReflectTool primal::doctest ${CMAKE_DL_LIBS})
 target_include_directories(UnitTests PRIVATE "${PROJECT_SOURCE_DIR}/PrimalImport")
 target_compile_definitions(UnitTests PRIVATE
         VK_NO_PROTOTYPES

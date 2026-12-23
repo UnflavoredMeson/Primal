@@ -66,7 +66,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;$(EngineTestDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ShaderCompiler\;$(SolutionDir)Editor\UI\;$(PrimalImGuiDir)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ShaderCompiler\;$(SolutionDir)Editor\UI\;$(PrimalImGuiDir);$(PrimalIconsLucideDir)</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <FloatingPointModel>Fast</FloatingPointModel>
@@ -91,7 +91,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;$(EngineTestDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ShaderCompiler\;$(SolutionDir)Editor\UI\;$(PrimalImGuiDir)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ShaderCompiler\;$(SolutionDir)Editor\UI\;$(PrimalImGuiDir);$(PrimalIconsLucideDir)</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <FloatingPointModel>Fast</FloatingPointModel>
@@ -127,6 +127,7 @@
     <ClCompile Include="TestSurfaces.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'SURFACES'" />
     <ClCompile Include="TestEditorUi.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'EDITOR_UI'" />
     <ClCompile Include="TestEditorUiPlatform.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'EDITOR_UI'" />
+    <ClCompile Include="TestEditorUiWidgets.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'EDITOR_UI'" />
     <ClCompile Include="..\ShaderCompiler\ShaderManifest.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER' or '$(PRIMAL_ENGINE_TEST)' == 'EDITOR_UI'" />
     <ClCompile Include="..\ShaderCompiler\ShaderCompilation.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER' or '$(PRIMAL_ENGINE_TEST)' == 'EDITOR_UI'" />
     <ClCompile Include="..\ShaderCompiler\ShaderHotReload.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER' or '$(PRIMAL_ENGINE_TEST)' == 'EDITOR_UI'" />
@@ -138,6 +139,7 @@
     <ClInclude Include="TestSurfaces.h" />
     <ClInclude Include="TestEditorUi.h" />
     <ClInclude Include="TestEditorUiPlatform.h" />
+    <ClInclude Include="TestEditorUiWidgets.h" />
     <ClInclude Include="Scripts.h" />
     <ClInclude Include="..\ShaderCompiler\ShaderHotReload.h" />
     <ClInclude Include="TestWindow.h" />

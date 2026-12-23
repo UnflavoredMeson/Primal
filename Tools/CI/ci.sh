@@ -140,7 +140,7 @@ tidy() {
     cmake --preset linux-debug
     cmake --build --preset linux-debug --target Engine EngineMain EditorUI EngineTest ShaderCompilerTool UnitTests GraphicsTests --parallel "$jobs"
     run-clang-tidy -p build/linux-debug -j "$jobs" '-warnings-as-errors=*' \
-        'Engine/(?!CMakeFiles/)|/Editor/UI/|Engine/Graphics/Vulkan/|ContentTools/(?!ThirdParty/)|PrimalImport/|EngineTest/|GraphicsTests/|ReflectionTool/|ShaderCompilerTool/|ShaderCompiler/|UnitTests/(ShaderCompiler|ShaderLayout|ShaderSharedTypes|ShaderManifest|ShaderPack|ShaderHotReload|Ibl|TextureImport|FbxImport|PrimitiveMesh|Platform|VulkanLoader|VulkanDevice|VulkanResource|VulkanContent|EnginePacking|PrimalImport|Camera|LightSet|Scene|EditorUi)Tests\.cpp$'
+        'Engine/(?!CMakeFiles/)|/Editor/UI/|Engine/Graphics/Vulkan/|ContentTools/(?!ThirdParty/)|PrimalImport/|EngineTest/|GraphicsTests/|ReflectionTool/|ShaderCompilerTool/|ShaderCompiler/|UnitTests/(ShaderCompiler|ShaderLayout|ShaderSharedTypes|ShaderManifest|ShaderPack|ShaderHotReload|Ibl|TextureImport|FbxImport|PrimitiveMesh|Platform|VulkanLoader|VulkanDevice|VulkanResource|VulkanContent|EnginePacking|PrimalImport|Camera|LightSet|Scene|EditorTheme|EditorUi|EditorWidget|PlatformTrash|Process|Dialog)Tests\.cpp$|UnitTests/UiTestEngine\.cpp$'
 }
 
 sanitizers() {

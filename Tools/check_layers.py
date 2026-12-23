@@ -29,6 +29,15 @@ INCLUDE_PATTERN = re.compile(r'^\s*#\s*include\s*([<"])([^">\n]+)[">]', re.MULTI
 # never include it.
 IMGUI_INCLUDE_PATTERN = re.compile(r'^\s*#\s*include\s*[<"](?:imgui\w*\.h|misc/[^">\n]*imgui[^">\n]*)[">]', re.MULTILINE)
 IMGUI_ALLOWED_ROOTS = ("Editor/UI/", "EngineTest/", "GraphicsTests/", "UnitTests/")
+# Dear ImGui Test Engine isn't MIT: only the unit tests use it, and only they link EditorUITest, the UI layer built with
+# it.
+TEST_ENGINE_INCLUDE_PATTERN = re.compile(r'^\s*#\s*include\s*[<"](?:[^">\n]*/)?imgui_(?:te_|capture_tool)[^">\n]*[">]', re.MULTILINE)
+# How the build files use it (a comment may name it).
+TEST_ENGINE_CMAKE_PATTERN = re.compile(r"^[^#\n]*\bEditorUITest\b", re.MULTILINE)
+TEST_ENGINE_MSBUILD_PATTERN = re.compile(r"<ProjectReference\s[^>]*\bEditorUITest\.vcxproj|\$\(PrimalImGuiTestEngineDir\)")
+TEST_ENGINE_ALLOWED_ROOT = "UnitTests/"
+# These two build it.
+TEST_ENGINE_BUILD_FILES = ("Editor/UI/CMakeLists.txt", "Editor/UI/EditorUITest.vcxproj")
 IMGUI_CHECKED_ROOTS = (
     "Engine",
     "EngineMain",
@@ -240,6 +249,31 @@ def find_imgui_violations(repo_root: Path | str) -> list[tuple[str, int]]:
     return violations
 
 
+def find_test_engine_violations(repo_root: Path | str) -> list[tuple[str, int]]:
+    repo_root = Path(repo_root).resolve()
+    violations = []
+
+    def check(source: str, pattern: re.Pattern[str]) -> None:
+        contents = (repo_root / source).read_text(encoding="utf-8", errors="replace")
+        for match in pattern.finditer(contents):
+            violations.append((source, contents.count("\n", 0, match.end()) + 1))
+
+    for root in IMGUI_CHECKED_ROOTS:
+        if f"{root}/" == TEST_ENGINE_ALLOWED_ROOT:
+            continue
+        for source in discover_sources(repo_root, root):
+            check(source, TEST_ENGINE_INCLUDE_PATTERN)
+        for path in sorted((repo_root / root).rglob("*")):
+            source = path.relative_to(repo_root).as_posix()
+            if source in TEST_ENGINE_BUILD_FILES:
+                continue
+            if path.name == "CMakeLists.txt":
+                check(source, TEST_ENGINE_CMAKE_PATTERN)
+            elif path.suffix == ".vcxproj":
+                check(source, TEST_ENGINE_MSBUILD_PATTERN)
+    return violations
+
+
 def print_graph(graph: dict[str, list[str]]) -> None:
     dependencies = find_layer_dependencies(graph)
     print("Engine layer dependencies (including each current include edge):")
@@ -270,6 +304,7 @@ def main(argv: list[str] | None = None) -> int:
     layer_violations = find_layer_violations(graph)
     api_violations = find_api_include_violations(repo_root, graph)
     imgui_violations = find_imgui_violations(repo_root)
+    test_engine_violations = find_test_engine_violations(repo_root)
 
     if arguments.graph:
         print_graph(graph)
@@ -280,13 +315,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f'{source}:{line}: game API include "{include}" resolves to {resolved}, outside the public set')
     for source, line in imgui_violations:
         print(f"{source}:{line}: Dear ImGui may only be included in {', '.join(IMGUI_ALLOWED_ROOTS)}")
+    for source, line in test_engine_violations:
+        print(f"{source}:{line}: Dear ImGui Test Engine (EditorUITest) may only be used in {TEST_ENGINE_ALLOWED_ROOT}")
 
     print(
         f"{len(graph)} engine files, {len(layer_dependencies)} cross-layer dependencies, "
         f"{len(layer_violations)} unreviewed dependency edge(s), {len(api_violations)} game API include violation(s), "
-        f"{len(imgui_violations)} ImGui include violation(s)"
+        f"{len(imgui_violations)} ImGui include violation(s), {len(test_engine_violations)} Test Engine violation(s)"
     )
-    return 1 if layer_violations or api_violations or imgui_violations else 0
+    return 1 if layer_violations or api_violations or imgui_violations or test_engine_violations else 0
 
 
 if __name__ == "__main__":

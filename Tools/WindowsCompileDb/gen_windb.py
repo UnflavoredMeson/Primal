@@ -255,7 +255,10 @@ def project_extra_includes(
     if project_name == "EngineTest":
         extras.extend([repo / "ShaderCompiler", repo / "ContentTools"])
     if project_name in {"EditorUI", "UnitTests"}:
-        extras.append(repo / "build" / "linux-debug" / "_deps" / "imgui-src")
+        dependencies = repo / "build" / "linux-debug" / "_deps"
+        extras.extend([dependencies / "imgui-src", dependencies / "icons_lucide-src"])
+        if project_name == "UnitTests":
+            extras.append(dependencies / "imgui_test_engine-src" / "imgui_test_engine")
     if project_name == "ContentTools":
         extras.extend([xwin / "directxtex", xwin / "contenttools-inc", xwin / "vk-include"])
     if project_name == "PrimalImport":

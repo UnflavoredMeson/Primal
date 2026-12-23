@@ -9,6 +9,8 @@
 #include "Platform/PlatformTypes.h"
 #include "ShaderCompilation.h"
 #include "TestEditorUiPlatform.h"
+#include "TestEditorUiWidgets.h"
+#include "Theme.h"
 
 #include <imgui.h>
 
@@ -18,7 +20,8 @@
 using namespace primal;
 
 // Dear ImGui on the engine: one window with a surface (no camera, so the scene is the clear color), ImGui's demo in a
-// full-window dock space, a small window with the frame time and the backend, and one that tries the platform services.
+// full-window dock space, a small window with the frame time and the backend, and one each for the platform
+// services and the editor's widgets.
 //   Esc (when ImGui doesn't use the keyboard), or closing the window and saying yes: quit
 //   PRIMAL_GRAPHICS=vulkan|d3d12: the backend (the platform's default without it)
 //   PRIMAL_TEST_FRAMES=<n>: quit after n frames (scripts)
@@ -37,6 +40,7 @@ struct State
     bool is_ui_started{false};
     u32 frame_limit{0}; // 0: no limit
     u32 frame_count{0};
+    f32 theme_scale{0.f}; // the display scale the theme was applied for
 };
 
 State state{};
@@ -111,6 +115,7 @@ auto draw_ui() -> void
     }
     ImGui::End();
     platform_panel::draw(state.window);
+    widgets_panel::draw();
 }
 
 }
@@ -154,12 +159,24 @@ auto EngineTest::initialize() -> bool
         return false;
     }
     state.is_ui_started = backend::initialize({.window = state.window});
+    if (!state.is_ui_started)
+    {
+        return false;
+    }
+    // Without its fonts the editor still works, with ImGui's.
+    static_cast<void>(editor::ui::load_fonts(platform::executable_directory() / "fonts"));
     state.frame_limit = test_env_u32("PRIMAL_TEST_FRAMES", 0);
-    return state.is_ui_started;
+    return true;
 }
 
 auto EngineTest::run(const float dt) -> void
 {
+    // The window may have moved to a display with another scale.
+    if (const f32 scale{state.window.display_scale()}; scale != state.theme_scale)
+    {
+        editor::ui::apply_theme(scale);
+        state.theme_scale = scale;
+    }
     backend::new_frame(dt);
     draw_ui();
     const graphics::UiDrawData &ui{backend::render()};

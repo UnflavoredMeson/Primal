@@ -5,8 +5,12 @@
   <ItemGroup>
     <ClInclude Include="ImGuiBackend.h" />
     <ClInclude Include="ImGuiConfig.h" />
+    <ClInclude Include="Theme.h" />
+    <ClInclude Include="Widgets.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ImGuiBackend.cpp" />
+    <ClCompile Include="Theme.cpp" />
+    <ClCompile Include="Widgets.cpp" />
   </ItemGroup>
 </Project>

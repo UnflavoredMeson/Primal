@@ -12,3 +12,6 @@
 
 // Characters outside the Basic Multilingual Plane (emoji, rarer CJK) survive text input and the font atlas.
 #define IMGUI_USE_WCHAR32
+
+// FreeType renders the fonts (hinted, sharper at small sizes than stb_truetype); Theme.cpp picks its hinting.
+#define IMGUI_ENABLE_FREETYPE
