@@ -48,7 +48,11 @@ auto SDLCALL on_dialog_done(void *const user_data, const char *const *const file
     }
     for (const char *const *file{files}; file && *file; ++file)
     {
-        (*it)->results.emplace_back(reinterpret_cast<const char8_t *>(*file));
+        // Some SDL versions answer a cancelled dialog with one empty path.
+        if (**file != '\0')
+        {
+            (*it)->results.emplace_back(reinterpret_cast<const char8_t *>(*file));
+        }
     }
     if (!files)
     {
