@@ -15,6 +15,7 @@ set(PRIMAL_EDITOR_UI_SOURCES
     Canvas.cpp
     ImGuiBackend.cpp
     Layout.cpp
+    PngFile.cpp
     Theme.cpp
     Widgets.cpp
 )
@@ -41,6 +42,9 @@ target_compile_definitions(EditorUIHeaders INTERFACE IMGUI_USER_CONFIG="ImGuiCon
 target_link_libraries(EditorUIHeaders INTERFACE Engine)
 # FreeType renders the fonts (ImGuiConfig.h's IMGUI_ENABLE_FREETYPE); imgui_freetype.cpp in both libraries needs it.
 target_link_libraries(EditorUIHeaders INTERFACE Freetype::Freetype)
+
+# stb_image.h decodes the pictures the UI shows.
+target_include_directories(EditorUIHeaders SYSTEM INTERFACE "${stb_image_SOURCE_DIR}")
 
 add_library(EditorUI STATIC ${PRIMAL_EDITOR_UI_SOURCES})
 target_link_libraries(EditorUI PUBLIC EditorUIHeaders)

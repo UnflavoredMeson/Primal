@@ -12,6 +12,11 @@ namespace primal::editor::ui
 namespace
 {
 
+auto in_pixels(const math::v2 letters) -> ImVec2
+{
+    return {letters.x * ImGui::GetFontSize(), letters.y * ImGui::GetFontSize()};
+}
+
 // "Label###id": ImGui's id is only what follows ###, so the label can change.
 auto window_name(const std::string_view label, const std::string_view id) -> std::string
 {
@@ -99,9 +104,30 @@ auto menu_item(const char *const label, bool &is_checked) -> bool
     return ImGui::MenuItem(label, nullptr, &is_checked);
 }
 
-auto begin_region(const char *const id) -> bool
+auto begin_modal(const char *const title, const math::v2 size, bool *const is_open) -> bool
 {
-    return ImGui::BeginChild(id);
+    if (!ImGui::IsPopupOpen(title))
+    {
+        ImGui::OpenPopup(title);
+    }
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
+    ImGui::SetNextWindowSize(in_pixels(size));
+    const ImGuiWindowFlags fit{size.x > 0.f ? ImGuiWindowFlags_NoResize : ImGuiWindowFlags_AlwaysAutoResize};
+    return ImGui::BeginPopupModal(title, is_open, fit | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+}
+
+auto end_modal(const bool is_done) -> void
+{
+    if (is_done)
+    {
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+}
+
+auto begin_region(const char *const id, const math::v2 size) -> bool
+{
+    return ImGui::BeginChild(id, in_pixels(size));
 }
 
 auto end_region() -> void

@@ -76,6 +76,12 @@
     <PrimalIconsLucideDir>$(PrimalDepsDir)IconFontCppHeaders-$(PrimalIconsLucideCommit)\</PrimalIconsLucideDir>
     <PrimalIconsLucideStamp>$(PrimalIconsLucideDir).primal-sha256-$(PrimalIconsLucideSha256)</PrimalIconsLucideStamp>
 
+    <!-- stb_image (one header), for the pictures the editor's UI shows: Editor/UI/FreeType.vcxproj downloads it. -->
+    <PrimalStbImageCommit>6b5799bae8a1fe3792691ef4b72ae26434c3e799</PrimalStbImageCommit>
+    <PrimalStbImageSha256>dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020</PrimalStbImageSha256>
+    <PrimalStbImageDir>$(PrimalDepsDir)stb_image-$(PrimalStbImageCommit)\</PrimalStbImageDir>
+    <PrimalStbImageStamp>$(PrimalStbImageDir).primal-sha256-$(PrimalStbImageSha256)</PrimalStbImageStamp>
+
     <!-- nlohmann/json (one header), for the editor's files: Editor/EditorCore.vcxproj downloads it. -->
     <PrimalJsonVersion>3.12.0</PrimalJsonVersion>
     <PrimalJsonSha256>aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63</PrimalJsonSha256>
@@ -232,6 +238,16 @@
     </GetFileHash>
     <Error Condition="'$(_PrimalEditorDependencyHash)' != '$(PrimalIconsLucideSha256)'" Text="IconsLucide.h: SHA-256 is $(_PrimalEditorDependencyHash), expected $(PrimalIconsLucideSha256)." />
     <Touch Files="$(PrimalIconsLucideStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="PrimalFetchStbImage" BeforeTargets="PrepareForBuild" Condition="'$(PrimalFetchEditorFonts)' == 'true' And !Exists('$(PrimalStbImageStamp)')">
+    <RemoveDir Directories="$(PrimalStbImageDir)" />
+    <DownloadFile SourceUrl="https://raw.githubusercontent.com/nothings/stb/$(PrimalStbImageCommit)/stb_image.h" DestinationFolder="$(PrimalStbImageDir)" />
+    <GetFileHash Files="$(PrimalStbImageDir)stb_image.h" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimalEditorDependencyHash" />
+    </GetFileHash>
+    <Error Condition="'$(_PrimalEditorDependencyHash)' != '$(PrimalStbImageSha256)'" Text="stb_image.h: SHA-256 is $(_PrimalEditorDependencyHash), expected $(PrimalStbImageSha256)." />
+    <Touch Files="$(PrimalStbImageStamp)" AlwaysCreate="true" />
   </Target>
 
   <Target Name="PrimalFetchJson" BeforeTargets="PrepareForBuild" Condition="'$(PrimalFetchJson)' == 'true' And !Exists('$(PrimalJsonStamp)')">

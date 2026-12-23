@@ -60,7 +60,7 @@ auto draw_toolbar(model::EditorState &state) -> void
         ui::end_dropdown();
     }
     ui::same_line();
-    static_cast<void>(ui::search_field("##search", filter.text, "Search", 14.f));
+    static_cast<void>(ui::live_text_field("##search", filter.text, "Search", 14.f));
     ui::same_line();
     if (ui::icon_button(ICON_LC_TRASH_2 "##clear", "Clear"))
     {

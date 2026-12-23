@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Widgets.h"
 
+#include "ImGuiBackend.h"
 #include "Theme.h"
 
 #include <IconsLucide.h>
@@ -60,6 +61,23 @@ auto icon_button(const char *const label, const char *const tooltip, const bool 
     return is_pressed;
 }
 
+auto primary_button(const char *const label, const bool is_enabled) -> bool
+{
+    ImGui::PushStyleColor(ImGuiCol_Button, color(Color::primary_action));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_WindowBg)); // the button is light
+    const bool is_pressed{button(label, is_enabled)};
+    ImGui::PopStyleColor(2);
+    return is_pressed;
+}
+
+auto choice_button(const char *const label, const bool is_selected) -> bool
+{
+    ImGui::PushStyleColor(ImGuiCol_Button, is_selected ? ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive) : ImVec4{});
+    const bool is_pressed{button(label)};
+    ImGui::PopStyleColor();
+    return is_pressed;
+}
+
 auto toggle_button(const char *const label, bool &value, const char *const tooltip) -> bool
 {
     const bool was_on{value};
@@ -82,6 +100,25 @@ auto text(const Color text_color, const std::string_view text) -> void
     // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): the end goes with it
     ImGui::TextUnformatted(text.data(), text.data() + text.size());
     ImGui::PopStyleColor();
+}
+
+auto wrapped_text(const Color text_color, const std::string_view text) -> void
+{
+    ImGui::PushTextWrapPos(0.f);
+    primal::editor::ui::text(text_color, text);
+    ImGui::PopTextWrapPos();
+}
+
+auto picture(const std::filesystem::path &png) -> void
+{
+    const imgui_backend::FileImage image{imgui_backend::file_image(png)};
+    if (image.width == 0)
+    {
+        return;
+    }
+    const f32 width{std::min(ImGui::GetContentRegionAvail().x, static_cast<f32>(image.width))};
+    ImGui::Image(
+        ImTextureRef{image.id}, {width, width * static_cast<f32>(image.height) / static_cast<f32>(image.width)});
 }
 
 auto separator() -> void
@@ -189,9 +226,10 @@ auto text_field(const char *const label, std::string &value) -> EditResult
     return result;
 }
 
-auto search_field(const char *const label, std::string &value, const char *const hint, const f32 width) -> bool
+auto live_text_field(const char *const label, std::string &value, const char *const hint, const f32 width) -> bool
 {
-    ImGui::SetNextItemWidth(width * ImGui::GetFontSize());
+    // ImGui: a negative width leaves that much to the right.
+    ImGui::SetNextItemWidth(width == 0.f ? -FLT_MIN : width * ImGui::GetFontSize());
     return ImGui::InputTextWithHint(
         label, hint, value.data(), value.capacity() + 1, ImGuiInputTextFlags_CallbackResize, &resize_callback, &value);
 }
@@ -231,6 +269,50 @@ auto combo(const char *const label, const std::span<const std::string> items, u3
         ImGui::EndCombo();
     }
     return {.changed = changed, .ended = changed};
+}
+
+auto list_row(const ListRow &row) -> RowResult
+{
+    const ImGuiStyle &style{ImGui::GetStyle()};
+    const f32 line{ImGui::GetTextLineHeight()};
+    const f32 lines{row.detail.empty() && row.picture.empty() ? 1.f : 2.f};
+    const f32 height{line * lines + style.FramePadding.y * 2.f};
+    const ImVec2 min{ImGui::GetCursorScreenPos()};
+    const f32 right{min.x + ImGui::GetContentRegionAvail().x - style.FramePadding.x};
+
+    ImGui::PushID(row.id.c_str());
+    const bool is_clicked{
+        ImGui::Selectable("##row", row.is_selected, ImGuiSelectableFlags_AllowDoubleClick, {0.f, height})};
+    ImGui::PopID();
+    const RowResult result{
+        .is_clicked = is_clicked,
+        .is_double_clicked = is_clicked && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)};
+
+    ImDrawList &draw_list{*ImGui::GetWindowDrawList()};
+    f32 x{min.x + style.FramePadding.x};
+    const f32 top{min.y + style.FramePadding.y};
+    if (!row.picture.empty())
+    {
+        const f32 side{line * lines};
+        if (const imgui_backend::FileImage image{imgui_backend::file_image(row.picture)}; image.width > 0)
+        {
+            draw_list.AddImage(ImTextureRef{image.id}, {x, top}, {x + side, top + side});
+        }
+        x += side + style.ItemSpacing.x;
+    }
+    // One line of text, or centered beside the picture.
+    const f32 title_y{row.detail.empty() ? top + line * (lines - 1.f) * 0.5f : top};
+    const u32 title_color{color(row.is_dimmed ? Color::disabled : Color::text)};
+    const f32 note_x{right - ImGui::CalcTextSize(row.note.c_str()).x};
+    draw_list.AddText({note_x, title_y}, color(Color::disabled), row.note.c_str());
+    // Long texts end before the note and the edge.
+    draw_list.PushClipRect(min, {note_x - style.ItemSpacing.x, min.y + height}, true);
+    draw_list.AddText({x, title_y}, title_color, row.title.c_str());
+    draw_list.PopClipRect();
+    draw_list.PushClipRect(min, {right, min.y + height}, true);
+    draw_list.AddText({x, top + line}, color(Color::disabled), row.detail.c_str());
+    draw_list.PopClipRect();
+    return result;
 }
 
 auto begin_property_grid(const char *const id) -> bool

@@ -105,12 +105,18 @@
     <ClInclude Include="Model\EditorCamera.h" />
     <ClInclude Include="Model\EditorSettings.h" />
     <ClInclude Include="Model\EditorState.h" />
+    <ClInclude Include="Model\JsonError.h" />
     <ClInclude Include="Model\JsonFile.h" />
     <ClInclude Include="Model\LogView.h" />
+    <ClInclude Include="Model\NewProject.h" />
     <ClInclude Include="Model\PathText.h" />
+    <ClInclude Include="Model\Project.h" />
+    <ClInclude Include="Model\ProjectActions.h" />
+    <ClInclude Include="Model\RecentProjects.h" />
     <ClInclude Include="Model\ViewMath.h" />
     <ClInclude Include="Panels\EditorUi.h" />
     <ClInclude Include="Panels\LogPanel.h" />
+    <ClInclude Include="Panels\ProjectBrowser.h" />
     <ClInclude Include="Panels\Registry.h" />
     <ClInclude Include="Panels\Viewport.h" />
   </ItemGroup>
@@ -119,12 +125,24 @@
     <ClCompile Include="Model\EditorSettings.cpp" />
     <ClCompile Include="Model\JsonFile.cpp" />
     <ClCompile Include="Model\LogView.cpp" />
+    <ClCompile Include="Model\NewProject.cpp" />
     <ClCompile Include="Model\PathText.cpp" />
+    <ClCompile Include="Model\Project.cpp" />
+    <ClCompile Include="Model\ProjectActions.cpp" />
+    <ClCompile Include="Model\RecentProjects.cpp" />
     <ClCompile Include="Model\ViewMath.cpp" />
     <ClCompile Include="Panels\EditorUi.cpp" />
     <ClCompile Include="Panels\LogPanel.cpp" />
+    <ClCompile Include="Panels\ProjectBrowser.cpp" />
     <ClCompile Include="Panels\Registry.cpp" />
     <ClCompile Include="Panels\Viewport.cpp" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectTemplateFile Include="ProjectTemplates\**\*" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <!-- Next to the programs, where the editor and the unit tests look for them. -->
+  <Target Name="CopyProjectTemplates" AfterTargets="Build">
+    <Copy SourceFiles="@(ProjectTemplateFile)" DestinationFiles="@(ProjectTemplateFile-&gt;'$(OutDir)ProjectTemplates\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

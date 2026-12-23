@@ -16,6 +16,7 @@
 #include "Model/EditorSettings.h"
 #include "Model/EditorState.h"
 #include "Model/PathText.h"
+#include "Model/ProjectActions.h"
 #include "Panels/EditorUi.h"
 #include "Panels/Registry.h"
 #include "Platform/Platform.h"
@@ -32,6 +33,7 @@
 #include <optional>
 #include <string>
 #include <system_error>
+#include <utility>
 
 import primal.jobs;
 
@@ -47,6 +49,7 @@ struct App
     game_entity::Entity camera_entity;
     model::EditorState state;
     std::filesystem::path settings_file;
+    std::string caption;  // the window's
     f32 theme_scale{0.f}; // the display scale the theme was applied for
     bool is_renderer_started{false};
     bool is_ui_started{false};
@@ -117,6 +120,10 @@ auto on_window_event(const platform::WindowEvent &event) -> void
     {
         platform::post_quit();
     }
+    else if (event.type == WindowEvent::Type::close_requested)
+    {
+        model::request(running_app->state, {.type = model::ProjectAction::Type::exit});
+    }
     else if (event.type == WindowEvent::Type::resized && running_app->surface.is_valid())
     {
         running_app->surface.resize(running_app->window.width(), running_app->window.height());
@@ -136,6 +143,11 @@ auto load_user_settings(App &app) -> void
     app.state.is_layout_reset_wanted = !std::filesystem::exists(layout_file, error); // the first start
     ui::set_layout_file(layout_file);
 
+    app.state.recent_projects_file = folder / "recent.json";
+    if (!std::filesystem::exists(app.state.recent_projects_file, error))
+    {
+        app.state.browser.tab = model::BrowserTab::new_project; // nothing to open yet
+    }
     app.settings_file = folder / "settings.json";
     const model::EditorSettings settings{model::load_settings(app.settings_file)};
     app.state.camera.set_fly_speed(settings.fly_speed);
@@ -170,7 +182,8 @@ auto start(App &app) -> bool
         .left = 100,
         .top = 100,
         .width = 1600,
-        .height = 900};
+        .height = 900,
+        .confirm_close = true};
     app.window = platform::create_window(&info);
     if (!app.window.is_valid())
     {
@@ -199,6 +212,12 @@ auto start(App &app) -> bool
     panels::register_editor_panels();
     app.are_panels_registered = true;
     load_user_settings(app);
+    app.state.window = app.window;
+    app.state.templates_folder = platform::executable_directory() / "ProjectTemplates";
+    if (const std::string project{environment_value("PRIMAL_EDITOR_PROJECT")}; !project.empty())
+    {
+        model::request(app.state, {.type = model::ProjectAction::Type::open, .file = model::path_from_utf8(project)});
+    }
     shader_hot_reload::watch_engine_shaders(*backend);
     return true;
 }
@@ -282,6 +301,12 @@ auto run_frame(App &app, const f32 seconds) -> void
 
     ui::imgui_backend::new_frame(seconds);
     panels::draw_editor_ui(app.state);
+
+    if (std::string caption{model::window_caption(app.state)}; caption != app.caption)
+    {
+        app.window.set_caption(caption.c_str());
+        app.caption = std::move(caption);
+    }
 
     std::array<graphics::SurfaceFrame, 2> frames{};
     size_t count{0};

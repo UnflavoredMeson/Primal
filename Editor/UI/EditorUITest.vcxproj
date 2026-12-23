@@ -50,7 +50,7 @@
       <SDLCheck>true</SDLCheck>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
-      <AdditionalIncludeDirectories>$(ProjectDir);$(PrimalImGuiDir);$(PrimalImGuiTestEngineDir);$(PrimalIconsLucideDir);$(PrimalFreeTypeDir)include;$(SolutionDir)Engine\;$(SolutionDir)Engine\Common\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(PrimalImGuiDir);$(PrimalImGuiTestEngineDir);$(PrimalIconsLucideDir);$(PrimalStbImageDir);$(PrimalFreeTypeDir)include;$(SolutionDir)Engine\;$(SolutionDir)Engine\Common\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <!-- ImGui's user configuration, for ImGui's sources and every file that includes imgui.h. -->
       <PreprocessorDefinitions>IMGUI_USER_CONFIG="ImGuiConfig.h";IMGUI_ENABLE_TEST_ENGINE;IMGUI_TEST_ENGINE_ENABLE_COROUTINE_STDTHREAD_IMPL=1;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
@@ -75,6 +75,7 @@
     <ClInclude Include="ImGuiBackend.h" />
     <ClInclude Include="ImGuiConfig.h" />
     <ClInclude Include="Layout.h" />
+    <ClInclude Include="PngFile.h" />
     <ClInclude Include="Theme.h" />
     <ClInclude Include="Widgets.h" />
   </ItemGroup>
@@ -82,6 +83,7 @@
     <ClCompile Include="Canvas.cpp" />
     <ClCompile Include="ImGuiBackend.cpp" />
     <ClCompile Include="Layout.cpp" />
+    <ClCompile Include="PngFile.cpp" />
     <ClCompile Include="Theme.cpp" />
     <ClCompile Include="Widgets.cpp" />
   </ItemGroup>

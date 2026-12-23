@@ -7,8 +7,13 @@
 #include "Model/EditorState.h"
 #include "Model/JsonFile.h"
 #include "Model/LogView.h"
+#include "Model/NewProject.h"
 #include "Model/PathText.h"
+#include "Model/Project.h"
+#include "Model/ProjectActions.h"
+#include "Model/RecentProjects.h"
 #include "Model/ViewMath.h"
+#include "Platform/Platform.h"
 #include "Utilities/Math.h"
 #include "Utilities/MathSimd.h"
 
@@ -19,10 +24,12 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 using namespace primal;
 
@@ -67,6 +74,11 @@ class TestFolder
     std::filesystem::path _path{
         std::filesystem::temp_directory_path() / std::filesystem::path{u8"primal-editor-\u30d5\u30a9"}};
 };
+
+auto open_name(const model::EditorState &state) -> std::string
+{
+    return state.project ? state.project->name : std::string{};
+}
 
 auto write_text(const std::filesystem::path &file, const std::string_view text) -> void
 {
@@ -225,7 +237,7 @@ TEST_CASE("json: a file is written whole, and read again")
     const TestFolder folder{};
     const std::filesystem::path file{folder.path() / "sub" / "a.json"};
     CHECK(model::read_json(file).error() == model::JsonError::missing_file);
-    REQUIRE(model::write_json(file, {{"name", "B\u00f6"}}));
+    REQUIRE(model::write_json(file, {{"name", "B\xc3\xb6"}}));
     REQUIRE(model::write_json(file, {{"name", "Ship"}})); // replaces it
     const auto json{model::read_json(file)};
     REQUIRE(json.has_value());
@@ -260,6 +272,257 @@ TEST_CASE("settings: they come back, and a broken file is kept and replaced by t
         CHECK_FALSE(std::filesystem::exists(file));
         CHECK(std::filesystem::exists(folder.path() / "settings.json.bad"));
     }
+}
+
+TEST_CASE("project: it comes back from its file, and other files are refused")
+{
+    const TestFolder folder{};
+    const std::filesystem::path file{folder.path() / "Ship.primal"};
+    CHECK(model::load_project(file).error() == model::ProjectError::missing_file);
+    REQUIRE(model::save_project({.name = "Ship \xc3\xa4", .file = file}));
+    const auto project{model::load_project(file)};
+    REQUIRE(project.has_value());
+    CHECK(project->name == "Ship \xc3\xa4");
+    CHECK(project->file == file);
+
+    using enum model::ProjectError;
+    const std::pair<std::string_view, model::ProjectError> refused[]{
+        {"<Game Name=\"Old\"/>", not_a_project},
+        {"[]", not_a_project},
+        {"{}", not_a_project},
+        {R"({"format": 1, "version": 1, "name": "A"})", not_a_project},
+        {R"({"format": "primal-project", "name": "A"})", not_a_project},
+        {R"({"format": "primal-project", "version": "1", "name": "A"})", not_a_project},
+        {R"({"format": "primal-project", "version": 0, "name": "A"})", not_a_project},
+        {R"({"format": "primal-project", "version": 1, "name": ""})", not_a_project},
+        {R"({"format": "primal-project", "version": 2, "name": "A"})", newer_version},
+    };
+    for (const auto &[text, error] : refused)
+    {
+        CAPTURE(text);
+        write_text(file, text);
+        const auto result{model::load_project(file)};
+        REQUIRE_FALSE(result.has_value());
+        CHECK(result.error() == error);
+        CHECK_FALSE(model::to_message(error).empty());
+    }
+}
+
+TEST_CASE("new project: names are checked by the rules of every system")
+{
+    const TestFolder folder{};
+    using enum model::NewProjectError;
+    const std::pair<std::string_view, model::NewProjectError> refused[]{
+        {"", empty_name},
+        {" \t", empty_name},
+        {"a/b", forbidden_character},
+        {"a\\b", forbidden_character},
+        {"what?", forbidden_character},
+        {"a\nb", forbidden_character},
+        {"..", trailing_dot},
+        {"Ship.", trailing_dot},
+        {"CON", reserved_name},
+        {"nul.txt", reserved_name},
+        {"Com1", reserved_name},
+        {"lpt9 .x", reserved_name},
+    };
+    for (const auto &[name, error] : refused)
+    {
+        CAPTURE(name);
+        const auto result{model::check_new_project(name, folder.path())};
+        REQUIRE_FALSE(result.has_value());
+        CHECK(result.error() == error);
+        CHECK_FALSE(model::to_message(error).empty());
+    }
+    for (const std::string_view name :
+         {"Ship", " Ship ", "Console", "COM0", "com10", "v1.2", "\xe3\x83\x95\xe3\x82\xa9"})
+    {
+        CAPTURE(name);
+        CHECK(model::check_new_project(name, folder.path()).has_value());
+    }
+    CHECK(model::check_new_project("Ship", "").error() == bad_location);
+    CHECK(model::check_new_project("Ship", "games").error() == bad_location);
+
+    std::filesystem::create_directory(folder.path() / "Ship");
+    CHECK(model::check_new_project("Ship", folder.path()).has_value());
+    write_text(folder.path() / "Ship" / "a.txt", "a");
+    CHECK(model::check_new_project("Ship", folder.path()).error() == folder_not_empty);
+    write_text(folder.path() / "File", ""); // an empty file isn't an empty folder
+    CHECK(model::check_new_project("File", folder.path()).error() == folder_not_empty);
+}
+
+TEST_CASE("new project: the editor's templates make projects that open")
+{
+    const TestFolder folder{};
+    const auto templates{model::read_templates(platform::executable_directory() / "ProjectTemplates")};
+    REQUIRE(templates.size() == 4);
+    CHECK(templates[0].name == "Empty Project");
+    for (const model::ProjectTemplate &project_template : templates)
+    {
+        CAPTURE(project_template.name);
+        CHECK(std::filesystem::exists(project_template.icon));
+        const auto project{
+            model::create_project(project_template, " My " + project_template.name, folder.path() / "new" / "folder")};
+        REQUIRE(project.has_value());
+        CHECK(project->name == "My " + project_template.name);
+        const auto opened{model::load_project(project->file)};
+        REQUIRE(opened.has_value());
+        CHECK(opened->name == project->name);
+        const std::filesystem::path made{project->file.parent_path()};
+        CHECK(std::filesystem::is_directory(made / "Content"));
+        CHECK(std::filesystem::is_directory(made / "GameCode"));
+        CHECK(std::filesystem::exists(made / model::project_data_folder / model::screenshot_name));
+        CHECK(
+            model::create_project(project_template, project->name, folder.path() / "new" / "folder").error() ==
+            model::NewProjectError::folder_not_empty);
+    }
+}
+
+TEST_CASE("new project: a failure leaves nothing behind")
+{
+    const TestFolder folder{};
+    const model::ProjectTemplate project_template{.name = "T", .icon = {}, .screenshot = {}, .folders = {"a", "a/b"}};
+    write_text(folder.path() / "file", "a");
+    CHECK(
+        model::create_project(project_template, "Ship", folder.path() / "file").error() ==
+        model::NewProjectError::cannot_write);
+    // A template folder can't be made where the project file's folder has a file: a broken template.
+    const model::ProjectTemplate broken{.name = "B", .icon = {}, .screenshot = {}, .folders = {std::string(5000, 'x')}};
+    CHECK(model::create_project(broken, "Ship", folder.path()).error() == model::NewProjectError::cannot_write);
+    CHECK_FALSE(std::filesystem::exists(folder.path() / "Ship"));
+    // Without a picture it is still a project.
+    CHECK(model::create_project(project_template, "Ship", folder.path()).has_value());
+}
+
+TEST_CASE("templates: broken ones are left out")
+{
+    const TestFolder folder{};
+    CHECK(model::read_templates(folder.path() / "none").empty());
+    for (const auto &[name, text] : {
+             std::pair{"a", R"({"name": "A", "folders": ["x", 1]})"},
+             std::pair{"b", R"({"name": 1})"},
+             std::pair{"c", "[]"},
+             std::pair{"d", "{"},
+         })
+    {
+        std::filesystem::create_directory(folder.path() / name);
+        write_text(folder.path() / name / "template.json", text);
+    }
+    std::filesystem::create_directory(folder.path() / "e");
+    const auto templates{model::read_templates(folder.path())};
+    REQUIRE(templates.size() == 1);
+    CHECK(templates[0].folders == std::vector<std::string>{"x"});
+}
+
+TEST_CASE("recent projects: newest first, each once, and missing ones stay")
+{
+    const TestFolder folder{};
+    const std::filesystem::path file{folder.path() / "settings" / "recent.json"};
+    const model::Project a{.name = "A", .file = folder.path() / "a" / "A.primal"};
+    const model::Project b{.name = "B", .file = folder.path() / u8"\u30d5" / "B.primal"};
+    CHECK(model::read_recent_projects(file)->empty());
+    REQUIRE(model::add_recent_project(file, a));
+    REQUIRE(model::add_recent_project(file, b));
+    REQUIRE(model::add_recent_project(file, {.name = "A", .file = folder.path() / "x" / ".." / "a" / "A.primal"}));
+    const auto recent{model::read_recent_projects(file)};
+    REQUIRE(recent.has_value());
+    REQUIRE(recent->size() == 2);
+    CHECK((*recent)[0].file == a.file);
+    CHECK((*recent)[1].file == b.file);
+    CHECK((*recent)[0].date.size() == 10);
+}
+
+TEST_CASE("recent projects: a broken list is kept beside the new one")
+{
+    const TestFolder folder{};
+    const std::filesystem::path file{folder.path() / "recent.json"};
+    const std::filesystem::path kept{folder.path() / "recent.json.bad"};
+    const model::Project project{.name = "A", .file = folder.path() / "A.primal"};
+    for (const std::string_view broken : {R"({"projects": [{"name": "Lost")", "[]", R"({"projects": 1})"})
+    {
+        CAPTURE(broken);
+        write_text(file, broken);
+        REQUIRE(model::add_recent_project(file, project));
+        CHECK(model::read_recent_projects(file)->size() == 1);
+        std::ifstream stream{kept, std::ios::binary};
+        const std::string text{std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{}};
+        CHECK(text == broken);
+    }
+    write_text(file, R"({"projects": [1, {"name": "A"}, {"name": 2, "file": "b"}, {"name": "C", "file": "c"}]})");
+    const auto recent{model::read_recent_projects(file)};
+    REQUIRE(recent.has_value());
+    REQUIRE(recent->size() == 1);
+    CHECK(recent->front().name == "C");
+}
+
+TEST_CASE("project actions: unsaved changes are asked about, and nothing is lost on the way")
+{
+    const TestFolder folder{};
+    const std::filesystem::path first{folder.path() / "First.primal"};
+    const std::filesystem::path second{folder.path() / "Second.primal"};
+    REQUIRE(model::save_project({.name = "First", .file = first}));
+    REQUIRE(model::save_project({.name = "Second", .file = second}));
+    model::EditorState state{};
+    state.recent_projects_file = folder.path() / "recent.json";
+    using enum model::ProjectAction::Type;
+    const model::ProjectAction open_second{.type = open, .file = second};
+
+    CHECK(model::window_caption(state) == "Primal Editor");
+    model::request(state, {.type = open, .file = first});
+    REQUIRE(state.project.has_value());
+    CHECK_FALSE(state.browser.is_shown);
+    CHECK(model::window_caption(state) == "First - Primal Editor");
+
+    state.is_project_modified = true;
+    state.project = model::Project{.name = "Changed", .file = first};
+    CHECK(model::window_caption(state) == "Changed* - Primal Editor");
+    model::request(state, open_second);
+    CHECK(open_name(state) == "Changed"); // waits
+    model::resolve_prompt(state, model::PromptChoice::cancel);
+    CHECK_FALSE(state.prompt.has_value());
+    CHECK(state.is_project_modified);
+
+    // It can't be saved: the prompt stays, and so does the project.
+    state.project = model::Project{.name = "Changed", .file = first / "x.primal"};
+    model::request(state, open_second);
+    model::resolve_prompt(state, model::PromptChoice::save);
+    CHECK(state.prompt.has_value());
+    CHECK(open_name(state) == "Changed");
+    CHECK_FALSE(state.problem.empty());
+
+    state.project = model::Project{.name = "Changed", .file = first};
+    model::resolve_prompt(state, model::PromptChoice::save);
+    CHECK(open_name(state) == "Second");
+    CHECK_FALSE(state.is_project_modified);
+    CHECK(model::load_project(first)->name == "Changed");
+
+    // Exit takes the prompt over; another request doesn't.
+    state.is_project_modified = true;
+    model::request(state, {.type = open, .file = first});
+    model::request(state, {.type = exit});
+    model::request(state, {.type = open, .file = first});
+    REQUIRE(state.prompt.has_value());
+    CHECK(state.prompt.value_or(open_second).type == exit);
+    CHECK_FALSE(state.is_exit_wanted);
+    model::resolve_prompt(state, model::PromptChoice::discard);
+    CHECK(state.is_exit_wanted);
+
+    // A project that can't be opened leaves the open one, and the browser says why.
+    state.is_project_modified = false;
+    state.chosen_project = folder.path() / "gone.primal";
+    model::handle_dialog_results(state);
+    CHECK(open_name(state) == "Second");
+    CHECK(state.browser.is_shown);
+    CHECK_FALSE(state.problem.empty());
+    CHECK_FALSE(state.chosen_project.has_value());
+}
+
+TEST_CASE("project actions: a file dialog starts in a folder that is there")
+{
+    const TestFolder folder{};
+    CHECK(model::existing_folder(folder.path()) == folder.path());
+    CHECK(model::existing_folder(folder.path() / "a" / "b") == folder.path());
+    CHECK(model::existing_folder("").empty());
 }
 
 TEST_CASE("path text: UTF-8 both ways")

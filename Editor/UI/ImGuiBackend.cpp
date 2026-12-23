@@ -6,12 +6,15 @@
 #include "Core/Log.h"
 #include "EngineAPI/Input.h"
 #include "Graphics/Renderer.h"
+#include "PngFile.h"
 
 #include <imgui.h>
 
 #include <cassert>
 #include <cfloat>
 #include <cstring>
+#include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -48,6 +51,7 @@ struct State
     std::string clipboard; // what Platform_GetClipboardTextFn returned last
     add_texture_function add_texture{&graphics::add_texture};
     remove_texture_function remove_texture{&graphics::remove_texture};
+    std::map<std::filesystem::path, FileImage> file_images;
     std::vector<ConvertedList> converted;
     std::vector<graphics::UiDrawList> lists;
     graphics::UiDrawData draw_data{};
@@ -141,25 +145,32 @@ auto to_cursor_shape(const ImGuiMouseCursor cursor) -> platform::CursorShape
     }
 }
 
-// The texture's pixels as an engine texture blob (one RGBA8 image, no mips).
-auto texture_blob(ImTextureData &texture) -> std::vector<u8>
+// Pixels as an engine texture blob (one RGBA8 image, no mips), for the caller to fill at blob_header_size.
+constexpr size_t blob_header_size{8 * sizeof(u32)};
+auto empty_texture_blob(const u32 width, const u32 height) -> std::vector<u8>
 {
-    const auto width{static_cast<u32>(texture.Width)};
-    const auto height{static_cast<u32>(texture.Height)};
     const u32 row_pitch{width * 4};
     const u32 header[]{width, height, 1, 0, 1, format_r8g8b8a8_unorm, row_pitch, row_pitch * height};
+    static_assert(sizeof(header) == blob_header_size);
     std::vector<u8> blob(sizeof(header) + static_cast<size_t>(row_pitch) * height);
     std::memcpy(blob.data(), &header[0], sizeof(header));
-    u8 *const pixels{blob.data() + sizeof(header)};
+    return blob;
+}
+
+auto texture_blob(ImTextureData &texture) -> std::vector<u8>
+{
+    std::vector<u8> blob{empty_texture_blob(static_cast<u32>(texture.Width), static_cast<u32>(texture.Height))};
+    u8 *const pixels{blob.data() + blob_header_size};
+    const size_t pixel_count{(blob.size() - blob_header_size) / 4};
     if (texture.Format == ImTextureFormat_RGBA32)
     {
-        std::memcpy(pixels, texture.GetPixels(), static_cast<size_t>(row_pitch) * height);
+        std::memcpy(pixels, texture.GetPixels(), pixel_count * 4);
     }
     else
     {
         // Alpha8: white with the texel's alpha.
         const auto *const alpha{static_cast<const u8 *>(texture.GetPixels())};
-        for (size_t i{0}; i < static_cast<size_t>(width) * height; ++i)
+        for (size_t i{0}; i < pixel_count; ++i)
         {
             pixels[i * 4 + 0] = 0xff;
             pixels[i * 4 + 1] = 0xff;
@@ -346,6 +357,13 @@ auto shutdown() -> void
             destroy_texture(*texture);
         }
     }
+    for (const auto &[file, image] : state.file_images)
+    {
+        if (state.create_textures && image.width > 0)
+        {
+            state.remove_texture(static_cast<id::id_type>(image.id));
+        }
+    }
     if (state.is_text_input_on && state.window.is_valid())
     {
         state.window.stop_text_input();
@@ -461,6 +479,35 @@ auto render() -> const graphics::UiDrawData &
     }
     convert(*im_data);
     return state.draw_data;
+}
+
+auto file_image(const std::filesystem::path &png) -> FileImage
+{
+    const auto [entry, is_new]{state.file_images.try_emplace(png)};
+    FileImage &image{entry->second};
+    if (!is_new)
+    {
+        return image;
+    }
+    const std::optional<Pixels> pixels{load_png(png)};
+    if (!pixels)
+    {
+        return image;
+    }
+    id::id_type id{0};
+    if (state.create_textures)
+    {
+        std::vector<u8> blob{empty_texture_blob(pixels->width, pixels->height)};
+        std::memcpy(blob.data() + blob_header_size, pixels->rgba.data(), pixels->rgba.size());
+        id = state.add_texture(blob.data());
+        if (!id::is_valid(id))
+        {
+            log::warning(log::Category::editor, "Failed to create a {}x{} picture.", pixels->width, pixels->height);
+            return image;
+        }
+    }
+    image = {.id = id, .width = pixels->width, .height = pixels->height};
+    return image;
 }
 
 auto surface_image(const graphics::Surface surface) -> ImTextureID

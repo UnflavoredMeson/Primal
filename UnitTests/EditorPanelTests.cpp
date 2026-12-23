@@ -6,9 +6,13 @@
 #include "ImGuiBackend.h"
 #include "Layout.h"
 #include "Model/EditorState.h"
+#include "Model/PathText.h"
+#include "Model/ProjectActions.h"
 #include "Panels/EditorUi.h"
 #include "Panels/Registry.h"
 #include "Panels/Viewport.h"
+#include "Platform/Platform.h"
+#include "PngFile.h"
 #include "UiTestEngine.h"
 
 #include <IconsLucide.h>
@@ -17,8 +21,11 @@
 #include <imgui_internal.h>
 #include <imgui_te_context.h>
 
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 using namespace primal;
@@ -40,6 +47,7 @@ struct Editor
         panels::clear_registry();
         panels::register_editor_panels();
         state.is_layout_reset_wanted = true;
+        state.browser.is_shown = false; // the tests of the browser show it
         state.log.update();
         state.log.clear(); // what other tests logged
     }
@@ -57,8 +65,42 @@ struct Editor
         return session.run(name, std::move(test), [this] { panels::draw_editor_ui(state); });
     }
 
+    [[nodiscard]] auto open_name() const -> std::string
+    {
+        return state.project ? state.project->name : std::string{};
+    }
+
     ui_test::Session session;
     model::EditorState state{};
+};
+
+// A folder of its own for one test.
+class ProjectFolder
+{
+  public:
+    ProjectFolder()
+    {
+        std::error_code error{};
+        std::filesystem::remove_all(_path, error);
+        std::filesystem::create_directories(_path);
+    }
+    ~ProjectFolder()
+    {
+        std::error_code error{};
+        std::filesystem::remove_all(_path, error);
+    }
+    ProjectFolder(const ProjectFolder &) = delete;
+    auto operator=(const ProjectFolder &) -> ProjectFolder & = delete;
+    ProjectFolder(ProjectFolder &&) = delete;
+    auto operator=(ProjectFolder &&) -> ProjectFolder & = delete;
+
+    [[nodiscard]] auto path() const -> const std::filesystem::path &
+    {
+        return _path;
+    }
+
+  private:
+    std::filesystem::path _path{std::filesystem::temp_directory_path() / "primal-editor-panels"};
 };
 
 auto window(const char *const id) -> ImGuiWindow *
@@ -330,6 +372,148 @@ TEST_CASE("viewport: the grid is drawn and a view without a size has none")
     const model::EditorCamera camera{};
     CHECK(panels::viewport_lines(camera, {.x = 800.f, .y = 600.f}).size() > 100);
     CHECK(panels::viewport_lines(camera, {}).empty());
+}
+
+TEST_CASE("project browser: makes a project from a template and opens it")
+{
+    Editor editor{};
+    const ProjectFolder folder{};
+    editor.state.browser.is_shown = true;
+    editor.state.recent_projects_file = folder.path() / "recent.json";
+    editor.state.templates_folder = platform::executable_directory() / "ProjectTemplates";
+    editor.state.browser.new_location = model::to_utf8(folder.path());
+    CHECK(editor.run(
+        "bad name",
+        [](ImGuiTestContext *const context)
+        {
+            context->SetRef("//Projects");
+            context->ItemClick(ICON_LC_FILE_PLUS " New Project");
+            context->ItemClick("**/template 2/##row");
+            context->ItemInputValue("**/##name", "NUL");
+            context->ItemClick("**/" ICON_LC_FILE_PLUS " Create"); // disabled
+        }));
+    CHECK(editor.state.browser.new_problem == model::NewProjectError::reserved_name);
+    CHECK_FALSE(editor.state.project.has_value());
+    CHECK(editor.run(
+        "create",
+        [](ImGuiTestContext *const context)
+        {
+            context->SetRef("//Projects");
+            context->ItemInputValue("**/##name", "Ship");
+            context->ItemClick("**/" ICON_LC_FILE_PLUS " Create");
+            context->Yield(3);
+        }));
+    REQUIRE(editor.state.project.has_value());
+    CHECK(editor.open_name() == "Ship");
+    CHECK(editor.state.browser.selected_template == 2);
+    CHECK(std::filesystem::exists(folder.path() / "Ship" / "Ship.primal"));
+    CHECK_FALSE(editor.state.browser.is_shown);
+    // The editor behind it can be used again.
+    CHECK(editor.run(
+        "menu", [](ImGuiTestContext *const context) { context->MenuClick("//##MainMenuBar/View/Viewport"); }));
+    CHECK_FALSE(panels::is_panel_open(panel_index("Viewport")));
+}
+
+TEST_CASE("project browser: opens a recent project, and a missing one can't be opened")
+{
+    Editor editor{};
+    const ProjectFolder folder{};
+    editor.state.recent_projects_file = folder.path() / "recent.json";
+    const model::Project ship{.name = "Ship", .file = folder.path() / "Ship.primal"};
+    REQUIRE(model::save_project(ship));
+    REQUIRE(model::add_recent_project(editor.state.recent_projects_file, ship));
+    REQUIRE(
+        model::add_recent_project(
+            editor.state.recent_projects_file, {.name = "Gone", .file = folder.path() / "Gone.primal"}));
+    CHECK(editor.run(
+        "missing",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(2);
+            context->MenuClick("//##MainMenuBar/File/Open Project...");
+            context->Yield(2);
+            context->SetRef("//Projects");
+            context->ItemDoubleClick("**/recent 0/##row");
+        }));
+    CHECK_FALSE(editor.state.project.has_value());
+    CHECK(editor.state.browser.is_shown);
+    CHECK(editor.run(
+        "open",
+        [](ImGuiTestContext *const context)
+        {
+            context->SetRef("//Projects");
+            context->ItemClick("**/recent 1/##row");
+            context->ItemClick(ICON_LC_FOLDER_OPEN " Open");
+            context->Yield(2);
+        }));
+    REQUIRE(editor.state.project.has_value());
+    CHECK(editor.open_name() == "Ship");
+    CHECK_FALSE(editor.state.browser.is_shown);
+}
+
+TEST_CASE("unsaved changes: the prompt shows alone and over the browser")
+{
+    Editor editor{};
+    const ProjectFolder folder{};
+    editor.state.recent_projects_file = folder.path() / "recent.json";
+    const model::Project ship{.name = "Ship", .file = folder.path() / "Ship.primal"};
+    const model::Project boat{.name = "Boat", .file = folder.path() / "Boat.primal"};
+    REQUIRE(model::save_project(ship));
+    REQUIRE(model::save_project(boat));
+    REQUIRE(model::add_recent_project(editor.state.recent_projects_file, boat));
+    model::request(editor.state, {.type = model::ProjectAction::Type::open, .file = ship.file});
+    editor.state.is_project_modified = true;
+    CHECK(editor.run(
+        "exit, cancel",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(2);
+            context->MenuClick("//##MainMenuBar/File/Exit");
+            context->Yield(2);
+            context->ItemClick("//Unsaved changes/Cancel");
+            context->Yield(2);
+        }));
+    CHECK_FALSE(editor.state.is_exit_wanted);
+    CHECK_FALSE(editor.state.prompt.has_value());
+    CHECK(editor.run(
+        "open another, don't save",
+        [](ImGuiTestContext *const context)
+        {
+            context->MenuClick("//##MainMenuBar/File/Open Project...");
+            context->Yield(2);
+            context->ItemDoubleClick("//Projects/**/recent 1/##row");
+            context->Yield(2);
+            context->ItemClick("//Unsaved changes/Don't Save");
+            context->Yield(3);
+        }));
+    CHECK(editor.open_name() == "Boat");
+    CHECK_FALSE(editor.state.browser.is_shown);
+    editor.state.is_project_modified = true;
+    CHECK(editor.run(
+        "exit, save",
+        [](ImGuiTestContext *const context)
+        {
+            context->MenuClick("//##MainMenuBar/File/Exit");
+            context->Yield(2);
+            context->ItemClick("//Unsaved changes/Save");
+            context->Yield(2);
+        }));
+    CHECK(editor.state.is_exit_wanted);
+    CHECK_FALSE(editor.state.is_project_modified);
+}
+
+TEST_CASE("pictures: a PNG file is read, and a broken one is refused")
+{
+    const ui::Pixels icon{
+        ui::load_png(platform::executable_directory() / "ProjectTemplates" / "EmptyProject" / "Icon.png").value_or({})};
+    CHECK(icon.width == 32);
+    CHECK(icon.height == 32);
+    REQUIRE(icon.rgba.size() == 32 * 32 * 4);
+    CHECK(icon.rgba.back() == 0xff);
+    const ProjectFolder folder{};
+    CHECK_FALSE(ui::load_png(folder.path() / "none.png").has_value());
+    std::ofstream{folder.path() / "broken.png", std::ios::binary} << "\x89PNG\r\n\x1a\n";
+    CHECK_FALSE(ui::load_png(folder.path() / "broken.png").has_value());
 }
 
 TEST_CASE("canvas: a surface's picture becomes a command with its id")

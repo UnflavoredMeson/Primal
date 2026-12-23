@@ -10,6 +10,8 @@
 
 #include <imgui.h>
 
+#include <filesystem>
+
 // Dear ImGui on the engine: a window's events into ImGui, ImGui's textures as engine textures, and its draw data as
 // the renderer's graphics::UiDrawData. One ImGui context, for one window.
 namespace primal::editor::ui::imgui_backend
@@ -37,6 +39,15 @@ auto new_frame(f32 delta_seconds) -> void;
 // An offscreen surface's picture as an ImGui texture (graphics::create_offscreen_surface()). Render the surface before
 // the window in render_frame() to show this frame's picture. An invalid surface draws nothing.
 [[nodiscard]] auto surface_image(graphics::Surface surface) -> ImTextureID;
+
+// A PNG file's picture, read at its first use and kept until shutdown(). Width 0: it can't be read.
+struct FileImage
+{
+    ImTextureID id{ImTextureID_Invalid};
+    u32 width{0};
+    u32 height{0};
+};
+[[nodiscard]] auto file_image(const std::filesystem::path &png) -> FileImage;
 
 // For tests: the display size in pixels and the scale, instead of the window's.
 auto set_display_size_for_tests(f32 width, f32 height, f32 scale) -> void;

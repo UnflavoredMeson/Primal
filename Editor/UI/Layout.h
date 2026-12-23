@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "Common/PrimitiveTypes.h"
+#include "Utilities/MathTypes.h"
 
 #include <filesystem>
 #include <functional>
@@ -34,8 +35,15 @@ auto end_menu() -> void;
 // An item with a check mark; choosing it toggles `is_checked`.
 auto menu_item(const char *label, bool &is_checked) -> bool;
 
-// A scrolling region in the rest of the panel; call end_region() whatever it returns.
-auto begin_region(const char *id) -> bool;
+// A window in the middle that blocks the others. Call it in every frame that it shows, and end_modal() only when it
+// returns true. `size` in letters of the font's size; none fits it to its content. With `is_open` it has a close
+// button, which sets that false.
+[[nodiscard]] auto begin_modal(const char *title, math::v2 size = {}, bool *is_open = nullptr) -> bool;
+auto end_modal(bool is_done) -> void;
+
+// A scrolling region; call end_region() whatever it returns. `size` in letters of the font's size: 0 takes the rest of
+// the panel, a negative one leaves that much of the rest.
+auto begin_region(const char *id, math::v2 size = {}) -> bool;
 auto end_region() -> void;
 // Rows of one text line each; `row` is called only for those in view.
 auto clipped_rows(u32 count, const std::function<void(u32)> &row) -> void;

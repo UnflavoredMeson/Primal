@@ -258,7 +258,7 @@ def project_extra_includes(
         extras.extend([repo / "ShaderCompiler", repo / "ContentTools"])
     if project_name in {"EditorUI", "EditorCore", "PrimalEditor", "UnitTests"}:
         dependencies = repo / "build" / "linux-debug" / "_deps"
-        extras.extend([dependencies / "imgui-src", dependencies / "icons_lucide-src"])
+        extras.extend([dependencies / "imgui-src", dependencies / "icons_lucide-src", dependencies / "stb_image-src"])
         if project_name in {"EditorCore", "UnitTests"}:
             extras.append(dependencies / "nlohmann_json-src")
         if project_name == "UnitTests":

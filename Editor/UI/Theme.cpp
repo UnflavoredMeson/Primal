@@ -95,6 +95,7 @@ constexpr u32 grid{0xffffff};
 constexpr f32 grid_alpha{0.11f};
 constexpr f32 grid_major_alpha{0.25f};
 constexpr f32 selection_alpha{0.45f};
+constexpr f32 modal_dim_alpha{0.6f};
 
 auto set_colors(ImGuiStyle &style) -> void
 {
@@ -157,6 +158,7 @@ auto set_colors(ImGuiStyle &style) -> void
     colors[ImGuiCol_DragDropTarget] = rgb(accent_hovered);
     colors[ImGuiCol_UnsavedMarker] = rgb(text);
     colors[ImGuiCol_NavCursor] = rgb(accent_hovered);
+    colors[ImGuiCol_ModalWindowDimBg] = rgb(child, modal_dim_alpha);
 }
 
 }

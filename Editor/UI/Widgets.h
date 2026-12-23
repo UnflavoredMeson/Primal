@@ -4,6 +4,7 @@
 #include "Common/PrimitiveTypes.h"
 #include "Theme.h"
 
+#include <filesystem>
 #include <span>
 #include <string>
 #include <string_view>
@@ -17,6 +18,10 @@ namespace primal::editor::ui
 {
 
 [[nodiscard]] auto button(const char *label, bool is_enabled = true) -> bool;
+// The one button a window is about.
+[[nodiscard]] auto primary_button(const char *label, bool is_enabled = true) -> bool;
+// A button of a row in which one is selected, as tabs are.
+[[nodiscard]] auto choice_button(const char *label, bool is_selected) -> bool;
 // A button for an icon (ICON_LC_*) with a tooltip, which also shows while the button is disabled.
 [[nodiscard]] auto icon_button(const char *label, const char *tooltip, bool is_enabled = true) -> bool;
 
@@ -24,6 +29,9 @@ namespace primal::editor::ui
 auto toggle_button(const char *label, bool &value, const char *tooltip) -> bool;
 
 auto text(Color text_color, std::string_view text) -> void;
+auto wrapped_text(Color text_color, std::string_view text) -> void;
+// A PNG file's picture as wide as the panel's rest, but not larger than it is. Nothing for a file that can't be read.
+auto picture(const std::filesystem::path &png) -> void;
 auto separator() -> void;
 // The next widget goes to the right of the last one.
 auto same_line() -> void;
@@ -46,12 +54,31 @@ struct EditResult
 [[nodiscard]] auto axis_fields(const char *label, std::span<f32> values, f32 speed) -> EditResult;
 // A text that changes `value` only when the typing is committed (Enter, or the field losing the focus); Escape reverts.
 [[nodiscard]] auto text_field(const char *label, std::string &value) -> EditResult;
-// A text that changes `value` with every key, for filters. `width` in letters of the font's size; true when it changed.
-auto search_field(const char *label, std::string &value, const char *hint, f32 width) -> bool;
+// A text that changes `value` with every key; true when it did. `hint` shows while it is empty. `width` in letters of
+// the font's size: 0 takes the rest of the line, a negative one leaves that much of it.
+auto live_text_field(const char *label, std::string &value, const char *hint, f32 width) -> bool;
 // A button that opens a list of whatever is drawn until end_dropdown(), which is called only when it returns true.
 [[nodiscard]] auto begin_dropdown(const char *label, const char *title, f32 width) -> bool;
 auto end_dropdown() -> void;
 [[nodiscard]] auto combo(const char *label, std::span<const std::string> items, u32 &selected) -> EditResult;
+
+// A row of a list: a title, and optionally a picture before it, a second line and a note at the right.
+struct ListRow
+{
+    std::string id; // different in each row of a list
+    std::string title;
+    std::string detail;
+    std::string note;
+    std::filesystem::path picture{}; // a PNG file
+    bool is_selected{false};
+    bool is_dimmed{false};
+};
+struct RowResult
+{
+    bool is_clicked{false};
+    bool is_double_clicked{false};
+};
+[[nodiscard]] auto list_row(const ListRow &row) -> RowResult;
 
 // A two-column grid, label and editor. Call end_property_grid() only when it returns true. Each row starts with
 // property_label(), and the widget after it fills the second column.

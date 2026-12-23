@@ -7,6 +7,7 @@
     <ClInclude Include="ImGuiBackend.h" />
     <ClInclude Include="ImGuiConfig.h" />
     <ClInclude Include="Layout.h" />
+    <ClInclude Include="PngFile.h" />
     <ClInclude Include="Theme.h" />
     <ClInclude Include="Widgets.h" />
   </ItemGroup>
@@ -14,6 +15,7 @@
     <ClCompile Include="Canvas.cpp" />
     <ClCompile Include="ImGuiBackend.cpp" />
     <ClCompile Include="Layout.cpp" />
+    <ClCompile Include="PngFile.cpp" />
     <ClCompile Include="Theme.cpp" />
     <ClCompile Include="Widgets.cpp" />
   </ItemGroup>

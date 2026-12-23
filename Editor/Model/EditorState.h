@@ -5,9 +5,17 @@
 #include "EditorCamera.h"
 #include "Graphics/Renderer.h"
 #include "LogView.h"
+#include "NewProject.h"
+#include "Platform/Window.h"
+#include "Project.h"
+#include "RecentProjects.h"
 #include "Utilities/MathTypes.h"
 
 #include <algorithm>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
 
 // Everything the editor's panels show and change. The app makes one; panels keep nothing of their own.
 namespace primal::editor::model
@@ -20,8 +28,66 @@ struct ViewportState
     bool is_visible{false};    // drawn in this frame: nothing is rendered for a closed or hidden panel
 };
 
+enum class BrowserTab : u8
+{
+    open,
+    new_project,
+};
+
+// The project browser: what it lists, and what the user typed and chose in it.
+struct BrowserState
+{
+    struct RecentEntry
+    {
+        RecentProject project;
+        bool is_there{false}; // its file, when the list was read
+    };
+
+    bool is_shown{true};
+    BrowserTab tab{BrowserTab::open};
+    bool are_lists_current{false}; // false: read again when the browser is drawn
+    std::vector<RecentEntry> recent;
+    u32 selected_recent{0};
+    std::vector<ProjectTemplate> templates;
+    u32 selected_template{0};
+
+    std::string new_name{"NewProject"};
+    std::string new_location; // UTF-8
+    // The name and location that were checked last, and what is wrong with them: looking at the disk in every frame
+    // would hold the editor on a slow drive.
+    std::optional<std::string> checked_name;
+    std::string checked_location;
+    std::optional<NewProjectError> new_problem;
+};
+
+// Something that leaves the open project.
+struct ProjectAction
+{
+    enum class Type : u8
+    {
+        open,   // `file`
+        create, // what the browser's New Project tab says
+        exit,
+    };
+    Type type{Type::exit};
+    std::filesystem::path file{};
+};
+
 struct EditorState
 {
+    std::optional<Project> project;
+    bool is_project_modified{false};
+    BrowserState browser;
+    std::optional<ProjectAction> prompt; // waits for the user's answer about the unsaved changes
+    std::string problem;                 // what went wrong last, shown in the browser and the prompt
+    // What a file dialog chose; the next frame acts on it.
+    std::optional<std::filesystem::path> chosen_project;
+    std::optional<std::filesystem::path> chosen_location;
+
+    std::filesystem::path recent_projects_file;
+    std::filesystem::path templates_folder;
+    platform::Window window; // the file dialogs' parent
+
     LogView log;
     LogFilter log_filter{};
     bool log_follows_end{true};

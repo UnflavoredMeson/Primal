@@ -4,6 +4,8 @@
 
 #include "Layout.h"
 #include "LogPanel.h"
+#include "Model/ProjectActions.h"
+#include "ProjectBrowser.h"
 #include "Registry.h"
 #include "Viewport.h"
 
@@ -94,7 +96,15 @@ auto register_editor_panels() -> void
 {
     register_panel({.title = viewport_title, .icon = ICON_LC_CAMERA, .draw = &draw_viewport_panel, .is_flush = true});
     register_panel({.title = log_title, .icon = ICON_LC_SCROLL_TEXT, .draw = &draw_log_panel});
-    register_menu_item({.path = "File/Exit", .run = [](model::EditorState &state) { state.is_exit_wanted = true; }});
+    register_menu_item(
+        {.path = "File/New Project...",
+         .run = [](model::EditorState &state) { model::show_browser(state, model::BrowserTab::new_project); }});
+    register_menu_item(
+        {.path = "File/Open Project...",
+         .run = [](model::EditorState &state) { model::show_browser(state, model::BrowserTab::open); }});
+    register_menu_item(
+        {.path = "File/Exit",
+         .run = [](model::EditorState &state) { model::request(state, {.type = model::ProjectAction::Type::exit}); }});
     register_menu_item(
         {.path = "View/Reset Layout", .run = [](model::EditorState &state) { state.is_layout_reset_wanted = true; }});
 }
@@ -102,6 +112,7 @@ auto register_editor_panels() -> void
 auto draw_editor_ui(model::EditorState &state) -> void
 {
     state.log.update();
+    model::handle_dialog_results(state);
     state.viewport.is_visible = false; // the panel says otherwise when it is drawn
     draw_menu_bar(state);
     const u32 dock{ui::dock_space()};
@@ -122,6 +133,7 @@ auto draw_editor_ui(model::EditorState &state) -> void
             draw_panel(i, panel, state);
         }
     }
+    draw_project_browser(state);
 }
 
 }

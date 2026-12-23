@@ -9,7 +9,7 @@ namespace primal::editor::panels
 // The editor's own panels and menu items (Registry.h).
 auto register_editor_panels() -> void;
 
-// One frame of the editor's window: the menu bar, the dock space and every open panel.
+// One frame of the editor's window: the menu bar, the dock space and every open panel and the project browser.
 auto draw_editor_ui(model::EditorState &state) -> void;
 
 }
