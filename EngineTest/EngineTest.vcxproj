@@ -63,7 +63,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;$(EngineTestDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)EngineDLL\</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ShaderCompiler\</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <FloatingPointModel>Fast</FloatingPointModel>
@@ -88,7 +88,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;$(EngineTestDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)EngineDLL\</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ShaderCompiler\</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <FloatingPointModel>Fast</FloatingPointModel>
@@ -122,9 +122,9 @@
     <ClCompile Include="Scripts.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
     <ClCompile Include="TestRenderer.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
     <ClCompile Include="TestSurfaces.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'SURFACES'" />
-    <ClCompile Include="..\EngineDLL\ShaderManifest.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
-    <ClCompile Include="..\EngineDLL\ShaderCompilation.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
-    <ClCompile Include="..\EngineDLL\ShaderHotReload.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
+    <ClCompile Include="..\ShaderCompiler\ShaderManifest.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
+    <ClCompile Include="..\ShaderCompiler\ShaderCompilation.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
+    <ClCompile Include="..\ShaderCompiler\ShaderHotReload.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Test.h" />
@@ -132,7 +132,7 @@
     <ClInclude Include="TestRenderer.h" />
     <ClInclude Include="TestSurfaces.h" />
     <ClInclude Include="Scripts.h" />
-    <ClInclude Include="..\EngineDLL\ShaderHotReload.h" />
+    <ClInclude Include="..\ShaderCompiler\ShaderHotReload.h" />
     <ClInclude Include="TestWindow.h" />
   </ItemGroup>
   <ItemGroup>

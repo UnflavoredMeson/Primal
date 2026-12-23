@@ -40,14 +40,6 @@
   <Project Path="EngineMain/EngineMain.vcxproj" Id="420000d1-83c8-4343-aebe-7dd37ae1bbc4">
     <BuildDependency Project="Engine/Engine.vcxproj" />
   </Project>
-  <Project Path="EngineDLL/EngineDLL.vcxproj" Id="2749847b-f4fb-47cf-8652-e067d6ba09b5">
-    <BuildDependency Project="Engine/Engine.vcxproj" />
-    <BuildDependency Project="ReflectionTool/ReflectionTool.vcxproj" />
-    <BuildType Solution="Debug|*" Project="DebugEditor" />
-    <BuildType Solution="Release|*" Project="ReleaseEditor" />
-    <Build Solution="Debug|*" Project="false" />
-    <Build Solution="Release|*" Project="false" />
-  </Project>
   <Project Path="EngineTest/EngineTest.vcxproj" Id="2bc60d31-ec9b-45ef-ac9d-aeffb3617859">
     <BuildDependency Project="Engine/Engine.vcxproj" />
     <BuildDependency Project="ReflectionTool/ReflectionTool.vcxproj" />

@@ -16,14 +16,13 @@ from pathlib import Path
 MSBUILD_NS = {"m": "http://schemas.microsoft.com/developer/msbuild/2003"}
 PROJECTS = {
     "Engine": Path("Engine/Engine.vcxproj"),
-    "EngineDLL": Path("EngineDLL/EngineDLL.vcxproj"),
     "EngineTest": Path("EngineTest/EngineTest.vcxproj"),
     "ContentTools": Path("ContentTools/ContentTools.vcxproj"),
     "ContentToolsGeometry": Path("ContentTools/ContentToolsGeometry.vcxproj"),
     "PrimalImport": Path("PrimalImport/PrimalImport.vcxproj"),
     "UnitTests": Path("UnitTests/UnitTests.vcxproj"),
 }
-HEADER_ROOTS = ("Engine", "EngineDLL", "EngineTest", "ContentTools", "PrimalImport")
+HEADER_ROOTS = ("Engine", "ShaderCompiler", "EngineTest", "ContentTools", "PrimalImport")
 HEADER_EXCLUDE_PATTERN = re.compile(r"ThirdParty/|MikkTSpace/|IncludeWindowCpp\.h$")
 TEST_NAMES = ("ENTITY_COMPONENTS", "WINDOW", "RENDERER")
 CLANG_CL_FLAGS = [
@@ -245,15 +244,15 @@ def project_extra_includes(
     project_name: str, repo: Path, xwin: Path, packages: dict[str, Path]
 ) -> list[Path]:
     extras: list[Path] = []
-    if project_name in {"Engine", "EngineDLL", "EngineTest", "PrimalImport", "UnitTests"}:
+    if project_name in {"Engine", "EngineTest", "PrimalImport", "UnitTests"}:
         extras.append(repo / "build" / "linux-debug" / "Engine" / "reflection" / "Engine")
-    if project_name in {"Engine", "EngineDLL", "EngineTest"}:
+    if project_name in {"Engine", "EngineTest"}:
         for package in ("D3D12", "DXC"):
             if package in packages:
                 extras.append(packages[package])
         extras.extend([xwin / "vk-include", repo / "build" / "_deps" / "msbuild" / "VulkanMemoryAllocator-3.5.0" / "include"])
     if project_name == "EngineTest":
-        extras.extend([repo / "EngineDLL", repo / "ContentTools"])
+        extras.extend([repo / "ShaderCompiler", repo / "ContentTools"])
     if project_name == "ContentTools":
         extras.extend([xwin / "directxtex", xwin / "contenttools-inc", xwin / "vk-include"])
     if project_name == "PrimalImport":

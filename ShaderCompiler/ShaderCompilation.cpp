@@ -99,7 +99,7 @@ auto log_compiler_output(std::string_view output, const bool failed) -> void
 
 namespace
 {
-// TODO: move some of this stuff into ShaderCompiler.
+
 
 constexpr const char *shaders_source_path{"../../Engine/Graphics/Shaders/"};
 constexpr u32 compiled_shaders_key_version{1};

@@ -34,14 +34,14 @@ class IncludeGraphTests(unittest.TestCase):
 
     def test_discovers_only_supported_files_under_source_roots(self):
         self.write("Engine/Engine.h")
-        self.write("EngineDLL/Dll.cpp")
+        self.write("ShaderCompiler/Compiler.cpp")
         self.write("EngineTest/Test.hlsli")
         self.write("ContentTools/Tool.hpp")
         self.write("Other/Outside.h")
 
         self.assertEqual(
             check_include_cycles.discover_sources(self.repo_root),
-            ["Engine/Engine.h", "EngineDLL/Dll.cpp", "EngineTest/Test.hlsli"],
+            ["Engine/Engine.h", "EngineTest/Test.hlsli", "ShaderCompiler/Compiler.cpp"],
         )
 
     def test_resolves_local_file_before_project_include_directories(self):

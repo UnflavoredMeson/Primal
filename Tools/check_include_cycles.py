@@ -11,16 +11,16 @@ import sys
 from pathlib import Path
 
 
-SOURCE_ROOTS = ("Engine", "EngineDLL", "EngineTest", "GraphicsTests", "UnitTests", "ContentTools")
+SOURCE_ROOTS = ("Engine", "ShaderCompiler", "EngineTest", "GraphicsTests", "UnitTests", "ContentTools")
 SOURCE_EXTENSIONS = {".h", ".cpp", ".hlsli"}
 PROJECT_INCLUDE_DIRS = {
     "Engine": (Path("Engine"), Path("Engine/Common")),
-    "EngineDLL": (Path("Engine"), Path("Engine/Common")),
+    "ShaderCompiler": (Path("Engine"), Path("Engine/Common")),
     "EngineTest": (Path("Engine/Common"), Path("Engine")),
     "GraphicsTests": (
         Path("Engine"),
         Path("Engine/Common"),
-        Path("EngineDLL"),
+        Path("ShaderCompiler"),
         Path("UnitTests"),
     ),
     "ContentTools": (

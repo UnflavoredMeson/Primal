@@ -58,11 +58,9 @@ if (-not (Test-Path "$env:ProgramFiles\Git\cmd\git.exe")) {
 & "$env:ProgramFiles\Git\cmd\git.exe" config --system core.longpaths true
 
 # 2. Visual Studio Build Tools: MSVC v145 + Windows 11 SDK, and the .NET desktop build tools (WPF, for the editor).
-#    The editor configurations also need ATL (EngineDLL's Script.cpp: atlsafe.h).
 $components = @(
     'Microsoft.VisualStudio.Workload.VCTools',
-    'Microsoft.VisualStudio.Workload.ManagedDesktopBuildTools',
-    'Microsoft.VisualStudio.Component.VC.ATL')
+    'Microsoft.VisualStudio.Workload.ManagedDesktopBuildTools')
 $add = $components | ForEach-Object { '--add', $_ }
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $install = if (Test-Path $vswhere) {

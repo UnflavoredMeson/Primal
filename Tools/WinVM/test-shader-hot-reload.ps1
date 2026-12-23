@@ -24,12 +24,12 @@ $editJob = Start-Job -ArgumentList $source, $originalBytes, $engineSource, $appL
     try {
         Start-Sleep -Seconds 8
         $engineText = [System.IO.File]::ReadAllText($engineSource)
-        $engineMarker = "#elif 1 //"
+        $engineMarker = '#include "Common.hlsli"'
         if (-not $engineText.Contains($engineMarker)) {
             Write-Output "ERROR: expected PostProcess.hlsl marker was not found"
             return
         }
-        [System.IO.File]::WriteAllText($engineSource, $engineText.Replace($engineMarker, "$engineMarker engine-reload-smoke"), $encoding)
+        [System.IO.File]::WriteAllText($engineSource, $engineText.Replace($engineMarker, "$engineMarker // engine-reload-smoke"), $encoding)
         Start-Sleep -Seconds 10
         Write-Output "PASS: PostProcess.hlsl edit submitted for engine-shader reload"
 
