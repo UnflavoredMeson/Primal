@@ -10,8 +10,6 @@ module;
 #include <pthread.h>
 #endif
 
-#include <immintrin.h>
-
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -37,10 +35,12 @@ module primal.jobs;
 // - Every thread of the pool (the frame thread is 0, the workers 1..n) has a queue per lane. A thread pushes to its
 //   own queue and takes from its back (frame lane), and steals from the front of the others. Each queue has a
 //   short mutex; a lock-free deque can replace it later behind the same interface.
-// - queued[lane] counts the jobs in all queues. A thread that finds nothing spins briefly, then sleeps on a condition
-//   variable: workers on work_cv, threads in wait() on done_cv. Whoever makes work or finishes a counter wakes them,
-//   and takes sleep_mutex only when someone sleeps (the sleeping_* counts). Every atomic here uses the default
-//   sequentially consistent order: that makes "I sleep" / "there is work" visible to one side or the other.
+// - queued[lane] counts the jobs in all queues. A thread that finds nothing sleeps on a condition variable: workers
+//   on work_cv, threads in wait() on done_cv. Whoever makes work or finishes a counter wakes them, and takes
+//   sleep_mutex only when someone sleeps (the sleeping_* counts). Every atomic here uses the default sequentially
+//   consistent order: that makes "I sleep" / "there is work" visible to one side or the other.
+// - Nobody spins before sleeping: measured on the renderer and the transform update, a spin made no frame faster, and
+//   one long enough to bridge a wake-up kept more cores busy.
 // - background_running counts the threads in a background job. A thread reserves a slot before it takes one
 //   and gives it back afterwards, and while it waits inside the job (so a background job may wait on others).
 
@@ -77,7 +77,6 @@ namespace
 using detail::Job;
 
 constexpr u32 lane_count{2};
-constexpr u32 spin_count{64};
 
 [[nodiscard]] constexpr auto lane_index(Lane lane) -> u32
 {
@@ -277,25 +276,6 @@ auto worker_main(u32 index) -> void
                 break;
             }
             std::this_thread::yield();
-            continue;
-        }
-
-        bool ran_job{false};
-        for (u32 i{0}; i < spin_count; ++i)
-        {
-            if (work_may_be_available(true) && try_run_one_job(index, true))
-            {
-                ran_job = true;
-                break;
-            }
-            if (state.stop.load())
-            {
-                break;
-            }
-            _mm_pause();
-        }
-        if (ran_job || state.stop.load())
-        {
             continue;
         }
 

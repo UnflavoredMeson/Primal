@@ -6,6 +6,7 @@
 #include "EngineAPI/GameEntity.h"
 #include "EngineAPI/RenderComponents.h"
 #include "GpuTestHelpers.h"
+#include "Graphics/FrameTimings.h"
 #include "Graphics/Renderer.h"
 #include "Graphics/Scene.h"
 #include "TestContent.h"
@@ -15,9 +16,12 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <cstddef>
 #include <fstream>
 #include <span>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -343,6 +347,104 @@ auto render_scene(const render::Projection projection) -> void
     session.shutdown_and_check();
 }
 
+struct BenchmarkCase
+{
+    std::string_view name;
+    u32 view_count;
+    u32 mesh_count;
+};
+
+[[nodiscard]] auto median(std::vector<f32> samples) -> f32
+{
+    const auto middle{samples.begin() + static_cast<std::ptrdiff_t>(samples.size() / 2)};
+    std::ranges::nth_element(samples, middle);
+    return *middle;
+}
+
+// Renders 'mesh_count' copies of the test mesh on every view and prints the medians of the frame's phases. With a frame
+// interval the frames start that far apart, as with vsync, so the workers sleep between them.
+auto benchmark_scene(const BenchmarkCase &benchmark, const std::chrono::microseconds frame_interval) -> void
+{
+    graphics_test::Session session{};
+    for (u32 i{0}; i < benchmark.view_count && session.is_running(); ++i)
+    {
+        session.add_view("Benchmark", 320, 200, true);
+    }
+    if (!session.is_running())
+    {
+        return;
+    }
+
+    {
+        const TestScene scene{};
+        if (!scene.is_loaded())
+        {
+            return;
+        }
+        const auto *const renderer{
+            game_entity::world().get<render::MeshRenderer>(ecs::entity_id{scene.mesh_entity().get_id()})};
+        REQUIRE(renderer != nullptr);
+        const render::MeshRenderer mesh{*renderer};
+
+        constexpr u32 meshes_per_row{64};
+        std::vector<game_entity::Entity> meshes;
+        meshes.reserve(benchmark.mesh_count);
+        for (u32 i{0}; i < benchmark.mesh_count; ++i)
+        {
+            const f32 x{static_cast<f32>(i % meshes_per_row) * 0.06f - 2.f};
+            const u32 row{i / meshes_per_row};
+            const f32 z{static_cast<f32>(row) * 0.06f};
+            meshes.push_back(graphics_test::create_entity({.x = x, .y = 0.f, .z = z}));
+            game_entity::world().add(ecs::entity_id{meshes.back().get_id()}, render::MeshRenderer{mesh});
+        }
+
+        std::vector<graphics::SurfaceFrame> frames;
+        for (u32 i{0}; i < benchmark.view_count; ++i)
+        {
+            const graphics_test::View &view{session.view(i)};
+            frames.push_back(
+                {.surface = view.surface,
+                 .info = {
+                     .light_set_key = first_light_set, .camera_entity = id::id_type{view.camera_entity.get_id()}}});
+        }
+
+        constexpr u32 warm_up_frames{30};
+        constexpr u32 sampled_frames{300};
+        std::vector<f32> collect;
+        std::vector<f32> job_pass;
+        std::vector<f32> total;
+        u32 render_items{0};
+        auto next_frame{std::chrono::steady_clock::now()};
+        for (u32 i{0}; i < warm_up_frames + sampled_frames; ++i)
+        {
+            next_frame += frame_interval;
+            std::this_thread::sleep_until(next_frame);
+            graphics_test::pump_events();
+            graphics::scene::prepare();
+            graphics::render_frame(frames);
+            const graphics::FrameTimings timings{graphics::frame_timings()};
+            if (i >= warm_up_frames)
+            {
+                collect.push_back(timings.collect_ms);
+                job_pass.push_back(timings.jobs_ms);
+                total.push_back(timings.total_ms);
+                render_items = timings.render_items;
+            }
+        }
+        MESSAGE(
+            benchmark.name << ", " << frame_interval.count() << " us apart, " << render_items << " items: collect "
+                           << median(collect) << " ms, job pass " << median(job_pass) << " ms, frame " << median(total)
+                           << " ms");
+
+        for (const game_entity::Entity entity : meshes)
+        {
+            game_entity::remove(entity.get_id());
+        }
+    }
+
+    session.shutdown_and_check();
+}
+
 }
 
 TEST_SUITE_BEGIN("graphics scene");
@@ -355,6 +457,20 @@ TEST_CASE("a hand-made scene renders through the whole renderer")
 TEST_CASE("the scene renders with an orthographic camera")
 {
     render_scene(render::Projection::orthographic);
+}
+
+TEST_CASE("benchmark: the renderer's job pass" * doctest::skip())
+{
+    constexpr std::array cases{
+        BenchmarkCase{.name = "one view, small", .view_count = 1, .mesh_count = 1'024},
+        BenchmarkCase{.name = "one view, large", .view_count = 1, .mesh_count = 8'192},
+        BenchmarkCase{.name = "four views", .view_count = 4, .mesh_count = 1'024},
+    };
+    for (const BenchmarkCase &benchmark : cases)
+    {
+        benchmark_scene(benchmark, std::chrono::microseconds{0});
+        benchmark_scene(benchmark, std::chrono::microseconds{8'333});
+    }
 }
 
 TEST_SUITE_END();

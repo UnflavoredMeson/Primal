@@ -1761,7 +1761,7 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
     }
 
     // The collection: the surfaces gather their render items' content in jobs.
-    const f32 collect_start{now_ms()};
+    const frame_clock::time_point collect_start{frame_clock::now()};
     utl::vector<u64> collected_bytes(recordings.size());
     jobs::parallel_for(
         static_cast<u32>(recordings.size()),
@@ -1820,11 +1820,11 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
         recordings[i].job_count = gpass::plan_jobs(recordings[i].info);
         job_count += recordings[i].job_count;
     }
-    const f32 collect_ms{now_ms() - collect_start};
+    const f32 collect_ms{ms_since(collect_start)};
 
     // The job pass: every surface's frame data (the objects' and the materials' data) and the recording's batches,
     // in one parallel pass. It is timed on its own: the recording it does belongs to no other phase.
-    const f32 jobs_start{now_ms()};
+    const frame_clock::time_point jobs_start{frame_clock::now()};
     if (job_count)
     {
         // The jobs that record the batches need a command pool of their own.
@@ -1846,7 +1846,7 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
             });
     }
 
-    const f32 jobs_ms{now_ms() - jobs_start};
+    const f32 jobs_ms{ms_since(jobs_start)};
 
     // The light buffers: the frame's copy of the light set (the surfaces share it).
     light::update_light_buffers(recordings[0].info);
@@ -1864,12 +1864,12 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
     }
 
     // The surfaces' passes, one surface after another.
-    const f32 record_start{now_ms()};
+    const frame_clock::time_point record_start{frame_clock::now()};
     for (const SurfaceRecording &recording : recordings)
     {
         record_surface(frame.buffer, recording);
     }
-    const f32 record_ms{now_ms() - record_start};
+    const f32 record_ms{ms_since(record_start)};
 
     if (!VK_CALL(::vkEndCommandBuffer(frame.buffer)))
     {
@@ -1920,7 +1920,7 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
     submit_info.commandBufferCount = 1;
     submit_info.pCommandBuffers = &frame.buffer;
 
-    const f32 submit_start{now_ms()};
+    const frame_clock::time_point submit_start{frame_clock::now()};
     const VkResult submit_result{submit_to_graphics_queue(submit_info)};
     if (submit_result != VK_SUCCESS)
     {
@@ -1963,7 +1963,7 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
     }
 
     call_finished_readbacks();
-    graphics::report_frame_timings(collect_ms, jobs_ms, record_ms, now_ms() - submit_start, render_items);
+    graphics::report_frame_timings(collect_ms, jobs_ms, record_ms, ms_since(submit_start), render_items);
 
     // One atomic step: a load and a store would lose an advance if two frames were recorded at once.
     frame_index.store((frame_index.fetch_add(1) + 1) % frame_buffer_count);

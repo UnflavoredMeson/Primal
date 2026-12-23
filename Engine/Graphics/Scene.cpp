@@ -173,7 +173,7 @@ auto update_visible_items() -> void
 
 auto prepare() -> void
 {
-    const f32 start{now_ms()};
+    const frame_clock::time_point start{frame_clock::now()};
 
     ecs::World &world{game_entity::world()};
     ++state.pass;
@@ -185,7 +185,7 @@ auto prepare() -> void
     }
     light::rebuild();
 
-    report_scene_prepare(now_ms() - start);
+    report_scene_prepare(ms_since(start));
 }
 
 auto release() -> void

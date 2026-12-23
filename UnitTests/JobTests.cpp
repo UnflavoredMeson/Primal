@@ -182,7 +182,7 @@ TEST_CASE("an idle worker wakes to run submitted work")
     primal::jobs::wait(counter);
 }
 
-TEST_CASE("idle workers sleep after a bounded spin")
+TEST_CASE("idle workers sleep")
 {
     JobPool pool{"2"};
     const auto wall_start{std::chrono::steady_clock::now()};
