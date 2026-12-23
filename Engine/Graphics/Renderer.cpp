@@ -294,7 +294,7 @@ auto remove_surface(const SurfaceId id) -> void
 auto render_frame(const std::span<const SurfaceFrame> frames) -> void
 {
     assert(gfx.render_frame);
-    const f32 start{now_ms()};
+    const frame_clock::time_point start{frame_clock::now()};
     // The frame infos are filled in place, so the caller's frames are copied into the shared layer's own.
     filled_frames.clear();
     for (const SurfaceFrame &frame : frames)
@@ -311,7 +311,7 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
         }
     }
     gfx.render_frame(std::span<const SurfaceFrame>{filled_frames.data(), filled_frames.size()});
-    timings.total_ms += now_ms() - start;
+    timings.total_ms += ms_since(start);
     ++timings.frames;
 }
 

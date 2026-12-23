@@ -1495,7 +1495,7 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
     }
 
     // The collection: the surfaces gather their render items' content in jobs.
-    const f32 collect_start{now_ms()};
+    const frame_clock::time_point collect_start{frame_clock::now()};
     utl::vector<u64> collected_bytes(frames.size());
     jobs::parallel_for(
         static_cast<u32>(frames.size()),
@@ -1565,7 +1565,7 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
 
     // The job pass: every surface's frame data (the objects' and the materials' data) and the recording's batches,
     // in one parallel pass. It is timed on its own: the recording it does belongs to no other phase.
-    const f32 jobs_start{now_ms()};
+    const frame_clock::time_point jobs_start{frame_clock::now()};
     if (job_count)
     {
         // The jobs that record the batches need a command list of their own.
@@ -1586,12 +1586,12 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
                 }
             });
     }
-    const f32 collect_ms{now_ms() - collect_start};
-    const f32 jobs_ms{now_ms() - jobs_start};
+    const f32 collect_ms{ms_since(collect_start)};
+    const f32 jobs_ms{ms_since(jobs_start)};
 
     // The surfaces' passes, one surface after another. New offscreen surfaces are made readable before any surface
     // samples them.
-    const f32 record_start{now_ms()};
+    const frame_clock::time_point record_start{frame_clock::now()};
     if (!new_offscreen_surfaces.empty())
     {
         make_new_offscreen_surfaces_readable(gfx_command.command_list());
@@ -1600,16 +1600,16 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
     {
         record_surface(recording);
     }
-    const f32 record_ms{now_ms() - record_start};
+    const f32 record_ms{ms_since(record_start)};
 
     // Done recording commands. Now execute commands, present every surface and
     // signal and increment the fence value for next frame.
-    const f32 submit_start{now_ms()};
+    const frame_clock::time_point submit_start{frame_clock::now()};
     gfx_command.end_frame(std::span<const D3D12Surface *>{presented_surfaces.data(), presented_surfaces.size()});
     if (!finished_readbacks.empty())
     {
         call_finished_readbacks();
     }
-    graphics::report_frame_timings(collect_ms, jobs_ms, record_ms, now_ms() - submit_start, render_items);
+    graphics::report_frame_timings(collect_ms, jobs_ms, record_ms, ms_since(submit_start), render_items);
 }
 }

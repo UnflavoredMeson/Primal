@@ -10,10 +10,13 @@ namespace primal::graphics
 {
 
 // The clock the timings are measured with.
-[[nodiscard]] inline auto now_ms() -> f32
+using frame_clock = std::chrono::steady_clock;
+
+// The milliseconds since 'start'. The difference is taken before it becomes an f32: the clock counts from the machine's
+// start, and after a few days an f32 of that is only good to 32 ms.
+[[nodiscard]] inline auto ms_since(const frame_clock::time_point start) -> f32
 {
-    using clock = std::chrono::steady_clock;
-    return std::chrono::duration<float, std::milli>(clock::now().time_since_epoch()).count();
+    return std::chrono::duration<f32, std::milli>(frame_clock::now() - start).count();
 }
 
 // The frame's phases, in milliseconds. The renderer fills them in; the caller reads the averages since the last call.
