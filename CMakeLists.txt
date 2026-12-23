@@ -21,8 +21,8 @@ if (NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
 endif ()
 
-set(PRIMAL_ENGINE_TEST "ENTITY_COMPONENTS" CACHE STRING "Which EngineTest test to build (ENTITY_COMPONENTS, WINDOW, RENDERER, SURFACES)")
-set_property(CACHE PRIMAL_ENGINE_TEST PROPERTY STRINGS ENTITY_COMPONENTS WINDOW RENDERER SURFACES)
+set(PRIMAL_ENGINE_TEST "ENTITY_COMPONENTS" CACHE STRING "Which EngineTest test to build (ENTITY_COMPONENTS, WINDOW, RENDERER, SURFACES, EDITOR_UI)")
+set_property(CACHE PRIMAL_ENGINE_TEST PROPERTY STRINGS ENTITY_COMPONENTS WINDOW RENDERER SURFACES EDITOR_UI)
 option(PRIMAL_WARNINGS_AS_ERRORS "Treat compiler warnings as errors (-Werror)" ON)
 option(PRIMAL_ENABLE_SANITIZERS "Build with AddressSanitizer + UndefinedBehaviorSanitizer" OFF)
 option(PRIMAL_ENABLE_TSAN "Build with ThreadSanitizer (not together with PRIMAL_ENABLE_SANITIZERS)" OFF)
@@ -43,6 +43,7 @@ add_subdirectory(Engine)
 add_subdirectory(ShaderCompilerTool)
 add_subdirectory(ContentTools)
 add_subdirectory(PrimalImport)
+add_subdirectory(Editor)
 add_subdirectory(EngineTest)
 
 # The automated tests (doctest), also registered with CTest.

@@ -11,6 +11,8 @@
 #include <SDL3/SDL.h>
 
 #include <filesystem>
+#include <string>
+#include <utility>
 
 // Linux counterpart of PlatformWin32.cpp, using SDL3 for standalone windows.
 // Graphics backends must use window::handle() (a native_window_handle), not SDL objects.
@@ -37,6 +39,8 @@ constexpr u8 background_color[3]{26, 48, 76};
 
 utl::free_list<WindowInfo> windows;
 bool quit_requested{false};
+// One SDL cursor per shape (set_cursor()), made when first used. They live as long as the video subsystem.
+SDL_Cursor *cursors[std::to_underlying(CursorShape::hidden)]{};
 
 auto get_from_id(const u32 id) -> WindowInfo &
 {
@@ -161,6 +165,15 @@ auto process_window_event(const SDL_Event &e) -> void
             send_event(info, {.type = WindowEvent::Type::resized, .window = id});
             break;
         case SDL_EVENT_WINDOW_EXPOSED: paint_background(info); break;
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+            send_event(info, {.type = WindowEvent::Type::mouse_left, .window = id});
+            break;
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            send_event(info, {.type = WindowEvent::Type::focus_gained, .window = id});
+            break;
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+            send_event(info, {.type = WindowEvent::Type::focus_lost, .window = id});
+            break;
         case SDL_EVENT_WINDOW_ENTER_FULLSCREEN: info.is_fullscreen = true; break;
         case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN: info.is_fullscreen = false; break;
         default: break;
@@ -195,6 +208,96 @@ auto process_key_event(const SDL_Event &e) -> void
     event.key = code;
     event.modifiers = input::modifier_keys();
     send_event(get_from_id(id), event);
+}
+
+// SDL's mouse buttons (1 left, 2 middle, 3 right, 4 and 5 the side buttons) as WindowEvent::Type::button.
+constexpr auto to_event_button(const u8 sdl_button) -> u32
+{
+    switch (sdl_button)
+    {
+        case SDL_BUTTON_LEFT: return 0;
+        case SDL_BUTTON_RIGHT: return 1;
+        case SDL_BUTTON_MIDDLE: return 2;
+        case SDL_BUTTON_X1: return 3;
+        case SDL_BUTTON_X2: return 4;
+        default: return sdl_button;
+    }
+}
+
+// Mouse and text events as window events; the input state gets the mouse events as before.
+auto process_pointer_or_text_event(const SDL_Event &e) -> void
+{
+    if (e.type != SDL_EVENT_TEXT_INPUT)
+    {
+        input::process_input_event(e);
+    }
+
+    SDL_WindowID sdl_id{0};
+    switch (e.type)
+    {
+        case SDL_EVENT_MOUSE_MOTION: sdl_id = e.motion.windowID; break;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP: sdl_id = e.button.windowID; break;
+        case SDL_EVENT_MOUSE_WHEEL: sdl_id = e.wheel.windowID; break;
+        case SDL_EVENT_TEXT_INPUT: sdl_id = e.text.windowID; break;
+        default: return;
+    }
+    WindowId id{};
+    if (!get_id_from_sdl(sdl_id, id))
+    {
+        return;
+    }
+    const WindowInfo &info{get_from_id(id)};
+
+    WindowEvent event{.type = WindowEvent::Type::mouse_move, .window = id};
+    switch (e.type)
+    {
+        case SDL_EVENT_MOUSE_MOTION:
+        {
+            // SDL reports points; the engine's window sizes and positions are pixels.
+            const f32 density{::SDL_GetWindowPixelDensity(info.sdl_window)};
+            event.x = e.motion.x * density;
+            event.y = e.motion.y * density;
+            break;
+        }
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            event.type = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? WindowEvent::Type::mouse_button_down
+                                                               : WindowEvent::Type::mouse_button_up;
+            event.button = to_event_button(e.button.button);
+            break;
+        case SDL_EVENT_MOUSE_WHEEL:
+        {
+            event.type = WindowEvent::Type::mouse_wheel;
+            // As SDL reports it: with natural scrolling on, the values are already flipped, as the user asked.
+            event.wheel_x = e.wheel.x;
+            event.wheel_y = e.wheel.y;
+            break;
+        }
+        default:
+            // Text arrives only while text input is on for the window.
+            if (!::SDL_TextInputActive(info.sdl_window) || !e.text.text)
+            {
+                return;
+            }
+            event.type = WindowEvent::Type::text_input;
+            event.text = e.text.text;
+            break;
+    }
+    send_event(info, event);
+}
+
+auto set_window_text_input(const WindowId id, const bool is_on) -> void
+{
+    SDL_Window *const sdl_window{get_from_id(id).sdl_window};
+    if (is_on)
+    {
+        ::SDL_StartTextInput(sdl_window);
+    }
+    else
+    {
+        ::SDL_StopTextInput(sdl_window);
+    }
 }
 
 auto resize_window(const WindowId id, const u32 width, const u32 height) -> void
@@ -245,7 +348,8 @@ auto get_window_size(const WindowId id) -> math::u32v4
 
 auto get_window_display_scale(const WindowId id) -> f32
 {
-    return ::SDL_GetWindowDisplayScale(get_from_id(id).sdl_window);
+    const f32 scale{::SDL_GetWindowDisplayScale(get_from_id(id).sdl_window)};
+    return scale > 0.f ? scale : 1.f; // 0: SDL could not tell
 }
 
 auto is_window_closed(const WindowId id) -> bool
@@ -400,7 +504,7 @@ auto pump_events() -> bool
             }
             else
             {
-                input::process_input_event(e);
+                process_pointer_or_text_event(e);
             }
         }
     }
@@ -411,6 +515,61 @@ auto pump_events() -> bool
 auto post_quit() -> void
 {
     quit_requested = true;
+}
+
+auto set_cursor(const CursorShape shape) -> void
+{
+    if (!::SDL_WasInit(SDL_INIT_VIDEO))
+    {
+        return;
+    }
+    if (shape == CursorShape::hidden)
+    {
+        ::SDL_HideCursor();
+        return;
+    }
+
+    constexpr SDL_SystemCursor system_cursors[std::to_underlying(CursorShape::hidden)]{
+        SDL_SYSTEM_CURSOR_DEFAULT,
+        SDL_SYSTEM_CURSOR_TEXT,
+        SDL_SYSTEM_CURSOR_MOVE,
+        SDL_SYSTEM_CURSOR_NS_RESIZE,
+        SDL_SYSTEM_CURSOR_EW_RESIZE,
+        SDL_SYSTEM_CURSOR_NESW_RESIZE,
+        SDL_SYSTEM_CURSOR_NWSE_RESIZE,
+        SDL_SYSTEM_CURSOR_POINTER,
+        SDL_SYSTEM_CURSOR_NOT_ALLOWED,
+    };
+    const u32 index{std::to_underlying(shape)};
+    if (!cursors[index])
+    {
+        cursors[index] = ::SDL_CreateSystemCursor(system_cursors[index]);
+    }
+    if (cursors[index])
+    {
+        ::SDL_SetCursor(cursors[index]);
+    }
+    ::SDL_ShowCursor();
+}
+
+auto set_clipboard_text(const char *const text) -> void
+{
+    if (::SDL_WasInit(SDL_INIT_VIDEO))
+    {
+        ::SDL_SetClipboardText(text ? text : "");
+    }
+}
+
+auto clipboard_text() -> std::string
+{
+    if (!::SDL_WasInit(SDL_INIT_VIDEO))
+    {
+        return {};
+    }
+    char *const text{::SDL_GetClipboardText()};
+    std::string result{text ? text : ""};
+    ::SDL_free(text);
+    return result;
 }
 }
 

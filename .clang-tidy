@@ -67,7 +67,7 @@ Checks: >
 
 WarningsAsErrors: ''
 # Only report headers of our own code (not SDL, DXC, DirectXMath, system headers).
-HeaderFilterRegex: '.*/(Engine|ShaderCompiler|EngineTest|UnitTests|ContentTools)/.*'
+HeaderFilterRegex: '.*/(Engine|Editor|ShaderCompiler|EngineTest|UnitTests|ContentTools)/.*'
 ExcludeHeaderFilterRegex: '.*/ThirdParty/.*'
 FormatStyle: file
 

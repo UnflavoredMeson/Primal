@@ -120,3 +120,13 @@ find_package(Vulkan 1.3 REQUIRED)
 add_library(primal_sal_stub INTERFACE)
 add_library(primal::sal ALIAS primal_sal_stub)
 target_include_directories(primal_sal_stub SYSTEM INTERFACE "${PROJECT_SOURCE_DIR}/Engine/ThirdParty/sal")
+
+# Dear ImGui (docking branch) for the editor's UI (Editor/UI/ builds its sources). Downloaded, not vendored. Keep the
+# version and hash in sync with msbuild/PrimalDependencies.targets.
+FetchContent_Declare(imgui
+        URL      https://github.com/ocornut/imgui/archive/refs/tags/v1.93.0-docking.zip
+        URL_HASH SHA256=302ccb19cf6ff803ebc970b4f96d59c95dd3a32169453ad5c503cab67c057992
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        SOURCE_SUBDIR not-built
+)
+FetchContent_MakeAvailable(imgui)

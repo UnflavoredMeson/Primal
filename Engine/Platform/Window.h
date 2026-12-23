@@ -43,6 +43,10 @@ class Window
     // Called by the graphics backend when a surface starts/stops presenting to the window.
     // Until then the platform layer paints the window's background itself (Linux/SDL only).
     PRIMAL_API auto set_has_graphics_surface(bool has_surface) const -> void;
+    // WindowEvent::Type::text_input events arrive only between these two (an on-screen keyboard or an IME may show
+    // meanwhile).
+    PRIMAL_API auto start_text_input() const -> void;
+    PRIMAL_API auto stop_text_input() const -> void;
 
   private:
     WindowId _id{id::invalid_id};

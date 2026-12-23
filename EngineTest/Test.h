@@ -24,6 +24,9 @@
 #ifndef TEST_SURFACES
 #define TEST_SURFACES 0
 #endif
+#ifndef TEST_EDITOR_UI
+#define TEST_EDITOR_UI 0
+#endif
 
 class Test
 {

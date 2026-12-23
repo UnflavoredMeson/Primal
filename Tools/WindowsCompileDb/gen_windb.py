@@ -17,6 +17,7 @@ MSBUILD_NS = {"m": "http://schemas.microsoft.com/developer/msbuild/2003"}
 PROJECTS = {
     "Engine": Path("Engine/Engine.vcxproj"),
     "EngineTest": Path("EngineTest/EngineTest.vcxproj"),
+    "EditorUI": Path("Editor/UI/EditorUI.vcxproj"),
     "ContentTools": Path("ContentTools/ContentTools.vcxproj"),
     "ContentToolsGeometry": Path("ContentTools/ContentToolsGeometry.vcxproj"),
     "PrimalImport": Path("PrimalImport/PrimalImport.vcxproj"),
@@ -244,7 +245,7 @@ def project_extra_includes(
     project_name: str, repo: Path, xwin: Path, packages: dict[str, Path]
 ) -> list[Path]:
     extras: list[Path] = []
-    if project_name in {"Engine", "EngineTest", "PrimalImport", "UnitTests"}:
+    if project_name in {"Engine", "EditorUI", "EngineTest", "PrimalImport", "UnitTests"}:
         extras.append(repo / "build" / "linux-debug" / "Engine" / "reflection" / "Engine")
     if project_name in {"Engine", "EngineTest"}:
         for package in ("D3D12", "DXC"):
@@ -253,6 +254,8 @@ def project_extra_includes(
         extras.extend([xwin / "vk-include", repo / "build" / "_deps" / "msbuild" / "VulkanMemoryAllocator-3.5.0" / "include"])
     if project_name == "EngineTest":
         extras.extend([repo / "ShaderCompiler", repo / "ContentTools"])
+    if project_name in {"EditorUI", "UnitTests"}:
+        extras.append(repo / "build" / "linux-debug" / "_deps" / "imgui-src")
     if project_name == "ContentTools":
         extras.extend([xwin / "directxtex", xwin / "contenttools-inc", xwin / "vk-include"])
     if project_name == "PrimalImport":

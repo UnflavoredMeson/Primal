@@ -13,6 +13,7 @@ add_executable(GraphicsTests
     TestSession.cpp
     TestContent.cpp
     WindowTests.cpp
+    WindowInputTests.cpp
     SurfaceTests.cpp
     SceneTests.cpp
     UiPassTests.cpp
@@ -21,7 +22,7 @@ add_executable(GraphicsTests
 
 # doctest is downloaded at configure time (cmake/PrimalDependencies.cmake). ShaderCompiler: the tests compile the
 # engine shaders when they changed. EngineShaders: the engine's shaders and the TestShader pack.
-target_link_libraries(GraphicsTests PRIVATE Engine ShaderCompiler primal::doctest)
+target_link_libraries(GraphicsTests PRIVATE Engine EditorUI ShaderCompiler primal::doctest)
 target_include_directories(GraphicsTests PRIVATE "${PROJECT_SOURCE_DIR}/UnitTests")
 target_compile_definitions(GraphicsTests PRIVATE VK_NO_PROTOTYPES)
 add_dependencies(GraphicsTests EngineShaders)

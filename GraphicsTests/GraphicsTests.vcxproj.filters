@@ -15,6 +15,9 @@
     <ClCompile Include="WindowTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="WindowInputTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="SurfaceTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

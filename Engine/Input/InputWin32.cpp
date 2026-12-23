@@ -376,7 +376,7 @@ auto modifier_keys() -> u32
     return keys;
 }
 
-auto process_input_message(const HWND hwnd, const UINT msg, const WPARAM wparam, const LPARAM lparam) -> void
+auto process_input_message(const UINT msg, const WPARAM wparam, const LPARAM lparam) -> void
 {
     switch (msg)
     {
@@ -416,7 +416,6 @@ auto process_input_message(const HWND hwnd, const UINT msg, const WPARAM wparam,
         case WM_RBUTTONDOWN:
         case WM_MBUTTONDOWN:
         {
-            ::SetCapture(hwnd);
             const InputCode code{
                 msg == WM_LBUTTONDOWN   ? InputCode::mouse_left
                 : msg == WM_RBUTTONDOWN ? InputCode::mouse_right
@@ -429,7 +428,6 @@ auto process_input_message(const HWND hwnd, const UINT msg, const WPARAM wparam,
         case WM_RBUTTONUP:
         case WM_MBUTTONUP:
         {
-            ::ReleaseCapture();
             const InputCode code{
                 msg == WM_LBUTTONUP   ? InputCode::mouse_left
                 : msg == WM_RBUTTONUP ? InputCode::mouse_right

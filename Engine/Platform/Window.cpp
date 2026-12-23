@@ -76,5 +76,17 @@ auto Window::set_has_graphics_surface(const bool has_surface) const -> void
     assert(is_valid());
     set_window_has_graphics_surface(_id, has_surface);
 }
+
+auto Window::start_text_input() const -> void
+{
+    assert(is_valid());
+    set_window_text_input(_id, true);
+}
+
+auto Window::stop_text_input() const -> void
+{
+    assert(is_valid());
+    set_window_text_input(_id, false);
+}
 }
 #endif

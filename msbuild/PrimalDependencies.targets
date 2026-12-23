@@ -41,6 +41,13 @@
     <PrimalVmaArchive>$(PrimalDepsDir)VulkanMemoryAllocator-$(PrimalVmaVersion).zip</PrimalVmaArchive>
     <PrimalVmaDir>$(PrimalDepsDir)VulkanMemoryAllocator-$(PrimalVmaVersion)\</PrimalVmaDir>
     <PrimalVmaStamp>$(PrimalVmaDir).primal-sha256-$(PrimalVmaSha256)</PrimalVmaStamp>
+
+    <!-- Dear ImGui (docking branch): Editor/UI/EditorUI.vcxproj builds its sources. -->
+    <PrimalImGuiVersion>1.93.0-docking</PrimalImGuiVersion>
+    <PrimalImGuiSha256>302ccb19cf6ff803ebc970b4f96d59c95dd3a32169453ad5c503cab67c057992</PrimalImGuiSha256>
+    <PrimalImGuiArchive>$(PrimalDepsDir)imgui-$(PrimalImGuiVersion).zip</PrimalImGuiArchive>
+    <PrimalImGuiDir>$(PrimalDepsDir)imgui-$(PrimalImGuiVersion)\</PrimalImGuiDir>
+    <PrimalImGuiStamp>$(PrimalImGuiDir).primal-sha256-$(PrimalImGuiSha256)</PrimalImGuiStamp>
   </PropertyGroup>
 
   <!-- The downloaded DirectXMath comes before the Windows SDK's copy on the include path. -->
@@ -120,5 +127,17 @@
     <RemoveDir Directories="$(PrimalVmaDir)" />
     <Unzip SourceFiles="$(PrimalVmaArchive)" DestinationFolder="$(PrimalDepsDir)" />
     <Touch Files="$(PrimalVmaStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="PrimalFetchImGui" BeforeTargets="PrepareForBuild" Condition="!Exists('$(PrimalImGuiStamp)')">
+    <MakeDir Directories="$(PrimalDepsDir)" />
+    <DownloadFile SourceUrl="https://github.com/ocornut/imgui/archive/refs/tags/v$(PrimalImGuiVersion).zip" DestinationFolder="$(PrimalDepsDir)" DestinationFileName="imgui-$(PrimalImGuiVersion).zip" />
+    <GetFileHash Files="$(PrimalImGuiArchive)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimalImGuiHash" />
+    </GetFileHash>
+    <Error Condition="'$(_PrimalImGuiHash)' != '$(PrimalImGuiSha256)'" Text="Dear ImGui $(PrimalImGuiVersion): SHA-256 is $(_PrimalImGuiHash), expected $(PrimalImGuiSha256)." />
+    <RemoveDir Directories="$(PrimalImGuiDir)" />
+    <Unzip SourceFiles="$(PrimalImGuiArchive)" DestinationFolder="$(PrimalDepsDir)" />
+    <Touch Files="$(PrimalImGuiStamp)" AlwaysCreate="true" />
   </Target>
 </Project>

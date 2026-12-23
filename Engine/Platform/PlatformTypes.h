@@ -5,6 +5,8 @@
 #include "EngineAPI/Input.h"
 #include "Window.h"
 
+#include <string>
+
 #if PRIMAL_PLATFORM_WINDOWS
 // NOTE: kept so code that relied on PlatformTypes.h pulling in Windows.h keeps compiling.
 #ifndef WIN32_LEAN_AND_MEAN
@@ -46,12 +48,44 @@ struct WindowEvent
         resized,  // the client area changed size (sent once a drag-resize finishes)
         key_down, // key repeats update the input state but aren't sent as events
         key_up,
+        mouse_move,        // x, y
+        mouse_button_down, // button
+        mouse_button_up,   // button
+        mouse_wheel,       // wheel_x, wheel_y
+        mouse_left,        // the pointer left the window's client area
+        text_input,        // text (only between Window::start_text_input() and stop_text_input())
+        focus_gained,
+        focus_lost,
     };
 
     Type type{};
     WindowId window{id::invalid_id};
     input::InputCode key{}; // key_down / key_up
     u32 modifiers{0};       // input::ModifierKey::Key flags (key_down / key_up)
+    // The pointer in the window's client area, in pixels (mouse_move). Outside it while a button is held (a drag).
+    f32 x{0};
+    f32 y{0};
+    u32 button{0}; // 0 left, 1 right, 2 middle, 3 and 4 the side buttons (mouse_button_down / mouse_button_up)
+    // Wheel notches as the system reports them, so natural scrolling is already applied: a positive y scrolls the
+    // content down, towards its top; a positive x is to the right (mouse_wheel).
+    f32 wheel_x{0};
+    f32 wheel_y{0};
+    const char *text{nullptr}; // UTF-8, valid only during the callback (text_input)
+};
+
+// The pointer's shapes (set_cursor()).
+enum class CursorShape : u32
+{
+    arrow,
+    text_input,
+    resize_all,
+    resize_ns,
+    resize_ew,
+    resize_nesw,
+    resize_nwse,
+    hand,
+    not_allowed,
+    hidden, // keep it last: the shapes before it each have a system cursor
 };
 
 // Called from pump_events() (or the host's message loop for parented windows).
@@ -74,4 +108,11 @@ PRIMAL_API auto pump_events() -> bool;
 
 // Asks the application to quit: pump_events() returns false from now on (like PostQuitMessage).
 PRIMAL_API auto post_quit() -> void;
+
+// The pointer's shape over every window of the application.
+PRIMAL_API auto set_cursor(CursorShape shape) -> void;
+
+// The system clipboard's text, UTF-8. clipboard_text() is empty when the clipboard holds no text.
+PRIMAL_API auto set_clipboard_text(const char *text) -> void;
+[[nodiscard]] PRIMAL_API auto clipboard_text() -> std::string;
 }

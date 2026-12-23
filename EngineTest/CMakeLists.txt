@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Charles Smith
 # Distributed under the MIT license. See the LICENSE file in the project root for more information.
 
-set(_primal_tests ENTITY_COMPONENTS WINDOW RENDERER SURFACES)
+set(_primal_tests ENTITY_COMPONENTS WINDOW RENDERER SURFACES EDITOR_UI)
 if (NOT PRIMAL_ENGINE_TEST IN_LIST _primal_tests)
     message(FATAL_ERROR "PRIMAL_ENGINE_TEST must be one of: ${_primal_tests} (got '${PRIMAL_ENGINE_TEST}')")
 endif ()
@@ -28,6 +28,13 @@ endif ()
 # The surfaces test clears the screen on the Vulkan backend.
 if (PRIMAL_ENGINE_TEST STREQUAL "SURFACES")
     target_sources(EngineTest PRIVATE TestSurfaces.cpp)
+endif ()
+
+# The editor UI test draws Dear ImGui's demo through the renderer's UI pass.
+if (PRIMAL_ENGINE_TEST STREQUAL "EDITOR_UI")
+    target_sources(EngineTest PRIVATE TestEditorUi.cpp)
+    target_link_libraries(EngineTest PRIVATE EditorUI ShaderCompiler)
+    add_dependencies(EngineTest EngineShaders)
 endif ()
 
 foreach (_test IN LISTS _primal_tests)

@@ -25,6 +25,24 @@ EXCLUDED_DIRECTORIES = {
 }
 INCLUDE_PATTERN = re.compile(r'^\s*#\s*include\s*([<"])([^">\n]+)[">]', re.MULTILINE)
 
+# Dear ImGui stays in the editor's UI layer (and the programs that test it): the engine and the rest of the editor
+# never include it.
+IMGUI_INCLUDE_PATTERN = re.compile(r'^\s*#\s*include\s*[<"](?:imgui\w*\.h|misc/[^">\n]*imgui[^">\n]*)[">]', re.MULTILINE)
+IMGUI_ALLOWED_ROOTS = ("Editor/UI/", "EngineTest/", "GraphicsTests/", "UnitTests/")
+IMGUI_CHECKED_ROOTS = (
+    "Engine",
+    "EngineMain",
+    "Editor",
+    "ShaderCompiler",
+    "ShaderCompilerTool",
+    "ContentTools",
+    "PrimalImport",
+    "ReflectionTool",
+    "EngineTest",
+    "GraphicsTests",
+    "UnitTests",
+)
+
 # Every non-App edge below is present in the current include graph. A new edge
 # must be reviewed here and given a reason before it can pass the check.
 ALLOWED_DEPENDENCIES = {
@@ -98,9 +116,9 @@ PUBLIC_API_HEADERS = {
 }
 
 
-def discover_sources(repo_root: Path | str) -> list[str]:
+def discover_sources(repo_root: Path | str, folder: Path | str = ENGINE_ROOT) -> list[str]:
     repo_root = Path(repo_root).resolve()
-    engine_root = repo_root / ENGINE_ROOT
+    engine_root = repo_root / folder
     source_files = []
     if not engine_root.is_dir():
         return source_files
@@ -209,6 +227,19 @@ def find_api_include_violations(repo_root: Path | str, graph: dict[str, list[str
     return violations
 
 
+def find_imgui_violations(repo_root: Path | str) -> list[tuple[str, int]]:
+    repo_root = Path(repo_root).resolve()
+    violations = []
+    for root in IMGUI_CHECKED_ROOTS:
+        for source in discover_sources(repo_root, root):
+            if source.startswith(IMGUI_ALLOWED_ROOTS):
+                continue
+            contents = (repo_root / source).read_text(encoding="utf-8", errors="replace")
+            for match in IMGUI_INCLUDE_PATTERN.finditer(contents):
+                violations.append((source, contents.count("\n", 0, match.end()) + 1))
+    return violations
+
+
 def print_graph(graph: dict[str, list[str]]) -> None:
     dependencies = find_layer_dependencies(graph)
     print("Engine layer dependencies (including each current include edge):")
@@ -238,6 +269,7 @@ def main(argv: list[str] | None = None) -> int:
     layer_dependencies = find_layer_dependencies(graph)
     layer_violations = find_layer_violations(graph)
     api_violations = find_api_include_violations(repo_root, graph)
+    imgui_violations = find_imgui_violations(repo_root)
 
     if arguments.graph:
         print_graph(graph)
@@ -246,12 +278,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{source}: unreviewed layer dependency {source_layer} -> {target_layer} via {target}")
     for source, line, include, resolved in api_violations:
         print(f'{source}:{line}: game API include "{include}" resolves to {resolved}, outside the public set')
+    for source, line in imgui_violations:
+        print(f"{source}:{line}: Dear ImGui may only be included in {', '.join(IMGUI_ALLOWED_ROOTS)}")
 
     print(
         f"{len(graph)} engine files, {len(layer_dependencies)} cross-layer dependencies, "
-        f"{len(layer_violations)} unreviewed dependency edge(s), {len(api_violations)} game API include violation(s)"
+        f"{len(layer_violations)} unreviewed dependency edge(s), {len(api_violations)} game API include violation(s), "
+        f"{len(imgui_violations)} ImGui include violation(s)"
     )
-    return 1 if layer_violations or api_violations else 0
+    return 1 if layer_violations or api_violations or imgui_violations else 0
 
 
 if __name__ == "__main__":

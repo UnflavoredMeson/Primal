@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 
-SOURCE_ROOTS = ("Engine", "ShaderCompiler", "EngineMain", "EngineTest", "PrimalEditor", "ContentTools", "UnitTests")
+SOURCE_ROOTS = ("Engine", "Editor", "ShaderCompiler", "EngineMain", "EngineTest", "PrimalEditor", "ContentTools", "UnitTests")
 SOURCE_EXTENSIONS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx"}
 EXCLUDED_DIRECTORIES = {
     ".git",

@@ -23,16 +23,19 @@
     <PrimalTestAssetSources Condition="'$(PrimalTestAssetSources)' == ''">$(PRIMAL_TEST_ASSET_SOURCES)</PrimalTestAssetSources>
   </PropertyGroup>
   <PropertyGroup Condition="'$(PRIMAL_ENGINE_TEST)' == 'ENTITY_COMPONENTS'">
-    <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=1;TEST_WINDOW=0;TEST_RENDERER=0;TEST_SURFACES=0</EngineTestDefinitions>
+    <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=1;TEST_WINDOW=0;TEST_RENDERER=0;TEST_SURFACES=0;TEST_EDITOR_UI=0</EngineTestDefinitions>
   </PropertyGroup>
   <PropertyGroup Condition="'$(PRIMAL_ENGINE_TEST)' == 'WINDOW'">
-    <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=0;TEST_WINDOW=1;TEST_RENDERER=0;TEST_SURFACES=0</EngineTestDefinitions>
+    <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=0;TEST_WINDOW=1;TEST_RENDERER=0;TEST_SURFACES=0;TEST_EDITOR_UI=0</EngineTestDefinitions>
   </PropertyGroup>
   <PropertyGroup Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'">
-    <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=0;TEST_WINDOW=0;TEST_RENDERER=1;TEST_SURFACES=0</EngineTestDefinitions>
+    <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=0;TEST_WINDOW=0;TEST_RENDERER=1;TEST_SURFACES=0;TEST_EDITOR_UI=0</EngineTestDefinitions>
   </PropertyGroup>
   <PropertyGroup Condition="'$(PRIMAL_ENGINE_TEST)' == 'SURFACES'">
-    <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=0;TEST_WINDOW=0;TEST_RENDERER=0;TEST_SURFACES=1</EngineTestDefinitions>
+    <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=0;TEST_WINDOW=0;TEST_RENDERER=0;TEST_SURFACES=1;TEST_EDITOR_UI=0</EngineTestDefinitions>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PRIMAL_ENGINE_TEST)' == 'EDITOR_UI'">
+    <EngineTestDefinitions>TEST_ENTITY_COMPONENTS=0;TEST_WINDOW=0;TEST_RENDERER=0;TEST_SURFACES=0;TEST_EDITOR_UI=1;IMGUI_USER_CONFIG="ImGuiConfig.h"</EngineTestDefinitions>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
@@ -63,7 +66,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;$(EngineTestDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ShaderCompiler\</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ShaderCompiler\;$(SolutionDir)Editor\UI\;$(PrimalImGuiDir)</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <FloatingPointModel>Fast</FloatingPointModel>
@@ -88,7 +91,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;$(EngineTestDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ShaderCompiler\</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ShaderCompiler\;$(SolutionDir)Editor\UI\;$(PrimalImGuiDir)</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <FloatingPointModel>Fast</FloatingPointModel>
@@ -108,7 +111,7 @@
     </Manifest>
   </ItemDefinitionGroup>
   <Target Name="ValidateEngineTestSelection" BeforeTargets="PrepareForBuild">
-    <Error Condition="'$(EngineTestDefinitions)' == ''" Text="PRIMAL_ENGINE_TEST must be ENTITY_COMPONENTS, WINDOW, RENDERER, or SURFACES." />
+    <Error Condition="'$(EngineTestDefinitions)' == ''" Text="PRIMAL_ENGINE_TEST must be ENTITY_COMPONENTS, WINDOW, RENDERER, SURFACES, or EDITOR_UI." />
   </Target>
   <ItemGroup>
     <None Include="Primal.manifest" />
@@ -122,20 +125,27 @@
     <ClCompile Include="Scripts.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
     <ClCompile Include="TestRenderer.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
     <ClCompile Include="TestSurfaces.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'SURFACES'" />
-    <ClCompile Include="..\ShaderCompiler\ShaderManifest.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
-    <ClCompile Include="..\ShaderCompiler\ShaderCompilation.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
-    <ClCompile Include="..\ShaderCompiler\ShaderHotReload.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER'" />
+    <ClCompile Include="TestEditorUi.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'EDITOR_UI'" />
+    <ClCompile Include="..\ShaderCompiler\ShaderManifest.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER' or '$(PRIMAL_ENGINE_TEST)' == 'EDITOR_UI'" />
+    <ClCompile Include="..\ShaderCompiler\ShaderCompilation.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER' or '$(PRIMAL_ENGINE_TEST)' == 'EDITOR_UI'" />
+    <ClCompile Include="..\ShaderCompiler\ShaderHotReload.cpp" Condition="'$(PRIMAL_ENGINE_TEST)' == 'RENDERER' or '$(PRIMAL_ENGINE_TEST)' == 'EDITOR_UI'" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Test.h" />
     <ClInclude Include="TestEntityComponents.h" />
     <ClInclude Include="TestRenderer.h" />
     <ClInclude Include="TestSurfaces.h" />
+    <ClInclude Include="TestEditorUi.h" />
     <ClInclude Include="Scripts.h" />
     <ClInclude Include="..\ShaderCompiler\ShaderHotReload.h" />
     <ClInclude Include="TestWindow.h" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Editor\UI\EditorUI.vcxproj" Condition="'$(PRIMAL_ENGINE_TEST)' == 'EDITOR_UI'">
+      <Project>{f36a1cf2-f0f0-42ab-b3f4-2060056d99ee}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
     <ProjectReference Include="..\Engine\Engine.vcxproj">
       <Project>{fca0e998-f996-4f06-b797-b2aa744845d9}</Project>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>

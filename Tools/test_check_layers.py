@@ -32,6 +32,16 @@ class LayerCheckTests(unittest.TestCase):
         self.assertEqual(check_layers.layer_for("Engine/Core/MainLinux.cpp"), "App")
         self.assertEqual(check_layers.find_layer_violations(graph), [])
 
+    def test_imgui_is_only_included_in_the_ui_layer_and_the_tests(self):
+        self.write("Editor/UI/Backend.cpp", "#include <imgui.h>\n")
+        self.write("UnitTests/EditorUiTests.cpp", "#include <imgui.h>\n")
+        self.write("Editor/Panels/Log.cpp", "// a panel\n#include <imgui.h>\n")
+        self.write("Engine/Graphics/Ui.cpp", '#include "imgui_internal.h"\n')
+
+        violations = check_layers.find_imgui_violations(self.repo_root)
+
+        self.assertEqual(violations, [("Engine/Graphics/Ui.cpp", 1), ("Editor/Panels/Log.cpp", 2)])
+
     def test_unreviewed_dependency_fails(self):
         self.write("Engine/Utilities/Source.h", '#include "Graphics/Renderer.h"\n')
         self.write("Engine/Graphics/Renderer.h")
