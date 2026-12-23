@@ -32,7 +32,7 @@ endif ()
 
 # The editor UI test draws Dear ImGui's demo through the renderer's UI pass.
 if (PRIMAL_ENGINE_TEST STREQUAL "EDITOR_UI")
-    target_sources(EngineTest PRIVATE TestEditorUi.cpp)
+    target_sources(EngineTest PRIVATE TestEditorUi.cpp TestEditorUiPlatform.cpp)
     target_link_libraries(EngineTest PRIVATE EditorUI ShaderCompiler)
     add_dependencies(EngineTest EngineShaders)
 endif ()

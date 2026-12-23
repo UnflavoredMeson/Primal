@@ -23,6 +23,7 @@ target_sources(Engine PRIVATE
         Graphics/Renderer.cpp
         Graphics/Scene.cpp
         Input/Input.cpp
+        Platform/Process.cpp
         Utilities/Math.cpp
 )
 
@@ -36,6 +37,8 @@ target_sources(Engine PUBLIC FILE_SET CXX_MODULES BASE_DIRS ${CMAKE_CURRENT_SOUR
 # Linux platform layer (SDL3). Window.cpp is compiled through PlatformLinux.cpp (IncludeWindowCpp.h).
 target_sources(Engine PRIVATE
         Input/InputSDL.cpp
+        Platform/DialogsLinux.cpp
+        Platform/FileActionsLinux.cpp
         Platform/PlatformLinux.cpp
 )
 

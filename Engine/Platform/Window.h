@@ -38,7 +38,8 @@ class Window
     PRIMAL_API auto width() const -> u32;
     PRIMAL_API auto height() const -> u32;
     PRIMAL_API auto is_closed() const -> bool;
-    // Same as the user closing the window: it's hidden and a WindowEvent::Type::closed is sent.
+    // Same as the user closing the window: it's hidden and a WindowEvent::Type::closed is sent. Also closes a window
+    // made with WindowInitInfo::confirm_close.
     PRIMAL_API auto close() const -> void;
     // Called by the graphics backend when a surface starts/stops presenting to the window.
     // Until then the platform layer paints the window's background itself (Linux/SDL only).

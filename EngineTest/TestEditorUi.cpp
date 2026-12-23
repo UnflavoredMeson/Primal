@@ -8,6 +8,7 @@
 #include "Platform/Platform.h"
 #include "Platform/PlatformTypes.h"
 #include "ShaderCompilation.h"
+#include "TestEditorUiPlatform.h"
 
 #include <imgui.h>
 
@@ -17,8 +18,8 @@
 using namespace primal;
 
 // Dear ImGui on the engine: one window with a surface (no camera, so the scene is the clear color), ImGui's demo in a
-// full-window dock space, and a small window with the frame time and the backend.
-//   Esc (when ImGui doesn't use the keyboard) or closing the window: quit
+// full-window dock space, a small window with the frame time and the backend, and one that tries the platform services.
+//   Esc (when ImGui doesn't use the keyboard), or closing the window and saying yes: quit
 //   PRIMAL_GRAPHICS=vulkan|d3d12: the backend (the platform's default without it)
 //   PRIMAL_TEST_FRAMES=<n>: quit after n frames (scripts)
 
@@ -74,6 +75,7 @@ auto on_window_event(const platform::WindowEvent &event) -> void
     switch (event.type)
     {
         case WindowEvent::Type::closed: platform::post_quit(); break;
+        case WindowEvent::Type::close_requested: platform_panel::ask_to_close(); break;
         case WindowEvent::Type::resized:
             if (state.surface.is_valid())
             {
@@ -108,6 +110,7 @@ auto draw_ui() -> void
         ImGui::Text("Mouse: %.0f, %.0f", static_cast<double>(io.MousePos.x), static_cast<double>(io.MousePos.y));
     }
     ImGui::End();
+    platform_panel::draw(state.window);
 }
 
 }
@@ -138,7 +141,8 @@ auto EngineTest::initialize() -> bool
         .left = 100,
         .top = 100,
         .width = 1280,
-        .height = 720};
+        .height = 720,
+        .confirm_close = true};
     state.window = platform::create_window(&info);
     if (!state.window.is_valid())
     {
@@ -172,6 +176,7 @@ auto EngineTest::run(const float dt) -> void
 
 auto EngineTest::shutdown() -> void
 {
+    platform_panel::shutdown();
     if (state.is_ui_started)
     {
         state.is_ui_started = false; // removing the window still sends events

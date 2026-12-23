@@ -6,6 +6,7 @@
     <ClCompile Include="TestRenderer.cpp" />
     <ClCompile Include="TestSurfaces.cpp" />
     <ClCompile Include="TestEditorUi.cpp" />
+    <ClCompile Include="TestEditorUiPlatform.cpp" />
     <ClCompile Include="RenderItem.cpp" />
     <ClCompile Include="Lights.cpp" />
     <ClCompile Include="Scripts.cpp" />
@@ -20,6 +21,7 @@
     <ClInclude Include="TestRenderer.h" />
     <ClInclude Include="TestSurfaces.h" />
     <ClInclude Include="TestEditorUi.h" />
+    <ClInclude Include="TestEditorUiPlatform.h" />
     <ClInclude Include="Scripts.h" />
     <ClInclude Include="..\ShaderCompiler\ShaderHotReload.h" />
   </ItemGroup>

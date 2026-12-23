@@ -383,6 +383,55 @@ TEST_CASE("clipboard round trip")
     graphics_test::pump_events();
 }
 
+TEST_CASE("a window made with confirm_close asks before it closes")
+{
+    // The user's close: the window manager's request on Linux, WM_CLOSE on Windows.
+    const auto close_like_the_user{[](const platform::Window window)
+                                   {
+#if PRIMAL_PLATFORM_LINUX
+                                       SDL_Event event{};
+                                       event.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+                                       event.window.windowID = ::SDL_GetWindowID(sdl_window_of(window));
+                                       push(event);
+#else
+                                       post(window, WM_CLOSE, 0, 0);
+#endif
+                                   }};
+    using platform::WindowEvent;
+    const platform::WindowInitInfo info{
+        .callback = &record_event,
+        .caption = "Close test",
+        .left = 60,
+        .top = 60,
+        .width = 320,
+        .height = 240,
+        .confirm_close = true};
+    const platform::Window window{platform::create_window(&info)};
+    REQUIRE(window.is_valid());
+    graphics_test::pump_events();
+    seen.clear();
+
+    close_like_the_user(window);
+    CHECK(graphics_test::pump_events_until([] { return count(WindowEvent::Type::close_requested) == 1; }));
+    CHECK_FALSE(window.is_closed());
+    CHECK(count(WindowEvent::Type::closed) == 0);
+
+    // The program's close() isn't asked about, also with a request of the user's in front of it.
+    close_like_the_user(window);
+    window.close();
+    CHECK(graphics_test::pump_events_until([] { return count(WindowEvent::Type::closed) == 1; }));
+    CHECK(window.is_closed());
+    CHECK(count(WindowEvent::Type::close_requested) == 2);
+    platform::remove_window(window.get_id());
+
+    const platform::Window plain{create_window()};
+    close_like_the_user(plain);
+    CHECK(graphics_test::pump_events_until([] { return count(WindowEvent::Type::closed) == 1; }));
+    CHECK(count(WindowEvent::Type::close_requested) == 0);
+    platform::remove_window(plain.get_id());
+    graphics_test::pump_events();
+}
+
 #if PRIMAL_PLATFORM_WINDOWS
 TEST_CASE("the mouse stays captured until the last button is up")
 {

@@ -10,6 +10,8 @@ add_executable(UnitTests
         Main.cpp
         MathTests.cpp
         PlatformTests.cpp
+        PlatformTrashTests.cpp
+        ProcessTests.cpp
         VulkanLoaderTests.cpp
         VulkanDeviceTests.cpp
         VulkanResourceTests.cpp
@@ -38,6 +40,7 @@ add_executable(UnitTests
         IdTests.cpp
         LogTests.cpp
         InputSDLTests.cpp
+        DialogTests.cpp
         EditorUiTests.cpp
         SharedStateTests.cpp
         EcsTests.cpp

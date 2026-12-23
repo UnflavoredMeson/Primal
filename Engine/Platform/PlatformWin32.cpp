@@ -33,8 +33,13 @@ struct WindowInfo
     bool is_closed{false};
     bool is_tracking_mouse{false};
     bool is_text_input_on{false};
+    bool confirm_close{false}; // the user's close sends close_requested
     wchar_t high_surrogate{0}; // the first half of a character that WM_CHAR sends in two messages
 };
+
+// wparam of the WM_CLOSE that close_window() posts: it closes a window made with confirm_close too. The system and
+// other programs send 0.
+constexpr WPARAM closed_by_program{1};
 
 utl::free_list<WindowInfo> windows;
 bool quit_requested{false};
@@ -242,6 +247,14 @@ LRESULT CALLBACK internal_window_proc(const HWND hwnd, const UINT msg, const WPA
         {
             // Hide instead of destroying, so the HWND stays valid until remove_window().
             WindowInfo &info{get_from_handle(hwnd)};
+            if (info.confirm_close && wparam != closed_by_program)
+            {
+                if (info.callback)
+                {
+                    info.callback({.type = WindowEvent::Type::close_requested, .window = get_id_from_handle(hwnd)});
+                }
+                return 0;
+            }
             info.is_closed = true;
             ::ShowWindow(hwnd, SW_HIDE);
             if (info.callback)
@@ -450,7 +463,7 @@ auto is_window_closed(const WindowId id) -> bool
 
 auto close_window(const WindowId id) -> void
 {
-    ::PostMessage(get_from_id(id).hwnd, WM_CLOSE, 0, 0);
+    ::PostMessage(get_from_id(id).hwnd, WM_CLOSE, closed_by_program, 0);
 }
 
 auto set_window_has_graphics_surface(WindowId, bool) -> void
@@ -533,6 +546,7 @@ auto create_window(const WindowInitInfo *const init_info /* = nullptr */) -> Win
         ::ShowWindow(info.hwnd, SW_SHOWNORMAL);
         ::UpdateWindow(info.hwnd);
         windows[id].callback = init_info ? init_info->callback : nullptr;
+        windows[id].confirm_close = init_info && init_info->confirm_close;
 
         return Window{id};
     }

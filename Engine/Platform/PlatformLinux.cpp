@@ -5,6 +5,7 @@
 #if PRIMAL_PLATFORM_LINUX
 #include "Input/InputSDL.h"
 #include "Platform.h"
+#include "PlatformLinux.h"
 #include "PlatformTypes.h"
 #include "Utilities/FreeList.h"
 
@@ -29,9 +30,12 @@ struct WindowInfo
     bool is_fullscreen{false};
     bool is_closed{false};
     bool has_graphics_surface{false};
+    bool confirm_close{false}; // the user's close sends close_requested
 };
 
 constexpr auto window_id_property = "primal.window_id";
+// data1 of the close request that close_window() sends: it closes a window made with confirm_close too.
+constexpr s32 closed_by_program{1};
 
 // Background color used until a graphics surface draws to the window.
 // Same as the window class brush in PlatformWin32.cpp: RGB(26, 48, 76).
@@ -154,6 +158,11 @@ auto process_window_event(const SDL_Event &e) -> void
     switch (e.type)
     {
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+            if (info.confirm_close && e.window.data1 != closed_by_program)
+            {
+                send_event(info, {.type = WindowEvent::Type::close_requested, .window = id});
+                break;
+            }
             // Hide instead of destroying, so the native handle stays valid until remove_window().
             // (On Win32 the HWND is destroyed here, and is_closed() becomes true.)
             info.is_closed = true;
@@ -363,6 +372,7 @@ auto close_window(const WindowId id) -> void
     SDL_Event e{};
     e.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
     e.window.windowID = ::SDL_GetWindowID(get_from_id(id).sdl_window);
+    e.window.data1 = closed_by_program;
     ::SDL_PushEvent(&e);
 }
 
@@ -428,6 +438,7 @@ auto create_window(const WindowInitInfo *const init_info /* = nullptr */) -> Win
     WindowInfo info{};
     info.sdl_window = sdl_window;
     info.callback = init_info ? init_info->callback : nullptr;
+    info.confirm_close = init_info && init_info->confirm_close;
     if (!query_native_handle(sdl_window, info.native))
     {
         ::SDL_DestroyWindow(sdl_window);
@@ -483,6 +494,11 @@ auto set_current_directory_to_executable_path() -> bool
     return true;
 }
 
+auto sdl_window_of(const Window window) -> SDL_Window *
+{
+    return window.is_valid() && windows.contains(window.get_id()) ? windows[window.get_id()].sdl_window : nullptr;
+}
+
 auto pump_events() -> bool
 {
     if (::SDL_WasInit(SDL_INIT_EVENTS))
@@ -508,6 +524,8 @@ auto pump_events() -> bool
             }
         }
     }
+
+    run_finished_dialogs();
 
     return !quit_requested;
 }

@@ -108,6 +108,8 @@
      <ClCompile Include="Main.cpp" />
      <ClCompile Include="MathTests.cpp" />
      <ClCompile Include="PlatformTests.cpp" />
+     <ClCompile Include="PlatformTrashTests.cpp" />
+     <ClCompile Include="ProcessTests.cpp" />
      <ClCompile Include="VulkanLoaderTests.cpp" />
      <ClCompile Include="VulkanDeviceTests.cpp" />
     <ClCompile Include="VulkanResourceTests.cpp" />

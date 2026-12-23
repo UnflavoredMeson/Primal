@@ -44,9 +44,10 @@ struct WindowEvent
 {
     enum class Type : u32
     {
-        closed,   // the user asked to close the window (it's hidden; call remove_window() to destroy it)
-        resized,  // the client area changed size (sent once a drag-resize finishes)
-        key_down, // key repeats update the input state but aren't sent as events
+        closed,          // the user asked to close the window (it's hidden; call remove_window() to destroy it)
+        close_requested, // the user asked to close a window made with confirm_close (it stays open)
+        resized,         // the client area changed size (sent once a drag-resize finishes)
+        key_down,        // key repeats update the input state but aren't sent as events
         key_up,
         mouse_move,        // x, y
         mouse_button_down, // button
@@ -101,6 +102,9 @@ struct WindowInitInfo
     s32 top{0};
     s32 width{1920};
     s32 height{1080};
+    // The user's close (the title bar's button, Alt+F4) sends close_requested and leaves the window open, instead of
+    // hiding it and sending closed. Window::close() still closes it.
+    bool confirm_close{false};
 };
 
 // Processes all pending window and input events. Returns false once a quit was requested.
