@@ -68,6 +68,12 @@ float4 UnprojectUV(float2 uv, float depth, float4x4 inverse)
     return position / position.w;
 }
 
+// Our projections' last row is (0, 0, -1, 0) for perspective and (0, 0, 0, 1) for orthographic.
+bool IsOrthographic(float4x4 projection)
+{
+    return projection._m33 == 1.f;
+}
+
 float4 ClipToView(float4 clip, float4x4 inverseProjection)
 {
     // View space position

@@ -10,6 +10,9 @@
     <ClInclude Include="Model\EditorCamera.h">
       <Filter>Model</Filter>
     </ClInclude>
+    <ClInclude Include="Model\ViewLayout.h">
+      <Filter>Model</Filter>
+    </ClInclude>
     <ClInclude Include="Model\EditorSettings.h">
       <Filter>Model</Filter>
     </ClInclude>
@@ -134,6 +137,9 @@
       <Filter>Panels</Filter>
     </ClInclude>
     <ClCompile Include="Model\EditorCamera.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\ViewLayout.cpp">
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\EditorSettings.cpp">

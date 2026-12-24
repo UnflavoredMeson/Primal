@@ -12,6 +12,7 @@ add_library(EditorCore STATIC
     Model/ClassFields.cpp
     Model/ClassProbe.cpp
     Model/EditorCamera.cpp
+    Model/ViewLayout.cpp
     Model/EditorContent.cpp
     Model/EditorSettings.cpp
     Model/Edits.cpp

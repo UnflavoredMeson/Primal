@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "Common/PrimitiveTypes.h"
+#include "ViewLayout.h"
 
 #include <filesystem>
 #include <string>
@@ -15,6 +16,7 @@ struct EditorSettings
 {
     std::vector<std::string> closed_panels; // titles
     f32 fly_speed{5.f};
+    ViewLayout layout{};
 
     auto operator==(const EditorSettings &) const -> bool = default;
 };

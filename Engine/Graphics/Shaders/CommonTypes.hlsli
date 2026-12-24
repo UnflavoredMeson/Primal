@@ -24,7 +24,8 @@ struct Cone
     float  Radius;
 };
 
-// Frustum cone in view space
+// What a tile of the light grid sees, in view space. Perspective: a cone from the eye, with the tangent of its angle.
+// Orthographic: a cylinder along the view, with the xy of its axis in ConeDirection and its radius in UnitRadius.
 struct Frustum
 {
     float3 ConeDirection;

@@ -134,6 +134,7 @@
      <ClCompile Include="EditorPrefabTests.cpp" />
      <ClCompile Include="EditorFileTests.cpp" />
      <ClCompile Include="EditorModelTests.cpp" />
+     <ClCompile Include="EditorViewTests.cpp" />
      <ClCompile Include="EditorPanelTests.cpp" />
     <ClCompile Include="EditorSceneViewTests.cpp" />
      <ClCompile Include="EditorThemeTests.cpp" />

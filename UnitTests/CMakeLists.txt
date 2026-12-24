@@ -45,6 +45,7 @@ add_executable(UnitTests
         EditorEditTests.cpp
         EditorFileTests.cpp
         EditorModelTests.cpp
+        EditorViewTests.cpp
         EditorPanelTests.cpp
         EditorPrefabTests.cpp
     EditorSceneViewTests.cpp

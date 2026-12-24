@@ -103,6 +103,7 @@
     <ClCompile Include="SurfaceTests.cpp" />
     <ClCompile Include="SceneTests.cpp" />
     <ClCompile Include="EditorSceneTests.cpp" />
+    <ClCompile Include="LightCullingTests.cpp" />
     <ClCompile Include="UiPassTests.cpp" />
     <ClCompile Include="OffscreenSurfaceTests.cpp" />
     <ClCompile Include="..\ShaderCompiler\ShaderManifest.cpp" />

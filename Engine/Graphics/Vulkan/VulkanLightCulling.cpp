@@ -63,8 +63,9 @@ struct CullingParameters
     u32 frustum_count{0};
     u32 view_width{0};
     u32 view_height{0};
-    f32 camera_fov{0.f};
-    // Set by prepare() after a resize: cull_lights() computes the grid frustums again first.
+    math::m4x4 projection{}; // that the grid frustums were computed for
+    // Set by prepare() after a resize or a change of the projection: cull_lights() computes the grid frustums again
+    // first.
     bool frustums_changed{false};
     vkx::BufferRange light_grid_opaque_buffer{};
     vkx::BufferRange light_index_list_opaque_buffer{};
@@ -312,13 +313,18 @@ auto prepare(const VulkanFrameInfo &vulkan_info) -> void
         return;
     }
 
-    if (vulkan_info.surface_width != culler->view_width || vulkan_info.surface_height != culler->view_height ||
-        !math::is_equal(vulkan_info.camera->field_of_view(), culler->camera_fov))
+    if (vulkan_info.surface_width != culler->view_width || vulkan_info.surface_height != culler->view_height)
     {
-        culler->camera_fov = vulkan_info.camera->field_of_view();
         culler->view_width = vulkan_info.surface_width;
         culler->view_height = vulkan_info.surface_height;
         resize(*culler);
+        culler->frustums_changed = true;
+    }
+    math::m4x4 projection{};
+    math::store(projection, vulkan_info.camera->projection());
+    if (std::memcmp(&projection, &culler->projection, sizeof(projection)) != 0)
+    {
+        culler->projection = projection;
         culler->frustums_changed = true;
     }
 }

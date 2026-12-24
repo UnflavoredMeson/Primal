@@ -292,11 +292,15 @@ auto update_camera_entity(const App &app) -> void
     const model::EditorCamera &camera{app.state.camera};
     const game_entity::Entity entity{app.camera_entity};
     entity.set_position(camera.position());
-    entity.set_rotation(camera.rotation());
+    entity.set_rotation(camera.orientation);
     if (render::Camera *const component{game_entity::world().write<render::Camera>(ecs::entity_id{entity.get_id()})})
     {
         const math::u32v2 size{app.state.viewport.wanted_size};
         component->aspect_ratio = static_cast<f32>(size.x) / static_cast<f32>(size.y);
+        component->projection =
+            model::is_orthographic(camera.kind) ? render::Projection::orthographic : render::Projection::perspective;
+        component->view_width = camera.view_width;
+        component->view_height = camera.view_width / component->aspect_ratio;
         component->field_of_view = camera.field_of_view;
         component->near_z = camera.near_z;
         component->far_z = camera.far_z;

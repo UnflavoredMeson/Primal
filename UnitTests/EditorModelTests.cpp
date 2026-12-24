@@ -72,10 +72,11 @@ TEST_CASE("camera: the pitch stops before straight up and down")
 {
     model::EditorCamera camera{};
     camera.orbit(0.f, 100.f);
-    CHECK(camera.pitch < math::half_pi);
-    CHECK(camera.front().y > 0.99f);
+    CHECK(camera.front().y == doctest::Approx(std::sin(math::half_pi - 0.01f)));
+    CHECK(camera.up().y > 0.f);
     camera.orbit(0.f, -100.f);
-    CHECK(camera.pitch > -math::half_pi);
+    CHECK(camera.front().y == doctest::Approx(-std::sin(math::half_pi - 0.01f)));
+    CHECK(camera.up().y > 0.f);
 }
 
 TEST_CASE("camera: the rotation turns +Z to the front")
@@ -83,7 +84,7 @@ TEST_CASE("camera: the rotation turns +Z to the front")
     using namespace math;
     model::EditorCamera camera{};
     camera.orbit(0.9f, 0.6f);
-    check_near(to_v3(rotate3(load(v3{.x = 0.f, .y = 0.f, .z = 1.f}), load(camera.rotation()))), camera.front());
+    check_near(to_v3(rotate3(load(v3{.x = 0.f, .y = 0.f, .z = 1.f}), load(camera.orientation))), camera.front());
 }
 
 TEST_CASE("camera: flying, panning and dragging go the way they show")

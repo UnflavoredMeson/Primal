@@ -105,6 +105,7 @@
     <ClInclude Include="Model\ClassFields.h" />
     <ClInclude Include="Model\ClassProbe.h" />
     <ClInclude Include="Model\EditorCamera.h" />
+    <ClInclude Include="Model\ViewLayout.h" />
     <ClInclude Include="Model\EditorSettings.h" />
     <ClInclude Include="Model\EditorState.h" />
     <ClInclude Include="Model\Edits.h" />
@@ -149,6 +150,7 @@
     <ClCompile Include="Model\ClassFields.cpp" />
     <ClCompile Include="Model\ClassProbe.cpp" />
     <ClCompile Include="Model\EditorCamera.cpp" />
+    <ClCompile Include="Model\ViewLayout.cpp" />
     <ClCompile Include="Model\EditorSettings.cpp" />
     <ClCompile Include="Model\Edits.cpp" />
     <ClCompile Include="Model\FieldValues.cpp" />

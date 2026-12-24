@@ -354,7 +354,7 @@ TEST_CASE("viewport panel: the mouse and the keys move the camera, and a drag do
             context->SetRef("//###Viewport");
             context->ItemDragWithDelta("##viewport", {50.f, 0.f});
         }));
-    CHECK(editor.state.camera.yaw == start.yaw); // a plain left drag is for selecting, later
+    CHECK(editor.state.camera.front().x == start.front().x); // a plain left drag is for selecting, later
     CHECK(window("Viewport")->DockIsActive);
     CHECK(editor.run(
         "middle drag",
@@ -365,7 +365,7 @@ TEST_CASE("viewport panel: the mouse and the keys move the camera, and a drag do
             context->MouseMoveToPos({ImGui::GetMousePos().x + 60.f, ImGui::GetMousePos().y});
             context->MouseUp(ImGuiMouseButton_Middle);
         }));
-    CHECK(editor.state.camera.yaw < start.yaw);
+    CHECK(editor.state.camera.front().x < start.front().x);
     CHECK(editor.state.camera.focus.x == doctest::Approx(start.focus.x));
 
     const math::v3 eye{editor.state.camera.position()};
@@ -474,14 +474,14 @@ TEST_CASE("viewport: a drag of the gizmo moves what is selected, once in the und
     CHECK(moved.position.x > 0.2f);
     CHECK(moved.position.y == 0.f);
     CHECK(moved.position.z == 0.f);
-    CHECK(state.camera.yaw == camera_before.yaw);
+    CHECK(state.camera.front().x == camera_before.front().x);
     CHECK_FALSE(state.gizmo.drag.has_value());
     REQUIRE(model::undo(state));
     CHECK(transform() == model::Transform{});
 
     CHECK(editor.run("alt orbits", [&](ImGuiTestContext *const context) { drag(context, 60.f, true); }));
     CHECK(transform() == model::Transform{});
-    CHECK(state.camera.yaw != camera_before.yaw);
+    CHECK(state.camera.front().x != camera_before.front().x);
     state.camera = camera_before;
 
     CHECK(editor.run(
