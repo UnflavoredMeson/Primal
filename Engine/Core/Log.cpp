@@ -609,7 +609,7 @@ auto to_string(const Level level) -> std::string_view
 auto to_string(const Category category) -> std::string_view
 {
     constexpr std::array<std::string_view, std::to_underlying(Category::count)> names{
-        "core", "graphics", "vulkan", "d3d12", "content", "input", "script", "tools", "test"};
+        "core", "graphics", "vulkan", "d3d12", "content", "input", "script", "tools", "editor", "test"};
     const size_t index{std::to_underlying(category)};
     return index < names.size() ? names[index] : "?";
 }

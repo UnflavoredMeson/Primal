@@ -32,6 +32,50 @@ class LayerCheckTests(unittest.TestCase):
         self.assertEqual(check_layers.layer_for("Engine/Core/MainLinux.cpp"), "App")
         self.assertEqual(check_layers.find_layer_violations(graph), [])
 
+    def test_imgui_is_only_included_in_the_ui_layer_and_the_tests(self):
+        self.write("Editor/UI/Backend.cpp", "#include <imgui.h>\n")
+        self.write("UnitTests/EditorUiTests.cpp", "#include <imgui.h>\n")
+        self.write("Editor/Panels/Log.cpp", "// a panel\n#include <imgui.h>\n")
+        self.write("Engine/Graphics/Ui.cpp", '#include "imgui_internal.h"\n')
+
+        violations = check_layers.find_imgui_violations(self.repo_root)
+
+        self.assertEqual(violations, [("Engine/Graphics/Ui.cpp", 1), ("Editor/Panels/Log.cpp", 2)])
+
+    def test_the_editor_model_uses_no_ui_and_the_panels_no_app(self):
+        for header in ("UI/Widgets.h", "Model/State.h", "Panels/Log.h", "App/App.h"):
+            self.write(f"Editor/{header}")
+        self.write("Editor/Model/State.cpp", '#include "State.h"\n#include "Widgets.h"\n')
+        self.write("Editor/UI/Widgets.cpp", '#include "Widgets.h"\n#include "Model/State.h"\n')
+        self.write("Editor/Panels/Log.cpp", '#include "Log.h"\n#include "Widgets.h"\n#include "../App/App.h"\n')
+        self.write("Editor/App/App.cpp", '#include "App.h"\n#include "Panels/Log.h"\n#include "Widgets.h"\n')
+
+        self.assertEqual(
+            check_layers.find_editor_layer_violations(self.repo_root),
+            [
+                ("Editor/Model/State.cpp", 2, "Model", "UI"),
+                ("Editor/Panels/Log.cpp", 3, "Panels", "App"),
+                ("Editor/UI/Widgets.cpp", 2, "UI", "Model"),
+            ],
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(check_layers.main([str(self.repo_root)]), 1)
+
+    def test_the_test_engine_is_only_used_by_the_unit_tests(self):
+        self.write("UnitTests/UiTestEngine.cpp", "#include <imgui_te_engine.h>\n")
+        self.write("UnitTests/CMakeLists.txt", "target_link_libraries(UnitTests PRIVATE EditorUITest)\n")
+        self.write("Editor/UI/CMakeLists.txt", "add_library(EditorUITest STATIC)\n")
+        self.write("Editor/UI/Widgets.cpp", "#include <imgui.h>\n#include <imgui_te_context.h>\n")
+        self.write("Editor/App/CMakeLists.txt", "target_link_libraries(Editor PRIVATE EditorUITest)\n")
+        self.write("EngineTest/EngineTest.vcxproj", '<ProjectReference Include="..\\Editor\\UI\\EditorUITest.vcxproj">\n')
+
+        violations = check_layers.find_test_engine_violations(self.repo_root)
+
+        self.assertEqual(
+            sorted(violations),
+            [("Editor/App/CMakeLists.txt", 1), ("Editor/UI/Widgets.cpp", 2), ("EngineTest/EngineTest.vcxproj", 1)],
+        )
+
     def test_unreviewed_dependency_fails(self):
         self.write("Engine/Utilities/Source.h", '#include "Graphics/Renderer.h"\n')
         self.write("Engine/Graphics/Renderer.h")

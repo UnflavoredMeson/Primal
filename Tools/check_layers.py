@@ -25,6 +25,33 @@ EXCLUDED_DIRECTORIES = {
 }
 INCLUDE_PATTERN = re.compile(r'^\s*#\s*include\s*([<"])([^">\n]+)[">]', re.MULTILINE)
 
+# Dear ImGui stays in the editor's UI layer (and the programs that test it): the engine and the rest of the editor
+# never include it.
+IMGUI_INCLUDE_PATTERN = re.compile(r'^\s*#\s*include\s*[<"](?:imgui\w*\.h|misc/[^">\n]*imgui[^">\n]*)[">]', re.MULTILINE)
+IMGUI_ALLOWED_ROOTS = ("Editor/UI/", "EngineTest/", "GraphicsTests/", "UnitTests/")
+# Dear ImGui Test Engine isn't MIT: only the unit tests use it, and only they link EditorUITest, the UI layer built with
+# it.
+TEST_ENGINE_INCLUDE_PATTERN = re.compile(r'^\s*#\s*include\s*[<"](?:[^">\n]*/)?imgui_(?:te_|capture_tool)[^">\n]*[">]', re.MULTILINE)
+# How the build files use it (a comment may name it).
+TEST_ENGINE_CMAKE_PATTERN = re.compile(r"^[^#\n]*\bEditorUITest\b", re.MULTILINE)
+TEST_ENGINE_MSBUILD_PATTERN = re.compile(r"<ProjectReference\s[^>]*\bEditorUITest\.vcxproj|\$\(PrimalImGuiTestEngineDir\)")
+TEST_ENGINE_ALLOWED_ROOT = "UnitTests/"
+# These two build it.
+TEST_ENGINE_BUILD_FILES = ("Editor/UI/CMakeLists.txt", "Editor/UI/EditorUITest.vcxproj")
+IMGUI_CHECKED_ROOTS = (
+    "Engine",
+    "EngineMain",
+    "Editor",
+    "ShaderCompiler",
+    "ShaderCompilerTool",
+    "ContentTools",
+    "PrimalImport",
+    "ReflectionTool",
+    "EngineTest",
+    "GraphicsTests",
+    "UnitTests",
+)
+
 # Every non-App edge below is present in the current include graph. A new edge
 # must be reviewed here and given a reason before it can pass the check.
 ALLOWED_DEPENDENCIES = {
@@ -87,6 +114,17 @@ ALLOWED_DEPENDENCIES = {
     },
 }
 
+# The editor's layers, the folders of Editor/, and what each may include besides the engine. Only the UI layer includes
+# Dear ImGui (above).
+EDITOR_ROOT = Path("Editor")
+EDITOR_INCLUDE_DIRS = (EDITOR_ROOT, EDITOR_ROOT / "UI")
+EDITOR_ALLOWED_DEPENDENCIES = {
+    "Model": set(),
+    "UI": set(),
+    "Panels": {"Model", "UI"},
+    "App": {"Model", "UI", "Panels"},
+}
+
 PUBLIC_API_HEADERS = {
     "Engine/Common/CommonDefinitions.h",
     "Engine/Common/Id.h",
@@ -98,9 +136,9 @@ PUBLIC_API_HEADERS = {
 }
 
 
-def discover_sources(repo_root: Path | str) -> list[str]:
+def discover_sources(repo_root: Path | str, folder: Path | str = ENGINE_ROOT) -> list[str]:
     repo_root = Path(repo_root).resolve()
-    engine_root = repo_root / ENGINE_ROOT
+    engine_root = repo_root / folder
     source_files = []
     if not engine_root.is_dir():
         return source_files
@@ -209,6 +247,67 @@ def find_api_include_violations(repo_root: Path | str, graph: dict[str, list[str
     return violations
 
 
+def find_imgui_violations(repo_root: Path | str) -> list[tuple[str, int]]:
+    repo_root = Path(repo_root).resolve()
+    violations = []
+    for root in IMGUI_CHECKED_ROOTS:
+        for source in discover_sources(repo_root, root):
+            if source.startswith(IMGUI_ALLOWED_ROOTS):
+                continue
+            contents = (repo_root / source).read_text(encoding="utf-8", errors="replace")
+            for match in IMGUI_INCLUDE_PATTERN.finditer(contents):
+                violations.append((source, contents.count("\n", 0, match.end()) + 1))
+    return violations
+
+
+def editor_layer_for(source: str) -> str | None:
+    parts = Path(source).parts
+    return parts[1] if len(parts) > 2 and parts[0] == EDITOR_ROOT.as_posix() else None
+
+
+def find_editor_layer_violations(repo_root: Path | str) -> list[tuple[str, int, str, str]]:
+    repo_root = Path(repo_root).resolve()
+    known_files = set(discover_sources(repo_root, EDITOR_ROOT))
+    violations = []
+    for source in sorted(known_files):
+        layer = editor_layer_for(source)
+        contents = (repo_root / source).read_text(encoding="utf-8", errors="replace")
+        for match in INCLUDE_PATTERN.finditer(contents):
+            for base in (Path(source).parent, *EDITOR_INCLUDE_DIRS):
+                target = Path(os.path.normpath(base / match.group(2))).as_posix()
+                if target in known_files:
+                    target_layer = editor_layer_for(target)
+                    if target_layer != layer and target_layer not in EDITOR_ALLOWED_DEPENDENCIES.get(layer, set()):
+                        violations.append((source, contents.count("\n", 0, match.end()) + 1, layer, target_layer))
+                    break
+    return violations
+
+
+def find_test_engine_violations(repo_root: Path | str) -> list[tuple[str, int]]:
+    repo_root = Path(repo_root).resolve()
+    violations = []
+
+    def check(source: str, pattern: re.Pattern[str]) -> None:
+        contents = (repo_root / source).read_text(encoding="utf-8", errors="replace")
+        for match in pattern.finditer(contents):
+            violations.append((source, contents.count("\n", 0, match.end()) + 1))
+
+    for root in IMGUI_CHECKED_ROOTS:
+        if f"{root}/" == TEST_ENGINE_ALLOWED_ROOT:
+            continue
+        for source in discover_sources(repo_root, root):
+            check(source, TEST_ENGINE_INCLUDE_PATTERN)
+        for path in sorted((repo_root / root).rglob("*")):
+            source = path.relative_to(repo_root).as_posix()
+            if source in TEST_ENGINE_BUILD_FILES:
+                continue
+            if path.name == "CMakeLists.txt":
+                check(source, TEST_ENGINE_CMAKE_PATTERN)
+            elif path.suffix == ".vcxproj":
+                check(source, TEST_ENGINE_MSBUILD_PATTERN)
+    return violations
+
+
 def print_graph(graph: dict[str, list[str]]) -> None:
     dependencies = find_layer_dependencies(graph)
     print("Engine layer dependencies (including each current include edge):")
@@ -238,6 +337,9 @@ def main(argv: list[str] | None = None) -> int:
     layer_dependencies = find_layer_dependencies(graph)
     layer_violations = find_layer_violations(graph)
     api_violations = find_api_include_violations(repo_root, graph)
+    imgui_violations = find_imgui_violations(repo_root)
+    test_engine_violations = find_test_engine_violations(repo_root)
+    editor_violations = find_editor_layer_violations(repo_root)
 
     if arguments.graph:
         print_graph(graph)
@@ -246,12 +348,21 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{source}: unreviewed layer dependency {source_layer} -> {target_layer} via {target}")
     for source, line, include, resolved in api_violations:
         print(f'{source}:{line}: game API include "{include}" resolves to {resolved}, outside the public set')
+    for source, line in imgui_violations:
+        print(f"{source}:{line}: Dear ImGui may only be included in {', '.join(IMGUI_ALLOWED_ROOTS)}")
+    for source, line in test_engine_violations:
+        print(f"{source}:{line}: Dear ImGui Test Engine (EditorUITest) may only be used in {TEST_ENGINE_ALLOWED_ROOT}")
+    for source, line, source_layer, target_layer in editor_violations:
+        print(f"{source}:{line}: the editor's {source_layer} layer may not use its {target_layer} layer")
 
     print(
         f"{len(graph)} engine files, {len(layer_dependencies)} cross-layer dependencies, "
-        f"{len(layer_violations)} unreviewed dependency edge(s), {len(api_violations)} game API include violation(s)"
+        f"{len(layer_violations)} unreviewed dependency edge(s), {len(api_violations)} game API include violation(s), "
+        f"{len(imgui_violations)} ImGui include violation(s), {len(test_engine_violations)} Test Engine violation(s), "
+        f"{len(editor_violations)} editor layer violation(s)"
     )
-    return 1 if layer_violations or api_violations else 0
+    violations = (layer_violations, api_violations, imgui_violations, test_engine_violations, editor_violations)
+    return 1 if any(violations) else 0
 
 
 if __name__ == "__main__":

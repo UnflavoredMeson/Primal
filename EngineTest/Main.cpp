@@ -11,6 +11,8 @@
 #include "TestRenderer.h"
 #elif TEST_SURFACES
 #include "TestSurfaces.h"
+#elif TEST_EDITOR_UI
+#include "TestEditorUi.h"
 #else
 #error One of the tests need to be enabled
 #endif

@@ -63,8 +63,8 @@
 	      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
 	      <SDLCheck>true</SDLCheck>
 	      <ConformanceMode>true</ConformanceMode>
-       <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ShaderCompiler\;$(SolutionDir)ReflectionTool\;$(SolutionDir)ShaderCompilerTool\;$(SolutionDir)ContentTools\;$(SolutionDir)PrimalImport\;$(PrimalDirectXTexDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-       <PreprocessorDefinitions>NOMINMAX;PRIMAL_TEST_DATA_DIR="$(ProjectDir.Replace('\','/'))Data/";PRIMAL_IMPORT_PATH="$(SolutionDir.Replace('\','/'))x64/$(Configuration)/PrimalImport.exe";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+       <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ShaderCompiler\;$(SolutionDir)ReflectionTool\;$(SolutionDir)ShaderCompilerTool\;$(SolutionDir)ContentTools\;$(SolutionDir)PrimalImport\;$(PrimalDirectXTexDir);$(SolutionDir)Editor\;$(SolutionDir)Editor\UI\;$(PrimalJsonDir);$(PrimalImGuiDir);$(PrimalImGuiTestEngineDir);$(PrimalIconsLucideDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+       <PreprocessorDefinitions>NOMINMAX;IMGUI_USER_CONFIG="ImGuiConfig.h";IMGUI_ENABLE_TEST_ENGINE;IMGUI_TEST_ENGINE_ENABLE_COROUTINE_STDTHREAD_IMPL=1;PRIMAL_TEST_DATA_DIR="$(ProjectDir.Replace('\','/'))Data/";PRIMAL_IMPORT_PATH="$(SolutionDir.Replace('\','/'))x64/$(Configuration)/PrimalImport.exe";%(PreprocessorDefinitions)</PreprocessorDefinitions>
 	      <LanguageStandard>stdcpp23</LanguageStandard>
 	      <MultiProcessorCompilation>true</MultiProcessorCompilation>
 	      <FloatingPointModel>Fast</FloatingPointModel>
@@ -103,11 +103,15 @@
     <ClInclude Include="..\PrimalImport\Batch.h" />
     <ClInclude Include="EngineFormatReader.h" />
     <ClInclude Include="TypeRegistryTests.h" />
+    <ClInclude Include="TestFolder.h" />
+    <ClInclude Include="UiTestEngine.h" />
   </ItemGroup>
   <ItemGroup>
      <ClCompile Include="Main.cpp" />
      <ClCompile Include="MathTests.cpp" />
      <ClCompile Include="PlatformTests.cpp" />
+     <ClCompile Include="PlatformTrashTests.cpp" />
+     <ClCompile Include="ProcessTests.cpp" />
      <ClCompile Include="VulkanLoaderTests.cpp" />
      <ClCompile Include="VulkanDeviceTests.cpp" />
     <ClCompile Include="VulkanResourceTests.cpp" />
@@ -125,6 +129,13 @@
      <ClCompile Include="FrameTests.cpp" />
      <ClCompile Include="JobTests.cpp" />
      <ClCompile Include="IdTests.cpp" />
+     <ClCompile Include="EditorFileTests.cpp" />
+     <ClCompile Include="EditorModelTests.cpp" />
+     <ClCompile Include="EditorPanelTests.cpp" />
+     <ClCompile Include="EditorThemeTests.cpp" />
+     <ClCompile Include="EditorUiTests.cpp" />
+     <ClCompile Include="EditorWidgetTests.cpp" />
+     <ClCompile Include="UiTestEngine.cpp" />
 	    <ClCompile Include="IOStreamTests.cpp" />
 	    <ClCompile Include="EngineShaderBlobTests.cpp" />
 	    <ClCompile Include="ShaderCompilerTests.cpp" />
@@ -164,6 +175,16 @@
 	    <ClInclude Include="..\ShaderCompilerTool\Spirv.h" />
 	    <ClInclude Include="..\ShaderCompilerTool\ShaderLayoutCheck.h" />
 	    <None Include="packages.config" />
+     <ProjectReference Include="..\Editor\EditorCore.vcxproj">
+       <Project>{3d8f5b16-7c2a-4e09-a1d4-95be0c6f2e71}</Project>
+       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+       <LinkLibraryDependencies>true</LinkLibraryDependencies>
+     </ProjectReference>
+     <ProjectReference Include="..\Editor\UI\EditorUITest.vcxproj">
+       <Project>{6c0e2a7d-3f51-4b8e-9a4c-d27b85e1f3a9}</Project>
+       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+       <LinkLibraryDependencies>true</LinkLibraryDependencies>
+     </ProjectReference>
      <ProjectReference Include="..\Engine\Engine.vcxproj">
 	      <Project>{fca0e998-f996-4f06-b797-b2aa744845d9}</Project>
 	      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>

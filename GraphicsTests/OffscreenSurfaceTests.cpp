@@ -4,9 +4,11 @@
 #include "Graphics/FramesInFlight.h"
 #include "Graphics/Readback.h"
 #include "Graphics/Renderer.h"
+#include "Graphics/Scene.h"
 #include "Graphics/UiDrawData.h"
 #include "TestContent.h"
 #include "TestSession.h"
+#include "Utilities/MathTypes.h"
 
 #include <doctest.h>
 
@@ -94,6 +96,38 @@ TEST_CASE("create, render, resize, remove")
     render(frame_count);
 
     graphics::remove_surface(surface.get_id());
+    session.shutdown_and_check();
+}
+
+// A docked panel can be a few pixels wide: less than one tile of the light culling.
+TEST_CASE("a camera's view smaller than a light culling tile")
+{
+    graphics_test::Session session{};
+    if (!session.is_running())
+    {
+        return;
+    }
+    const graphics_test::View &view{session.add_view("Offscreen surface: tiny", 320, 240, true)};
+    if (!session.is_running())
+    {
+        return;
+    }
+    const graphics::Surface offscreen{graphics::create_offscreen_surface(1, 1)};
+    REQUIRE(offscreen.is_valid());
+    constexpr math::u32v2 sizes[]{{.x = 1, .y = 1}, {.x = 10, .y = 40}, {.x = 200, .y = 3}, {.x = 31, .y = 31}};
+    for (const math::u32v2 size : sizes)
+    {
+        offscreen.resize(size.x, size.y);
+        for (u32 i{0}; i < frame_count; ++i)
+        {
+            graphics_test::pump_events();
+            graphics::scene::prepare();
+            const graphics::SurfaceFrame frame{
+                .surface = offscreen, .info = {.camera_entity = id::id_type{view.camera_entity.get_id()}}};
+            graphics::render_frame({&frame, 1});
+        }
+    }
+    graphics::remove_surface(offscreen.get_id());
     session.shutdown_and_check();
 }
 

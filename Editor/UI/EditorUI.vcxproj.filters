@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 Charles Smith
+     Distributed under the MIT license. See the LICENSE file in the project root for more information. -->
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClInclude Include="Canvas.h" />
+    <ClInclude Include="ImGuiBackend.h" />
+    <ClInclude Include="ImGuiConfig.h" />
+    <ClInclude Include="Layout.h" />
+    <ClInclude Include="PngFile.h" />
+    <ClInclude Include="Theme.h" />
+    <ClInclude Include="Widgets.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Canvas.cpp" />
+    <ClCompile Include="ImGuiBackend.cpp" />
+    <ClCompile Include="Layout.cpp" />
+    <ClCompile Include="PngFile.cpp" />
+    <ClCompile Include="Theme.cpp" />
+    <ClCompile Include="Widgets.cpp" />
+  </ItemGroup>
+</Project>

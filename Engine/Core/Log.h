@@ -42,6 +42,7 @@ enum class Category : u8
     input,
     script,
     tools,
+    editor,
     test,
 
     count

@@ -41,6 +41,61 @@
     <PrimalVmaArchive>$(PrimalDepsDir)VulkanMemoryAllocator-$(PrimalVmaVersion).zip</PrimalVmaArchive>
     <PrimalVmaDir>$(PrimalDepsDir)VulkanMemoryAllocator-$(PrimalVmaVersion)\</PrimalVmaDir>
     <PrimalVmaStamp>$(PrimalVmaDir).primal-sha256-$(PrimalVmaSha256)</PrimalVmaStamp>
+
+    <!-- Dear ImGui (docking branch): Editor/UI/EditorUI.vcxproj builds its sources. -->
+    <PrimalImGuiVersion>1.93.0-docking</PrimalImGuiVersion>
+    <PrimalImGuiSha256>302ccb19cf6ff803ebc970b4f96d59c95dd3a32169453ad5c503cab67c057992</PrimalImGuiSha256>
+    <PrimalImGuiArchive>$(PrimalDepsDir)imgui-$(PrimalImGuiVersion).zip</PrimalImGuiArchive>
+    <PrimalImGuiDir>$(PrimalDepsDir)imgui-$(PrimalImGuiVersion)\</PrimalImGuiDir>
+    <PrimalImGuiStamp>$(PrimalImGuiDir).primal-sha256-$(PrimalImGuiSha256)</PrimalImGuiStamp>
+
+    <!-- The editor's fonts, which Editor/UI/FreeType.vcxproj downloads for the projects that depend on it: FreeType's
+         sources (Linux uses the system package), Inter, Lucide's icon font and the header with the icons' code
+         points. -->
+    <PrimalFreeTypeVersion>2.15.0</PrimalFreeTypeVersion>
+    <PrimalFreeTypeSha256>6de0090703ff0658ec2886c1de3c1887801d4988b9fd72d622e815a5c5d768c9</PrimalFreeTypeSha256>
+    <PrimalFreeTypeArchive>$(PrimalDepsDir)freetype-$(PrimalFreeTypeVersion).zip</PrimalFreeTypeArchive>
+    <PrimalFreeTypeDir>$(PrimalDepsDir)freetype-$(PrimalFreeTypeVersion)\</PrimalFreeTypeDir>
+    <PrimalFreeTypeStamp>$(PrimalFreeTypeDir).primal-sha256-$(PrimalFreeTypeSha256)</PrimalFreeTypeStamp>
+
+    <PrimalInterVersion>4.1</PrimalInterVersion>
+    <PrimalInterSha256>9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e</PrimalInterSha256>
+    <PrimalInterArchive>$(PrimalDepsDir)Inter-$(PrimalInterVersion).zip</PrimalInterArchive>
+    <PrimalInterDir>$(PrimalDepsDir)Inter-$(PrimalInterVersion)\</PrimalInterDir>
+    <PrimalInterStamp>$(PrimalInterDir).primal-sha256-$(PrimalInterSha256)</PrimalInterStamp>
+
+    <PrimalLucideVersion>1.79.0</PrimalLucideVersion>
+    <PrimalLucideSha256>f128284e6b30a43cf3b70e191ba27fad4f7677cf4b02d4e2862e1e4b6adb25e3</PrimalLucideSha256>
+    <PrimalLucideLicenseSha256>b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57</PrimalLucideLicenseSha256>
+    <PrimalLucideArchive>$(PrimalDepsDir)lucide-font-$(PrimalLucideVersion).zip</PrimalLucideArchive>
+    <PrimalLucideDir>$(PrimalDepsDir)lucide-$(PrimalLucideVersion)\</PrimalLucideDir>
+    <PrimalLucideStamp>$(PrimalLucideDir).primal-sha256-$(PrimalLucideSha256)-$(PrimalLucideLicenseSha256)</PrimalLucideStamp>
+
+    <PrimalIconsLucideCommit>210b5a399a64270674560d633638952d1e8d804d</PrimalIconsLucideCommit>
+    <PrimalIconsLucideSha256>ad2e0fcef96dddadd05abc51ead1ad2966092bba79af3d12dd2e969ea2a59f8d</PrimalIconsLucideSha256>
+    <PrimalIconsLucideDir>$(PrimalDepsDir)IconFontCppHeaders-$(PrimalIconsLucideCommit)\</PrimalIconsLucideDir>
+    <PrimalIconsLucideStamp>$(PrimalIconsLucideDir).primal-sha256-$(PrimalIconsLucideSha256)</PrimalIconsLucideStamp>
+
+    <!-- stb_image (one header), for the pictures the editor's UI shows: Editor/UI/FreeType.vcxproj downloads it. -->
+    <PrimalStbImageCommit>6b5799bae8a1fe3792691ef4b72ae26434c3e799</PrimalStbImageCommit>
+    <PrimalStbImageSha256>dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020</PrimalStbImageSha256>
+    <PrimalStbImageDir>$(PrimalDepsDir)stb_image-$(PrimalStbImageCommit)\</PrimalStbImageDir>
+    <PrimalStbImageStamp>$(PrimalStbImageDir).primal-sha256-$(PrimalStbImageSha256)</PrimalStbImageStamp>
+
+    <!-- nlohmann/json (one header), for the editor's files: Editor/EditorCore.vcxproj downloads it. -->
+    <PrimalJsonVersion>3.12.0</PrimalJsonVersion>
+    <PrimalJsonSha256>aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63</PrimalJsonSha256>
+    <PrimalJsonDir>$(PrimalDepsDir)nlohmann-json-$(PrimalJsonVersion)\</PrimalJsonDir>
+    <PrimalJsonStamp>$(PrimalJsonDir).primal-sha256-$(PrimalJsonSha256)</PrimalJsonStamp>
+
+    <!-- Dear ImGui Test Engine, for Editor/UI/EditorUITest.vcxproj (which downloads it) and UnitTests.vcxproj only. Its
+         license isn't MIT: it never goes into the editor, the engine or EditorUI. -->
+    <PrimalImGuiTestEngineVersion>1.93.0</PrimalImGuiTestEngineVersion>
+    <PrimalImGuiTestEngineSha256>0894b56a3abb017fab39daa2b7eb6369b432b807b5721e902658be1c4c95175d</PrimalImGuiTestEngineSha256>
+    <PrimalImGuiTestEngineArchive>$(PrimalDepsDir)imgui_test_engine-$(PrimalImGuiTestEngineVersion).zip</PrimalImGuiTestEngineArchive>
+    <PrimalImGuiTestEnginePackageDir>$(PrimalDepsDir)imgui_test_engine-$(PrimalImGuiTestEngineVersion)\</PrimalImGuiTestEnginePackageDir>
+    <PrimalImGuiTestEngineDir>$(PrimalImGuiTestEnginePackageDir)imgui_test_engine\</PrimalImGuiTestEngineDir>
+    <PrimalImGuiTestEngineStamp>$(PrimalImGuiTestEnginePackageDir).primal-sha256-$(PrimalImGuiTestEngineSha256)</PrimalImGuiTestEngineStamp>
   </PropertyGroup>
 
   <!-- The downloaded DirectXMath comes before the Windows SDK's copy on the include path. -->
@@ -120,5 +175,100 @@
     <RemoveDir Directories="$(PrimalVmaDir)" />
     <Unzip SourceFiles="$(PrimalVmaArchive)" DestinationFolder="$(PrimalDepsDir)" />
     <Touch Files="$(PrimalVmaStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="PrimalFetchImGui" BeforeTargets="PrepareForBuild" Condition="!Exists('$(PrimalImGuiStamp)')">
+    <MakeDir Directories="$(PrimalDepsDir)" />
+    <DownloadFile SourceUrl="https://github.com/ocornut/imgui/archive/refs/tags/v$(PrimalImGuiVersion).zip" DestinationFolder="$(PrimalDepsDir)" DestinationFileName="imgui-$(PrimalImGuiVersion).zip" />
+    <GetFileHash Files="$(PrimalImGuiArchive)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimalImGuiHash" />
+    </GetFileHash>
+    <Error Condition="'$(_PrimalImGuiHash)' != '$(PrimalImGuiSha256)'" Text="Dear ImGui $(PrimalImGuiVersion): SHA-256 is $(_PrimalImGuiHash), expected $(PrimalImGuiSha256)." />
+    <RemoveDir Directories="$(PrimalImGuiDir)" />
+    <Unzip SourceFiles="$(PrimalImGuiArchive)" DestinationFolder="$(PrimalDepsDir)" />
+    <Touch Files="$(PrimalImGuiStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="PrimalFetchFreeType" BeforeTargets="PrepareForBuild" Condition="'$(PrimalFetchEditorFonts)' == 'true' And !Exists('$(PrimalFreeTypeStamp)')">
+    <MakeDir Directories="$(PrimalDepsDir)" />
+    <DownloadFile SourceUrl="https://download.savannah.gnu.org/releases/freetype/ft2150.zip" DestinationFolder="$(PrimalDepsDir)" DestinationFileName="freetype-$(PrimalFreeTypeVersion).zip" />
+    <GetFileHash Files="$(PrimalFreeTypeArchive)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimalEditorDependencyHash" />
+    </GetFileHash>
+    <Error Condition="'$(_PrimalEditorDependencyHash)' != '$(PrimalFreeTypeSha256)'" Text="FreeType $(PrimalFreeTypeVersion): SHA-256 is $(_PrimalEditorDependencyHash), expected $(PrimalFreeTypeSha256)." />
+    <RemoveDir Directories="$(PrimalFreeTypeDir)" />
+    <Unzip SourceFiles="$(PrimalFreeTypeArchive)" DestinationFolder="$(PrimalDepsDir)" />
+    <Touch Files="$(PrimalFreeTypeStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="PrimalFetchInter" BeforeTargets="PrepareForBuild" Condition="'$(PrimalFetchEditorFonts)' == 'true' And !Exists('$(PrimalInterStamp)')">
+    <MakeDir Directories="$(PrimalDepsDir)" />
+    <DownloadFile SourceUrl="https://github.com/rsms/inter/releases/download/v$(PrimalInterVersion)/Inter-$(PrimalInterVersion).zip" DestinationFolder="$(PrimalDepsDir)" DestinationFileName="Inter-$(PrimalInterVersion).zip" />
+    <GetFileHash Files="$(PrimalInterArchive)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimalEditorDependencyHash" />
+    </GetFileHash>
+    <Error Condition="'$(_PrimalEditorDependencyHash)' != '$(PrimalInterSha256)'" Text="Inter $(PrimalInterVersion): SHA-256 is $(_PrimalEditorDependencyHash), expected $(PrimalInterSha256)." />
+    <RemoveDir Directories="$(PrimalInterDir)" />
+    <Unzip SourceFiles="$(PrimalInterArchive)" DestinationFolder="$(PrimalInterDir)" />
+    <Touch Files="$(PrimalInterStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="PrimalFetchLucide" BeforeTargets="PrepareForBuild" Condition="'$(PrimalFetchEditorFonts)' == 'true' And !Exists('$(PrimalLucideStamp)')">
+    <MakeDir Directories="$(PrimalDepsDir)" />
+    <DownloadFile SourceUrl="https://github.com/lucide-icons/lucide/releases/download/$(PrimalLucideVersion)/lucide-font-$(PrimalLucideVersion).zip" DestinationFolder="$(PrimalDepsDir)" DestinationFileName="lucide-font-$(PrimalLucideVersion).zip" />
+    <GetFileHash Files="$(PrimalLucideArchive)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimalEditorDependencyHash" />
+    </GetFileHash>
+    <Error Condition="'$(_PrimalEditorDependencyHash)' != '$(PrimalLucideSha256)'" Text="Lucide $(PrimalLucideVersion): SHA-256 is $(_PrimalEditorDependencyHash), expected $(PrimalLucideSha256)." />
+    <RemoveDir Directories="$(PrimalLucideDir)" />
+    <Unzip SourceFiles="$(PrimalLucideArchive)" DestinationFolder="$(PrimalLucideDir)" />
+    <DownloadFile SourceUrl="https://raw.githubusercontent.com/lucide-icons/lucide/$(PrimalLucideVersion)/LICENSE" DestinationFolder="$(PrimalLucideDir)" DestinationFileName="LICENSE" />
+    <GetFileHash Files="$(PrimalLucideDir)LICENSE" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimalEditorDependencyHash" />
+    </GetFileHash>
+    <Error Condition="'$(_PrimalEditorDependencyHash)' != '$(PrimalLucideLicenseSha256)'" Text="Lucide $(PrimalLucideVersion) LICENSE: SHA-256 is $(_PrimalEditorDependencyHash), expected $(PrimalLucideLicenseSha256)." />
+    <Touch Files="$(PrimalLucideStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="PrimalFetchIconsLucide" BeforeTargets="PrepareForBuild" Condition="'$(PrimalFetchEditorFonts)' == 'true' And !Exists('$(PrimalIconsLucideStamp)')">
+    <RemoveDir Directories="$(PrimalIconsLucideDir)" />
+    <DownloadFile SourceUrl="https://raw.githubusercontent.com/juliettef/IconFontCppHeaders/$(PrimalIconsLucideCommit)/IconsLucide.h" DestinationFolder="$(PrimalIconsLucideDir)" />
+    <GetFileHash Files="$(PrimalIconsLucideDir)IconsLucide.h" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimalEditorDependencyHash" />
+    </GetFileHash>
+    <Error Condition="'$(_PrimalEditorDependencyHash)' != '$(PrimalIconsLucideSha256)'" Text="IconsLucide.h: SHA-256 is $(_PrimalEditorDependencyHash), expected $(PrimalIconsLucideSha256)." />
+    <Touch Files="$(PrimalIconsLucideStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="PrimalFetchStbImage" BeforeTargets="PrepareForBuild" Condition="'$(PrimalFetchEditorFonts)' == 'true' And !Exists('$(PrimalStbImageStamp)')">
+    <RemoveDir Directories="$(PrimalStbImageDir)" />
+    <DownloadFile SourceUrl="https://raw.githubusercontent.com/nothings/stb/$(PrimalStbImageCommit)/stb_image.h" DestinationFolder="$(PrimalStbImageDir)" />
+    <GetFileHash Files="$(PrimalStbImageDir)stb_image.h" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimalEditorDependencyHash" />
+    </GetFileHash>
+    <Error Condition="'$(_PrimalEditorDependencyHash)' != '$(PrimalStbImageSha256)'" Text="stb_image.h: SHA-256 is $(_PrimalEditorDependencyHash), expected $(PrimalStbImageSha256)." />
+    <Touch Files="$(PrimalStbImageStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="PrimalFetchJson" BeforeTargets="PrepareForBuild" Condition="'$(PrimalFetchJson)' == 'true' And !Exists('$(PrimalJsonStamp)')">
+    <RemoveDir Directories="$(PrimalJsonDir)" />
+    <DownloadFile SourceUrl="https://github.com/nlohmann/json/releases/download/v$(PrimalJsonVersion)/json.hpp" DestinationFolder="$(PrimalJsonDir)" />
+    <GetFileHash Files="$(PrimalJsonDir)json.hpp" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimalEditorDependencyHash" />
+    </GetFileHash>
+    <Error Condition="'$(_PrimalEditorDependencyHash)' != '$(PrimalJsonSha256)'" Text="nlohmann/json $(PrimalJsonVersion): SHA-256 is $(_PrimalEditorDependencyHash), expected $(PrimalJsonSha256)." />
+    <Touch Files="$(PrimalJsonStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="PrimalFetchImGuiTestEngine" BeforeTargets="PrepareForBuild" Condition="'$(PrimalFetchImGuiTestEngine)' == 'true' And !Exists('$(PrimalImGuiTestEngineStamp)')">
+    <MakeDir Directories="$(PrimalDepsDir)" />
+    <DownloadFile SourceUrl="https://github.com/ocornut/imgui_test_engine/archive/refs/tags/v$(PrimalImGuiTestEngineVersion).zip" DestinationFolder="$(PrimalDepsDir)" DestinationFileName="imgui_test_engine-$(PrimalImGuiTestEngineVersion).zip" />
+    <GetFileHash Files="$(PrimalImGuiTestEngineArchive)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimalEditorDependencyHash" />
+    </GetFileHash>
+    <Error Condition="'$(_PrimalEditorDependencyHash)' != '$(PrimalImGuiTestEngineSha256)'" Text="Dear ImGui Test Engine $(PrimalImGuiTestEngineVersion): SHA-256 is $(_PrimalEditorDependencyHash), expected $(PrimalImGuiTestEngineSha256)." />
+    <RemoveDir Directories="$(PrimalImGuiTestEnginePackageDir)" />
+    <Unzip SourceFiles="$(PrimalImGuiTestEngineArchive)" DestinationFolder="$(PrimalDepsDir)" />
+    <Touch Files="$(PrimalImGuiTestEngineStamp)" AlwaysCreate="true" />
   </Target>
 </Project>

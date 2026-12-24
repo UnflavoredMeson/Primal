@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 Charles Smith
+     Distributed under the MIT license. See the LICENSE file in the project root for more information. -->
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Model" />
+    <Filter Include="Panels" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Model\EditorCamera.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\EditorSettings.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\EditorState.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\JsonError.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\FieldValues.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\FileError.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\FileFormat.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\Guid.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\Scene.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\SceneFile.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\JsonFile.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\LogView.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\NewProject.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\PathText.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\Project.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\ProjectActions.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\RecentProjects.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\ViewMath.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Panels\EditorUi.h">
+      <Filter>Panels</Filter>
+    </ClInclude>
+    <ClInclude Include="Panels\LogPanel.h">
+      <Filter>Panels</Filter>
+    </ClInclude>
+    <ClInclude Include="Panels\ProjectBrowser.h">
+      <Filter>Panels</Filter>
+    </ClInclude>
+    <ClInclude Include="Panels\Registry.h">
+      <Filter>Panels</Filter>
+    </ClInclude>
+    <ClInclude Include="Panels\Viewport.h">
+      <Filter>Panels</Filter>
+    </ClInclude>
+    <ClCompile Include="Model\EditorCamera.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\EditorSettings.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\FieldValues.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\FileFormat.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\Guid.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\Scene.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\SceneFile.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\JsonFile.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\LogView.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\NewProject.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\PathText.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\Project.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\ProjectActions.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\RecentProjects.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\ViewMath.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Panels\EditorUi.cpp">
+      <Filter>Panels</Filter>
+    </ClCompile>
+    <ClCompile Include="Panels\LogPanel.cpp">
+      <Filter>Panels</Filter>
+    </ClCompile>
+    <ClCompile Include="Panels\ProjectBrowser.cpp">
+      <Filter>Panels</Filter>
+    </ClCompile>
+    <ClCompile Include="Panels\Registry.cpp">
+      <Filter>Panels</Filter>
+    </ClCompile>
+    <ClCompile Include="Panels\Viewport.cpp">
+      <Filter>Panels</Filter>
+    </ClCompile>
+  </ItemGroup>
+</Project>

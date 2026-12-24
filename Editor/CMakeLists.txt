@@ -1,0 +1,50 @@
+# Copyright (c) 2026 Charles Smith
+# Distributed under the MIT license. See the LICENSE file in the project root for more information.
+#
+# The editor, a C++ program on Dear ImGui that links the engine library. On Windows: the .vcxproj files next to these.
+# Its layers (checked by Tools/check_layers.py): Model (no UI), UI (the only one with ImGui), Panels, App (the program).
+
+add_subdirectory(UI)
+
+# EditorCore: the model and the panels, a static library. It uses only the UI layer's headers: the program that links
+# it links EditorUI too, and the unit tests EditorUITest.
+add_library(EditorCore STATIC
+    Model/EditorCamera.cpp
+    Model/EditorSettings.cpp
+    Model/FieldValues.cpp
+    Model/FileFormat.cpp
+    Model/Guid.cpp
+    Model/JsonFile.cpp
+    Model/LogView.cpp
+    Model/NewProject.cpp
+    Model/PathText.cpp
+    Model/Project.cpp
+    Model/ProjectActions.cpp
+    Model/RecentProjects.cpp
+    Model/Scene.cpp
+    Model/SceneFile.cpp
+    Model/ViewMath.cpp
+    Panels/EditorUi.cpp
+    Panels/LogPanel.cpp
+    Panels/ProjectBrowser.cpp
+    Panels/Registry.cpp
+    Panels/Viewport.cpp
+)
+target_include_directories(EditorCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(EditorCore SYSTEM PUBLIC "${nlohmann_json_SOURCE_DIR}")
+target_link_libraries(EditorCore PUBLIC EditorUIHeaders)
+set_target_properties(EditorCore PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_SCAN_FOR_MODULES OFF)
+
+# The project templates next to the programs (x64/<Config>/ProjectTemplates/).
+add_custom_target(EditorProjectTemplates
+    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/ProjectTemplates"
+        "${PROJECT_SOURCE_DIR}/x64/$<CONFIG>/ProjectTemplates"
+    COMMENT "Copying the project templates"
+    VERBATIM
+)
+add_dependencies(EditorCore EditorProjectTemplates)
+
+add_executable(PrimalEditor App/EditorApp.cpp App/Main.cpp)
+target_link_libraries(PrimalEditor PRIVATE EditorCore EditorUI ShaderCompiler)
+add_dependencies(PrimalEditor EngineShaders)

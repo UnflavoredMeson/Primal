@@ -10,6 +10,8 @@
 #include "Utilities/Vector.h"
 
 #include <algorithm>
+#include <cstring>
+#include <cwchar>
 #include <filesystem>
 #include <string>
 
@@ -30,10 +32,22 @@ struct WindowInfo
     bool is_fullscreen{false};
     bool is_closed{false};
     bool is_tracking_mouse{false};
+    bool is_text_input_on{false};
+    bool confirm_close{false}; // the user's close sends close_requested
+    wchar_t high_surrogate{0}; // the first half of a character that WM_CHAR sends in two messages
 };
+
+// wparam of the WM_CLOSE that close_window() posts: it closes a window made with confirm_close too. The system and
+// other programs send 0.
+constexpr WPARAM closed_by_program{1};
 
 utl::free_list<WindowInfo> windows;
 bool quit_requested{false};
+// set_cursor()'s shape, applied on WM_SETCURSOR over a client area; nullptr hides the pointer.
+HCURSOR current_cursor{nullptr};
+bool has_cursor_shape{false};
+// The text of a text_input event, valid during the callback.
+char event_text[8]{};
 
 auto get_from_id(const WindowId id) -> WindowInfo &
 {
@@ -68,7 +82,135 @@ auto to_wide(const char *const utf8) -> std::wstring
     return wide;
 }
 
-// Lets a host (the editor) get WM_MOUSEHOVER/WM_MOUSELEAVE for child windows.
+auto to_utf8(const wchar_t *const wide, const int length) -> std::string
+{
+    if (!wide || length <= 0)
+    {
+        return {};
+    }
+    const int size{::WideCharToMultiByte(CP_UTF8, 0, wide, length, nullptr, 0, nullptr, nullptr)};
+    if (size <= 0)
+    {
+        return {};
+    }
+    std::string utf8(static_cast<size_t>(size), '\0');
+    ::WideCharToMultiByte(CP_UTF8, 0, wide, length, utf8.data(), size, nullptr, nullptr);
+    return utf8;
+}
+
+// The window's pointer, wheel, text and focus messages as a WindowEvent; false for any other message.
+auto pointer_or_text_event(
+    WindowInfo &info,
+    const UINT msg,
+    const WPARAM wparam,
+    const LPARAM lparam,
+    WindowEvent &event) -> bool
+{
+    // Client-area pixels; negative while the mouse is captured outside the window.
+    const auto pointer_x = [lparam] { return static_cast<f32>(static_cast<s16>(LOWORD(lparam))); };
+    const auto pointer_y = [lparam] { return static_cast<f32>(static_cast<s16>(HIWORD(lparam))); };
+    switch (msg)
+    {
+        case WM_MOUSEMOVE:
+            event.type = WindowEvent::Type::mouse_move;
+            event.x = pointer_x();
+            event.y = pointer_y();
+            return true;
+        case WM_LBUTTONDOWN:
+        case WM_LBUTTONDBLCLK:
+        case WM_RBUTTONDOWN:
+        case WM_RBUTTONDBLCLK:
+        case WM_MBUTTONDOWN:
+        case WM_MBUTTONDBLCLK:
+        case WM_XBUTTONDOWN:
+        case WM_XBUTTONDBLCLK:
+        case WM_LBUTTONUP:
+        case WM_RBUTTONUP:
+        case WM_MBUTTONUP:
+        case WM_XBUTTONUP:
+        {
+            const bool is_down{
+                msg != WM_LBUTTONUP && msg != WM_RBUTTONUP && msg != WM_MBUTTONUP && msg != WM_XBUTTONUP};
+            if (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK || msg == WM_LBUTTONUP)
+            {
+                event.button = 0;
+            }
+            else if (msg == WM_RBUTTONDOWN || msg == WM_RBUTTONDBLCLK || msg == WM_RBUTTONUP)
+            {
+                event.button = 1;
+            }
+            else if (msg == WM_MBUTTONDOWN || msg == WM_MBUTTONDBLCLK || msg == WM_MBUTTONUP)
+            {
+                event.button = 2;
+            }
+            else
+            {
+                event.button = GET_XBUTTON_WPARAM(wparam) == XBUTTON1 ? 3 : 4;
+            }
+            event.type = is_down ? WindowEvent::Type::mouse_button_down : WindowEvent::Type::mouse_button_up;
+            event.x = pointer_x();
+            event.y = pointer_y();
+            // Keep the pointer's messages while a button is held outside the window (a drag), until the last one is up.
+            if (is_down && !::GetCapture())
+            {
+                ::SetCapture(info.hwnd);
+            }
+            else if (
+                !is_down && ::GetCapture() == info.hwnd &&
+                !(wparam & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON | MK_XBUTTON1 | MK_XBUTTON2)))
+            {
+                ::ReleaseCapture();
+            }
+            return true;
+        }
+        case WM_MOUSEWHEEL:
+        case WM_MOUSEHWHEEL:
+        {
+            const f32 notches{static_cast<f32>(GET_WHEEL_DELTA_WPARAM(wparam)) / static_cast<f32>(WHEEL_DELTA)};
+            event.type = WindowEvent::Type::mouse_wheel;
+            event.wheel_x = msg == WM_MOUSEHWHEEL ? notches : 0.f;
+            event.wheel_y = msg == WM_MOUSEWHEEL ? notches : 0.f;
+            return true;
+        }
+        case WM_MOUSELEAVE: event.type = WindowEvent::Type::mouse_left; return true;
+        case WM_SETFOCUS: event.type = WindowEvent::Type::focus_gained; return true;
+        case WM_KILLFOCUS: event.type = WindowEvent::Type::focus_lost; return true;
+        case WM_CHAR:
+        {
+            const auto unit{static_cast<wchar_t>(wparam)};
+            if (!info.is_text_input_on || unit < 0x20 || unit == 0x7f)
+            {
+                info.high_surrogate = 0;
+                return false; // control characters arrive as key events
+            }
+            if (IS_HIGH_SURROGATE(unit))
+            {
+                info.high_surrogate = unit;
+                return false;
+            }
+            const wchar_t pair[2]{info.high_surrogate, unit};
+            const bool is_pair{IS_LOW_SURROGATE(unit) && info.high_surrogate != 0};
+            info.high_surrogate = 0;
+            if (IS_LOW_SURROGATE(unit) && !is_pair)
+            {
+                return false; // half a character
+            }
+            const std::string utf8{is_pair ? to_utf8(&pair[0], 2) : to_utf8(&unit, 1)};
+            if (utf8.empty() || utf8.size() >= sizeof(event_text))
+            {
+                return false;
+            }
+            std::memcpy(&event_text[0], utf8.data(), utf8.size());
+            event_text[utf8.size()] = '\0';
+            event.type = WindowEvent::Type::text_input;
+            event.text = &event_text[0];
+            return true;
+        }
+        default: return false;
+    }
+}
+
+// Asks for WM_MOUSELEAVE (and WM_MOUSEHOVER, which a host uses for child windows).
 auto track_mouse(const HWND hwnd) -> void
 {
     TRACKMOUSEEVENT tme{};
@@ -105,6 +247,14 @@ LRESULT CALLBACK internal_window_proc(const HWND hwnd, const UINT msg, const WPA
         {
             // Hide instead of destroying, so the HWND stays valid until remove_window().
             WindowInfo &info{get_from_handle(hwnd)};
+            if (info.confirm_close && wparam != closed_by_program)
+            {
+                if (info.callback)
+                {
+                    info.callback({.type = WindowEvent::Type::close_requested, .window = get_id_from_handle(hwnd)});
+                }
+                return 0;
+            }
             info.is_closed = true;
             ::ShowWindow(hwnd, SW_HIDE);
             if (info.callback)
@@ -134,7 +284,7 @@ LRESULT CALLBACK internal_window_proc(const HWND hwnd, const UINT msg, const WPA
         case WM_MOUSEMOVE:
         {
             WindowInfo &info{get_from_handle(hwnd)};
-            if ((info.style & WS_CHILD) && !info.is_tracking_mouse)
+            if (!info.is_tracking_mouse)
             {
                 track_mouse(hwnd);
                 info.is_tracking_mouse = true;
@@ -145,7 +295,7 @@ LRESULT CALLBACK internal_window_proc(const HWND hwnd, const UINT msg, const WPA
         default: break;
     }
 
-    input::process_input_message(hwnd, msg, wparam, lparam);
+    input::process_input_message(msg, wparam, lparam);
 
     // Collect the event now, but send it last: the callback is allowed to remove this window.
     WindowEvent event{};
@@ -176,6 +326,14 @@ LRESULT CALLBACK internal_window_proc(const HWND hwnd, const UINT msg, const WPA
             has_event = true;
         }
     }
+    else if (
+        msg != WM_NCCREATE && msg != WM_NCDESTROY && windows.contains(get_id_from_handle(hwnd)) &&
+        windows[get_id_from_handle(hwnd)].hwnd == hwnd)
+    {
+        // The check above: some messages arrive before WM_NCCREATE has given the window its id.
+        has_event = pointer_or_text_event(get_from_handle(hwnd), msg, wparam, lparam, event);
+        event.window = get_id_from_handle(hwnd);
+    }
 
     const window_event_callback callback{has_event ? get_from_handle(hwnd).callback : nullptr};
 
@@ -185,6 +343,11 @@ LRESULT CALLBACK internal_window_proc(const HWND hwnd, const UINT msg, const WPA
         (msg == WM_SYSCHAR && wparam == VK_RETURN && (HIWORD(lparam) & KF_ALTDOWN)))
     {
         result = 0;
+    }
+    else if (msg == WM_SETCURSOR && LOWORD(lparam) == HTCLIENT && has_cursor_shape)
+    {
+        ::SetCursor(current_cursor);
+        result = TRUE;
     }
     else
     {
@@ -300,12 +463,19 @@ auto is_window_closed(const WindowId id) -> bool
 
 auto close_window(const WindowId id) -> void
 {
-    ::PostMessage(get_from_id(id).hwnd, WM_CLOSE, 0, 0);
+    ::PostMessage(get_from_id(id).hwnd, WM_CLOSE, closed_by_program, 0);
 }
 
 auto set_window_has_graphics_surface(WindowId, bool) -> void
 {
     // Nothing to do: the window class brush paints the background and DXGI presents over it.
+}
+
+auto set_window_text_input(const WindowId id, const bool is_on) -> void
+{
+    WindowInfo &info{get_from_id(id)};
+    info.is_text_input_on = is_on;
+    info.high_surrogate = 0;
 }
 }
 
@@ -376,6 +546,7 @@ auto create_window(const WindowInitInfo *const init_info /* = nullptr */) -> Win
         ::ShowWindow(info.hwnd, SW_SHOWNORMAL);
         ::UpdateWindow(info.hwnd);
         windows[id].callback = init_info ? init_info->callback : nullptr;
+        windows[id].confirm_close = init_info && init_info->confirm_close;
 
         return Window{id};
     }
@@ -463,6 +634,75 @@ auto pump_events() -> bool
 auto post_quit() -> void
 {
     quit_requested = true;
+}
+
+auto set_cursor(const CursorShape shape) -> void
+{
+    LPCTSTR name{IDC_ARROW};
+    switch (shape)
+    {
+        case CursorShape::arrow: name = IDC_ARROW; break;
+        case CursorShape::text_input: name = IDC_IBEAM; break;
+        case CursorShape::resize_all: name = IDC_SIZEALL; break;
+        case CursorShape::resize_ns: name = IDC_SIZENS; break;
+        case CursorShape::resize_ew: name = IDC_SIZEWE; break;
+        case CursorShape::resize_nesw: name = IDC_SIZENESW; break;
+        case CursorShape::resize_nwse: name = IDC_SIZENWSE; break;
+        case CursorShape::hand: name = IDC_HAND; break;
+        case CursorShape::not_allowed: name = IDC_NO; break;
+        case CursorShape::hidden: name = nullptr; break;
+    }
+    // Shared system cursors: never destroyed.
+    current_cursor = name ? ::LoadCursor(nullptr, name) : nullptr;
+    has_cursor_shape = true;
+    ::SetCursor(current_cursor);
+}
+
+auto set_clipboard_text(const char *const text) -> void
+{
+    const std::wstring wide{to_wide(text)};
+    if (!::OpenClipboard(nullptr))
+    {
+        return;
+    }
+    ::EmptyClipboard();
+    const size_t bytes{(wide.size() + 1) * sizeof(wchar_t)};
+    if (const HGLOBAL memory{::GlobalAlloc(GMEM_MOVEABLE, bytes)})
+    {
+        if (void *const data{::GlobalLock(memory)})
+        {
+            std::memcpy(data, wide.c_str(), bytes);
+            ::GlobalUnlock(memory);
+            if (!::SetClipboardData(CF_UNICODETEXT, memory))
+            {
+                ::GlobalFree(memory); // the clipboard owns it only when the call succeeds
+            }
+        }
+        else
+        {
+            ::GlobalFree(memory);
+        }
+    }
+    ::CloseClipboard();
+}
+
+auto clipboard_text() -> std::string
+{
+    if (!::OpenClipboard(nullptr))
+    {
+        return {};
+    }
+    std::string text;
+    if (const HANDLE memory{::GetClipboardData(CF_UNICODETEXT)})
+    {
+        if (const auto *const data{static_cast<const wchar_t *>(::GlobalLock(memory))})
+        {
+            text = to_utf8(data, static_cast<int>(std::wcslen(data)));
+            ::GlobalUnlock(memory);
+        }
+    }
+    ::CloseClipboard();
+    return text;
 }
 
 }

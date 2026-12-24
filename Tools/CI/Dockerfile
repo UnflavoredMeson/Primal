@@ -17,7 +17,7 @@ RUN echo "Server = https://archive.archlinux.org/repos/${ARCH_SNAPSHOT}/\$repo/o
         clang compiler-rt gcc cmake ninja llvm \
         # Engine dependencies and DXC/SPIR-V validation for the shader pipeline; lavapipe, the validation layers and
         # the X server (xvfb-run) for the graphics tests
-        sdl3 vulkan-headers vulkan-icd-loader vulkan-swrast vulkan-validation-layers xorg-server-xvfb \
+        freetype2 sdl3 vulkan-headers vulkan-icd-loader vulkan-swrast vulkan-validation-layers xorg-server-xvfb \
         directx-shader-compiler spirv-tools \
         # Python checks, Git-based source enumeration, and JavaScript workflow actions
         python git nodejs \

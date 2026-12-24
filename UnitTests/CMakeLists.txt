@@ -10,6 +10,8 @@ add_executable(UnitTests
         Main.cpp
         MathTests.cpp
         PlatformTests.cpp
+        PlatformTrashTests.cpp
+        ProcessTests.cpp
         VulkanLoaderTests.cpp
         VulkanDeviceTests.cpp
         VulkanResourceTests.cpp
@@ -38,6 +40,14 @@ add_executable(UnitTests
         IdTests.cpp
         LogTests.cpp
         InputSDLTests.cpp
+        DialogTests.cpp
+        EditorFileTests.cpp
+        EditorModelTests.cpp
+        EditorPanelTests.cpp
+        EditorThemeTests.cpp
+        EditorUiTests.cpp
+        EditorWidgetTests.cpp
+        UiTestEngine.cpp
         SharedStateTests.cpp
         EcsTests.cpp
         HierarchyTests.cpp
@@ -56,7 +66,7 @@ add_dependencies(UnitTests EngineShaders)
 add_dependencies(UnitTests PrimalImport)
 
 # doctest is downloaded at configure time (cmake/PrimalDependencies.cmake).
-target_link_libraries(UnitTests PRIVATE Engine ContentTools ShaderCompiler PrimalReflectTool primal::doctest ${CMAKE_DL_LIBS})
+target_link_libraries(UnitTests PRIVATE Engine EditorCore EditorUITest ContentTools ShaderCompiler PrimalReflectTool primal::doctest ${CMAKE_DL_LIBS})
 target_include_directories(UnitTests PRIVATE "${PROJECT_SOURCE_DIR}/PrimalImport")
 target_compile_definitions(UnitTests PRIVATE
         VK_NO_PROTOTYPES

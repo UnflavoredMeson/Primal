@@ -3,10 +3,12 @@
 #include "Content/ContentToEngine.h"
 #include "Graphics/Renderer.h"
 #include "Graphics/UiDrawData.h"
+#include "ImGuiBackend.h"
 #include "TestContent.h"
 #include "TestSession.h"
 
 #include <doctest.h>
+#include <imgui.h>
 
 #include <vector>
 
@@ -334,6 +336,61 @@ TEST_CASE("shader reload")
     render_frames(view, &ui, frame_count);
 
     content::destroy_resource(texture, content::AssetType::texture);
+    session.shutdown_and_check();
+}
+
+TEST_CASE("imgui demo")
+{
+    graphics_test::Session session{};
+    const graphics_test::View &view{session.add_view("UI pass: ImGui demo", 960, 640, false)};
+    REQUIRE(editor::ui::imgui_backend::initialize({.window = view.window}));
+    ImGui::GetIO().IniFilename = nullptr; // the same windows on every run
+
+    for (u32 i{0}; i < 10; ++i)
+    {
+        graphics_test::pump_events();
+        editor::ui::imgui_backend::new_frame(1.f / 60.f);
+        ImGui::DockSpaceOverViewport(0, nullptr, ImGuiDockNodeFlags_PassthruCentralNode);
+        ImGui::ShowDemoWindow();
+        const graphics::UiDrawData &ui{editor::ui::imgui_backend::render()};
+        const graphics::SurfaceFrame frame{.surface = view.surface, .ui = &ui};
+        graphics::render_frame({&frame, 1});
+    }
+
+    editor::ui::imgui_backend::shutdown();
+    session.shutdown_and_check();
+}
+
+TEST_CASE("imgui texture recreation")
+{
+    graphics_test::Session session{};
+    const graphics_test::View &view{session.add_view("UI pass: ImGui textures", 640, 480, false)};
+    REQUIRE(editor::ui::imgui_backend::initialize({.window = view.window}));
+    ImGui::GetIO().IniFilename = nullptr; // the same windows on every run
+
+    // A new font size each frame makes ImGui bake glyphs and ask for an updated atlas while earlier frames are still
+    // in flight. Each update is a new engine texture, so the atlas's id changes.
+    std::vector<ImTextureID> atlas_ids;
+    for (u32 i{0}; i < 5; ++i)
+    {
+        graphics_test::pump_events();
+        ImGui::GetStyle().FontScaleMain = 1.f + 0.5f * static_cast<f32>(i);
+        editor::ui::imgui_backend::new_frame(1.f / 60.f);
+        ImGui::ShowDemoWindow();
+        const graphics::UiDrawData &ui{editor::ui::imgui_backend::render()};
+        REQUIRE_FALSE(ImGui::GetPlatformIO().Textures.empty());
+        atlas_ids.push_back(ImGui::GetPlatformIO().Textures[0]->GetTexID());
+        const graphics::SurfaceFrame frame{.surface = view.surface, .ui = &ui};
+        graphics::render_frame({&frame, 1});
+    }
+    u32 changes{0};
+    for (size_t i{1}; i < atlas_ids.size(); ++i)
+    {
+        changes += atlas_ids[i] != atlas_ids[i - 1] ? 1 : 0;
+    }
+    CHECK(changes > 0);
+
+    editor::ui::imgui_backend::shutdown();
     session.shutdown_and_check();
 }
 

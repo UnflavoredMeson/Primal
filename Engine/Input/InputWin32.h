@@ -15,7 +15,7 @@
 namespace primal::input
 {
 
-auto process_input_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) -> void;
+auto process_input_message(UINT msg, WPARAM wparam, LPARAM lparam) -> void;
 
 // Maps a virtual key code to an input code. Returns InputCode::invalid for unmapped keys.
 auto map_virtual_key(u32 virtual_key) -> InputCode;

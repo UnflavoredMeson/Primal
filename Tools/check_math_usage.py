@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 
-SOURCE_ROOTS = ("Engine", "ShaderCompiler", "EngineMain", "EngineTest", "PrimalEditor", "ContentTools", "UnitTests")
+SOURCE_ROOTS = ("Engine", "Editor", "ShaderCompiler", "EngineMain", "EngineTest", "PrimalEditor", "ContentTools", "UnitTests")
 SOURCE_EXTENSIONS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx"}
 EXCLUDED_DIRECTORIES = {
     ".git",
@@ -25,7 +25,7 @@ EXCLUDED_DIRECTORIES = {
     "vendor",
 }
 
-DIRECTXMATH_NAMES = re.compile(r"\b(?:[FCGH]XM(?:VECTOR|MATRIX)|XM(?:[A-Z]|_[A-Z])\w*|DirectXMath\w*\.h)\b")
+DIRECTXMATH_NAMES = re.compile(r"\b(?:[FCGH]XM(?:VECTOR|MATRIX)|XM(?!L\b)(?:[A-Z]|_[A-Z])\w*|DirectXMath\w*\.h)\b")
 DIRECTX_NAMESPACE = re.compile(r"\bDirectX\s*::|\busing\s+namespace\s+DirectX\b")
 DIRECTXTEX_INCLUDE = re.compile(r'#\s*include\s*[<"]DirectXTex\.h[>"]')
 MATH_LIBRARY_HEADER = re.compile(r"^Engine/Utilities/Math[^/]*\.h$")

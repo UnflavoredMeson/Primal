@@ -26,7 +26,10 @@
     <ClInclude Include="Content\EngineShaderBlob.h" />
     <ClInclude Include="Platform\Platform.h" />
     <ClInclude Include="Platform\Window.h" />
+    <ClInclude Include="Platform\Dialogs.h" />
+    <ClInclude Include="Platform\FileActions.h" />
     <ClInclude Include="Platform\PlatformTypes.h" />
+    <ClInclude Include="Platform\Process.h" />
     <ClInclude Include="Graphics\Renderer.h" />
     <ClInclude Include="Graphics\Readback.h" />
     <ClInclude Include="Graphics\UiDrawData.h" />
@@ -143,7 +146,10 @@
     <ClCompile Include="Content\ContentLoader.cpp" />
     <ClCompile Include="Content\ContentLoaderWin32.cpp" />
     <ClCompile Include="Content\EngineShaderBlob.cpp" />
+    <ClCompile Include="Platform\DialogsWin32.cpp" />
+    <ClCompile Include="Platform\FileActionsWin32.cpp" />
     <ClCompile Include="Platform\PlatformWin32.cpp" />
+    <ClCompile Include="Platform\Process.cpp" />
     <ClCompile Include="Graphics\Renderer.cpp" />
     <ClCompile Include="Graphics\Readback.cpp" />
     <ClCompile Include="Graphics\Direct3D12\D3D12Interface.cpp" />

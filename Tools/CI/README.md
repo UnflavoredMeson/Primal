@@ -39,9 +39,9 @@ validating shader outputs.
 Build the image locally with the small CI directory as its context, then run a job from the repository root:
 
 ```sh
-docker build --tag primal-plus-plus-ci:2026-12-11-a --file Tools/CI/Dockerfile Tools/CI
+docker build --tag primal-plus-plus-ci:2026-12-23-a --file Tools/CI/Dockerfile Tools/CI
 docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:$PWD" --workdir "$PWD" \
-  primal-plus-plus-ci:2026-12-11-a Tools/CI/ci.sh checks
+  primal-plus-plus-ci:2026-12-23-a Tools/CI/ci.sh checks
 ```
 
 `Tools/CI/publish-image.sh` builds on the Forgejo server and pushes through the local registry endpoint, avoiding the

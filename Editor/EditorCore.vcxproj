@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026 Charles Smith
+  Distributed under the MIT license. See the LICENSE file in the project root for more information.
+
+  EditorCore.lib: the editor's model and panels. Same as the EditorCore target in Editor/CMakeLists.txt. It uses only
+  the UI layer's headers: the program that links it links EditorUI.lib too, and the unit tests EditorUITest.lib.
+-->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="DebugEditor|x64">
+      <Configuration>DebugEditor</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="ReleaseEditor|x64">
+      <Configuration>ReleaseEditor</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>16.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{3d8f5b16-7c2a-4e09-a1d4-95be0c6f2e71}</ProjectGuid>
+    <RootNamespace>EditorCore</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <PrimalFetchJson>true</PrimalFetchJson>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='DebugEditor|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseEditor|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="$(SolutionDir)msbuild\PrimalDependencies.targets" />
+  <Import Project="$(MSBuildProjectDirectory)\..\msbuild\PrimalBuildSettings.targets" />
+  <PropertyGroup>
+    <IntDir>$(SolutionDir)$(Platform)\$(Configuration)\EditorCore\</IntDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <SDLCheck>true</SDLCheck>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)UI\;$(PrimalImGuiDir);$(PrimalIconsLucideDir);$(PrimalJsonDir);$(SolutionDir)Engine\;$(SolutionDir)Engine\Common\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <!-- ImGui's user configuration, for ImGui's sources and every file that includes imgui.h. -->
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG="ImGuiConfig.h";_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <FloatingPointModel>Fast</FloatingPointModel>
+      <EnableEnhancedInstructionSet>AdvancedVectorExtensions2</EnableEnhancedInstructionSet>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='DebugEditor|x64'">
+    <ClCompile>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseEditor|x64'">
+    <ClCompile>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClInclude Include="Model\EditorCamera.h" />
+    <ClInclude Include="Model\EditorSettings.h" />
+    <ClInclude Include="Model\EditorState.h" />
+    <ClInclude Include="Model\FieldValues.h" />
+    <ClInclude Include="Model\FileError.h" />
+    <ClInclude Include="Model\FileFormat.h" />
+    <ClInclude Include="Model\Guid.h" />
+    <ClInclude Include="Model\JsonError.h" />
+    <ClInclude Include="Model\JsonFile.h" />
+    <ClInclude Include="Model\LogView.h" />
+    <ClInclude Include="Model\NewProject.h" />
+    <ClInclude Include="Model\PathText.h" />
+    <ClInclude Include="Model\Project.h" />
+    <ClInclude Include="Model\ProjectActions.h" />
+    <ClInclude Include="Model\RecentProjects.h" />
+    <ClInclude Include="Model\Scene.h" />
+    <ClInclude Include="Model\SceneFile.h" />
+    <ClInclude Include="Model\ViewMath.h" />
+    <ClInclude Include="Panels\EditorUi.h" />
+    <ClInclude Include="Panels\LogPanel.h" />
+    <ClInclude Include="Panels\ProjectBrowser.h" />
+    <ClInclude Include="Panels\Registry.h" />
+    <ClInclude Include="Panels\Viewport.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Model\EditorCamera.cpp" />
+    <ClCompile Include="Model\EditorSettings.cpp" />
+    <ClCompile Include="Model\FieldValues.cpp" />
+    <ClCompile Include="Model\FileFormat.cpp" />
+    <ClCompile Include="Model\Guid.cpp" />
+    <ClCompile Include="Model\JsonFile.cpp" />
+    <ClCompile Include="Model\LogView.cpp" />
+    <ClCompile Include="Model\NewProject.cpp" />
+    <ClCompile Include="Model\PathText.cpp" />
+    <ClCompile Include="Model\Project.cpp" />
+    <ClCompile Include="Model\ProjectActions.cpp" />
+    <ClCompile Include="Model\RecentProjects.cpp" />
+    <ClCompile Include="Model\Scene.cpp" />
+    <ClCompile Include="Model\SceneFile.cpp" />
+    <ClCompile Include="Model\ViewMath.cpp" />
+    <ClCompile Include="Panels\EditorUi.cpp" />
+    <ClCompile Include="Panels\LogPanel.cpp" />
+    <ClCompile Include="Panels\ProjectBrowser.cpp" />
+    <ClCompile Include="Panels\Registry.cpp" />
+    <ClCompile Include="Panels\Viewport.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectTemplateFile Include="ProjectTemplates\**\*" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <!-- Next to the programs, where the editor and the unit tests look for them. -->
+  <Target Name="CopyProjectTemplates" AfterTargets="Build">
+    <Copy SourceFiles="@(ProjectTemplateFile)" DestinationFiles="@(ProjectTemplateFile-&gt;'$(OutDir)ProjectTemplates\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

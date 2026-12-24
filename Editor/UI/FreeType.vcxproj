@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026 Charles Smith
+  Distributed under the MIT license. See the LICENSE file in the project root for more information.
+
+  FreeType.lib: FreeType (downloaded: msbuild/PrimalDependencies.targets), which renders the editor's fonts through
+  Dear ImGui's FreeType loader. This project also downloads the fonts and the icons' header, and copies the fonts with
+  their licenses to x64\<Config>\fonts\: EditorUI and EditorUITest both build after it, so nothing is fetched twice.
+  Windows only: Linux links the system package (cmake/PrimalDependencies.cmake).
+  EditorUI.vcxproj and EditorUITest.vcxproj reference it and take it into their own .lib, so the projects that link
+  those don't change.
+
+  The sources are the base modules and font drivers of FreeType's docs/INSTALL.ANY that the default configuration
+  (include/freetype/config/ftmodule.h and ftoption.h) needs: every module ftmodule.h names, gzip (its own zlib) and LZW
+  for the PCF fonts, and the optional base parts Dear ImGui's loader calls (bbox, glyph, bitmap, synth, mm). No zlib,
+  libpng, brotli, bzip2 or HarfBuzz from outside. Warnings are off: it's third-party code.
+-->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="DebugEditor|x64">
+      <Configuration>DebugEditor</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="ReleaseEditor|x64">
+      <Configuration>ReleaseEditor</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>16.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{2009cfd3-2c6b-4894-a8c8-1b521f3e2400}</ProjectGuid>
+    <RootNamespace>FreeType</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <PrimalFetchEditorFonts>true</PrimalFetchEditorFonts>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="$(Configuration.StartsWith('Debug'))" Label="Configuration">
+    <UseDebugLibraries>true</UseDebugLibraries>
+  </PropertyGroup>
+  <PropertyGroup Condition="$(Configuration.StartsWith('Release'))" Label="Configuration">
+    <UseDebugLibraries>false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="$(SolutionDir)msbuild\PrimalDependencies.targets" />
+  <PropertyGroup>
+    <IntDir>$(SolutionDir)$(Platform)\$(Configuration)\FreeType\</IntDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <SDLCheck>false</SDLCheck>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(PrimalFreeTypeDir)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>FT2_BUILD_LIBRARY;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="$(Configuration.StartsWith('Debug'))">
+    <ClCompile>
+      <PreprocessorDefinitions>_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="$(Configuration.StartsWith('Release'))">
+    <ClCompile>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <PreprocessorDefinitions>NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <!-- Windows' own system and debug parts (FreeType's CMake build uses the same two). -->
+    <FreeTypeSource Include="builds\windows\ftsystem.c;builds\windows\ftdebug.c" />
+    <!-- Base: required, then the optional parts Dear ImGui's loader calls. -->
+    <FreeTypeSource Include="src\base\ftinit.c;src\base\ftbase.c" />
+    <FreeTypeSource Include="src\base\ftbbox.c;src\base\ftbitmap.c;src\base\ftglyph.c;src\base\ftmm.c;src\base\ftsynth.c" />
+    <!-- Every module the default ftmodule.h names: font drivers, PostScript helpers, rasterizers, the auto-hinter. -->
+    <FreeTypeSource Include="src\autofit\autofit.c;src\bdf\bdf.c;src\cff\cff.c;src\cid\type1cid.c;src\hvf\hvf.c;src\pcf\pcf.c" />
+    <FreeTypeSource Include="src\pfr\pfr.c;src\psaux\psaux.c;src\pshinter\pshinter.c;src\psnames\psnames.c;src\raster\raster.c" />
+    <FreeTypeSource Include="src\sdf\sdf.c;src\sfnt\sfnt.c;src\smooth\smooth.c;src\svg\svg.c;src\truetype\truetype.c" />
+    <FreeTypeSource Include="src\type1\type1.c;src\type42\type42.c;src\winfonts\winfnt.c" />
+    <!-- Compressed fonts (default ftoption.h: FT_CONFIG_OPTION_USE_ZLIB with FreeType's own zlib, and LZW). -->
+    <FreeTypeSource Include="src\gzip\ftgzip.c;src\lzw\ftlzw.c" />
+    <ClCompile Include="@(FreeTypeSource->'$(PrimalFreeTypeDir)%(Identity)')" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <!-- Next to the programs, where Theme.cpp's load_fonts() finds them. -->
+  <Target Name="CopyEditorFonts" AfterTargets="Build">
+    <Copy SourceFiles="$(PrimalInterDir)extras\ttf\Inter-Regular.ttf;$(PrimalInterDir)extras\ttf\Inter-SemiBold.ttf;$(PrimalLucideDir)lucide-font\lucide.ttf" DestinationFolder="$(OutDir)fonts\" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(PrimalInterDir)LICENSE.txt" DestinationFiles="$(OutDir)fonts\Inter-LICENSE.txt" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(PrimalLucideDir)LICENSE" DestinationFiles="$(OutDir)fonts\Lucide-LICENSE.txt" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

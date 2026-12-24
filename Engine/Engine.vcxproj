@@ -85,7 +85,10 @@
     <ClInclude Include="Input\InputWin32.h" />
     <ClInclude Include="Platform\IncludeWindowCpp.h" />
     <ClInclude Include="Platform\Platform.h" />
+    <ClInclude Include="Platform\Dialogs.h" />
+    <ClInclude Include="Platform\FileActions.h" />
     <ClInclude Include="Platform\PlatformTypes.h" />
+    <ClInclude Include="Platform\Process.h" />
     <ClInclude Include="Platform\Window.h" />
     <ClInclude Include="Utilities\FreeList.h" />
     <ClInclude Include="Utilities\IOStream.h" />
@@ -164,7 +167,10 @@
     <ClCompile Include="Graphics\Scene.cpp" />
     <ClCompile Include="Input\Input.cpp" />
     <ClCompile Include="Input\InputWin32.cpp" />
+    <ClCompile Include="Platform\DialogsWin32.cpp" />
+    <ClCompile Include="Platform\FileActionsWin32.cpp" />
     <ClCompile Include="Platform\PlatformWin32.cpp" />
+    <ClCompile Include="Platform\Process.cpp" />
     <ClCompile Include="Platform\Window.cpp" />
   </ItemGroup>  
   <PropertyGroup Label="Globals">
