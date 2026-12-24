@@ -24,6 +24,7 @@ add_library(EditorCore STATIC
     Model/JsonFile.cpp
     Model/LogView.cpp
     Model/NewActor.cpp
+    Model/PrefabEditing.cpp
     Model/PrefabEdits.cpp
     Model/PrefabInstances.cpp
     Model/NewProject.cpp

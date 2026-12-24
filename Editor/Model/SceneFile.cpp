@@ -25,7 +25,7 @@ namespace primal::editor::model
 namespace
 {
 
-constexpr FileFormat scene_format{.name = "primal-scene", .version = 2};
+constexpr FileFormat scene_format{.name = "primal-scene", .version = 3};
 constexpr FileFormat prefab_format{.name = "primal-prefab", .version = 1};
 
 // Reads the parts of a file. After the first failure the rest of what it returns means nothing.
@@ -75,6 +75,7 @@ class Reader
 
     auto read_scene(const json_value &json) -> Scene
     {
+        _version = json.at("version").get<s64>(); // read_format() checked it
         Scene scene{.name = read_text(json, "name")};
         for (const json_value &actor : list(json, "actors"))
         {
@@ -304,6 +305,27 @@ class Reader
              .name = "Root",
              .class_name = "actor::Part",
              .transform = read_transform(json)}};
+        actor.has_own_rotation = find(json, "rotation_degrees") != nullptr;
+        actor.has_own_scale = find(json, "scale") != nullptr;
+        if (_version < 3)
+        {
+            // All of the transform was there, and nobody can tell what was set. What a new actor has, or the prefab,
+            // wasn't.
+            const Transform prefab_root{prefab != nullptr ? prefab->actor.parts.front().transform : Transform{}};
+            const Transform &own{actor.parts.front().transform};
+            const auto is_set{[&](math::v3 Transform::*const member)
+                              {
+                                  const auto differs{[&](const Transform &from)
+                                                     {
+                                                         Transform same{from};
+                                                         same.*member = own.*member;
+                                                         return same != from;
+                                                     }};
+                                  return differs({}) && differs(prefab_root);
+                              }};
+            actor.has_own_rotation = is_set(&Transform::rotation_degrees);
+            actor.has_own_scale = is_set(&Transform::scale);
+        }
         actor.behaviors = read_behaviors(json);
         return actor;
     }
@@ -345,6 +367,7 @@ class Reader
 
     std::string _file;
     std::span<const Prefab> _prefabs;
+    s64 _version{scene_format.version};
     std::set<std::string> _unknown; // warned about once
     bool _has_failed{false};
 };
@@ -393,7 +416,16 @@ class Writer
         json_value json{{"guid", to_text(actor.guid)}, {"name", actor.name}, {"prefab", to_text(actor.prefab)}};
         json["enabled"] = actor.is_enabled;
         write_guid(json, "attached_to", actor.attached_to);
-        write_transform(json, actor.parts.front().transform);
+        const Transform &root{actor.parts.front().transform};
+        json["position"] = write_v3(root.position);
+        if (actor.has_own_rotation)
+        {
+            json["rotation_degrees"] = write_v3(root.rotation_degrees);
+        }
+        if (actor.has_own_scale)
+        {
+            json["scale"] = write_v3(root.scale);
+        }
         write_fields(json, actor.fields);
         // They are found again by their class and order, so one without values is written when a later one of its class
         // has some.

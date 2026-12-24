@@ -7,6 +7,9 @@
 #include "Model/Edits.h"
 #include "Model/Guid.h"
 #include "Model/NewActor.h"
+#include "Model/PrefabEditing.h"
+#include "Model/PrefabEdits.h"
+#include "Model/PrefabInstances.h"
 #include "Model/Selection.h"
 #include "Theme.h"
 #include "Widgets.h"
@@ -161,8 +164,27 @@ auto add_at_focus(model::EditorState &state, model::Actor actor) -> void
     report(state, model::add_actor(state, std::move(actor)).transform([](const model::Guid &) {}));
 }
 
-auto draw_add_actor_items(actions &todo) -> void
+auto draw_prefab_menu(const model::Project &project, actions &todo) -> void
 {
+    if (project.prefabs.empty() || !ui::begin_menu(ICON_LC_PACKAGE " Prefabs"))
+    {
+        return;
+    }
+    for (const model::Prefab &prefab : project.prefabs)
+    {
+        if (ui::menu_item(prefab.name.c_str()))
+        {
+            todo.emplace_back(
+                [guid = prefab.guid](model::EditorState &s)
+                { report(s, model::add_instance(s, guid, s.camera.focus).transform([](const model::Guid &) {})); });
+        }
+    }
+    ui::end_menu();
+}
+
+auto draw_add_actor_items(const model::Project &project, actions &todo) -> void
+{
+    draw_prefab_menu(project, todo);
     const auto part_item{[&](const char *const label, const char *const part_class)
                          {
                              if (ui::menu_item(label))
@@ -269,7 +291,8 @@ auto draw_part(Drawing &drawing, const model::Actor &actor, const model::Part &p
          .has_children = has_children,
          .is_open_by_default = true,
          .must_open = drawing.to_open.contains(part.guid)})};
-    const bool is_fixed{model::is_made_by_class(actor, part)};
+    const bool is_instance{actor.prefab.is_valid()}; // its parts are the prefab's
+    const bool is_fixed{is_instance || model::is_made_by_class(actor, part)};
     if (row.is_double_clicked && !is_fixed)
     {
         drawing.todo.emplace_back(&start_rename);
@@ -281,7 +304,10 @@ auto draw_part(Drawing &drawing, const model::Actor &actor, const model::Part &p
     take_drops(drawing.todo, part.guid);
     if (ui::begin_context_menu("##part menu"))
     {
-        draw_add_part_menu(drawing.todo, actor.guid, part.guid);
+        if (!is_instance)
+        {
+            draw_add_part_menu(drawing.todo, actor.guid, part.guid);
+        }
         rename_item(drawing.todo, self, !is_fixed);
         delete_item(drawing.todo, self, !is_fixed);
         ui::end_context_menu();
@@ -319,7 +345,7 @@ auto draw_behavior(Drawing &drawing, const model::Actor &actor, const u32 index)
         {.id = std::format("behavior {}", index), .label = std::format("{} {}", ICON_LC_COG, behavior.class_name)})};
     if (ui::begin_context_menu("##behavior menu"))
     {
-        delete_item(drawing.todo, self);
+        delete_item(drawing.todo, self, !actor.prefab.is_valid());
         ui::end_context_menu();
     }
     if (row.is_open)
@@ -328,8 +354,43 @@ auto draw_behavior(Drawing &drawing, const model::Actor &actor, const u32 index)
     }
 }
 
+// What the row says about the actor: its class, or its prefab.
+auto detail_of(const Drawing &drawing, const model::Actor &actor) -> std::string
+{
+    if (!actor.prefab.is_valid() || !drawing.state.project)
+    {
+        return actor.class_name;
+    }
+    const model::Prefab *const prefab{model::find_prefab(drawing.state.project->prefabs, actor.prefab)};
+    return prefab != nullptr ? prefab->name : "missing prefab";
+}
+
+auto draw_prefab_items(actions &todo, const model::Actor &actor) -> void
+{
+    if (!actor.prefab.is_valid())
+    {
+        if (ui::menu_item("Save as Prefab"))
+        {
+            todo.emplace_back([guid = actor.guid](model::EditorState &s)
+                              { report(s, model::save_as_prefab(s, guid).transform([](const model::Guid &) {})); });
+        }
+        return;
+    }
+    const bool is_there{!model::is_prefab_missing(actor)};
+    if (ui::menu_item("Edit Prefab", nullptr, is_there))
+    {
+        todo.emplace_back([prefab = actor.prefab](model::EditorState &s) { report(s, model::open_prefab(s, prefab)); });
+    }
+    if (ui::menu_item("Unpack Prefab", nullptr, is_there))
+    {
+        todo.emplace_back([guid = actor.guid](model::EditorState &s) { report(s, model::unpack_instance(s, guid)); });
+    }
+}
+
 auto draw_actor(Drawing &drawing, const model::Actor &actor, const bool is_parent_enabled) -> void
 {
+    const bool is_instance{actor.prefab.is_valid()};
+    const bool is_opened_prefab{drawing.state.prefab_session.has_value()};
     const bool is_enabled{is_parent_enabled && actor.is_enabled};
     const model::Selection self{model::select_actor(actor.guid)};
     const ui::TreeRowResult row{draw_row(
@@ -337,8 +398,13 @@ auto draw_actor(Drawing &drawing, const model::Actor &actor, const bool is_paren
         drawing.todo,
         self,
         {.id = to_text(actor.guid),
-         .label = std::format("{} {}", ICON_LC_BOXES, actor.name),
-         .detail = actor.class_name,
+         .label = std::format(
+             "{} {}",
+             !is_instance                      ? ICON_LC_BOXES
+             : model::is_prefab_missing(actor) ? ICON_LC_PACKAGE_X
+                                               : ICON_LC_PACKAGE,
+             actor.name),
+         .detail = detail_of(drawing, actor),
          .is_dimmed = !is_enabled,
          .has_children = true,
          .must_open = drawing.to_open.contains(actor.guid)})};
@@ -350,20 +416,27 @@ auto draw_actor(Drawing &drawing, const model::Actor &actor, const bool is_paren
     take_drops(drawing.todo, actor.parts.front().guid);
     if (ui::begin_context_menu("##actor menu"))
     {
-        draw_add_part_menu(drawing.todo, actor.guid, {});
-        draw_class_menu(
-            drawing.todo,
-            "Add Behavior",
-            model::behavior_classes(),
-            [guid = actor.guid](model::EditorState &s, const std::string &name)
-            { report(s, model::add_behavior(s, guid, name)); });
+        if (!is_instance)
+        {
+            draw_add_part_menu(drawing.todo, actor.guid, {});
+            draw_class_menu(
+                drawing.todo,
+                "Add Behavior",
+                model::behavior_classes(),
+                [guid = actor.guid](model::EditorState &s, const std::string &name)
+                { report(s, model::add_behavior(s, guid, name)); });
+        }
+        if (!is_opened_prefab)
+        {
+            draw_prefab_items(drawing.todo, actor);
+        }
         if (ui::menu_item("Detach", nullptr, actor.attached_to.is_valid()))
         {
             drawing.todo.emplace_back([guid = actor.guid](model::EditorState &s)
                                       { report(s, model::attach_actor(s, guid, {})); });
         }
-        rename_item(drawing.todo, self);
-        delete_item(drawing.todo, self);
+        rename_item(drawing.todo, self, !is_opened_prefab);
+        delete_item(drawing.todo, self, !is_opened_prefab);
         ui::end_context_menu();
     }
     draw_rename(drawing.state, drawing.todo, self, actor.name);
@@ -441,12 +514,12 @@ auto draw_scene(const model::EditorState &state, const model::Project &project, 
         {
             todo.emplace_back(open);
         }
-        if (is_active && !entry.problem && ui::begin_menu("Add Actor"))
+        if (is_active && !entry.problem && !state.prefab_session && ui::begin_menu("Add Actor"))
         {
-            draw_add_actor_items(todo);
+            draw_add_actor_items(project, todo);
             ui::end_menu();
         }
-        rename_item(todo, self, !entry.problem);
+        rename_item(todo, self, !entry.problem && !state.prefab_session);
         delete_item(todo, self, project.scenes.size() > 1);
         ui::end_context_menu();
     }
@@ -474,12 +547,14 @@ auto draw_scene(const model::EditorState &state, const model::Project &project, 
     ui::end_tree_row();
 }
 
-auto draw_toolbar(const model::Project &project, actions &todo) -> void
+auto draw_toolbar(const model::EditorState &state, const model::Project &project, actions &todo) -> void
 {
-    const bool can_add{project.active_scene < project.scenes.size() && !project.scenes[project.active_scene].problem};
+    const bool can_add{
+        !state.prefab_session && project.active_scene < project.scenes.size() &&
+        !project.scenes[project.active_scene].problem};
     if (ui::begin_menu_button(ICON_LC_PLUS " Add Actor", can_add))
     {
-        draw_add_actor_items(todo);
+        draw_add_actor_items(project, todo);
         ui::end_context_menu();
     }
 }
@@ -500,7 +575,7 @@ auto draw_outliner(model::EditorState &state) -> void
     }
     actions todo;
     const model::Project &project{*state.project};
-    draw_toolbar(project, todo);
+    draw_toolbar(state, project, todo);
     ui::separator();
     if (ui::begin_region("##tree"))
     {
@@ -510,7 +585,7 @@ auto draw_outliner(model::EditorState &state) -> void
         }
         if (ui::begin_empty_space_menu("##outliner menu"))
         {
-            if (ui::menu_item("New Scene"))
+            if (ui::menu_item("New Scene", nullptr, !state.prefab_session))
             {
                 todo.emplace_back(&add_new_scene);
             }
@@ -537,10 +612,12 @@ auto can_rename_selected(const model::EditorState &state) -> bool
     const model::Selected selected{model::resolve(*state.project, state.selection)};
     switch (state.selection.kind)
     {
-        case model::SelectionKind::scene: return selected.scene != nullptr && !selected.scene->problem;
-        case model::SelectionKind::actor: return selected.actor != nullptr;
+        case model::SelectionKind::scene:
+            return selected.scene != nullptr && !selected.scene->problem && !state.prefab_session;
+        case model::SelectionKind::actor: return selected.actor != nullptr && !state.prefab_session;
         case model::SelectionKind::part:
-            return selected.part != nullptr && !model::is_made_by_class(*selected.actor, *selected.part);
+            return selected.part != nullptr && !selected.actor->prefab.is_valid() &&
+                   !model::is_made_by_class(*selected.actor, *selected.part);
         case model::SelectionKind::none:
         case model::SelectionKind::behavior: return false;
     }

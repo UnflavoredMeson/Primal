@@ -5,12 +5,14 @@
 #include "EditorCamera.h"
 #include "GizmoDrag.h"
 #include "Graphics/Renderer.h"
+#include "Guid.h"
 #include "History.h"
 #include "LogView.h"
 #include "NewProject.h"
 #include "Platform/Window.h"
 #include "Project.h"
 #include "RecentProjects.h"
+#include "Scene.h"
 #include "Selection.h"
 #include "Utilities/MathTypes.h"
 
@@ -81,12 +83,26 @@ struct ProjectAction
 {
     enum class Type : u8
     {
-        open,   // `file`
-        create, // what the browser's New Project tab says
+        open,         // `file`
+        create,       // what the browser's New Project tab says
+        close_prefab, // back to the project's scenes
         exit,
     };
     Type type{Type::exit};
     std::filesystem::path file{};
+};
+
+// The project's scenes with everything that belongs to them, while a prefab is edited in their place.
+struct PrefabSession
+{
+    Guid prefab;
+    Actor light; // shown with the prefab, and not a part of it
+    std::vector<ProjectScene> scenes;
+    u32 active_scene{0};
+    History history;
+    u64 saved_version{0};
+    Selection selection;
+    EditorCamera camera{};
 };
 
 struct EditorState
@@ -96,6 +112,7 @@ struct EditorState
     u64 saved_version{0};                    // the history's when the project was opened or saved, see is_modified()
     static constexpr u64 never_saved{~0ull}; // a saved_version for changes that no step stands for
     Selection selection{};
+    std::optional<PrefabSession> prefab_session; // see PrefabEditing.h
     BrowserState browser;
     std::optional<ProjectAction> prompt; // waits for the user's answer about the unsaved changes
     std::string problem;                 // what went wrong last, shown in the browser, the prompt or the menu bar

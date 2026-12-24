@@ -78,6 +78,8 @@ class Swing : public actor::Behavior
     using Behavior::Behavior;
     PRIMAL_PROPERTY(.max = 500.f)
     u32 steps{4};
+    PRIMAL_PROPERTY()
+    actor::PrefabRef load;
 };
 
 }

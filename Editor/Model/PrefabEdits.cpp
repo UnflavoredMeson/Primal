@@ -15,6 +15,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -131,10 +132,41 @@ auto only_overrides(Actor actor, const Prefab &prefab) -> Actor
     return actor;
 }
 
+// One step that is `forget(Actor &)`, which drops overrides of the instance.
+template <class Forget>
+auto revert(EditorState &state, const Guid &actor, const std::string_view label, const Forget &forget) -> edit_result
+{
+    const auto found{find(state, actor)};
+    if (!found)
+    {
+        return std::unexpected{found.error()};
+    }
+    const Prefab *const prefab{find_prefab(found->project->prefabs, found->actor->prefab)};
+    if (prefab == nullptr)
+    {
+        return std::unexpected{EditError::prefab_missing};
+    }
+    Actor after{*found->actor};
+    forget(after);
+    fill_instance(*prefab, after);
+    if (after != *found->actor)
+    {
+        run(state,
+            *found->project,
+            std::string{label},
+            {{.index = found->index, .before = *found->actor, .after = std::move(after)}});
+    }
+    return {};
+}
+
 }
 
 auto save_as_prefab(EditorState &state, const Guid &actor) -> std::expected<Guid, EditError>
 {
+    if (state.prefab_session)
+    {
+        return std::unexpected{EditError::in_prefab};
+    }
     const auto found{find(state, actor)};
     if (!found)
     {
@@ -193,41 +225,44 @@ auto save_as_prefab(EditorState &state, const Guid &actor) -> std::expected<Guid
     return guid;
 }
 
-auto add_instance(EditorState &state, const Guid &prefab) -> std::expected<Guid, EditError>
+auto add_instance(EditorState &state, const Guid &prefab, const math::v3 position) -> std::expected<Guid, EditError>
 {
     const Prefab *const found{state.project ? find_prefab(state.project->prefabs, prefab) : nullptr};
     if (found == nullptr)
     {
         return std::unexpected{EditError::prefab_missing};
     }
-    return add_actor(state, make_instance(*found));
+    Actor instance{make_instance(*found)};
+    instance.parts.front().transform.position = position;
+    return add_actor(state, std::move(instance));
 }
 
 auto revert_instance(EditorState &state, const Guid &actor) -> edit_result
 {
-    const auto found{find(state, actor)};
-    if (!found)
-    {
-        return std::unexpected{found.error()};
-    }
-    if (find_prefab(found->project->prefabs, found->actor->prefab) == nullptr)
-    {
-        return std::unexpected{EditError::prefab_missing};
-    }
-    Actor after{*found->actor};
-    after.fields.clear();
-    for (Behavior &behavior : after.behaviors)
-    {
-        behavior.fields.clear();
-    }
-    if (after != *found->actor)
-    {
-        run(state,
-            *found->project,
-            "Revert to Prefab",
-            {{.index = found->index, .before = *found->actor, .after = std::move(after)}});
-    }
-    return {};
+    return revert(
+        state,
+        actor,
+        "Revert to Prefab",
+        [](Actor &instance)
+        {
+            instance.has_own_rotation = false;
+            instance.has_own_scale = false;
+            instance.fields.clear();
+            for (Behavior &behavior : instance.behaviors)
+            {
+                behavior.fields.clear();
+            }
+        });
+}
+
+auto revert_rotation(EditorState &state, const Guid &actor) -> edit_result
+{
+    return revert(state, actor, "Reset Rotation", [](Actor &instance) { instance.has_own_rotation = false; });
+}
+
+auto revert_scale(EditorState &state, const Guid &actor) -> edit_result
+{
+    return revert(state, actor, "Reset Scale", [](Actor &instance) { instance.has_own_scale = false; });
 }
 
 auto unpack_instance(EditorState &state, const Guid &actor) -> edit_result
@@ -253,6 +288,8 @@ auto unpack_instance(EditorState &state, const Guid &actor) -> edit_result
                              }};
     Actor after{*found->actor};
     after.prefab = {};
+    after.has_own_rotation = false;
+    after.has_own_scale = false;
     add_inherited(after.fields, inherited_fields(*prefab, *found->actor));
     for (u32 i{0}; i < after.behaviors.size(); ++i)
     {

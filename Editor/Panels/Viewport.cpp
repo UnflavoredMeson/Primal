@@ -4,6 +4,8 @@
 
 #include "Gizmo.h"
 #include "Model/GizmoDrag.h"
+#include "Model/PrefabEditing.h"
+#include "Model/ProjectActions.h"
 #include "Model/SceneMarkers.h"
 #include "Model/ViewMath.h"
 #include "Theme.h"
@@ -12,7 +14,9 @@
 #include <IconsLucide.h>
 
 #include <cmath>
+#include <format>
 #include <optional>
+#include <string_view>
 
 namespace primal::editor::panels
 {
@@ -80,8 +84,27 @@ auto draw_gizmo(model::EditorState &state, const math::v2 origin, const math::v2
     model::update_gizmo_drag(state, matrix, is_snapping);
 }
 
-auto draw_toolbar(model::GizmoState &gizmo, const math::v2 origin) -> void
+// The bar of the prefab that is edited.
+auto draw_prefab_buttons(model::EditorState &state, const std::string_view name) -> void
 {
+    ui::same_line();
+    ui::text(ui::Color::accent, std::format("{} {}", ICON_LC_PACKAGE_OPEN, name));
+    ui::same_line();
+    if (ui::button(ICON_LC_SAVE " Save Prefab", model::is_prefab_modified(state)))
+    {
+        state.after_panels.emplace_back([](model::EditorState &s) { model::save_opened_prefab(s); });
+    }
+    ui::same_line();
+    if (ui::button(ICON_LC_X " Close"))
+    {
+        state.after_panels.emplace_back([](model::EditorState &s)
+                                        { model::request(s, {.type = model::ProjectAction::Type::close_prefab}); });
+    }
+}
+
+auto draw_toolbar(model::EditorState &state, const math::v2 origin) -> void
+{
+    model::GizmoState &gizmo{state.gizmo};
     constexpr f32 margin{8.f};
     ui::begin_overlay({.x = origin.x + margin, .y = origin.y + margin});
     const auto operation_button{
@@ -101,6 +124,10 @@ auto draw_toolbar(model::GizmoState &gizmo, const math::v2 origin) -> void
     if (ui::toggle_button(ICON_LC_GLOBE "##world", is_world, "Along the world's axes, or the object's own"))
     {
         gizmo.space = is_world ? model::GizmoSpace::world : model::GizmoSpace::local;
+    }
+    if (const model::Prefab *const prefab{model::opened_prefab(state)})
+    {
+        draw_prefab_buttons(state, prefab->name);
     }
     ui::end_overlay();
 }
@@ -184,7 +211,7 @@ auto draw_viewport_panel(model::EditorState &state) -> void
     const ui::CanvasInput input{ui::canvas(canvas_id, viewport.surface, size, viewport_lines(state, size))};
     // Where it was when the picture and the lines were made.
     draw_gizmo(state, origin, size, input.ctrl);
-    draw_toolbar(state.gizmo, origin);
+    draw_toolbar(state, origin);
     apply_camera_input(state.camera, input, ui::frame_time());
 }
 

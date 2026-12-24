@@ -114,6 +114,16 @@ auto has_project(const model::EditorState &state) -> bool
     return state.project.has_value();
 }
 
+auto has_open_scenes(const model::EditorState &state) -> bool
+{
+    return state.project && !state.prefab_session;
+}
+
+auto has_opened_prefab(const model::EditorState &state) -> bool
+{
+    return state.prefab_session.has_value();
+}
+
 auto has_selection(const model::EditorState &state) -> bool
 {
     return state.selection.kind != model::SelectionKind::none;
@@ -186,13 +196,20 @@ auto register_editor_panels() -> void
     register_menu_item(
         {.path = "File/Open Project...",
          .run = [](model::EditorState &state) { model::show_browser(state, model::BrowserTab::open); }});
-    register_menu_item({.path = "File/New Scene", .run = &add_new_scene, .is_enabled = &has_project});
+    register_menu_item({.path = "File/New Scene", .run = &add_new_scene, .is_enabled = &has_open_scenes});
     register_menu_item(
         {.path = "File/Save",
          .run = [](model::EditorState &state) { static_cast<void>(model::save_open_project(state)); },
          .shortcut = "Ctrl+S",
          .works_while_typing = true,
-         .is_enabled = &has_project});
+         .is_enabled = &has_project,
+         .label = [](const model::EditorState &state)
+         { return std::string{state.prefab_session ? "Save Prefab" : "Save"}; }});
+    register_menu_item(
+        {.path = "File/Close Prefab",
+         .run = [](model::EditorState &state)
+         { model::request(state, {.type = model::ProjectAction::Type::close_prefab}); },
+         .is_enabled = &has_opened_prefab});
     register_menu_item(
         {.path = "File/Exit",
          .run = [](model::EditorState &state) { model::request(state, {.type = model::ProjectAction::Type::exit}); }});

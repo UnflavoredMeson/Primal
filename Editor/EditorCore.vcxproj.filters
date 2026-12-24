@@ -49,6 +49,9 @@
     <ClInclude Include="Model\NewActor.h">
       <Filter>Model</Filter>
     </ClInclude>
+    <ClInclude Include="Model\PrefabEditing.h">
+      <Filter>Model</Filter>
+    </ClInclude>
     <ClInclude Include="Model\PrefabEdits.h">
       <Filter>Model</Filter>
     </ClInclude>
@@ -161,6 +164,9 @@
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\NewActor.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\PrefabEditing.cpp">
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\PrefabEdits.cpp">

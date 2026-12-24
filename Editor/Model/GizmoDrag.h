@@ -48,6 +48,7 @@ struct GizmoState
 };
 
 // The part that the gizmo changes: the selected one, or the root of the selected actor or of the selected behavior's.
+// None for the other parts of a prefab's instance.
 [[nodiscard]] auto gizmo_target(const EditorState &state) -> std::optional<Guid>;
 // Where the part is and how it is turned in the world, without its scale.
 [[nodiscard]] auto gizmo_matrix(const Scene &scene, const Guid &part) -> math::m4x4;

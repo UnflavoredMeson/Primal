@@ -11,11 +11,15 @@
 #include "Model/Edits.h"
 #include "Model/GizmoDrag.h"
 #include "Model/NewActor.h"
+#include "Model/PrefabEditing.h"
+#include "Model/PrefabEdits.h"
+#include "Model/ProjectActions.h"
 #include "Model/SceneView.h"
 #include "TestSession.h"
 
 #include <doctest.h>
 
+#include <filesystem>
 #include <utility>
 #include <vector>
 
@@ -48,7 +52,8 @@ struct Viewport
         for (u32 i{0}; i < graphics::frame_buffer_count + 1; ++i)
         {
             graphics_test::pump_events();
-            view.update(model::active_scene(state), content.placeholder());
+            model::Scene storage;
+            view.update(model::scene_to_show(state, storage), content.placeholder());
             graphics::scene::prepare();
             const graphics::SurfaceFrame frame{.surface = surface, .info = {.camera_entity = id::id_type{camera}}};
             graphics::render_frame({&frame, 1});
@@ -113,6 +118,61 @@ auto run(Viewport &viewport) -> void
     CHECK(viewport.take_picture() == empty);
 }
 
+// Two instances to the left and right of the middle, before and after an edit of their prefab.
+auto run_prefab(Viewport &viewport) -> void
+{
+    const std::filesystem::path folder{std::filesystem::temp_directory_path() / "primal-prefab-picture"};
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    model::EditorState &state{viewport.state};
+    state.history = {};
+    state.selection = {};
+    state.project = model::Project{
+        .name = "Ship",
+        .file = folder / "Ship.primal",
+        .scenes = {{.path = "Scenes/Main.scene", .scene = model::make_scene("Main")}}};
+    const std::vector<u8> empty{viewport.take_picture()};
+    const auto box{model::add_actor(state, model::make_actor_of_part("actor::MeshPart"))};
+    REQUIRE(box.has_value());
+    const auto prefab{model::save_as_prefab(state, *box)};
+    REQUIRE(prefab.has_value());
+    REQUIRE(
+        model::set_transform(
+            state, model::active_scene(state)->actors.at(1).parts.at(0).guid, {.position = {.x = -1.2f}})
+            .has_value());
+    model::end_merge(state);
+    REQUIRE(model::add_instance(state, *prefab, {.x = 1.2f}).has_value());
+    const std::vector<u8> two{viewport.take_picture()};
+    CHECK(graphics::scene::stats().visible_render_items == 2);
+    CHECK(two[middle] == empty[middle]);
+
+    // The prefab alone, lit by a light that isn't in it.
+    REQUIRE(model::open_prefab(state, *prefab).has_value());
+    const std::vector<u8> alone{viewport.take_picture()};
+    CHECK(graphics::scene::stats().visible_render_items == 1);
+    CHECK(graphics::scene::stats().lights == 1);
+    CHECK(alone[middle] > 40);
+    CHECK(alone[middle] != empty[middle]);
+    // A second box above the first.
+    const model::Guid edited{model::active_scene(state)->actors.at(0).guid};
+    const auto part{model::add_part(state, edited, {}, "actor::MeshPart")};
+    REQUIRE(part.has_value());
+    REQUIRE(model::set_transform(state, *part, {.position = {.y = 1.1f}}).has_value());
+    REQUIRE(model::save_opened_prefab(state));
+    model::close_prefab(state);
+    const std::vector<u8> four{viewport.take_picture()};
+    CHECK(graphics::scene::stats().visible_render_items == 4);
+    CHECK(four != two);
+
+    // Undo takes back the placing, not the prefab.
+    REQUIRE(model::undo(state));
+    static_cast<void>(viewport.take_picture());
+    CHECK(graphics::scene::stats().visible_render_items == 2);
+    REQUIRE(model::redo(state));
+    CHECK(viewport.take_picture() == four);
+    std::filesystem::remove_all(folder);
+}
+
 }
 
 TEST_SUITE_BEGIN("editor scene");
@@ -135,6 +195,7 @@ TEST_CASE("the viewport's picture follows edits and their undo")
         viewport.camera = camera.get_id();
 
         run(viewport);
+        run_prefab(viewport);
 
         viewport.view.clear();
         graphics::scene::prepare();

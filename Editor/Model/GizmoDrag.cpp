@@ -240,8 +240,14 @@ auto gizmo_target(const EditorState &state) -> std::optional<Guid>
     switch (state.selection.kind)
     {
         case SelectionKind::part:
-            return find_part(*scene, state.selection.part) != nullptr ? std::optional{state.selection.part}
-                                                                      : std::nullopt;
+        {
+            // Of an instance only the root is its own.
+            const bool is_there{
+                actor != nullptr && std::ranges::contains(actor->parts, state.selection.part, &Part::guid)};
+            const bool can_move{
+                is_there && (!actor->prefab.is_valid() || actor->parts.front().guid == state.selection.part)};
+            return can_move ? std::optional{state.selection.part} : std::nullopt;
+        }
         case SelectionKind::actor:
         case SelectionKind::behavior: return actor != nullptr ? std::optional{actor->parts.front().guid} : std::nullopt;
         case SelectionKind::none:

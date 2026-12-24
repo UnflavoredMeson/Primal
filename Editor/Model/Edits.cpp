@@ -185,8 +185,10 @@ auto forget(const Scene &scene, Actor &actor, const std::set<Guid> &removed) -> 
 {
     if (removed.contains(actor.attached_to))
     {
-        Transform &root{actor.parts.front().transform};
-        root = local_transform(world_matrix(scene, actor.parts.front().guid), world_matrix(scene, {})).value_or(root);
+        const Part &root{actor.parts.front()};
+        const Transform before{root.transform};
+        keep_root_in_place(
+            actor, before, local_transform(world_matrix(scene, root.guid), world_matrix(scene, {})).value_or(before));
         actor.attached_to = {};
     }
     clear_references(actor.class_name, actor.fields, removed);
@@ -363,12 +365,17 @@ auto to_message(const EditError error) -> std::string_view
         case EditError::is_instance: return "It is an instance of a prefab. Unpack it first.";
         case EditError::prefab_missing: return "Its prefab isn't there.";
         case EditError::cannot_write: return "The prefab can't be written. The log says why.";
+        case EditError::in_prefab: return "Close the prefab first. It is one actor, and has its file's name.";
     }
     return {};
 }
 
 auto add_scene(EditorState &state, const std::string_view name) -> edit_result
 {
+    if (state.prefab_session)
+    {
+        return std::unexpected{EditError::in_prefab};
+    }
     if (!state.project)
     {
         return std::unexpected{EditError::not_found};
@@ -389,6 +396,10 @@ auto add_scene(EditorState &state, const std::string_view name) -> edit_result
 
 auto remove_scene(EditorState &state, const u32 index) -> edit_result
 {
+    if (state.prefab_session)
+    {
+        return std::unexpected{EditError::in_prefab};
+    }
     if (!state.project || index >= state.project->scenes.size())
     {
         return std::unexpected{EditError::not_found};
@@ -409,6 +420,10 @@ auto remove_scene(EditorState &state, const u32 index) -> edit_result
 
 auto rename_scene(EditorState &state, const u32 index, std::string name) -> edit_result
 {
+    if (state.prefab_session)
+    {
+        return std::unexpected{EditError::in_prefab};
+    }
     if (!state.project || index >= state.project->scenes.size())
     {
         return std::unexpected{EditError::not_found};
@@ -452,6 +467,10 @@ auto set_active_scene(EditorState &state, const u32 index) -> edit_result
 
 auto add_actor(EditorState &state, Actor actor) -> std::expected<Guid, EditError>
 {
+    if (state.prefab_session)
+    {
+        return std::unexpected{EditError::in_prefab};
+    }
     const auto scene{active_scene_of(state)};
     if (!scene)
     {
@@ -470,6 +489,10 @@ auto add_actor(EditorState &state, Actor actor) -> std::expected<Guid, EditError
 
 auto remove_actor(EditorState &state, const Guid &actor) -> edit_result
 {
+    if (state.prefab_session)
+    {
+        return std::unexpected{EditError::in_prefab};
+    }
     const auto scene{active_scene_of(state)};
     if (!scene)
     {
@@ -496,6 +519,10 @@ auto remove_actor(EditorState &state, const Guid &actor) -> edit_result
 
 auto rename_actor(EditorState &state, const Guid &actor, std::string name) -> edit_result
 {
+    if (state.prefab_session)
+    {
+        return std::unexpected{EditError::in_prefab};
+    }
     return edit_actor(
         state,
         actor_in(state, actor),
@@ -513,6 +540,10 @@ auto rename_actor(EditorState &state, const Guid &actor, std::string name) -> ed
 
 auto set_actor_enabled(EditorState &state, const Guid &actor, const bool is_enabled) -> edit_result
 {
+    if (state.prefab_session)
+    {
+        return std::unexpected{EditError::in_prefab};
+    }
     return edit_actor(
         state,
         actor_in(state, actor),
@@ -526,6 +557,10 @@ auto set_actor_enabled(EditorState &state, const Guid &actor, const bool is_enab
 
 auto attach_actor(EditorState &state, const Guid &actor, const Guid &part) -> edit_result
 {
+    if (state.prefab_session)
+    {
+        return std::unexpected{EditError::in_prefab};
+    }
     return edit_actor(
         state,
         actor_in(state, actor),
@@ -555,9 +590,12 @@ auto attach_actor(EditorState &state, const Guid &actor, const Guid &part) -> ed
                 }
                 at = owner->attached_to;
             }
-            Part &root{changed.parts.front()};
-            root.transform =
-                local_transform(world_matrix(scene, root.guid), world_matrix(scene, part)).value_or(root.transform);
+            const Part &root{changed.parts.front()};
+            const Transform before{root.transform};
+            keep_root_in_place(
+                changed,
+                before,
+                local_transform(world_matrix(scene, root.guid), world_matrix(scene, part)).value_or(before));
             changed.attached_to = part;
             return {};
         });
@@ -707,19 +745,27 @@ auto set_part_parent(EditorState &state, const Guid &part, const Guid &parent) -
 
 auto set_transform(EditorState &state, const Guid &part, const Transform &transform) -> edit_result
 {
-    return edit_part(
+    const bool is_of_root{is_root(state, part)};
+    return edit_actor(
         state,
-        part,
+        owner_in(state, part),
         {.label = "Transform",
          .merge_key = merge_key("transform", {.object = part}, {}),
-         .is_for_instances = is_root(state, part)},
-        [&](const Actor &, Part &changed) -> edit_result
+         .is_for_instances = is_of_root},
+        [&](Actor &changed) -> edit_result
         {
             if (!is_finite(transform))
             {
                 return std::unexpected{EditError::refused_value};
             }
-            changed.transform = transform;
+            if (is_of_root)
+            {
+                set_root_transform(changed, transform);
+            }
+            else
+            {
+                part_in(changed, part).transform = transform;
+            }
             return {};
         });
 }

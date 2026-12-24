@@ -81,6 +81,9 @@ struct Actor
     Guid prefab{}; // none when it isn't an instance of one
     bool is_enabled{true};
     Guid attached_to{}; // the part of another actor that the root follows, or none
+    // Of an instance: whether these of its root were set on it, or follow the prefab. The position is always its own.
+    bool has_own_rotation{false};
+    bool has_own_scale{false};
     std::vector<Field> fields;
     std::vector<Part> parts; // the first is the root
     std::vector<Behavior> behaviors;

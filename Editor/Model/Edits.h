@@ -35,6 +35,7 @@ enum class EditError : u8
     is_instance,    // of a prefab already
     prefab_missing, // its file couldn't be opened, or it isn't an instance
     cannot_write,
+    in_prefab, // it belongs to the project's scenes, and a prefab is edited now
 };
 [[nodiscard]] auto to_message(EditError error) -> std::string_view;
 

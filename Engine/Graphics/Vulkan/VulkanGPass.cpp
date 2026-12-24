@@ -37,6 +37,14 @@ constexpr u32 parallel_fill_threshold{16384};
 constexpr u32 per_object_stride{
     static_cast<u32>(math::align_size_up<ConstantBuffer::alignment>(sizeof(hlsl::PerObjectData)))};
 
+// The constant buffer space of an item's material data: the surface and the texture descriptor indices. Each item binds
+// its own part as a storage buffer, whose offset has to be aligned.
+auto material_stride(const u32 texture_count) -> u32
+{
+    return static_cast<u32>(math::align_size_up(
+        sizeof(MaterialSurface) + texture_count * sizeof(u32), core::storage_buffer_offset_alignment()));
+}
+
 #if _DEBUG
 constexpr VkClearColorValue clear_value{{0.5f, 0.5f, 0.5f, 1.f}};
 #else
@@ -72,7 +80,7 @@ struct GpassCache
     math::u32v2 dimensions{.x = 0, .y = 0};
 
     utl::vector<id::id_type> render_item_ids;
-    u32 descriptor_index_count{0};
+    u32 material_size{0}; // the bytes of all items' material data
 
     // NOTE: when adding new arrays, make sure to update resize().
     id::id_type *entity_ids{nullptr};
@@ -148,7 +156,7 @@ struct GpassCache
     auto clear() -> void
     {
         render_item_ids.clear();
-        descriptor_index_count = 0;
+        material_size = 0;
         // The job plan: a surface with nothing to draw contributes no jobs, and its data is not written.
         object_jobs = 0;
         material_jobs = 0;
@@ -553,7 +561,6 @@ auto collect_render_items(const FrameInfo &info, const SurfaceId surface_id) -> 
     //
     // The batches are not jobs: a batch's gather is a few microseconds, and waking a worker costs more.
     // The surfaces are the jobs.
-    u32 descriptor_index_count{0};
     for (u32 begin{0}; begin < items_count; begin += collect_batch_size)
     {
         const u32 end{std::min(begin + collect_batch_size, items_count)};
@@ -563,16 +570,16 @@ auto collect_render_items(const FrameInfo &info, const SurfaceId surface_id) -> 
         submesh::get_views(items_cache.submesh_gpu_ids, count, cache.views_cache(begin));
         u32 batch_index_count{0};
         material::get_materials(items_cache.material_ids, count, cache.materials_cache(begin), batch_index_count);
-        descriptor_index_count += batch_index_count;
     }
-    cache.descriptor_index_count = descriptor_index_count;
+    cache.material_size = 0;
+    for (u32 i{0}; i < items_count; ++i)
+    {
+        cache.material_size += material_stride(cache.texture_counts[i]);
+    }
 
     // The constant buffer bytes the surface's items need: the material data and the per-object data. At most: every
     // item is its own object (the items of an entity share theirs).
-    const u64 material_size{
-        static_cast<u64>(items_count) * sizeof(MaterialSurface) +
-        static_cast<u64>(cache.descriptor_index_count) * sizeof(u32)};
-    return math::align_size_up<ConstantBuffer::alignment>(material_size) +
+    return math::align_size_up<ConstantBuffer::alignment>(static_cast<u64>(cache.material_size)) +
            static_cast<u64>(items_count) * per_object_stride;
 }
 
@@ -625,9 +632,7 @@ auto prepare_render_frame(const VulkanFrameInfo &vulkan_info) -> void
 
     // The material data: the material surface and the texture descriptor indices of every item. The addresses are
     // made here; the jobs write the data.
-    const u32 material_size{
-        static_cast<u32>(items_count * sizeof(MaterialSurface) + cache.descriptor_index_count * sizeof(u32))};
-    u32 *const material_words{static_cast<u32 *>(static_cast<void *>(cbuffer.allocate(material_size)))};
+    u32 *const material_words{static_cast<u32 *>(static_cast<void *>(cbuffer.allocate(cache.material_size)))};
     cache.material_bytes = reinterpret_cast<u8 *>(material_words);
     cache.material_offsets.resize(items_count);
     u32 material_offset{0};
@@ -638,9 +643,9 @@ auto prepare_render_frame(const VulkanFrameInfo &vulkan_info) -> void
         cache.material_offsets[i] = material_offset;
         cache.material_data[i] = cbuffer.range(material_words + material_offset, item_size * sizeof(u32));
 
-        material_offset += static_cast<u32>(sizeof(MaterialSurface) / sizeof(u32)) + texture_count;
+        material_offset += material_stride(texture_count) / static_cast<u32>(sizeof(u32));
     }
-    assert(material_offset * sizeof(u32) == material_size);
+    assert(material_offset * sizeof(u32) == cache.material_size);
 
     // The per-object data: one per entity (the render items of an entity are next to each other).
     cache.object_entity_ids.clear();

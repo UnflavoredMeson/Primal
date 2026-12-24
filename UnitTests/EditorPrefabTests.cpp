@@ -4,6 +4,7 @@
 #include "Model/Edits.h"
 #include "Model/Guid.h"
 #include "Model/NewActor.h"
+#include "Model/PrefabEditing.h"
 #include "Model/PrefabEdits.h"
 #include "Model/PrefabInstances.h"
 #include "Model/Project.h"
@@ -207,7 +208,9 @@ TEST_CASE("save as prefab: the actor becomes an instance, and what refers to its
     model::end_merge(editing.state);
     REQUIRE(
         model::set_transform(
-            editing.state, editing.actor(crane).parts[0].guid, {.position = {.x = 5.f}, .scale = {2.f, 2.f, 2.f}})
+            editing.state,
+            editing.actor(crane).parts[0].guid,
+            {.position = {.x = 5.f}, .scale = {.x = 2.f, .y = 2.f, .z = 2.f}})
             .has_value());
     model::end_merge(editing.state);
     editing.state.selection = model::select_part(crane, lamp);
@@ -699,6 +702,338 @@ TEST_CASE("project: prefabs are read by their file's name, and a copied file isn
     model::Prefab nested{editing.prefab(prefab)};
     nested.actor.prefab = prefab;
     CHECK(model::save_prefab(folder / "Nested.prefab", nested).error() == model::FileError::bad_data);
+}
+
+TEST_CASE("edit prefab: it is alone in a scene of its own, and the project comes back as it was")
+{
+    Editing editing{};
+    model::EditorState &state{editing.state};
+    const model::Guid crane{editing.make_crane()};
+    const model::Guid prefab{editing.make_prefab(crane)};
+    const model::Guid second{editing.place(prefab)};
+    editing.set({.object = second}, "speed", "9.0");
+    REQUIRE(model::add_scene(state, "Other").has_value());
+    const model::Guid far{editing.place(prefab)};
+    REQUIRE(model::save_open_project(state));
+    state.camera.focus = {.x = 5.f};
+    const std::vector<model::ProjectScene> scenes{editing.project().scenes};
+    const model::Selection selection{state.selection};
+    const u64 version_before{state.history.version()};
+
+    REQUIRE(model::open_prefab(state, prefab).has_value());
+    REQUIRE(model::opened_prefab(state) != nullptr);
+    CHECK(model::opened_prefab(state)->guid == prefab);
+    REQUIRE(editing.scene().actors.size() == 1);
+    CHECK(editing.scene().actors[0] == editing.prefab(prefab).actor);
+    const model::Guid edited{editing.scene().actors[0].guid};
+    CHECK(state.selection == model::select_actor(edited));
+    CHECK_FALSE(state.history.can_undo());
+    CHECK_FALSE(model::is_modified(state));
+    CHECK(state.camera.focus.x == 0.f);
+    CHECK(model::open_prefab(state, prefab).error() == EditError::in_prefab);
+
+    editing.set({.object = edited}, "speed", "1.0");
+    REQUIRE(model::add_part(state, edited, {}, "actor::PointLightPart").has_value());
+    CHECK(model::is_prefab_modified(state));
+    CHECK(model::is_modified(state));
+    CHECK(value_of(editing.prefab(prefab).actor.fields, "speed") == "4.0");
+    state.camera.set_fly_speed(33.f);
+
+    SUBCASE("closed without saving")
+    {
+        model::close_prefab(state);
+        CHECK(model::opened_prefab(state) == nullptr);
+        CHECK(editing.project().scenes == scenes);
+        CHECK(value_of(editing.prefab(prefab).actor.fields, "speed") == "4.0");
+    }
+    SUBCASE("saved")
+    {
+        REQUIRE(model::save_opened_prefab(state));
+        CHECK_FALSE(model::is_prefab_modified(state));
+        CHECK_FALSE(model::is_modified(state));
+        CHECK(editing.scene().actors.size() == 1);
+        CHECK(value_of(editing.prefab(prefab).actor.fields, "speed") == "1.0");
+        // Its own undo goes on, and is a change to save again.
+        REQUIRE(model::undo(state));
+        CHECK(model::is_prefab_modified(state));
+        REQUIRE(model::redo(state));
+        CHECK_FALSE(model::is_prefab_modified(state));
+        model::close_prefab(state);
+        CHECK(editing.actor(far).parts.size() == 5);
+        REQUIRE(model::set_active_scene(state, 0).has_value());
+        CHECK(editing.actor(second).parts.size() == 5);
+        CHECK(value_of(editing.actor(second).fields, "speed") == "9.0");
+        REQUIRE(model::undo(state));
+    }
+    CHECK(state.selection == selection);
+    CHECK(state.history.version() == version_before);
+    CHECK(state.history.can_undo());
+    CHECK(state.camera.focus.x == 5.f);
+    CHECK(state.camera.fly_speed == 33.f); // the user's setting
+    CHECK_FALSE(model::is_modified(state));
+    CHECK(model::open_prefab(state, {}).error() == EditError::prefab_missing);
+}
+
+TEST_CASE("edit prefab: what belongs to the project's scenes waits")
+{
+    Editing editing{};
+    model::EditorState &state{editing.state};
+    const model::Guid prefab{editing.make_prefab(editing.make_crane())};
+    REQUIRE(model::open_prefab(state, prefab).has_value());
+    const model::Guid edited{editing.scene().actors.at(0).guid};
+    const auto refused{[&](const auto &edit) { check_refused(editing, EditError::in_prefab, edit); }};
+    refused([&] { return model::add_actor(state, model::make_actor(crane_class)); });
+    refused([&] { return model::add_instance(state, prefab); });
+    refused([&] { return model::save_as_prefab(state, edited); });
+    refused([&] { return model::remove_actor(state, edited); });
+    refused([&] { return model::rename_actor(state, edited, "New"); });
+    refused([&] { return model::set_actor_enabled(state, edited, false); });
+    refused([&] { return model::add_scene(state, "New"); });
+    refused([&] { return model::rename_scene(state, 0, "New"); });
+    refused([&] { return model::remove_scene(state, 0); });
+
+    // Its light is only in the picture.
+    model::Scene storage;
+    const model::Scene *const shown{model::scene_to_show(state, storage)};
+    REQUIRE(shown != nullptr);
+    REQUIRE(shown->actors.size() == 2);
+    CHECK(shown->actors[0].guid == edited);
+    CHECK(shown->actors[1].parts.at(0).class_name == "actor::DirectionalLightPart");
+    model::Scene again;
+    CHECK(*model::scene_to_show(state, again) == *shown); // the same GUIDs: nothing is made again
+    model::close_prefab(state);
+    CHECK(model::scene_to_show(state, storage) == &editing.scene());
+}
+
+TEST_CASE("edit prefab: Save, closing and leaving ask for what isn't saved")
+{
+    using action_type = model::ProjectAction::Type;
+    Editing editing{};
+    model::EditorState &state{editing.state};
+    const model::Guid prefab{editing.make_prefab(editing.make_crane())};
+    const auto change{[&](const std::string &speed)
+                      { editing.set({.object = editing.scene().actors.at(0).guid}, "speed", speed); }};
+    const auto saved_speed{
+        [&]
+        {
+            const auto file{model::load_prefab(model::prefab_file(editing.project(), editing.prefab(prefab).name))};
+            REQUIRE(file.has_value());
+            return value_of(file->actor.fields, "speed");
+        }};
+    // The project itself has changes too: they don't matter for closing the prefab.
+    REQUIRE(model::is_modified(state));
+    REQUIRE(model::open_prefab(state, prefab).has_value());
+    CHECK(model::is_modified(state));
+    CHECK_FALSE(model::is_prefab_modified(state));
+    CHECK(model::window_caption(state) == editing.prefab(prefab).name + " - Ship - Primal Editor");
+    model::request(state, {.type = action_type::close_prefab});
+    CHECK(model::opened_prefab(state) == nullptr);
+
+    REQUIRE(model::open_prefab(state, prefab).has_value());
+    change("1.0");
+    CHECK(model::window_caption(state) == editing.prefab(prefab).name + "* - Ship - Primal Editor");
+    model::request(state, {.type = action_type::close_prefab});
+    REQUIRE(state.prompt.has_value());
+    model::resolve_prompt(state, model::PromptChoice::cancel);
+    CHECK(model::opened_prefab(state) != nullptr);
+    model::request(state, {.type = action_type::close_prefab});
+    model::resolve_prompt(state, model::PromptChoice::discard);
+    CHECK(model::opened_prefab(state) == nullptr);
+    CHECK(saved_speed() == "4.0");
+
+    REQUIRE(model::open_prefab(state, prefab).has_value());
+    change("2.0");
+    model::request(state, {.type = action_type::close_prefab});
+    model::resolve_prompt(state, model::PromptChoice::save);
+    CHECK(model::opened_prefab(state) == nullptr);
+    CHECK(saved_speed() == "2.0");
+    CHECK(model::is_modified(state)); // the project
+
+    // Ctrl+S saves the prefab, and the project waits.
+    REQUIRE(model::open_prefab(state, prefab).has_value());
+    change("3.0");
+    REQUIRE(model::save_open_project(state));
+    CHECK(saved_speed() == "3.0");
+    CHECK(model::opened_prefab(state) != nullptr);
+    CHECK_FALSE(std::filesystem::exists(editing.project().file));
+
+    // Leaving asks also when only the project has changes, and saves both.
+    model::request(state, {.type = action_type::exit});
+    REQUIRE(state.prompt.has_value());
+    model::resolve_prompt(state, model::PromptChoice::cancel);
+    change("5.0");
+    model::request(state, {.type = action_type::exit});
+    model::resolve_prompt(state, model::PromptChoice::save);
+    CHECK(state.is_exit_wanted);
+    CHECK(saved_speed() == "5.0");
+    const auto loaded{model::load_project(editing.project().file)};
+    REQUIRE(loaded.has_value());
+    CHECK(loaded->scenes == editing.project().scenes);
+
+    // Another project takes the prefab with it.
+    REQUIRE(model::open_prefab(state, prefab).has_value());
+    model::request(state, {.type = action_type::open, .file = editing.project().file});
+    CHECK(model::opened_prefab(state) == nullptr);
+    CHECK(editing.project().scenes == loaded->scenes);
+}
+
+TEST_CASE("edit prefab: one that can't be written stays open")
+{
+    Editing editing{};
+    model::EditorState &state{editing.state};
+    const model::Guid prefab{editing.make_prefab(editing.make_crane())};
+    REQUIRE(model::open_prefab(state, prefab).has_value());
+    editing.set({.object = editing.scene().actors.at(0).guid}, "speed", "1.0");
+    std::filesystem::remove_all(editing.folder.path() / "Prefabs");
+    write_text(editing.folder.path() / "Prefabs", "a file has the folder's name");
+    model::request(state, {.type = model::ProjectAction::Type::close_prefab});
+    model::resolve_prompt(state, model::PromptChoice::save);
+    CHECK(state.prompt.has_value());
+    CHECK_FALSE(state.problem.empty());
+    CHECK(model::opened_prefab(state) != nullptr);
+    CHECK(model::is_prefab_modified(state));
+    CHECK(editing.scene().actors.size() == 1);
+    CHECK(value_of(editing.prefab(prefab).actor.fields, "speed") == "4.0");
+}
+
+TEST_CASE("place a prefab: where the camera looks")
+{
+    Editing editing{};
+    const model::Guid prefab{editing.make_prefab(editing.make_crane())};
+    const auto placed{model::add_instance(editing.state, prefab, {.x = 1.f, .y = 2.f, .z = 3.f})};
+    REQUIRE(placed.has_value());
+    CHECK(editing.actor(*placed).parts[0].transform.position.z == 3.f);
+    CHECK(editing.state.history.undo_label() == "Add Actor");
+}
+
+TEST_CASE("edit prefab: its root's rotation and scale reach the copies that didn't set their own")
+{
+    Editing editing{};
+    model::EditorState &state{editing.state};
+    const model::Guid first{editing.make_crane()};
+    const model::Guid prefab{editing.make_prefab(first)};
+    const model::Guid second{editing.place(prefab)};
+    const auto root{[&](const model::Guid &guid) -> const model::Part & { return editing.actor(guid).parts.at(0); }};
+    const auto transform{[&](const model::Guid &guid, const model::Transform &value)
+                         {
+                             REQUIRE(model::set_transform(state, root(guid).guid, value).has_value());
+                             model::end_merge(state);
+                         }};
+    transform(first, {.position = {.x = 5.f}});
+    transform(second, {.position = {.x = 9.f}, .scale = {.x = 3.f, .y = 3.f, .z = 3.f}});
+    const auto change_prefab{[&](const f32 degrees, const f32 scale)
+                             {
+                                 REQUIRE(model::open_prefab(state, prefab).has_value());
+                                 transform(
+                                     editing.scene().actors.at(0).guid,
+                                     {.position = {.x = 1.f},
+                                      .rotation_degrees = {.y = degrees},
+                                      .scale = {.x = scale, .y = scale, .z = scale}});
+                                 REQUIRE(model::save_opened_prefab(state));
+                                 model::close_prefab(state);
+                             }};
+    const auto check{[&](const f32 degrees, const f32 scale)
+                     {
+                         CHECK(root(first).transform.position.x == 5.f);
+                         CHECK(root(first).transform.rotation_degrees.y == degrees);
+                         CHECK(root(first).transform.scale.x == scale);
+                         CHECK(root(second).transform.position.x == 9.f);
+                         CHECK(root(second).transform.rotation_degrees.y == degrees);
+                         CHECK(root(second).transform.scale.x == 3.f);
+                     }};
+    change_prefab(30.f, 2.f);
+    check(30.f, 2.f);
+    editing.reopen();
+    check(30.f, 2.f);
+    change_prefab(45.f, 4.f);
+    check(45.f, 4.f);
+
+    // Back to the prefab's, one or all, and undone.
+    check_step(editing, "Reset Scale", [&] { return model::revert_scale(state, second); });
+    CHECK(root(second).transform.scale.x == 4.f);
+    transform(
+        second, {.position = {.x = 9.f}, .rotation_degrees = {.y = 10.f}, .scale = {.x = 4.f, .y = 4.f, .z = 4.f}});
+    CHECK_FALSE(editing.actor(second).has_own_scale);
+    check_step(editing, "Reset Rotation", [&] { return model::revert_rotation(state, second); });
+    CHECK(root(second).transform.rotation_degrees.y == 45.f);
+    transform(second, {.position = {.x = 9.f}, .scale = {.x = 3.f, .y = 3.f, .z = 3.f}});
+    check_step(editing, "Revert to Prefab", [&] { return model::revert_instance(state, second); });
+    CHECK(root(second).transform.position.x == 9.f);
+    CHECK(root(second).transform.rotation_degrees.y == 45.f);
+    CHECK(root(second).transform.scale.x == 4.f);
+
+    // An undone change follows the prefab as it is now.
+    transform(second, {.position = {.x = 9.f}, .scale = {.x = 3.f, .y = 3.f, .z = 3.f}});
+    change_prefab(60.f, 5.f);
+    REQUIRE(model::undo(state));
+    CHECK(root(second).transform.scale.x == 5.f);
+    CHECK(root(second).transform.rotation_degrees.y == 60.f);
+
+    // Unpacked, it is a normal actor.
+    REQUIRE(model::unpack_instance(state, second).has_value());
+    CHECK(root(second).transform.scale.x == 5.f);
+    CHECK_FALSE(editing.actor(second).has_own_scale);
+    const model::Guid plain{editing.add(crane_class)};
+    transform(plain, {.scale = {.x = 2.f, .y = 2.f, .z = 2.f}});
+    CHECK_FALSE(editing.actor(plain).has_own_scale);
+}
+
+TEST_CASE("an instance that is attached stays where it is, and follows the prefab where that allows it")
+{
+    Editing editing{};
+    model::EditorState &state{editing.state};
+    const model::Guid prefab{editing.make_prefab(editing.make_crane())};
+    const model::Guid rider{editing.place(prefab)};
+    const model::Guid straight{editing.add(crane_class)};
+    const model::Guid turned{editing.add(crane_class)};
+    REQUIRE(model::set_transform(state, editing.actor(straight).parts[0].guid, {.position = {.x = 3.f}}).has_value());
+    REQUIRE(
+        model::set_transform(
+            state,
+            editing.actor(turned).parts[0].guid,
+            {.rotation_degrees = {.y = 90.f}, .scale = {.x = 2.f, .y = 2.f, .z = 2.f}})
+            .has_value());
+    model::end_merge(state);
+    REQUIRE(model::attach_actor(state, rider, editing.actor(straight).parts[0].guid).has_value());
+    CHECK_FALSE(editing.actor(rider).has_own_rotation);
+    CHECK_FALSE(editing.actor(rider).has_own_scale);
+    REQUIRE(model::attach_actor(state, rider, editing.actor(turned).parts[0].guid).has_value());
+    CHECK(editing.actor(rider).has_own_rotation);
+    CHECK(editing.actor(rider).has_own_scale);
+    CHECK(editing.actor(rider).parts[0].transform.scale.x == doctest::Approx(0.5f));
+    // The same when what it hangs on goes.
+    REQUIRE(model::remove_actor(state, turned).has_value());
+    CHECK(editing.actor(rider).parts[0].transform.scale.x == doctest::Approx(1.f));
+    CHECK(editing.actor(rider).has_own_scale);
+}
+
+TEST_CASE("scene file: version 2 had the whole transform of an instance")
+{
+    Editing editing{};
+    const model::Guid prefab{editing.make_prefab(editing.make_crane())};
+    model::Prefab changed{editing.prefab(prefab)};
+    changed.actor.parts[0].transform.scale = {.x = 2.f, .y = 2.f, .z = 2.f};
+    changed.actor.parts[0].transform.rotation_degrees = {.y = 30.f};
+    REQUIRE(model::update_prefab(editing.state, changed).has_value());
+    const std::filesystem::path file{editing.folder.path() / "a.scene"};
+    // As it is made, with the prefab's values, and with values of its own.
+    write_text(
+        file,
+        R"({"format": "primal-scene", "version": 2, "name": "Old", "actors": [
+            {"guid": "cd9f335f-d7d3-4437-a496-763831545a01", "name": "A", "prefab": )" +
+            quoted(prefab) + R"(, "position": [1, 0, 0], "rotation_degrees": [0, 0, 0], "scale": [1, 1, 1]},
+            {"guid": "cd9f335f-d7d3-4437-a496-763831545a02", "name": "B", "prefab": )" +
+            quoted(prefab) + R"(, "position": [2, 0, 0], "rotation_degrees": [0, 30, 0], "scale": [5, 5, 5]}]})");
+    const auto scene{model::load_scene(file, editing.project().prefabs)};
+    REQUIRE(scene.has_value());
+    const model::Actor &a{scene->actors.at(0)};
+    CHECK(a.parts[0].transform.position.x == 1.f);
+    CHECK(a.parts[0].transform.scale.x == 2.f);
+    CHECK(a.parts[0].transform.rotation_degrees.y == 30.f);
+    const model::Actor &b{scene->actors.at(1)};
+    CHECK_FALSE(b.has_own_rotation);
+    CHECK(b.has_own_scale);
+    CHECK(b.parts[0].transform.scale.x == 5.f);
 }
 
 TEST_CASE("random edits with prefabs: undo and redo keep the scene whole, and it comes back from its files")

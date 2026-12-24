@@ -161,14 +161,15 @@ auto edit_enum(const FieldInfo &field, const char *const id, json_value &value) 
 }
 
 auto edit_reference(
-    const model::Scene &scene,
+    const model::Project &project,
     const FieldInfo &field,
     const FieldType type,
     const char *const id,
     json_value &value) -> ui::EditResult
 {
     const std::string text{text_of(value)};
-    const std::vector<model::ReferenceTarget> targets{model::reference_targets(scene, field, type)};
+    const std::vector<model::ReferenceTarget> targets{
+        model::reference_targets(project.scenes[project.active_scene].scene, field, type)};
     std::vector<std::string> names{"None"};
     u32 selected{0};
     for (const model::ReferenceTarget &target : targets)
@@ -187,9 +188,31 @@ auto edit_reference(
     return result;
 }
 
+// By name, as game code says it. A name that no prefab has is kept until another is chosen.
+auto edit_prefab_ref(const model::Project &project, const char *const id, json_value &value) -> ui::EditResult
+{
+    const std::string text{text_of(value)};
+    std::vector<std::string> values{std::string{}};
+    std::ranges::transform(project.prefabs, std::back_inserter(values), &model::Prefab::name);
+    std::vector<std::string> names{values};
+    names.front() = "None";
+    u32 selected{static_cast<u32>(std::ranges::find(values, text) - values.begin())};
+    if (selected == values.size())
+    {
+        values.push_back(text);
+        names.push_back(text + " (missing)");
+    }
+    const ui::EditResult result{ui::combo(id, names, selected)};
+    if (result.changed)
+    {
+        value = values[selected];
+    }
+    return result;
+}
+
 // Edits one value of the type: a field, or an element of one.
 auto edit_value(
-    const model::Scene &scene,
+    const model::Project &project,
     const FieldInfo &field,
     const FieldType type,
     const char *const id,
@@ -218,9 +241,9 @@ auto edit_value(
         case FieldType::enumeration: return edit_enum(field, id, value);
         case FieldType::entity:
         case FieldType::actor_ref:
-        case FieldType::part_ref: return edit_reference(scene, field, type, id, value);
+        case FieldType::part_ref: return edit_reference(project, field, type, id, value);
+        case FieldType::prefab_ref: return edit_prefab_ref(project, id, value);
         case FieldType::u64: // an s64 to drag can't hold all of them
-        case FieldType::prefab_ref:
         case FieldType::string: return edit_text(id, value);
         case FieldType::array:
         case FieldType::list: break; // they have no arrays as elements
@@ -229,7 +252,7 @@ auto edit_value(
 }
 
 // A row for each element, and buttons that add and remove the last one of a list.
-auto edit_elements(const model::Scene &scene, const FieldInfo &field, json_value &value) -> ui::EditResult
+auto edit_elements(const model::Project &project, const FieldInfo &field, json_value &value) -> ui::EditResult
 {
     ui::EditResult result{};
     if (!value.is_array())
@@ -261,14 +284,14 @@ auto edit_elements(const model::Scene &scene, const FieldInfo &field, json_value
     {
         ui::property_label(std::format("    [{}]", i));
         const std::string id{std::format("##{} {}", field.name, i)};
-        result |= edit_value(scene, field, field.element_type, id.c_str(), value[i]);
+        result |= edit_value(project, field, field.element_type, id.c_str(), value[i]);
     }
     return result;
 }
 
 auto draw_field_row(
     model::EditorState &state,
-    const model::Scene &scene,
+    const model::Project &project,
     const model::FieldOwner &owner,
     const FieldInfo &field,
     const std::string *const stored,
@@ -281,8 +304,8 @@ auto draw_field_row(
     ui::begin_disabled(field.meta.read_only);
     const bool has_elements{field.type == FieldType::array || field.type == FieldType::list};
     const ui::EditResult result{
-        has_elements ? edit_elements(scene, field, value)
-                     : edit_value(scene, field, field.type, std::format("##{}", field.name).c_str(), value)};
+        has_elements ? edit_elements(project, field, value)
+                     : edit_value(project, field, field.type, std::format("##{}", field.name).c_str(), value)};
     ui::end_disabled();
     if (result.changed)
     {
@@ -318,11 +341,9 @@ auto draw_field_rows(
         {
             continue;
         }
-        // Again for each field: an edit changes the scene.
-        const model::Scene &scene{state.project->scenes[state.project->active_scene].scene};
         draw_field_row(
             state,
-            scene,
+            *state.project,
             owner,
             *field,
             model::find_value(stored, field->name),

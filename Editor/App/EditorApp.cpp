@@ -17,6 +17,7 @@
 #include "Model/EditorSettings.h"
 #include "Model/EditorState.h"
 #include "Model/PathText.h"
+#include "Model/PrefabEditing.h"
 #include "Model/ProjectActions.h"
 #include "Model/SceneView.h"
 #include "Panels/EditorUi.h"
@@ -328,7 +329,8 @@ auto run_frame(App &app, const f32 seconds) -> void
     if (viewport.is_visible)
     {
         update_viewport_surface(viewport);
-        app.scene_view.update(model::active_scene(app.state), app.content.placeholder());
+        model::Scene storage;
+        app.scene_view.update(model::scene_to_show(app.state, storage), app.content.placeholder());
         update_camera_entity(app);
         graphics::scene::prepare();
         if (viewport.surface.is_valid())

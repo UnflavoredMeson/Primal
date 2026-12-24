@@ -7,6 +7,7 @@
 #include "WorldTransforms.h"
 
 #include <algorithm>
+#include <cmath>
 #include <optional>
 #include <string>
 #include <utility>
@@ -131,6 +132,20 @@ auto keep_overrides(const Actor &old, std::vector<Behavior> &behaviors) -> bool
     return are_all_kept;
 }
 
+// Up to rounding. The same rotation can have other angles.
+auto is_same_rotation(const Transform &a, const Transform &b) -> bool
+{
+    const math::v4 p{rotation_of(a)};
+    const math::v4 q{rotation_of(b)};
+    return std::abs(p.x * q.x + p.y * q.y + p.z * q.z + p.w * q.w) > 1.f - 1e-6f;
+}
+
+auto is_same_scale(const math::v3 a, const math::v3 b) -> bool
+{
+    const auto is_near{[](const f32 x, const f32 y) { return std::abs(x - y) <= 1e-5f * std::max(1.f, std::abs(x)); }};
+    return is_near(a.x, b.x) && is_near(a.y, b.y) && is_near(a.z, b.z);
+}
+
 auto is_instance(const Actor &actor) -> bool
 {
     return actor.prefab.is_valid();
@@ -155,8 +170,10 @@ auto detach_lost(Scene &scene, const Scene &old, const std::string_view file) ->
             file,
             actor.name,
             holder->name);
-        Part &root{actor.parts.front()};
-        root.transform = local_transform(world_matrix(old, root.guid), world_matrix(old, {})).value_or(root.transform);
+        const Guid root{actor.parts.front().guid};
+        const Transform before{find_actor(old, actor.guid)->parts.front().transform};
+        keep_root_in_place(
+            actor, before, local_transform(world_matrix(old, root), world_matrix(old, {})).value_or(before));
         actor.attached_to = {};
     }
 }
@@ -233,7 +250,13 @@ auto fill_instance(const Prefab &prefab, Actor &instance) -> bool
     filled.is_enabled = instance.is_enabled;
     filled.attached_to = instance.attached_to;
     filled.fields = std::move(instance.fields);
-    filled.parts.front().transform = instance.parts.front().transform;
+    filled.has_own_rotation = instance.has_own_rotation;
+    filled.has_own_scale = instance.has_own_scale;
+    const Transform &own{instance.parts.front().transform};
+    Transform &root{filled.parts.front().transform};
+    root.position = own.position;
+    root.rotation_degrees = filled.has_own_rotation ? own.rotation_degrees : root.rotation_degrees;
+    root.scale = filled.has_own_scale ? own.scale : root.scale;
     for (Behavior &behavior : filled.behaviors)
     {
         behavior.fields.clear();
@@ -242,6 +265,35 @@ auto fill_instance(const Prefab &prefab, Actor &instance) -> bool
     const bool are_all_kept{keep_overrides(instance, filled.behaviors)};
     instance = std::move(filled);
     return are_all_kept;
+}
+
+auto set_root_transform(Actor &actor, const Transform &transform) -> void
+{
+    const Transform before{std::exchange(actor.parts.front().transform, transform)};
+    if (is_instance(actor))
+    {
+        // Compared as parts of a Transform, which can be.
+        actor.has_own_rotation =
+            actor.has_own_rotation || Transform{.rotation_degrees = before.rotation_degrees} !=
+                                          Transform{.rotation_degrees = transform.rotation_degrees};
+        actor.has_own_scale =
+            actor.has_own_scale || Transform{.scale = before.scale} != Transform{.scale = transform.scale};
+    }
+}
+
+auto keep_root_in_place(Actor &actor, const Transform &before, const Transform &computed) -> void
+{
+    Transform transform{actor.parts.front().transform};
+    transform.position = computed.position;
+    if (!is_same_rotation(before, computed))
+    {
+        transform.rotation_degrees = computed.rotation_degrees;
+    }
+    if (!is_same_scale(before.scale, computed.scale))
+    {
+        transform.scale = computed.scale;
+    }
+    set_root_transform(actor, transform);
 }
 
 auto update_instances(Scene &scene, const std::span<const Prefab> prefabs, const std::string_view file) -> bool

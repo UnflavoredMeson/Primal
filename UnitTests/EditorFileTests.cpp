@@ -392,7 +392,7 @@ TEST_CASE("scene file: everything comes back, and saving it again gives the same
     REQUIRE(model::save_scene(file, *loaded).has_value());
     CHECK(read_text(file) == text);
     CHECK(text.starts_with(
-        "{\n    \"format\": \"primal-scene\",\n    \"version\": 2,\n    \"name\": \"H\xc3\xb6hle\",\n"));
+        "{\n    \"format\": \"primal-scene\",\n    \"version\": 3,\n    \"name\": \"H\xc3\xb6hle\",\n"));
     CHECK(text.contains(R"("seed": "9007199254740993")"));
     CHECK(text.contains(R"("position": [0.1, 2.0, 0.0])"));
 }
@@ -404,7 +404,7 @@ TEST_CASE("scene file: one of the first version opens")
     model::Scene scene{full_scene()};
     scene.actors.pop_back(); // there were no instances
     REQUIRE(model::save_scene(file, scene).has_value());
-    write_text(file, with_text(read_text(file), R"("version": 2)", R"("version": 1)"));
+    write_text(file, with_text(read_text(file), R"("version": 3)", R"("version": 1)"));
     const auto loaded{model::load_scene(file)};
     REQUIRE(loaded.has_value());
     CHECK(*loaded == scene);
@@ -484,7 +484,7 @@ TEST_CASE("scene file: broken ones are refused")
         {text.substr(0, text.size() / 2), wrong_format},
         {"\xef\xbb\xbf <?xml version=\"1.0\"?>", old_project},
         {with_text(text, "primal-scene", "primal-prefab"), wrong_format},
-        {with_text(text, R"("version": 2)", R"("version": 3)"), newer_version},
+        {with_text(text, R"("version": 3)", R"("version": 4)"), newer_version},
         {with_text(text, R"("actors": [)", R"("actors": 1, "x": [)"), bad_data},
         {with_text(text, R"("actors": [)", R"("actors": [3, )"), bad_data},
         {with_text(text, R"("name": "Tank")", R"("name": 3)"), bad_data},

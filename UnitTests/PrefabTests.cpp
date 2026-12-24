@@ -251,7 +251,7 @@ auto make_turret() -> Turret &
     return *turret;
 }
 
-auto turret_of(const actor::ActorRef<actor::Actor> &reference) -> Turret &
+auto turret_of(const actor::ActorRef<actor::Actor> reference) -> Turret &
 {
     Turret *const turret{actor::ActorRef<Turret>{reference.id()}.get()};
     REQUIRE(turret != nullptr);

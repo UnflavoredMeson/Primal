@@ -13,8 +13,9 @@
 
 // Instances: actors of a scene that follow a prefab.
 //
-// An instance has its own name, root transform, enabled state and attachment, and the fields that were set on it and
-// on its behaviors. Those fields are its overrides, so nothing has to be compared to find them. Everything else is
+// An instance has its own name, position, enabled state and attachment, the fields that were set on it and on its
+// behaviors, and its root's rotation and scale once they were set. Those are its overrides, so nothing has to be
+// compared to find them. Everything else is
 // copied from the prefab: the class, the parts and which behaviors there are. The copy is made again when the prefab
 // changes, and the scene's file doesn't have it.
 //
@@ -45,6 +46,12 @@ namespace primal::editor::model
 // second Blink go to the second Blink. They are dropped, with a warning, when the prefab doesn't have it any more:
 // false then.
 auto fill_instance(const Prefab &prefab, Actor &instance) -> bool;
+// Sets the root's transform. Of an instance, a rotation or scale that is another one is its own from then on.
+auto set_root_transform(Actor &actor, const Transform &transform) -> void;
+// The same for a transform that was computed to keep the actor in its place, from the one it had: rounding makes
+// nothing its own.
+auto keep_root_in_place(Actor &actor, const Transform &before, const Transform &computed) -> void;
+
 // Fills every instance in the scene. What hung on a part that is gone hangs on nothing then, and references to it
 // become empty. False when something was lost like that, so the scene's file isn't right any more. `file` is for the
 // warnings.
