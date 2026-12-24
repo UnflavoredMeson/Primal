@@ -199,6 +199,8 @@ auto set_single(const FieldInfo &field, const FieldType type, const json_value &
             }
             return {};
         case FieldType::entity:
+        case FieldType::actor_ref:
+        case FieldType::part_ref:
         {
             if (to != nullptr)
             {
@@ -288,7 +290,9 @@ auto single_of(const FieldInfo &field, const FieldType type, const std::byte *co
             }
             return rows;
         }
-        case FieldType::entity: return std::unexpected{FieldError::is_reference};
+        case FieldType::entity:
+        case FieldType::actor_ref:
+        case FieldType::part_ref: return std::unexpected{FieldError::is_reference};
         case FieldType::enumeration: return entry_name(field, from);
         default: return std::unexpected{FieldError::wrong_type};
     }
@@ -407,7 +411,10 @@ auto set_field(const FieldInfo &field, const std::string_view text, void *const 
 
 auto is_reference(const FieldInfo &field) -> bool
 {
-    return field.type == FieldType::entity || field.element_type == FieldType::entity;
+    const auto refers{
+        [](const FieldType type)
+        { return type == FieldType::entity || type == FieldType::actor_ref || type == FieldType::part_ref; }};
+    return refers(field.type) || refers(field.element_type);
 }
 
 }

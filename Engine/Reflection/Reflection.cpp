@@ -118,6 +118,7 @@ struct Registry
     std::mutex mutex;
     std::vector<const TypeInfo *> types;
     std::unordered_map<u64, u32> by_hash;
+    std::unordered_map<u64, u32> by_class; // class_identity
     std::deque<OwnedType> owned_types;
     std::unordered_map<u32, OwnedType *> owned_by_index;
     u32 errors{0};
@@ -198,6 +199,10 @@ auto register_type(const TypeInfo &info) -> u32
         types.types.push_back(&info);
     }
     types.by_hash.emplace(info.name_hash, index);
+    if (info.class_identity != 0)
+    {
+        types.by_class.emplace(info.class_identity, index);
+    }
     return index;
 }
 
@@ -267,6 +272,9 @@ auto release_library_types() -> void
     for (OwnedType &owned : types.owned_types)
     {
         owned.info.create_game_script = nullptr;
+        owned.info.spawn_actor = nullptr;
+        owned.info.add_part = nullptr;
+        owned.info.add_behavior = nullptr;
         for (reflect::FieldInfo &field : owned.fields)
         {
             field.address = nullptr;
@@ -275,22 +283,35 @@ auto release_library_types() -> void
     }
 }
 
+auto base_of(const TypeInfo &type) -> const TypeInfo *
+{
+    if (type.base_class == 0)
+    {
+        return nullptr;
+    }
+    Registry &types{registry()};
+    const std::scoped_lock lock{types.mutex};
+    const auto found{types.by_class.find(type.base_class)};
+    return found == types.by_class.end() ? nullptr : types.types[found->second];
+}
+
 auto find_field(const TypeInfo &type, const std::string_view name) -> const FieldInfo *
 {
-    const u64 hash{name_hash(name)};
-    const auto found{std::find_if(
-        type.fields.begin(),
-        type.fields.end(),
-        [hash, name](const FieldInfo &field)
-        { return field.name_hash == hash && field.name != nullptr && name == field.name; })};
-    return found == type.fields.end() ? nullptr : &*found;
+    const FieldInfo *const field{find_field(type, name_hash(name))};
+    return field != nullptr && field->name != nullptr && name == field->name ? field : nullptr;
 }
 
 auto find_field(const TypeInfo &type, const u64 hash) -> const FieldInfo *
 {
-    const auto found{std::find_if(
-        type.fields.begin(), type.fields.end(), [hash](const FieldInfo &field) { return field.name_hash == hash; })};
-    return found == type.fields.end() ? nullptr : &*found;
+    for (const TypeInfo *owner{&type}; owner != nullptr; owner = base_of(*owner))
+    {
+        const auto found{std::ranges::find(owner->fields, hash, &FieldInfo::name_hash)};
+        if (found != owner->fields.end())
+        {
+            return &*found;
+        }
+    }
+    return nullptr;
 }
 
 }

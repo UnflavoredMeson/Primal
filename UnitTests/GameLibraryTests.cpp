@@ -10,6 +10,8 @@
 #include "EngineAPI/GameEntity.h"
 #include "EngineAPI/GameScript.h"
 #include "EngineAPI/Reflection.h"
+#include "EngineAPI/RenderComponents.h"
+#include "EngineAPI/RenderParts.h"
 
 #include <doctest.h>
 
@@ -103,7 +105,7 @@ TEST_CASE("a game library's script registers, runs, and is released")
     CHECK(script::game_script_count() == 3);
     REQUIRE(actor::actor_count() == 1);
     const actor::Actor *const library_actor{actor::find_actors<actor::Actor>().front()};
-    CHECK(library_actor->class_name() == "LibraryActor");
+    CHECK(library_actor->class_name() == "GameLibraryActor");
     CHECK(library_actor->is_playing());
     CHECK(actor::owner_of(library_actor->root()->entity().get_id()) == library_actor);
     frame::run(1.f / 60.f, [] {});
@@ -137,6 +139,58 @@ TEST_CASE("a game library's script registers, runs, and is released")
 
     unload_game_library(library);
     game_entity::remove(entity.get_id());
+}
+
+TEST_CASE("a game library's actor classes are made by name until it is unloaded")
+{
+    script::end_game_scripts();
+    actor::destroy_all();
+    const auto check_made_by_name = []
+    {
+        actor::Actor *const made{actor::spawn_by_name("GameLibraryFastActor", {.name = "Fast"}).get()};
+        REQUIRE(made != nullptr);
+        CHECK(made->class_name() == "GameLibraryFastActor");
+        const reflect::TypeInfo &type{*reflect::find_type("GameLibraryFastActor")};
+        CHECK(reflect::base_of(type) == reflect::find_type("GameLibraryActor"));
+        const reflect::FieldInfo *const speed{reflect::find_field(type, "speed")};
+        REQUIRE(speed != nullptr);
+        REQUIRE(speed->address != nullptr);
+        CHECK(*static_cast<const f32 *>(speed->address(made)) == 3.f);
+
+        const actor::Part *const part{made->add_part_by_type(*reflect::find_type("GameLibraryPart"), "Mesh")};
+        REQUIRE(part != nullptr);
+        CHECK(part->has<render::MeshRenderer>());
+        CHECK(made->part<actor::MeshPart>("Mesh") == part); // the engine's class, seen from both libraries
+        CHECK(made->add_behavior_by_type(*reflect::find_type("GameLibraryBehavior")) != nullptr);
+    };
+    const u32 errors_before{reflect::registration_errors()};
+    auto library{load_game_library()};
+    REQUIRE(library->is_valid());
+    check_made_by_name();
+    const reflect::TypeInfo *const type{reflect::find_type("GameLibraryFastActor")};
+
+    unload_game_library(library);
+    CHECK(actor::actor_count() == 0);
+    CHECK(reflect::find_type("GameLibraryFastActor") == type);
+    const reflect::FieldInfo *const speed{reflect::find_field(*type, "speed")};
+    REQUIRE(speed != nullptr); // still known, for files
+    CHECK(speed->address == nullptr);
+    log::enable_console(false); // the refusals log
+    CHECK_FALSE(actor::spawn_by_name("GameLibraryFastActor").is_set());
+    actor::Actor *const plain{actor::spawn({.name = "Plain"}).get()};
+    REQUIRE(plain != nullptr);
+    CHECK(plain->add_part_by_type(*reflect::find_type("GameLibraryPart"), "Mesh") == nullptr);
+    CHECK(plain->add_behavior_by_type(*reflect::find_type("GameLibraryBehavior")) == nullptr);
+    log::flush();
+    log::enable_console(true);
+    actor::destroy_all();
+
+    library = load_game_library();
+    REQUIRE(library->is_valid());
+    CHECK(reflect::find_type("GameLibraryFastActor") == type);
+    check_made_by_name();
+    CHECK(reflect::registration_errors() == errors_before);
+    unload_game_library(library);
 }
 
 TEST_SUITE_END();

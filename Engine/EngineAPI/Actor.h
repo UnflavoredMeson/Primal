@@ -29,9 +29,10 @@
 // without a place in the world. The engine's systems see only the entities, and the objects keep no copy of what the
 // entities hold.
 //
+//     PRIMAL_ACTOR()
 //     class Turret : public actor::Actor
 //     {
-//         PRIMAL_ACTOR_CLASS(Turret, actor::Actor)
+//         PRIMAL_GENERATED_BODY()
 //       public:
 //         explicit Turret(const actor::ActorInit &init) : Actor{init}
 //         {
@@ -45,6 +46,11 @@
 //     };
 //
 //     const actor::ActorRef<Turret> turret{actor::spawn<Turret>({.name = "Turret"})};
+//
+// PRIMAL_ACTOR(), PRIMAL_PART() and PRIMAL_BEHAVIOR() register a class by its name, or by .name = "...", with its
+// PRIMAL_PROPERTY() fields (Reflection.h): the editor and files make it from that name. PRIMAL_GENERATED_BODY() comes
+// first in the class, and what follows it is private. A class that the generator can't see (a template, or a class in a
+// function) says PRIMAL_ACTOR_CLASS(Self, Base) there instead, without a marker, and isn't registered.
 //
 // When something is made or removed:
 // - Between frames and at a frame's sync point (constructors and begin_play() run there), spawn(), add_part() and
@@ -148,9 +154,9 @@ constexpr TickFlags tick_flags_of{.update = overrides_update<T, Base>, .late_upd
 
 }
 
-// First in the body of a class derived from Actor, Part or Behavior: its name, and what part<T>(), behavior<T>(),
-// find_actors<T>() and the references know it by. A class without it is found as its base class only. What follows in
-// the body is private. NOLINTBEGIN(cppcoreguidelines-macro-usage, bugprone-macro-parentheses)
+// First in the body of an unregistered class derived from Actor, Part or Behavior: its name, and what part<T>(),
+// behavior<T>(), find_actors<T>() and the references know it by. A class without it is found as its base class only.
+// What follows in the body is private. NOLINTBEGIN(cppcoreguidelines-macro-usage, bugprone-macro-parentheses)
 #define PRIMAL_ACTOR_CLASS(Self, Base)                                                                                 \
   public:                                                                                                              \
     [[nodiscard]] auto is_a(const ::u64 class_identity) const -> bool override                                         \
@@ -206,6 +212,9 @@ struct BehaviorInit
 class Part
 {
   public:
+    using primal_root = Part; // what reflection starts from: the type of a field's object
+    using primal_type = Part; // the nearest marked class
+
     PRIMAL_API explicit Part(const PartInit &init);
     // In the header: with a virtual function outside of it, only the engine library would have the vtable.
     virtual ~Part() = default;
@@ -217,7 +226,7 @@ class Part
     }
     [[nodiscard]] virtual auto class_name() const -> std::string_view
     {
-        return "Part";
+        return "actor::Part";
     }
 
     [[nodiscard]] auto entity() const -> game_entity::Entity
@@ -333,6 +342,9 @@ class Part
 class Behavior : public detail::LogHelpers<Behavior>
 {
   public:
+    using primal_root = Behavior;
+    using primal_type = Behavior;
+
     PRIMAL_API explicit Behavior(const BehaviorInit &init);
     virtual ~Behavior() = default;
     DISABLE_COPY_AND_MOVE(Behavior);
@@ -343,7 +355,7 @@ class Behavior : public detail::LogHelpers<Behavior>
     }
     [[nodiscard]] virtual auto class_name() const -> std::string_view
     {
-        return "Behavior";
+        return "actor::Behavior";
     }
 
     // At the sync point after it was added; a new actor's behaviors begin before the actor does.
@@ -392,6 +404,12 @@ template <class T>
 class ActorRef
 {
   public:
+    static constexpr reflect::FieldType reference_type{reflect::FieldType::actor_ref};
+    [[nodiscard]] static consteval auto referenced_class() -> u64
+    {
+        return detail::class_identity<T>();
+    }
+
     constexpr ActorRef() = default;
     constexpr explicit ActorRef(const ActorId id)
         : _id{id}
@@ -420,6 +438,12 @@ template <class T>
 class PartRef
 {
   public:
+    static constexpr reflect::FieldType reference_type{reflect::FieldType::part_ref};
+    [[nodiscard]] static consteval auto referenced_class() -> u64
+    {
+        return detail::class_identity<T>();
+    }
+
     constexpr PartRef() = default;
     // NOLINTNEXTLINE(google-explicit-constructor, hicpp-explicit-conversions): a pointer converts to its reference.
     PartRef(const T *const part)
@@ -446,6 +470,9 @@ class PartRef
 class Actor : public detail::LogHelpers<Actor>
 {
   public:
+    using primal_root = Actor;
+    using primal_type = Actor;
+
     PRIMAL_API explicit Actor(const ActorInit &init);
     virtual ~Actor() = default;
     DISABLE_COPY_AND_MOVE(Actor);
@@ -456,7 +483,7 @@ class Actor : public detail::LogHelpers<Actor>
     }
     [[nodiscard]] virtual auto class_name() const -> std::string_view
     {
-        return "Actor";
+        return "actor::Actor";
     }
 
     // As in Behavior. Without frames, as in the editor, nothing plays.
@@ -511,6 +538,18 @@ class Actor : public detail::LogHelpers<Actor>
     // At the next sync point. Nothing is added when the parent is gone by then.
     template <class T = Part>
     auto queue_add_part(std::string_view name, const Transform &local = {}, Part *parent = nullptr) -> void;
+    // The same for a class that is known by its registration. Null, and logged, when `type` isn't a part class, needs
+    // more than a PartInit, or its library was unloaded.
+    PRIMAL_API auto add_part_by_type(
+        const reflect::TypeInfo &type,
+        std::string_view name,
+        const Transform &local = {},
+        Part *parent = nullptr) -> Part *;
+    PRIMAL_API auto queue_add_part_by_type(
+        const reflect::TypeInfo &type,
+        std::string_view name,
+        const Transform &local = {},
+        Part *parent = nullptr) -> void;
     // Removes a part and the parts on it, but never the root. Other actors on them stay where they are in the world.
     PRIMAL_API auto remove_part(Part &part) -> void;
 
@@ -526,6 +565,9 @@ class Actor : public detail::LogHelpers<Actor>
     auto add_behavior(Args &&...args) -> T *;
     template <class T>
     auto queue_add_behavior() -> void;
+    // As add_part_by_type().
+    PRIMAL_API auto add_behavior_by_type(const reflect::TypeInfo &type) -> Behavior *;
+    PRIMAL_API auto queue_add_behavior_by_type(const reflect::TypeInfo &type) -> void;
     PRIMAL_API auto remove_behavior(Behavior &behavior) -> void;
 
     [[nodiscard]] auto position() const -> math::v3
@@ -617,6 +659,11 @@ auto spawn(const SpawnInfo &info = {}, Args &&...args) -> ActorRef<T>
         { return std::make_unique<T>(init, std::move(arguments)...); },
         detail::tick_flags_of<T, Actor>)};
 }
+
+// Spawns an actor of a registered class, like spawn<T>(). The reference is empty, and it is logged, when the class is
+// unknown, isn't an actor class, needs more than an ActorInit, or its library was unloaded.
+PRIMAL_API auto spawn_by_type(const reflect::TypeInfo &type, const SpawnInfo &info = {}) -> ActorRef<Actor>;
+PRIMAL_API auto spawn_by_name(std::string_view class_name, const SpawnInfo &info = {}) -> ActorRef<Actor>;
 
 // Ends the actor's play and removes it with its entities. Plain entities on them go too; other actors on them stay
 // where they are in the world. Nothing happens when it is gone already.
@@ -754,6 +801,86 @@ template <class T>
 auto Actor::queue_add_behavior() -> void
 {
     queue_change([](Actor &self) { self.add_behavior<T>(); });
+}
+
+namespace detail
+{
+
+template <class Self>
+constexpr auto spawner_of() -> reflect::actor_spawner
+{
+    if constexpr (std::is_constructible_v<Self, const ActorInit &>)
+    {
+        return [](const SpawnInfo &info) -> u32 { return actor::spawn<Self>(info).id(); };
+    }
+    else
+    {
+        return nullptr;
+    }
+}
+
+template <class Self>
+constexpr auto part_adder_of() -> reflect::part_adder
+{
+    if constexpr (std::is_constructible_v<Self, const PartInit &>)
+    {
+        return [](Actor &owner, const std::string_view name, const Transform &local, Part *const parent) -> Part *
+        { return owner.add_part<Self>(name, local, parent); };
+    }
+    else
+    {
+        return nullptr;
+    }
+}
+
+template <class Self>
+constexpr auto behavior_adder_of() -> reflect::behavior_adder
+{
+    if constexpr (std::is_constructible_v<Self, const BehaviorInit &>)
+    {
+        return [](Actor &owner) -> Behavior * { return owner.add_behavior<Self>(); };
+    }
+    else
+    {
+        return nullptr;
+    }
+}
+
+// The generated body calls it from a static member of the class. Base is the class's first base class.
+template <class Self, class Base, reflect::TypeKind kind>
+auto register_class(const char *const name, auto (*const fields)()->std::span<const reflect::FieldInfo>) -> u8
+{
+    static_assert(std::is_base_of_v<Base, Self>);
+    reflect::TypeInfo type{
+        .name = name,
+        .name_hash = reflect::name_hash(name),
+        .kind = kind,
+        .size = static_cast<u32>(sizeof(Self)),
+        .alignment = static_cast<u32>(alignof(Self)),
+        .fields = fields(),
+        .class_identity = class_identity<Self>(),
+        .base_class = std::is_same_v<Self, Base> ? 0 : class_identity<typename Base::primal_type>(),
+        .identity = reflect::detail::type_identity<Self>()};
+    if constexpr (kind == reflect::TypeKind::actor)
+    {
+        static_assert(std::is_base_of_v<Actor, Self>, "A PRIMAL_ACTOR() derives from actor::Actor");
+        type.spawn_actor = spawner_of<Self>();
+    }
+    else if constexpr (kind == reflect::TypeKind::part)
+    {
+        static_assert(std::is_base_of_v<Part, Self>, "A PRIMAL_PART() derives from actor::Part");
+        type.add_part = part_adder_of<Self>();
+    }
+    else
+    {
+        static_assert(kind == reflect::TypeKind::behavior, "Other types register with reflect::detail");
+        static_assert(std::is_base_of_v<Behavior, Self>, "A PRIMAL_BEHAVIOR() derives from actor::Behavior");
+        type.add_behavior = behavior_adder_of<Self>();
+    }
+    static const reflect::TypeInfo info{type}; // the registry keeps a pointer to it
+    return reflect::register_type(info) != u32_invalid_id ? 1 : 0;
+}
+
 }
 
 }

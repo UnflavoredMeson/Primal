@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Charles Smith
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
+#include "EngineAPI/Actor.h"
 #include "EngineAPI/GameEntity.h"
 #include "EngineAPI/Reflection.h"
 #include "Model/FieldValues.h"
@@ -68,6 +69,8 @@ struct Everything
     math::v4 v4{};
     math::m4x4 matrix{};
     game_entity::Entity target;
+    actor::ActorRef<actor::Actor> leader;
+    actor::PartRef<actor::Part> seat;
     Mood mood{Mood::calm};
     std::array<u64, 2> seeds{};
     std::vector<f32> list;
@@ -88,6 +91,8 @@ struct Everything
             reflect::make_field<Everything, &Everything::v4>("v4"),
             reflect::make_field<Everything, &Everything::matrix>("matrix"),
             reflect::make_field<Everything, &Everything::target>("target"),
+            reflect::make_field<Everything, &Everything::leader>("leader"),
+            reflect::make_field<Everything, &Everything::seat>("seat"),
             reflect::make_field<Everything, &Everything::mood>("mood"),
             reflect::make_field<Everything, &Everything::seeds>("seeds"),
             reflect::make_field<Everything, &Everything::list>("list"),

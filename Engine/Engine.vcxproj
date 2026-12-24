@@ -26,6 +26,7 @@
     <ClInclude Include="Common\Id.h" />
     <ClInclude Include="Common\PrimitiveTypes.h" />
     <ClInclude Include="Actors\ActorSystem.h" />
+    <ClInclude Include="Actors\References.h" />
     <ClInclude Include="ECS\Ecs.h" />
     <ClInclude Include="Components\ComponentsCommon.h" />
     <ClInclude Include="Components\Entity.h" />
@@ -118,6 +119,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Actors\Actor.cpp" />
+    <ClCompile Include="Actors\References.cpp" />
     <ClCompile Include="Components\Entity.cpp" />
     <ClCompile Include="ECS\World.cpp" />
     <ClCompile Include="Reflection\Reflection.cpp" />

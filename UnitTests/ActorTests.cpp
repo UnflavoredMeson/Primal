@@ -500,7 +500,7 @@ TEST_CASE_FIXTURE(NoActors, "references and finding actors by class")
     const actor::ActorRef<actor::Actor> as_actor{turret};
     CHECK(as_actor.get() == turret);
     CHECK(turret->class_name() == "Turret");
-    CHECK(plain->class_name() == "Actor");
+    CHECK(plain->class_name() == "actor::Actor");
     const actor::ActorRef<Turret> wrong{actor::ActorRef<Turret>{plain->id()}};
     CHECK(wrong.get() == nullptr); // not a Turret
     CHECK(actor::find_actors<Turret>() == std::vector<Turret *>{turret});

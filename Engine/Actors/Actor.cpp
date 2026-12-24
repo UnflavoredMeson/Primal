@@ -4,6 +4,7 @@
 
 #include "../Components/Entity.h"
 #include "../Components/Transform.h"
+#include "../EngineAPI/RenderParts.h" // registers the engine's parts
 #include "ActorSystem.h"
 
 #include <algorithm>
@@ -19,6 +20,17 @@ namespace primal::actor
 {
 namespace
 {
+
+auto no_fields() -> std::span<const reflect::FieldInfo>
+{
+    return {};
+}
+
+// Registered by hand: they are what the generated bodies build on.
+[[maybe_unused]] const u8 actor_registration{
+    detail::register_class<Actor, Actor, reflect::TypeKind::actor>("actor::Actor", &no_fields)};
+[[maybe_unused]] const u8 part_registration{
+    detail::register_class<Part, Part, reflect::TypeKind::part>("actor::Part", &no_fields)};
 
 struct Slot
 {
@@ -584,6 +596,40 @@ auto Actor::store_part(std::unique_ptr<Part> part, Part *const parent) -> void
     _parts.push_back(std::move(part));
 }
 
+auto Actor::add_part_by_type(
+    const reflect::TypeInfo &type,
+    const std::string_view name,
+    const Transform &local,
+    Part *const parent) -> Part *
+{
+    if (type.add_part == nullptr)
+    {
+        log_error("{} can't be added as a part by its name", type.name);
+        return nullptr;
+    }
+    return type.add_part(*this, name, local, parent);
+}
+
+auto Actor::queue_add_part_by_type(
+    const reflect::TypeInfo &type,
+    const std::string_view name,
+    const Transform &local,
+    Part *const parent) -> void
+{
+    // The registry never drops a type, so the pointer stays good.
+    queue_change(
+        [part_type = &type, part_name = std::string{name}, local, parent_ref = PartRef<Part>{parent}](Actor &self)
+        {
+            Part *const new_parent{parent_ref.get()};
+            if (parent_ref.is_set() && new_parent == nullptr)
+            {
+                self.log_warning("the part {} isn't added: its parent is gone", part_name);
+                return;
+            }
+            self.add_part_by_type(*part_type, part_name, local, new_parent);
+        });
+}
+
 auto Actor::remove_part(Part &part) -> void
 {
     if (part._owner != this || part.is_root())
@@ -620,6 +666,21 @@ auto Actor::store_behavior(std::unique_ptr<Behavior> behavior, const detail::Tic
     {
         s.begin_pending.push_back(_id);
     }
+}
+
+auto Actor::add_behavior_by_type(const reflect::TypeInfo &type) -> Behavior *
+{
+    if (type.add_behavior == nullptr)
+    {
+        log_error("{} can't be added as a behavior by its name", type.name);
+        return nullptr;
+    }
+    return type.add_behavior(*this);
+}
+
+auto Actor::queue_add_behavior_by_type(const reflect::TypeInfo &type) -> void
+{
+    queue_change([behavior_type = &type](Actor &self) { self.add_behavior_by_type(*behavior_type); });
 }
 
 auto Actor::remove_behavior(Behavior &behavior) -> void
@@ -747,6 +808,27 @@ auto all() -> std::vector<Actor *>
     return actors;
 }
 
+}
+
+auto spawn_by_type(const reflect::TypeInfo &type, const SpawnInfo &info) -> ActorRef<Actor>
+{
+    if (type.spawn_actor == nullptr)
+    {
+        log::error(log::Category::script, "{} can't be spawned by its name", type.name);
+        return {};
+    }
+    return ActorRef<Actor>{ActorId{type.spawn_actor(info)}};
+}
+
+auto spawn_by_name(const std::string_view class_name, const SpawnInfo &info) -> ActorRef<Actor>
+{
+    const reflect::TypeInfo *const type{reflect::find_type(class_name)};
+    if (type == nullptr)
+    {
+        log::error(log::Category::script, "No actor class is registered as \"{}\"", class_name);
+        return {};
+    }
+    return spawn_by_type(*type, info);
 }
 
 auto destroy(const ActorId id) -> void

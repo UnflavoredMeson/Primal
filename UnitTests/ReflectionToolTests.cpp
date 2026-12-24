@@ -112,6 +112,11 @@ TEST_CASE("property_with_parens_and_commas golden")
     parse_fixture("property_with_parens_and_commas");
 }
 
+TEST_CASE("actor_classes golden")
+{
+    parse_fixture("actor_classes");
+}
+
 TEST_CASE("crlf_bom golden")
 {
     const std::string source{"\xef\xbb\xbf#pragma once\r\n"
@@ -139,6 +144,38 @@ TEST_CASE("unmarked code, nested classes, and marker-like string contents are sk
     CHECK(parsed->types[0].name == "Inner");
     REQUIRE(parsed->types[0].fields.size() == 1);
     CHECK(parsed->types[0].fields[0].name == "value");
+}
+
+TEST_CASE("an actor class keeps its first base class")
+{
+    const auto base_of = [](const std::string &bases) -> std::string
+    {
+        const auto parsed{parse_header(
+            "#include \"A.generated.h\"\nPRIMAL_ACTOR()\nclass A final " + bases + " { PRIMAL_GENERATED_BODY() };\n",
+            "A.generated.h")};
+        REQUIRE(parsed.has_value());
+        REQUIRE(parsed->types.size() == 1);
+        return parsed->types[0].base;
+    };
+    CHECK(base_of(": public primal::actor::Actor, private Helper") == "primal::actor::Actor");
+    CHECK(base_of(": virtual protected Base<A, B<C>>, Other") == "Base<A,B<C>>");
+    CHECK(base_of(": Base<std::array<unsigned int, 2>>") == "Base<std::array<unsigned int,2>>");
+    CHECK(base_of(": public Base<(1 > 0), int>") == "Base<(1 > 0),int>");
+}
+
+TEST_CASE("a field after a constructor with several initializers is kept")
+{
+    const auto parsed{parse_header(
+        "#include \"A.generated.h\"\n"
+        "PRIMAL_COMPONENT()\nstruct A\n{\n    PRIMAL_GENERATED_BODY()\n"
+        "    explicit A(int x) : Base<int>{x}, a{x}, b(x), c{f<int>(\"c\")} {}\n    f32 speed{2.f};\n"
+        "    A() : Base<int>(1), a{1} { a = 2; }\n    f32 range;\n};\n",
+        "A.generated.h")};
+    REQUIRE(parsed.has_value());
+    REQUIRE(parsed->types.size() == 1);
+    REQUIRE(parsed->types[0].fields.size() == 2);
+    CHECK(parsed->types[0].fields[0].name == "speed");
+    CHECK(parsed->types[0].fields[1].name == "range");
 }
 
 TEST_CASE("the generated include is required and must be last")
@@ -176,9 +213,14 @@ TEST_CASE("invalid reflected declarations report their source line")
             "PRIMAL_COMPONENT()\nstruct A {\n PRIMAL_GENERATED_BODY()\n f32 values[3];\n};\n",
             "A.generated.h",
             "use std::array") == 8);
-    CHECK(first_error("PRIMAL_ACTOR()\nclass Actor {} ;\n", "Actor.generated.h", "actor classes") == 1);
-    CHECK(first_error("PRIMAL_PART()\nclass Part {} ;\n", "Part.generated.h", "actor classes") == 1);
-    CHECK(first_error("PRIMAL_BEHAVIOR()\nclass Behavior {} ;\n", "Behavior.generated.h", "actor classes") == 1);
+    CHECK(first_error("PRIMAL_ACTOR()\nclass A {} ;\n", "A.generated.h", "needs its base class") == 2);
+    CHECK(first_error("PRIMAL_PART()\nclass P {} ;\n", "P.generated.h", "needs its base class") == 2);
+    CHECK(first_error("PRIMAL_BEHAVIOR()\nclass B {} ;\n", "B.generated.h", "needs its base class") == 2);
+    CHECK(first_error("PRIMAL_ACTOR()\nclass A : public Actor {};\n", "A.generated.h", "PRIMAL_GENERATED_BODY()") == 1);
+    CHECK(
+        first_error("PRIMAL_ACTOR(.saved = false)\nclass A : public Actor {};\n", "A.generated.h", ".saved is only") ==
+        1);
+    CHECK(first_error("PRIMAL_ACTOR()\nenum class E { a };\n", "E.generated.h", "PRIMAL_ENUM()") == 2);
     CHECK(first_error("PRIMAL_COMPONENT()\nstruct A {};\n", "A.generated.h", "PRIMAL_GENERATED_BODY()") == 1);
     CHECK(first_error("PRIMAL_COMPONENT()\nauto f() -> void;\n", "A.generated.h", "must be followed") == 2);
     CHECK(first_error("PRIMAL_PROPERTY()\nf32 outside;\n", "A.generated.h", "outside a class") == 1);

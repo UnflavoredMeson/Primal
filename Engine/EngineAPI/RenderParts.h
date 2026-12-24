@@ -13,6 +13,8 @@
 #include <cassert>
 #include <span>
 
+#include "RenderParts.generated.h"
+
 // The parts that show something: a mesh, the four kinds of light and a camera. Each one adds its component
 // (RenderComponents.h) to its entity when it is made, and that is the only copy of the data. The renderer reads the
 // components, so a change shows in the next frame. Games can derive their own classes from these.
@@ -107,9 +109,10 @@ class LightPart : public ComponentPart<C>
 }
 
 // Draws a geometry, with one material for each of its submeshes.
+PRIMAL_PART(.name = "actor::MeshPart")
 class MeshPart : public detail::ComponentPart<render::MeshRenderer>
 {
-    PRIMAL_ACTOR_CLASS(MeshPart, detail::ComponentPart<render::MeshRenderer>)
+    PRIMAL_GENERATED_BODY()
   public:
     // Draws nothing until set_mesh().
     explicit MeshPart(const PartInit &init)
@@ -179,9 +182,10 @@ class MeshPart : public detail::ComponentPart<render::MeshRenderer>
 };
 
 // Shines along its front, from everywhere.
+PRIMAL_PART(.name = "actor::DirectionalLightPart")
 class DirectionalLightPart : public detail::LightPart<render::DirectionalLight>
 {
-    PRIMAL_ACTOR_CLASS(DirectionalLightPart, detail::LightPart<render::DirectionalLight>)
+    PRIMAL_GENERATED_BODY()
   public:
     explicit DirectionalLightPart(const PartInit &init, const render::DirectionalLight &light = {})
         : LightPart{init, light}
@@ -189,9 +193,10 @@ class DirectionalLightPart : public detail::LightPart<render::DirectionalLight>
     }
 };
 
+PRIMAL_PART(.name = "actor::PointLightPart")
 class PointLightPart : public detail::LightPart<render::PointLight>
 {
-    PRIMAL_ACTOR_CLASS(PointLightPart, detail::LightPart<render::PointLight>)
+    PRIMAL_GENERATED_BODY()
   public:
     explicit PointLightPart(const PartInit &init, const render::PointLight &light = {})
         : LightPart{init, light}
@@ -209,9 +214,10 @@ class PointLightPart : public detail::LightPart<render::PointLight>
 };
 
 // Shines along its front.
+PRIMAL_PART(.name = "actor::SpotLightPart")
 class SpotLightPart : public detail::LightPart<render::SpotLight>
 {
-    PRIMAL_ACTOR_CLASS(SpotLightPart, detail::LightPart<render::SpotLight>)
+    PRIMAL_GENERATED_BODY()
   public:
     explicit SpotLightPart(const PartInit &init, const render::SpotLight &light = {})
         : LightPart{init, light}
@@ -239,9 +245,10 @@ class SpotLightPart : public detail::LightPart<render::SpotLight>
 };
 
 // Light from all around, from the pictures of an environment.
+PRIMAL_PART(.name = "actor::AmbientLightPart")
 class AmbientLightPart : public detail::LightPart<render::AmbientLight>
 {
-    PRIMAL_ACTOR_CLASS(AmbientLightPart, detail::LightPart<render::AmbientLight>)
+    PRIMAL_GENERATED_BODY()
   public:
     explicit AmbientLightPart(const PartInit &init, const render::AmbientLight &light = {})
         : LightPart{init, light}
@@ -262,9 +269,10 @@ class AmbientLightPart : public detail::LightPart<render::AmbientLight>
 };
 
 // Looks along its front.
+PRIMAL_PART(.name = "actor::CameraPart")
 class CameraPart : public detail::ComponentPart<render::Camera>
 {
-    PRIMAL_ACTOR_CLASS(CameraPart, detail::ComponentPart<render::Camera>)
+    PRIMAL_GENERATED_BODY()
   public:
     explicit CameraPart(const PartInit &init, const render::Camera &camera = {})
         : ComponentPart{init, camera}
