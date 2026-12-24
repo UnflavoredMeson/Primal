@@ -3,12 +3,13 @@
 #include "NewProject.h"
 
 #include "Core/Log.h"
+#include "FileNames.h"
 #include "JsonFile.h"
+#include "NewActor.h"
 #include "PathText.h"
 #include "Platform/FileActions.h"
 
 #include <algorithm>
-#include <array>
 #include <system_error>
 #include <utility>
 
@@ -16,39 +17,6 @@ namespace primal::editor::model
 {
 namespace
 {
-
-auto trim(std::string_view text) -> std::string_view
-{
-    constexpr std::string_view spaces{" \t\r\n"};
-    const size_t first{text.find_first_not_of(spaces)};
-    if (first == std::string_view::npos)
-    {
-        return {};
-    }
-    text.remove_prefix(first);
-    return text.substr(0, text.find_last_not_of(spaces) + 1);
-}
-
-auto is_forbidden(const char c) -> bool
-{
-    constexpr std::string_view forbidden{"<>:\"/\\|?*"};
-    const auto code{static_cast<unsigned char>(c)};
-    return code < 0x20 || code == 0x7f || forbidden.contains(c);
-}
-
-// Windows opens a device for these names, with any extension and in any case.
-auto is_reserved(const std::string_view name) -> bool
-{
-    std::string base{trim(name.substr(0, name.find('.')))};
-    std::ranges::transform(
-        base, base.begin(), [](const char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; });
-    constexpr std::array<std::string_view, 6> devices{"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"};
-    if (std::ranges::contains(devices, base))
-    {
-        return true;
-    }
-    return base.size() == 4 && (base.starts_with("COM") || base.starts_with("LPT")) && base[3] >= '1' && base[3] <= '9';
-}
 
 auto write_project(const ProjectTemplate &project_template, const Project &project) -> bool
 {
@@ -149,7 +117,7 @@ auto check_new_project(const std::string_view name, const std::filesystem::path 
     {
         return std::unexpected{NewProjectError::empty_name};
     }
-    if (std::ranges::any_of(trimmed, is_forbidden))
+    if (std::ranges::any_of(trimmed, is_forbidden_in_file_name))
     {
         return std::unexpected{NewProjectError::forbidden_character};
     }
@@ -157,7 +125,7 @@ auto check_new_project(const std::string_view name, const std::filesystem::path 
     {
         return std::unexpected{NewProjectError::trailing_dot};
     }
-    if (is_reserved(trimmed))
+    if (is_reserved_file_name(trimmed))
     {
         return std::unexpected{NewProjectError::reserved_name};
     }
@@ -189,7 +157,7 @@ auto create_project(
     Project project{
         .name = project_name,
         .file = folder / path_from_utf8(project_name + ".primal"),
-        .scenes = {{.path = "Scenes/Main.scene", .scene = {.name = "Main"}}}};
+        .scenes = {{.path = "Scenes/Main.scene", .scene = make_scene("Main")}}};
 
     std::error_code error{};
     std::filesystem::create_directories(location, error);

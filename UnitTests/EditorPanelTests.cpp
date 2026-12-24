@@ -6,6 +6,7 @@
 #include "ImGuiBackend.h"
 #include "Layout.h"
 #include "Model/EditorState.h"
+#include "Model/Edits.h"
 #include "Model/PathText.h"
 #include "Model/ProjectActions.h"
 #include "Panels/EditorUi.h"
@@ -462,7 +463,7 @@ TEST_CASE("unsaved changes: the prompt shows alone and over the browser")
     REQUIRE(model::save_project(boat));
     REQUIRE(model::add_recent_project(editor.state.recent_projects_file, boat));
     model::request(editor.state, {.type = model::ProjectAction::Type::open, .file = ship.file});
-    editor.state.is_project_modified = true;
+    REQUIRE(model::add_scene(editor.state, "Cave").has_value());
     CHECK(editor.run(
         "exit, cancel",
         [](ImGuiTestContext *const context)
@@ -488,7 +489,7 @@ TEST_CASE("unsaved changes: the prompt shows alone and over the browser")
         }));
     CHECK(editor.open_name() == "Boat");
     CHECK_FALSE(editor.state.browser.is_shown);
-    editor.state.is_project_modified = true;
+    REQUIRE(model::add_scene(editor.state, "Cave").has_value());
     CHECK(editor.run(
         "exit, save",
         [](ImGuiTestContext *const context)
@@ -499,7 +500,7 @@ TEST_CASE("unsaved changes: the prompt shows alone and over the browser")
             context->Yield(2);
         }));
     CHECK(editor.state.is_exit_wanted);
-    CHECK_FALSE(editor.state.is_project_modified);
+    CHECK_FALSE(model::is_modified(editor.state));
 }
 
 TEST_CASE("pictures: a PNG file is read, and a broken one is refused")

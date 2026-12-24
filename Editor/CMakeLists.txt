@@ -9,13 +9,18 @@ add_subdirectory(UI)
 # EditorCore: the model and the panels, a static library. It uses only the UI layer's headers: the program that links
 # it links EditorUI too, and the unit tests EditorUITest.
 add_library(EditorCore STATIC
+    Model/ClassProbe.cpp
     Model/EditorCamera.cpp
     Model/EditorSettings.cpp
+    Model/Edits.cpp
     Model/FieldValues.cpp
     Model/FileFormat.cpp
+    Model/FileNames.cpp
     Model/Guid.cpp
+    Model/History.cpp
     Model/JsonFile.cpp
     Model/LogView.cpp
+    Model/NewActor.cpp
     Model/NewProject.cpp
     Model/PathText.cpp
     Model/Project.cpp
@@ -23,7 +28,9 @@ add_library(EditorCore STATIC
     Model/RecentProjects.cpp
     Model/Scene.cpp
     Model/SceneFile.cpp
+    Model/Selection.cpp
     Model/ViewMath.cpp
+    Model/WorldTransforms.cpp
     Panels/EditorUi.cpp
     Panels/LogPanel.cpp
     Panels/ProjectBrowser.cpp

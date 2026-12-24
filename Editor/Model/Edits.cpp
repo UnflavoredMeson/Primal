@@ -1,0 +1,918 @@
+// Copyright (c) 2026 Charles Smith
+// Distributed under the MIT license. See the LICENSE file in the project root for more information.
+#include "Edits.h"
+
+#include "ClassProbe.h"
+#include "EditorState.h"
+#include "EngineAPI/Reflection.h"
+#include "FieldValues.h"
+#include "FileNames.h"
+#include "History.h"
+#include "JsonFile.h"
+#include "NewActor.h"
+#include "PathText.h"
+#include "WorldTransforms.h"
+
+#include <algorithm>
+#include <filesystem>
+#include <format>
+#include <set>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+namespace primal::editor::model
+{
+namespace
+{
+
+// `is_taken(name)` decides whether "Name 2", "Name 3", ... is needed.
+template <class Predicate>
+auto numbered_name(const std::string &name, const Predicate &is_taken) -> std::string
+{
+    std::string result{name};
+    for (u32 number{2}; is_taken(result); ++number)
+    {
+        result = std::format("{} {}", name, number);
+    }
+    return result;
+}
+
+auto active_scene_of(const EditorState &state) -> std::expected<const Scene *, EditError>
+{
+    if (!state.project || state.project->active_scene >= state.project->scenes.size())
+    {
+        return std::unexpected{EditError::not_found};
+    }
+    const ProjectScene &scene{state.project->scenes[state.project->active_scene]};
+    if (scene.problem)
+    {
+        return std::unexpected{EditError::scene_not_open};
+    }
+    return &scene.scene;
+}
+
+auto run(EditorState &state, Command command) -> void
+{
+    if (state.project)
+    {
+        state.history.execute(*state.project, state.selection, std::move(command));
+    }
+}
+
+// A command that leaves the active scene the active one.
+auto make_command(const EditorState &state, std::string label) -> Command
+{
+    const u32 active{state.project ? state.project->active_scene : 0};
+    return {.label = std::move(label), .active_scene_before = active, .active_scene_after = active};
+}
+
+// What edit_actor() needs besides the change.
+struct ActorEdit
+{
+    std::string label;
+    u64 merge_key{0};
+    std::optional<Selection> selection;
+};
+
+// One step that is `change(Actor &) -> edit_result`, made on a copy of the actor.
+template <class Change>
+auto edit_actor(EditorState &state, const Actor *const actor, ActorEdit edit, const Change &change) -> edit_result
+{
+    const auto scene{active_scene_of(state)};
+    if (!scene)
+    {
+        return std::unexpected{scene.error()};
+    }
+    if (actor == nullptr)
+    {
+        return std::unexpected{EditError::not_found};
+    }
+    Actor after{*actor};
+    if (const edit_result changed{change(after)}; !changed)
+    {
+        return changed;
+    }
+    if (after == *actor)
+    {
+        return {};
+    }
+    Command command{make_command(state, std::move(edit.label))};
+    command.merge_key = edit.merge_key;
+    command.selection_after = std::move(edit.selection);
+    command.actors.push_back(
+        {.index = static_cast<u32>(actor - (*scene)->actors.data()), .before = *actor, .after = std::move(after)});
+    run(state, std::move(command));
+    return {};
+}
+
+auto actor_in(const EditorState &state, const Guid &actor) -> const Actor *
+{
+    const auto scene{active_scene_of(state)};
+    return scene ? find_actor(**scene, actor) : nullptr;
+}
+
+auto owner_in(const EditorState &state, const Guid &part) -> const Actor *
+{
+    const auto scene{active_scene_of(state)};
+    return scene ? owner_of(**scene, part) : nullptr;
+}
+
+auto part_in(Actor &actor, const Guid &part) -> Part &
+{
+    return *std::ranges::find(actor.parts, part, &Part::guid);
+}
+
+// One step that is `change(Actor &, Part &) -> edit_result`.
+template <class Change>
+auto edit_part(EditorState &state, const Guid &part, ActorEdit edit, const Change &change) -> edit_result
+{
+    return edit_actor(
+        state,
+        owner_in(state, part),
+        std::move(edit),
+        [&](Actor &actor) { return change(actor, part_in(actor, part)); });
+}
+
+auto clear_references(const std::string_view class_name, std::vector<Field> &fields, const std::set<Guid> &removed)
+    -> void
+{
+    const reflect::TypeInfo *const type{reflect::find_type(class_name)};
+    if (type == nullptr)
+    {
+        return;
+    }
+    const auto clear{[&](json_value &value)
+                     {
+                         const auto guid{value.is_string() ? guid_from_text(value.get<std::string>()) : std::nullopt};
+                         if (!guid || !removed.contains(*guid))
+                         {
+                             return false;
+                         }
+                         value = "";
+                         return true;
+                     }};
+    for (Field &field : fields)
+    {
+        const reflect::FieldInfo *const info{reflect::find_field(*type, field.name)};
+        if (info == nullptr || !is_reference(*info))
+        {
+            continue;
+        }
+        json_value value = json_value::parse(field.value, nullptr, false);
+        bool is_changed{false};
+        if (value.is_array())
+        {
+            for (json_value &element : value)
+            {
+                is_changed = clear(element) || is_changed;
+            }
+        }
+        else
+        {
+            is_changed = clear(value);
+        }
+        if (is_changed)
+        {
+            field.value = to_compact_text(value);
+        }
+    }
+}
+
+// Whatever in the actor names one of the removed objects.
+auto forget(const Scene &scene, Actor &actor, const std::set<Guid> &removed) -> void
+{
+    if (removed.contains(actor.attached_to))
+    {
+        Transform &root{actor.parts.front().transform};
+        root = local_transform(world_matrix(scene, actor.parts.front().guid), world_matrix(scene, {})).value_or(root);
+        actor.attached_to = {};
+    }
+    clear_references(actor.class_name, actor.fields, removed);
+    for (Behavior &behavior : actor.behaviors)
+    {
+        clear_references(behavior.class_name, behavior.fields, removed);
+    }
+    for (Part &part : actor.parts)
+    {
+        clear_references(part.class_name, part.fields, removed);
+        for (Component &component : part.components)
+        {
+            clear_references(component.type, component.fields, removed);
+        }
+    }
+}
+
+// The changes of the scene's actors, but for the one at `skipped`, when the objects go.
+auto forget_everywhere(const Scene &scene, const std::set<Guid> &removed, const u32 skipped) -> std::vector<ActorChange>
+{
+    std::vector<ActorChange> changes;
+    for (u32 i{0}; i < scene.actors.size(); ++i)
+    {
+        const Actor &before{scene.actors[i]};
+        Actor after{before};
+        forget(scene, after, removed);
+        if (i != skipped && after != before)
+        {
+            changes.push_back({.index = i, .before = before, .after = std::move(after)});
+        }
+    }
+    return changes;
+}
+
+// The part and every part on it, at any depth.
+auto with_children(const Actor &actor, const Guid &part) -> std::set<Guid>
+{
+    std::set<Guid> found{part};
+    for (size_t size{0}; size != found.size();)
+    {
+        size = found.size();
+        for (const Part &other : actor.parts)
+        {
+            if (found.contains(other.parent))
+            {
+                found.insert(other.guid);
+            }
+        }
+    }
+    return found;
+}
+
+// Whether the class is `base` or comes from it.
+auto is_class(const std::string_view class_name, const u64 base) -> bool
+{
+    const reflect::TypeInfo *type{reflect::find_type(class_name)};
+    while (type != nullptr && type->class_identity != base)
+    {
+        type = reflect::base_of(*type);
+    }
+    return type != nullptr;
+}
+
+auto can_refer_to(const Scene &scene, const reflect::FieldInfo &field, const reflect::FieldType type, const Guid &guid)
+    -> bool
+{
+    const Actor *const actor{find_actor(scene, guid)};
+    if (type == reflect::FieldType::actor_ref)
+    {
+        return actor != nullptr && is_class(actor->class_name, field.referenced_class);
+    }
+    const Actor *const owner{owner_of(scene, guid)};
+    if (type == reflect::FieldType::entity)
+    {
+        return actor != nullptr || owner != nullptr;
+    }
+    return owner != nullptr &&
+           is_class(std::ranges::find(owner->parts, guid, &Part::guid)->class_name, field.referenced_class);
+}
+
+auto check_value(const Scene &scene, const reflect::FieldInfo &field, const std::string_view text) -> bool
+{
+    if (!check_field(field, text))
+    {
+        return false;
+    }
+    if (!is_reference(field))
+    {
+        return true;
+    }
+    const json_value value = json_value::parse(text, nullptr, false);
+    const auto is_good{[&](const json_value &element, const reflect::FieldType type)
+                       {
+                           const std::string name{element.is_string() ? element.get<std::string>() : std::string{}};
+                           const auto guid{guid_from_text(name)};
+                           return name.empty() || (guid && can_refer_to(scene, field, type, *guid));
+                       }};
+    return value.is_array()
+               ? std::ranges::all_of(
+                     value, [&](const json_value &element) { return is_good(element, field.element_type); })
+               : is_good(value, field.type);
+}
+
+// The owner's class and its fields in the actor. A component of the part's class that has no values yet is added.
+struct FieldList
+{
+    std::string class_name;
+    std::vector<Field> *fields{nullptr};
+};
+
+auto fields_of(Actor &actor, const FieldOwner &owner) -> std::optional<FieldList>
+{
+    if (owner.object == actor.guid)
+    {
+        if (!owner.behavior)
+        {
+            return FieldList{.class_name = actor.class_name, .fields = &actor.fields};
+        }
+        if (*owner.behavior >= actor.behaviors.size())
+        {
+            return std::nullopt;
+        }
+        Behavior &behavior{actor.behaviors[*owner.behavior]};
+        return FieldList{.class_name = behavior.class_name, .fields = &behavior.fields};
+    }
+    Part &part{part_in(actor, owner.object)};
+    if (owner.component.empty())
+    {
+        return FieldList{.class_name = part.class_name, .fields = &part.fields};
+    }
+    auto component{std::ranges::find(part.components, owner.component, &Component::type)};
+    if (component == part.components.end())
+    {
+        if (!is_made_by_class(part, owner.component))
+        {
+            return std::nullopt;
+        }
+        component = part.components.insert(component, {.type = owner.component});
+    }
+    return FieldList{.class_name = owner.component, .fields = &component->fields};
+}
+
+auto owner_of_field(const EditorState &state, const FieldOwner &owner) -> const Actor *
+{
+    const Actor *const actor{actor_in(state, owner.object)};
+    return actor != nullptr ? actor : owner_in(state, owner.object);
+}
+
+auto merge_key(const std::string_view what, const FieldOwner &owner, const std::string_view name) -> u64
+{
+    const std::string behavior{owner.behavior ? std::to_string(*owner.behavior) : std::string{}};
+    const u64 hash{reflect::name_hash(
+        std::format("{}|{}|{}|{}|{}", what, to_text(owner.object), behavior, owner.component, name))};
+    return hash != 0 ? hash : 1;
+}
+
+auto new_scene_path(const Project &project, const std::string_view name) -> std::string
+{
+    const auto path_of{[](const std::string &file_name) { return "Scenes/" + file_name + ".scene"; }};
+    return path_of(numbered_name(
+        file_name_from(name),
+        [&](const std::string &file_name)
+        {
+            const std::string path{path_of(file_name)};
+            std::error_code error{};
+            return std::ranges::any_of(
+                       project.scenes,
+                       [&](const ProjectScene &scene) { return is_same_file_name(scene.path, path); }) ||
+                   std::filesystem::exists(project.file.parent_path() / path_from_utf8(path), error);
+        }));
+}
+
+}
+
+auto to_message(const EditError error) -> std::string_view
+{
+    switch (error)
+    {
+        case EditError::not_found: return "It isn't there any more.";
+        case EditError::scene_not_open: return "The scene's file couldn't be opened, so it can't be changed.";
+        case EditError::last_scene: return "A project keeps at least one scene.";
+        case EditError::empty_name: return "Type a name.";
+        case EditError::name_taken: return "Another part of the actor has this name.";
+        case EditError::loop: return "It can't hang on itself.";
+        case EditError::made_by_class: return "Its class makes it, so it stays as it is.";
+        case EditError::already_there: return "It has one already.";
+        case EditError::wrong_class: return "A class of this name can't be added there.";
+        case EditError::unknown_field: return "The class has no such field.";
+        case EditError::refused_value: return "The field can't have this value.";
+    }
+    return {};
+}
+
+auto add_scene(EditorState &state, const std::string_view name) -> edit_result
+{
+    if (!state.project)
+    {
+        return std::unexpected{EditError::not_found};
+    }
+    const std::string scene_name{trim(name)};
+    if (scene_name.empty())
+    {
+        return std::unexpected{EditError::empty_name};
+    }
+    ProjectScene scene{.path = new_scene_path(*state.project, scene_name), .scene = make_scene(scene_name)};
+    Command command{make_command(state, "Add Scene")};
+    command.selection_after = select_scene(scene.path);
+    command.active_scene_after = static_cast<u32>(state.project->scenes.size());
+    command.scene = {.index = command.active_scene_after, .before = {}, .after = std::move(scene)};
+    run(state, std::move(command));
+    return {};
+}
+
+auto remove_scene(EditorState &state, const u32 index) -> edit_result
+{
+    if (!state.project || index >= state.project->scenes.size())
+    {
+        return std::unexpected{EditError::not_found};
+    }
+    const std::vector<ProjectScene> &scenes{state.project->scenes};
+    if (scenes.size() == 1)
+    {
+        return std::unexpected{EditError::last_scene};
+    }
+    Command command{make_command(state, "Remove Scene")};
+    // The same scene stays active. When it is the one that goes, the next takes its place, or the last one.
+    const u32 active{command.active_scene_before};
+    command.active_scene_after = active > index ? active - 1 : std::min(active, static_cast<u32>(scenes.size() - 2));
+    command.scene = {.index = index, .before = scenes[index], .after = {}};
+    run(state, std::move(command));
+    return {};
+}
+
+auto rename_scene(EditorState &state, const u32 index, std::string name) -> edit_result
+{
+    if (!state.project || index >= state.project->scenes.size())
+    {
+        return std::unexpected{EditError::not_found};
+    }
+    const ProjectScene &before{state.project->scenes[index]};
+    if (before.problem)
+    {
+        return std::unexpected{EditError::scene_not_open};
+    }
+    if (trim(name).empty())
+    {
+        return std::unexpected{EditError::empty_name};
+    }
+    if (before.scene.name == name)
+    {
+        return {};
+    }
+    ProjectScene after{before};
+    after.scene.name = std::move(name);
+    Command command{make_command(state, "Rename Scene")};
+    command.scene = {.index = index, .before = before, .after = std::move(after)};
+    run(state, std::move(command));
+    return {};
+}
+
+auto set_active_scene(EditorState &state, const u32 index) -> edit_result
+{
+    if (!state.project || index >= state.project->scenes.size())
+    {
+        return std::unexpected{EditError::not_found};
+    }
+    if (state.project->active_scene == index)
+    {
+        return {};
+    }
+    Command command{make_command(state, "Open Scene")};
+    command.active_scene_after = index;
+    run(state, std::move(command));
+    return {};
+}
+
+auto add_actor(EditorState &state, Actor actor) -> std::expected<Guid, EditError>
+{
+    const auto scene{active_scene_of(state)};
+    if (!scene)
+    {
+        return std::unexpected{scene.error()};
+    }
+    const std::vector<Actor> &actors{(*scene)->actors};
+    actor.name = numbered_name(
+        actor.name, [&](const std::string &name) { return std::ranges::contains(actors, name, &Actor::name); });
+    const Guid guid{actor.guid};
+    Command command{make_command(state, "Add Actor")};
+    command.selection_after = select_actor(guid);
+    command.actors.push_back({.index = static_cast<u32>(actors.size()), .before = {}, .after = std::move(actor)});
+    run(state, std::move(command));
+    return guid;
+}
+
+auto remove_actor(EditorState &state, const Guid &actor) -> edit_result
+{
+    const auto scene{active_scene_of(state)};
+    if (!scene)
+    {
+        return std::unexpected{scene.error()};
+    }
+    const Actor *const found{find_actor(**scene, actor)};
+    if (found == nullptr)
+    {
+        return std::unexpected{EditError::not_found};
+    }
+    std::set<Guid> removed{actor};
+    for (const Part &part : found->parts)
+    {
+        removed.insert(part.guid);
+    }
+    const u32 index{static_cast<u32>(found - (*scene)->actors.data())};
+    Command command{make_command(state, "Remove Actor")};
+    command.actors = forget_everywhere(**scene, removed, index);
+    command.actors.push_back({.index = index, .before = *found, .after = {}});
+    run(state, std::move(command));
+    return {};
+}
+
+auto rename_actor(EditorState &state, const Guid &actor, std::string name) -> edit_result
+{
+    return edit_actor(
+        state,
+        actor_in(state, actor),
+        {.label = "Rename Actor"},
+        [&](Actor &changed) -> edit_result
+        {
+            if (trim(name).empty())
+            {
+                return std::unexpected{EditError::empty_name};
+            }
+            changed.name = std::move(name);
+            return {};
+        });
+}
+
+auto set_actor_enabled(EditorState &state, const Guid &actor, const bool is_enabled) -> edit_result
+{
+    return edit_actor(
+        state,
+        actor_in(state, actor),
+        {.label = is_enabled ? "Enable Actor" : "Disable Actor"},
+        [&](Actor &changed) -> edit_result
+        {
+            changed.is_enabled = is_enabled;
+            return {};
+        });
+}
+
+auto attach_actor(EditorState &state, const Guid &actor, const Guid &part) -> edit_result
+{
+    return edit_actor(
+        state,
+        actor_in(state, actor),
+        {.label = part.is_valid() ? "Attach Actor" : "Detach Actor"},
+        [&](Actor &changed) -> edit_result
+        {
+            if (changed.attached_to == part)
+            {
+                return {};
+            }
+            const Scene &scene{**active_scene_of(state)};
+            if (part.is_valid() && owner_of(scene, part) == nullptr)
+            {
+                return std::unexpected{EditError::not_found};
+            }
+            for (Guid at{part}; at.is_valid();)
+            {
+                const Actor *const owner{owner_of(scene, at)};
+                if (owner == nullptr)
+                {
+                    break;
+                }
+                if (owner->guid == actor)
+                {
+                    return std::unexpected{EditError::loop};
+                }
+                at = owner->attached_to;
+            }
+            Part &root{changed.parts.front()};
+            root.transform =
+                local_transform(world_matrix(scene, root.guid), world_matrix(scene, part)).value_or(root.transform);
+            changed.attached_to = part;
+            return {};
+        });
+}
+
+auto add_part(EditorState &state, const Guid &actor, const Guid &parent, const std::string_view class_name)
+    -> std::expected<Guid, EditError>
+{
+    const Guid guid{new_guid()};
+    const edit_result added{edit_actor(
+        state,
+        actor_in(state, actor),
+        {.label = "Add Part", .selection = select_part(actor, guid)},
+        [&](Actor &changed) -> edit_result
+        {
+            const reflect::TypeInfo *const type{reflect::find_type(class_name)};
+            if (type == nullptr || type->add_part == nullptr)
+            {
+                return std::unexpected{EditError::wrong_class};
+            }
+            if (parent.is_valid() && !std::ranges::contains(changed.parts, parent, &Part::guid))
+            {
+                return std::unexpected{EditError::not_found};
+            }
+            const auto is_taken{[&](const std::string &name)
+                                { return std::ranges::contains(changed.parts, name, &Part::name); }};
+            changed.parts.push_back(
+                {.guid = guid,
+                 .name = numbered_name(display_name(class_name), is_taken),
+                 .class_name = std::string{class_name},
+                 .parent = parent.is_valid() ? parent : changed.parts.front().guid});
+            return {};
+        })};
+    if (!added)
+    {
+        return std::unexpected{added.error()};
+    }
+    return guid;
+}
+
+auto remove_part(EditorState &state, const Guid &part) -> edit_result
+{
+    const auto scene{active_scene_of(state)};
+    if (!scene)
+    {
+        return std::unexpected{scene.error()};
+    }
+    const Actor *const owner{owner_of(**scene, part)};
+    if (owner == nullptr)
+    {
+        return std::unexpected{EditError::not_found};
+    }
+    const std::set<Guid> removed{with_children(*owner, part)};
+    if (std::ranges::any_of(
+            owner->parts,
+            [&](const Part &other) { return removed.contains(other.guid) && is_made_by_class(*owner, other); }))
+    {
+        return std::unexpected{EditError::made_by_class};
+    }
+    const u32 index{static_cast<u32>(owner - (*scene)->actors.data())};
+    Actor after{*owner};
+    std::erase_if(after.parts, [&](const Part &other) { return removed.contains(other.guid); });
+    forget(**scene, after, removed);
+    Command command{make_command(state, "Remove Part")};
+    command.actors = forget_everywhere(**scene, removed, index);
+    command.actors.push_back({.index = index, .before = *owner, .after = std::move(after)});
+    run(state, std::move(command));
+    return {};
+}
+
+auto rename_part(EditorState &state, const Guid &part, std::string name) -> edit_result
+{
+    return edit_part(
+        state,
+        part,
+        {.label = "Rename Part"},
+        [&](const Actor &actor, Part &changed) -> edit_result
+        {
+            if (changed.name == name)
+            {
+                return {};
+            }
+            if (trim(name).empty())
+            {
+                return std::unexpected{EditError::empty_name};
+            }
+            if (is_made_by_class(actor, changed))
+            {
+                return std::unexpected{EditError::made_by_class};
+            }
+            if (std::ranges::contains(actor.parts, name, &Part::name))
+            {
+                return std::unexpected{EditError::name_taken};
+            }
+            changed.name = std::move(name);
+            return {};
+        });
+}
+
+auto set_part_enabled(EditorState &state, const Guid &part, const bool is_enabled) -> edit_result
+{
+    return edit_part(
+        state,
+        part,
+        {.label = is_enabled ? "Enable Part" : "Disable Part"},
+        [&](const Actor &, Part &changed) -> edit_result
+        {
+            changed.is_enabled = is_enabled;
+            return {};
+        });
+}
+
+auto set_part_parent(EditorState &state, const Guid &part, const Guid &parent) -> edit_result
+{
+    return edit_part(
+        state,
+        part,
+        {.label = "Move Part"},
+        [&](const Actor &actor, Part &changed) -> edit_result
+        {
+            if (!std::ranges::contains(actor.parts, parent, &Part::guid))
+            {
+                return std::unexpected{EditError::not_found};
+            }
+            if (is_made_by_class(actor, changed))
+            {
+                return std::unexpected{EditError::made_by_class};
+            }
+            if (with_children(actor, part).contains(parent))
+            {
+                return std::unexpected{EditError::loop};
+            }
+            if (changed.parent != parent)
+            {
+                const Scene &scene{**active_scene_of(state)};
+                changed.transform =
+                    local_transform(world_matrix(scene, part), world_matrix(scene, parent)).value_or(changed.transform);
+                changed.parent = parent;
+            }
+            return {};
+        });
+}
+
+auto set_transform(EditorState &state, const Guid &part, const Transform &transform) -> edit_result
+{
+    return edit_part(
+        state,
+        part,
+        {.label = "Transform", .merge_key = merge_key("transform", {.object = part}, {})},
+        [&](const Actor &, Part &changed) -> edit_result
+        {
+            if (!is_finite(transform))
+            {
+                return std::unexpected{EditError::refused_value};
+            }
+            changed.transform = transform;
+            return {};
+        });
+}
+
+auto add_behavior(EditorState &state, const Guid &actor, const std::string_view class_name) -> edit_result
+{
+    const Actor *const found{actor_in(state, actor)};
+    const u32 index{found != nullptr ? static_cast<u32>(found->behaviors.size()) : 0};
+    return edit_actor(
+        state,
+        found,
+        {.label = "Add Behavior", .selection = select_behavior(actor, index)},
+        [&](Actor &changed) -> edit_result
+        {
+            const reflect::TypeInfo *const type{reflect::find_type(class_name)};
+            if (type == nullptr || type->add_behavior == nullptr)
+            {
+                return std::unexpected{EditError::wrong_class};
+            }
+            changed.behaviors.push_back({.class_name = std::string{class_name}});
+            return {};
+        });
+}
+
+auto remove_behavior(EditorState &state, const Guid &actor, const u32 index) -> edit_result
+{
+    // The selection knows a behavior by its place.
+    std::optional<Selection> selection;
+    if (state.selection.kind == SelectionKind::behavior && state.selection.actor == actor)
+    {
+        if (state.selection.behavior == index)
+        {
+            selection = select_actor(actor);
+        }
+        else if (state.selection.behavior > index)
+        {
+            selection = select_behavior(actor, state.selection.behavior - 1);
+        }
+    }
+    return edit_actor(
+        state,
+        actor_in(state, actor),
+        {.label = "Remove Behavior", .selection = std::move(selection)},
+        [&](Actor &changed) -> edit_result
+        {
+            if (index >= changed.behaviors.size())
+            {
+                return std::unexpected{EditError::not_found};
+            }
+            changed.behaviors.erase(changed.behaviors.begin() + index);
+            return {};
+        });
+}
+
+auto add_component(EditorState &state, const Guid &part, const std::string_view type) -> edit_result
+{
+    return edit_part(
+        state,
+        part,
+        {.label = "Add Component"},
+        [&](const Actor &, Part &changed) -> edit_result
+        {
+            if (component_defaults(type) == nullptr)
+            {
+                return std::unexpected{EditError::wrong_class};
+            }
+            if (is_made_by_class(changed, type) || std::ranges::contains(changed.components, type, &Component::type))
+            {
+                return std::unexpected{EditError::already_there};
+            }
+            changed.components.push_back({.type = std::string{type}});
+            return {};
+        });
+}
+
+auto remove_component(EditorState &state, const Guid &part, const std::string_view type) -> edit_result
+{
+    return edit_part(
+        state,
+        part,
+        {.label = "Remove Component"},
+        [&](const Actor &, Part &changed) -> edit_result
+        {
+            if (is_made_by_class(changed, type))
+            {
+                return std::unexpected{EditError::made_by_class};
+            }
+            return std::erase_if(changed.components, [&](const Component &c) { return c.type == type; }) != 0
+                       ? edit_result{}
+                       : std::unexpected{EditError::not_found};
+        });
+}
+
+auto set_field(EditorState &state, const FieldOwner &owner, const std::string_view name, std::string value)
+    -> edit_result
+{
+    return edit_actor(
+        state,
+        owner_of_field(state, owner),
+        {.label = std::format("Set {}", name), .merge_key = merge_key("field", owner, name)},
+        [&](Actor &changed) -> edit_result
+        {
+            const std::optional<FieldList> list{fields_of(changed, owner)};
+            if (!list)
+            {
+                return std::unexpected{EditError::not_found};
+            }
+            const reflect::TypeInfo *const type{reflect::find_type(list->class_name)};
+            const reflect::FieldInfo *const field{type != nullptr ? reflect::find_field(*type, name) : nullptr};
+            if (field == nullptr)
+            {
+                return std::unexpected{EditError::unknown_field};
+            }
+            if (!check_value(**active_scene_of(state), *field, value))
+            {
+                return std::unexpected{EditError::refused_value};
+            }
+            const auto found{std::ranges::find(*list->fields, name, &Field::name)};
+            if (found != list->fields->end())
+            {
+                found->value = std::move(value);
+            }
+            else
+            {
+                list->fields->push_back({.name = std::string{name}, .value = std::move(value)});
+            }
+            return {};
+        });
+}
+
+auto reset_field(EditorState &state, const FieldOwner &owner, const std::string_view name) -> edit_result
+{
+    return edit_actor(
+        state,
+        owner_of_field(state, owner),
+        {.label = std::format("Reset {}", name)},
+        [&](Actor &changed) -> edit_result
+        {
+            const std::optional<FieldList> list{fields_of(changed, owner)};
+            if (!list)
+            {
+                return std::unexpected{EditError::not_found};
+            }
+            std::erase_if(*list->fields, [&](const Field &field) { return field.name == name; });
+            if (!owner.component.empty())
+            {
+                Part &part{part_in(changed, owner.object)};
+                std::erase_if(
+                    part.components,
+                    [&](const Component &component)
+                    {
+                        return component.type == owner.component && component.fields.empty() &&
+                               component.assets.empty() && is_made_by_class(part, component.type);
+                    });
+            }
+            return {};
+        });
+}
+
+auto is_made_by_class(const Actor &actor, const Part &part) -> bool
+{
+    if (!part.parent.is_valid())
+    {
+        return true;
+    }
+    const ProbedClass *const probed{probe_class(actor.class_name)};
+    return probed != nullptr && std::ranges::contains(probed->parts, part.name, &ProbedPart::name);
+}
+
+auto is_made_by_class(const Part &part, const std::string_view component) -> bool
+{
+    const ProbedClass *const probed{probe_class(part.class_name)};
+    return probed != nullptr && !probed->parts.empty() &&
+           std::ranges::contains(probed->parts.front().components, component, &ProbedComponent::type);
+}
+
+auto end_merge(EditorState &state) -> void
+{
+    state.history.end_merge();
+}
+
+auto undo(EditorState &state) -> bool
+{
+    return state.project && state.history.undo(*state.project, state.selection);
+}
+
+auto redo(EditorState &state) -> bool
+{
+    return state.project && state.history.redo(*state.project, state.selection);
+}
+
+}

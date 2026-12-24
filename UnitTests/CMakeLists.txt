@@ -42,6 +42,7 @@ add_executable(UnitTests
         LogTests.cpp
         InputSDLTests.cpp
         DialogTests.cpp
+        EditorEditTests.cpp
         EditorFileTests.cpp
         EditorModelTests.cpp
         EditorPanelTests.cpp
@@ -76,7 +77,7 @@ target_compile_definitions(UnitTests PRIVATE
         PRIMAL_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Data"
         PRIMAL_IMPORT_PATH="$<TARGET_FILE:PrimalImport>"
 )
-primal_reflect(UnitTests PRIVATE GameScriptTests.cpp ActorReflectionTests.cpp)
+primal_reflect(UnitTests PRIVATE GameScriptTests.cpp ActorReflectionTests.cpp EditorEditTests.cpp)
 
 add_library(EngineStateTestPlugin MODULE EngineStateTestPlugin.cpp)
 target_link_libraries(EngineStateTestPlugin PRIVATE Engine)

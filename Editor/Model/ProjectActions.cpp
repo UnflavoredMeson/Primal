@@ -28,7 +28,9 @@ auto open_project(EditorState &state, const std::filesystem::path &file) -> void
     state.camera = {};
     state.camera.set_fly_speed(fly_speed);
     state.project = std::move(*project);
-    state.is_project_modified = false;
+    state.history = {};
+    state.saved_version = state.history.version();
+    state.selection = {};
     state.browser.is_shown = false;
     state.browser.are_lists_current = false;
     state.problem.clear();
@@ -71,7 +73,7 @@ auto run(EditorState &state, const ProjectAction &action) -> void
 
 auto request(EditorState &state, const ProjectAction &action) -> void
 {
-    if (!state.project || !state.is_project_modified)
+    if (!is_modified(state))
     {
         run(state, action);
     }
@@ -82,20 +84,36 @@ auto request(EditorState &state, const ProjectAction &action) -> void
     }
 }
 
+auto is_modified(const EditorState &state) -> bool
+{
+    return state.project.has_value() && state.history.version() != state.saved_version;
+}
+
+auto save_open_project(EditorState &state) -> bool
+{
+    if (!state.project)
+    {
+        return false;
+    }
+    if (const auto saved{save_project(*state.project)}; !saved)
+    {
+        state.problem = to_message(saved.error());
+        return false;
+    }
+    state.saved_version = state.history.version();
+    state.problem.clear();
+    return true;
+}
+
 auto resolve_prompt(EditorState &state, const PromptChoice choice) -> void
 {
     if (!state.prompt)
     {
         return;
     }
-    if (choice == PromptChoice::save && state.project)
+    if (choice == PromptChoice::save && !save_open_project(state))
     {
-        if (const auto saved{save_project(*state.project)}; !saved)
-        {
-            state.problem = to_message(saved.error());
-            return;
-        }
-        state.is_project_modified = false;
+        return;
     }
     const ProjectAction action{*state.prompt};
     state.prompt.reset();
@@ -124,7 +142,7 @@ auto window_caption(const EditorState &state) -> std::string
     {
         return "Primal Editor";
     }
-    return state.project->name + (state.is_project_modified ? "* - Primal Editor" : " - Primal Editor");
+    return state.project->name + (is_modified(state) ? "* - Primal Editor" : " - Primal Editor");
 }
 
 auto show_browser(EditorState &state, const BrowserTab tab) -> void

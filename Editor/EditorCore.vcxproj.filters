@@ -31,6 +31,27 @@
     <ClInclude Include="Model\Guid.h">
       <Filter>Model</Filter>
     </ClInclude>
+    <ClInclude Include="Model\ClassProbe.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\Edits.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\FileNames.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\History.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\NewActor.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\Selection.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\WorldTransforms.h">
+      <Filter>Model</Filter>
+    </ClInclude>
     <ClInclude Include="Model\Scene.h">
       <Filter>Model</Filter>
     </ClInclude>
@@ -89,6 +110,27 @@
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\Guid.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\ClassProbe.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\Edits.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\FileNames.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\History.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\NewActor.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\Selection.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\WorldTransforms.cpp">
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\Scene.cpp">

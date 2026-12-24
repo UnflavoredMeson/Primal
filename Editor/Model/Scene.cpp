@@ -113,6 +113,19 @@ auto Transform::operator==(const Transform &other) const -> bool
            are_equal(scale, other.scale);
 }
 
+auto find_actor(const Scene &scene, const Guid &guid) -> const Actor *
+{
+    const auto found{std::ranges::find(scene.actors, guid, &Actor::guid)};
+    return found == scene.actors.end() ? nullptr : &*found;
+}
+
+auto owner_of(const Scene &scene, const Guid &part) -> const Actor *
+{
+    const auto found{std::ranges::find_if(
+        scene.actors, [&](const Actor &actor) { return std::ranges::contains(actor.parts, part, &Part::guid); })};
+    return found == scene.actors.end() ? nullptr : &*found;
+}
+
 auto find_problem(const std::span<const Actor> actors) -> std::string
 {
     std::set<Guid> guids;

@@ -4,11 +4,13 @@
 #include "Common/PrimitiveTypes.h"
 #include "EditorCamera.h"
 #include "Graphics/Renderer.h"
+#include "History.h"
 #include "LogView.h"
 #include "NewProject.h"
 #include "Platform/Window.h"
 #include "Project.h"
 #include "RecentProjects.h"
+#include "Selection.h"
 #include "Utilities/MathTypes.h"
 
 #include <algorithm>
@@ -76,7 +78,9 @@ struct ProjectAction
 struct EditorState
 {
     std::optional<Project> project;
-    bool is_project_modified{false};
+    History history;
+    u64 saved_version{0}; // the history's when the project was opened or saved, see is_modified()
+    Selection selection{};
     BrowserState browser;
     std::optional<ProjectAction> prompt; // waits for the user's answer about the unsaved changes
     std::string problem;                 // what went wrong last, shown in the browser and the prompt

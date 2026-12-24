@@ -130,6 +130,7 @@
      <ClCompile Include="FrameTests.cpp" />
      <ClCompile Include="JobTests.cpp" />
      <ClCompile Include="IdTests.cpp" />
+     <ClCompile Include="EditorEditTests.cpp" />
      <ClCompile Include="EditorFileTests.cpp" />
      <ClCompile Include="EditorModelTests.cpp" />
      <ClCompile Include="EditorPanelTests.cpp" />

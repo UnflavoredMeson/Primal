@@ -21,6 +21,8 @@ struct ProjectScene
     Scene scene{};
     // Why it couldn't be opened. It stays in the list, and saving leaves its file alone.
     std::optional<FileError> problem;
+
+    [[nodiscard]] auto operator==(const ProjectScene &) const -> bool = default;
 };
 
 struct Project

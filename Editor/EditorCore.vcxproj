@@ -102,16 +102,21 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="Model\ClassProbe.h" />
     <ClInclude Include="Model\EditorCamera.h" />
     <ClInclude Include="Model\EditorSettings.h" />
     <ClInclude Include="Model\EditorState.h" />
+    <ClInclude Include="Model\Edits.h" />
     <ClInclude Include="Model\FieldValues.h" />
     <ClInclude Include="Model\FileError.h" />
     <ClInclude Include="Model\FileFormat.h" />
+    <ClInclude Include="Model\FileNames.h" />
     <ClInclude Include="Model\Guid.h" />
+    <ClInclude Include="Model\History.h" />
     <ClInclude Include="Model\JsonError.h" />
     <ClInclude Include="Model\JsonFile.h" />
     <ClInclude Include="Model\LogView.h" />
+    <ClInclude Include="Model\NewActor.h" />
     <ClInclude Include="Model\NewProject.h" />
     <ClInclude Include="Model\PathText.h" />
     <ClInclude Include="Model\Project.h" />
@@ -119,7 +124,9 @@
     <ClInclude Include="Model\RecentProjects.h" />
     <ClInclude Include="Model\Scene.h" />
     <ClInclude Include="Model\SceneFile.h" />
+    <ClInclude Include="Model\Selection.h" />
     <ClInclude Include="Model\ViewMath.h" />
+    <ClInclude Include="Model\WorldTransforms.h" />
     <ClInclude Include="Panels\EditorUi.h" />
     <ClInclude Include="Panels\LogPanel.h" />
     <ClInclude Include="Panels\ProjectBrowser.h" />
@@ -127,13 +134,18 @@
     <ClInclude Include="Panels\Viewport.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Model\ClassProbe.cpp" />
     <ClCompile Include="Model\EditorCamera.cpp" />
     <ClCompile Include="Model\EditorSettings.cpp" />
+    <ClCompile Include="Model\Edits.cpp" />
     <ClCompile Include="Model\FieldValues.cpp" />
     <ClCompile Include="Model\FileFormat.cpp" />
+    <ClCompile Include="Model\FileNames.cpp" />
     <ClCompile Include="Model\Guid.cpp" />
+    <ClCompile Include="Model\History.cpp" />
     <ClCompile Include="Model\JsonFile.cpp" />
     <ClCompile Include="Model\LogView.cpp" />
+    <ClCompile Include="Model\NewActor.cpp" />
     <ClCompile Include="Model\NewProject.cpp" />
     <ClCompile Include="Model\PathText.cpp" />
     <ClCompile Include="Model\Project.cpp" />
@@ -141,7 +153,9 @@
     <ClCompile Include="Model\RecentProjects.cpp" />
     <ClCompile Include="Model\Scene.cpp" />
     <ClCompile Include="Model\SceneFile.cpp" />
+    <ClCompile Include="Model\Selection.cpp" />
     <ClCompile Include="Model\ViewMath.cpp" />
+    <ClCompile Include="Model\WorldTransforms.cpp" />
     <ClCompile Include="Panels\EditorUi.cpp" />
     <ClCompile Include="Panels\LogPanel.cpp" />
     <ClCompile Include="Panels\ProjectBrowser.cpp" />

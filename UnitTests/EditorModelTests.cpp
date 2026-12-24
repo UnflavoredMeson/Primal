@@ -5,6 +5,7 @@
 #include "Model/EditorCamera.h"
 #include "Model/EditorSettings.h"
 #include "Model/EditorState.h"
+#include "Model/Edits.h"
 #include "Model/JsonFile.h"
 #include "Model/LogView.h"
 #include "Model/NewProject.h"
@@ -442,14 +443,14 @@ TEST_CASE("project actions: unsaved changes are asked about, and nothing is lost
     CHECK_FALSE(state.browser.is_shown);
     CHECK(model::window_caption(state) == "First - Primal Editor");
 
-    state.is_project_modified = true;
     state.project = model::Project{.name = "Changed", .file = first};
+    REQUIRE(model::add_scene(state, "Cave").has_value());
     CHECK(model::window_caption(state) == "Changed* - Primal Editor");
     model::request(state, open_second);
     CHECK(open_name(state) == "Changed"); // waits
     model::resolve_prompt(state, model::PromptChoice::cancel);
     CHECK_FALSE(state.prompt.has_value());
-    CHECK(state.is_project_modified);
+    CHECK(model::is_modified(state));
 
     // It can't be saved: the prompt stays, and so does the project.
     state.project = model::Project{.name = "Changed", .file = first / "x.primal"};
@@ -462,11 +463,11 @@ TEST_CASE("project actions: unsaved changes are asked about, and nothing is lost
     state.project = model::Project{.name = "Changed", .file = first};
     model::resolve_prompt(state, model::PromptChoice::save);
     CHECK(open_name(state) == "Second");
-    CHECK_FALSE(state.is_project_modified);
+    CHECK_FALSE(model::is_modified(state));
     CHECK(model::load_project(first)->name == "Changed");
 
     // Exit takes the prompt over; another request doesn't.
-    state.is_project_modified = true;
+    REQUIRE(model::add_scene(state, "Cave").has_value());
     model::request(state, {.type = open, .file = first});
     model::request(state, {.type = exit});
     model::request(state, {.type = open, .file = first});
@@ -477,7 +478,7 @@ TEST_CASE("project actions: unsaved changes are asked about, and nothing is lost
     CHECK(state.is_exit_wanted);
 
     // A project that can't be opened leaves the open one, and the browser says why.
-    state.is_project_modified = false;
+    REQUIRE(model::undo(state));
     state.chosen_project = folder.path() / "gone.primal";
     model::handle_dialog_results(state);
     CHECK(open_name(state) == "Second");

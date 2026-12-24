@@ -15,6 +15,11 @@ namespace primal::editor::model
 // shows, only exit takes the place of what it is about.
 auto request(EditorState &state, const ProjectAction &action) -> void;
 
+// Whether the open project has changes that aren't saved.
+[[nodiscard]] auto is_modified(const EditorState &state) -> bool;
+// False when it can't be written; state.problem says why.
+auto save_open_project(EditorState &state) -> bool;
+
 enum class PromptChoice : u8
 {
     save, // the prompt stays when the project can't be saved
