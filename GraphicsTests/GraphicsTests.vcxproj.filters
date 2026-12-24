@@ -21,6 +21,9 @@
     <ClCompile Include="SurfaceTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="EditorSceneTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="SceneTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

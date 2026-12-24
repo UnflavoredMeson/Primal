@@ -13,6 +13,11 @@ namespace primal::editor::ui
 
 // What the panel has left, in pixels.
 [[nodiscard]] auto content_size() -> math::v2;
+// Where the next widget goes, in the screen's pixels.
+[[nodiscard]] auto content_origin() -> math::v2;
+// The widgets until end_overlay() go over the last canvas, from this place on the screen. They take the mouse from it.
+auto begin_overlay(math::v2 origin) -> void;
+auto end_overlay() -> void;
 
 // A line in the canvas's pixels, from its top-left corner.
 struct CanvasLine
@@ -33,6 +38,7 @@ struct CanvasInput
     bool middle{false};
     bool shift{false};
     bool alt{false};
+    bool ctrl{false};
     math::v2 mouse_delta{}; // while dragging
     f32 wheel{0.f};         // while hovered or dragging; positive away from the user
     math::v3 move{};        // while dragging: D/A, E/Q and W/S, each -1, 0 or 1

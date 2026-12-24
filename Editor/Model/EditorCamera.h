@@ -34,6 +34,9 @@ struct EditorCamera
     auto set_fly_speed(f32 speed) -> void;              // clamped
     auto frame(math::v3 center, f32 radius) -> void;    // a sphere fills the view
 
+    [[nodiscard]] auto view() const -> math::m4x4;
+    // With near at 0 and far at 1, for the gizmo.
+    [[nodiscard]] auto gizmo_projection(f32 aspect_ratio) const -> math::m4x4;
     // As the renderer's cameras build it (reversed depth).
     [[nodiscard]] auto view_projection(f32 aspect_ratio) const -> math::m4x4;
 };

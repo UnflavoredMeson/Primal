@@ -9,6 +9,7 @@
 #include "Model/ClassProbe.h"
 #include "Model/EditorState.h"
 #include "Model/Edits.h"
+#include "Model/GizmoDrag.h"
 #include "Model/Guid.h"
 #include "Model/NewActor.h"
 #include "Model/PathText.h"
@@ -390,12 +391,116 @@ TEST_CASE("viewport panel: the mouse and the keys move the camera, and a drag do
     CHECK(editor.state.camera.distance < start.distance);
 }
 
+// An open project with a scene that has only its light, and the tree's rows by GUID.
+auto open_scene(Editor &editor, const std::filesystem::path &file = "Ship.primal") -> model::Guid
+{
+    model::Scene scene{model::make_scene("Main")};
+    const model::Guid light{scene.actors.at(0).guid};
+    editor.state.project = model::Project{
+        .name = "Ship", .file = file, .scenes = {{.path = "Scenes/Main.scene", .scene = std::move(scene)}}};
+    return light;
+}
+
+auto active_scene(const Editor &editor) -> const model::Scene &
+{
+    static const model::Scene none{};
+    const std::optional<model::Project> &project{editor.state.project};
+    return project ? project->scenes.at(project->active_scene).scene : none;
+}
+
+auto tree_row(const model::Guid &guid) -> std::string
+{
+    return "//###Outliner/**/###" + to_text(guid);
+}
+
+auto details(const std::string_view item) -> std::string
+{
+    return "//###Details/**/" + std::string{item};
+}
+
 TEST_CASE("viewport: the grid is drawn and a view without a size has none")
 {
     const ui_test::Session session{};
-    const model::EditorCamera camera{};
-    CHECK(panels::viewport_lines(camera, {.x = 800.f, .y = 600.f}).size() > 100);
-    CHECK(panels::viewport_lines(camera, {}).empty());
+    const model::EditorState state{};
+    CHECK(panels::viewport_lines(state, {.x = 800.f, .y = 600.f}).size() > 100);
+    CHECK(panels::viewport_lines(state, {}).empty());
+}
+
+TEST_CASE("viewport: a drag of the gizmo moves what is selected, once in the undo list")
+{
+    Editor editor{};
+    open_scene(editor);
+    model::EditorState &state{editor.state};
+    model::Actor made{model::make_actor_of_part("actor::MeshPart")};
+    const model::Guid box{made.guid};
+    REQUIRE(model::add_actor(state, std::move(made)).has_value());
+    const auto transform{
+        [&] -> model::Transform
+        {
+            const model::Actor *const actor{model::find_actor(active_scene(editor), box)};
+            return actor != nullptr ? actor->parts.at(0).transform : model::Transform{};
+        }};
+    const model::EditorCamera camera_before{state.camera};
+    // The gizmo's center is the middle of the picture, where the camera looks; its X handle points to the left, since
+    // the camera looks along +Z.
+    const auto drag{[](ImGuiTestContext *const context, const f32 by, const bool with_alt)
+                    {
+                        context->Yield(3);
+                        const ImGuiTestItemInfo canvas{context->ItemInfo("//###Viewport/##viewport")};
+                        const ImVec2 center{canvas.RectFull.GetCenter()};
+                        context->MouseMoveToPos({center.x - 40.f, center.y});
+                        if (with_alt)
+                        {
+                            context->KeyDown(ImGuiMod_Alt);
+                        }
+                        context->MouseDown(ImGuiMouseButton_Left);
+                        context->Yield(2);
+                        context->MouseMoveToPos({center.x - 40.f - by, center.y});
+                        context->Yield(2);
+                        context->MouseUp(ImGuiMouseButton_Left);
+                        if (with_alt)
+                        {
+                            context->KeyUp(ImGuiMod_Alt);
+                        }
+                        context->Yield(2);
+                    }};
+    CHECK(editor.run("move", [&](ImGuiTestContext *const context) { drag(context, 60.f, false); }));
+    const model::Transform moved{transform()};
+    CHECK(moved.position.x > 0.2f);
+    CHECK(moved.position.y == 0.f);
+    CHECK(moved.position.z == 0.f);
+    CHECK(state.camera.yaw == camera_before.yaw);
+    CHECK_FALSE(state.gizmo.drag.has_value());
+    REQUIRE(model::undo(state));
+    CHECK(transform() == model::Transform{});
+
+    CHECK(editor.run("alt orbits", [&](ImGuiTestContext *const context) { drag(context, 60.f, true); }));
+    CHECK(transform() == model::Transform{});
+    CHECK(state.camera.yaw != camera_before.yaw);
+    state.camera = camera_before;
+
+    CHECK(editor.run(
+        "keys and buttons",
+        [&](ImGuiTestContext *const context)
+        {
+            context->KeyPress(ImGuiKey_R);
+            context->Yield(2);
+            drag(context, 60.f, false);
+        }));
+    CHECK(state.gizmo.operation == model::GizmoOperation::scale);
+    CHECK(transform().scale.x > 1.1f);
+    CHECK(transform().scale.y == 1.f);
+    CHECK(transform().position.x == 0.f);
+    CHECK(editor.run(
+        "toolbar",
+        [](ImGuiTestContext *const context)
+        {
+            context->ItemClick("//###Viewport/" ICON_LC_ROTATE_3D "##rotate");
+            context->ItemClick("//###Viewport/" ICON_LC_GLOBE "##world");
+            context->Yield(2);
+        }));
+    CHECK(state.gizmo.operation == model::GizmoOperation::rotate);
+    CHECK(state.gizmo.space == model::GizmoSpace::local);
 }
 
 TEST_CASE("project browser: makes a project from a template and opens it")
@@ -524,33 +629,6 @@ TEST_CASE("unsaved changes: the prompt shows alone and over the browser")
         }));
     CHECK(editor.state.is_exit_wanted);
     CHECK_FALSE(model::is_modified(editor.state));
-}
-
-// An open project with a scene that has only its light, and the tree's rows by GUID.
-auto open_scene(Editor &editor, const std::filesystem::path &file = "Ship.primal") -> model::Guid
-{
-    model::Scene scene{model::make_scene("Main")};
-    const model::Guid light{scene.actors.at(0).guid};
-    editor.state.project = model::Project{
-        .name = "Ship", .file = file, .scenes = {{.path = "Scenes/Main.scene", .scene = std::move(scene)}}};
-    return light;
-}
-
-auto active_scene(const Editor &editor) -> const model::Scene &
-{
-    static const model::Scene none{};
-    const std::optional<model::Project> &project{editor.state.project};
-    return project ? project->scenes.at(project->active_scene).scene : none;
-}
-
-auto tree_row(const model::Guid &guid) -> std::string
-{
-    return "//###Outliner/**/###" + to_text(guid);
-}
-
-auto details(const std::string_view item) -> std::string
-{
-    return "//###Details/**/" + std::string{item};
 }
 
 TEST_CASE("outliner: Add Actor adds, selects and undoes")

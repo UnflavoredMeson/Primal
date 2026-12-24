@@ -98,14 +98,27 @@ auto EditorCamera::frame(const math::v3 center, const f32 radius) -> void
         std::max(1.f, 1.1f * radius / std::sin(field_of_view * math::pi * 0.5f)), min_distance, max_distance);
 }
 
+auto EditorCamera::view() const -> math::m4x4
+{
+    math::m4x4 result{};
+    math::store(result, math::look_to_rh(math::load(position()), math::load(front()), math::load(world_up)));
+    return result;
+}
+
+auto EditorCamera::gizmo_projection(const f32 aspect_ratio) const -> math::m4x4
+{
+    math::m4x4 result{};
+    math::store(result, math::perspective_fov_rh(field_of_view * math::pi, aspect_ratio, near_z, far_z));
+    return result;
+}
+
 auto EditorCamera::view_projection(const f32 aspect_ratio) const -> math::m4x4
 {
     using namespace math;
-    const mat view{look_to_rh(load(position()), load(front()), load(world_up))};
     // Near and far are swapped: the renderer uses reversed depth.
     const mat projection{perspective_fov_rh(field_of_view * pi, aspect_ratio, far_z, near_z)};
     m4x4 result{};
-    store(result, mul(view, projection));
+    store(result, mul(load(view()), projection));
     return result;
 }
 

@@ -35,7 +35,7 @@ class LayerCheckTests(unittest.TestCase):
     def test_imgui_is_only_included_in_the_ui_layer_and_the_tests(self):
         self.write("Editor/UI/Backend.cpp", "#include <imgui.h>\n")
         self.write("UnitTests/EditorUiTests.cpp", "#include <imgui.h>\n")
-        self.write("Editor/Panels/Log.cpp", "// a panel\n#include <imgui.h>\n")
+        self.write("Editor/Panels/Log.cpp", "// a panel\n#include <ImGuizmo.h>\n")
         self.write("Engine/Graphics/Ui.cpp", '#include "imgui_internal.h"\n')
 
         violations = check_layers.find_imgui_violations(self.repo_root)

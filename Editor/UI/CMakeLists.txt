@@ -12,7 +12,9 @@ set(PRIMAL_EDITOR_UI_SOURCES
     "${imgui_SOURCE_DIR}/imgui_tables.cpp"
     "${imgui_SOURCE_DIR}/imgui_widgets.cpp"
     "${imgui_SOURCE_DIR}/misc/freetype/imgui_freetype.cpp"
+    "${imguizmo_SOURCE_DIR}/src/ImGuizmo.cpp"
     Canvas.cpp
+    Gizmo.cpp
     ImGuiBackend.cpp
     Layout.cpp
     PngFile.cpp
@@ -59,7 +61,7 @@ target_compile_definitions(EditorUITest PUBLIC
     IMGUI_TEST_ENGINE_ENABLE_COROUTINE_STDTHREAD_IMPL=1
 )
 
-# ImGui's (with its FreeType loader) and the test engine's own sources are built without their warnings.
+# ImGui's (with its FreeType loader), ImGuizmo's and the test engine's own sources are built without their warnings.
 foreach(target EditorUI EditorUITest)
     set_source_files_properties(
         "${imgui_SOURCE_DIR}/imgui.cpp"
@@ -68,8 +70,11 @@ foreach(target EditorUI EditorUITest)
         "${imgui_SOURCE_DIR}/imgui_tables.cpp"
         "${imgui_SOURCE_DIR}/imgui_widgets.cpp"
         "${imgui_SOURCE_DIR}/misc/freetype/imgui_freetype.cpp"
+        "${imguizmo_SOURCE_DIR}/src/ImGuizmo.cpp"
         TARGET_DIRECTORY ${target}
         PROPERTIES COMPILE_OPTIONS -w)
+    # Only Gizmo.cpp includes ImGuizmo.h.
+    target_include_directories(${target} SYSTEM PRIVATE "${imguizmo_SOURCE_DIR}/src")
     set_target_properties(${target} PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_SCAN_FOR_MODULES OFF)
 endforeach()
 set_source_files_properties(${PRIMAL_IMGUI_TEST_ENGINE_SOURCES} TARGET_DIRECTORY EditorUITest PROPERTIES COMPILE_OPTIONS -w)

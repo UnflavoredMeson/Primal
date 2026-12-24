@@ -24,6 +24,23 @@ auto content_size() -> math::v2
     return {.x = size.x, .y = size.y};
 }
 
+auto content_origin() -> math::v2
+{
+    const ImVec2 origin{ImGui::GetCursorScreenPos()};
+    return {.x = origin.x, .y = origin.y};
+}
+
+auto begin_overlay(const math::v2 origin) -> void
+{
+    ImGui::SetCursorScreenPos({origin.x, origin.y});
+    ImGui::BeginGroup();
+}
+
+auto end_overlay() -> void
+{
+    ImGui::EndGroup();
+}
+
 auto canvas(
     const char *const id,
     const graphics::Surface surface,
@@ -37,6 +54,7 @@ auto canvas(
     const ImVec2 min{ImGui::GetCursorScreenPos()};
     const ImVec2 max{min.x + size.x, min.y + size.y};
     // An item that takes the mouse: a drag on the bare picture would move the panel.
+    ImGui::SetNextItemAllowOverlap();
     ImGui::InvisibleButton(
         id,
         {size.x, size.y},
@@ -59,6 +77,7 @@ auto canvas(
     const ImGuiIO &io{ImGui::GetIO()};
     input.shift = io.KeyShift;
     input.alt = io.KeyAlt;
+    input.ctrl = io.KeyCtrl;
     if (input.is_hovered || input.is_dragging)
     {
         input.wheel = io.MouseWheel;

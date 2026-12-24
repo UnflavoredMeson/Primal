@@ -6,6 +6,7 @@
 #include "Layout.h"
 #include "LogPanel.h"
 #include "Model/Edits.h"
+#include "Model/GizmoDrag.h"
 #include "Model/ProjectActions.h"
 #include "Outliner.h"
 #include "ProjectBrowser.h"
@@ -118,6 +119,22 @@ auto has_selection(const model::EditorState &state) -> bool
     return state.selection.kind != model::SelectionKind::none;
 }
 
+auto register_gizmo_items() -> void
+{
+    register_menu_item(
+        {.path = "Edit/Move",
+         .run = [](model::EditorState &state) { state.gizmo.operation = model::GizmoOperation::move; },
+         .shortcut = "W"});
+    register_menu_item(
+        {.path = "Edit/Rotate",
+         .run = [](model::EditorState &state) { state.gizmo.operation = model::GizmoOperation::rotate; },
+         .shortcut = "E"});
+    register_menu_item(
+        {.path = "Edit/Scale",
+         .run = [](model::EditorState &state) { state.gizmo.operation = model::GizmoOperation::scale; },
+         .shortcut = "R"});
+}
+
 auto register_edit_menu() -> void
 {
     register_menu_item(
@@ -180,6 +197,7 @@ auto register_editor_panels() -> void
         {.path = "File/Exit",
          .run = [](model::EditorState &state) { model::request(state, {.type = model::ProjectAction::Type::exit}); }});
     register_edit_menu();
+    register_gizmo_items();
     register_menu_item(
         {.path = "View/Reset Layout", .run = [](model::EditorState &state) { state.is_layout_reset_wanted = true; }});
 }
@@ -223,6 +241,10 @@ auto draw_editor_ui(model::EditorState &state) -> void
             const PanelInfo panel{registered_panels()[i]}; // a copy: the panel may register another one
             draw_panel(i, panel, state);
         }
+    }
+    if (!state.viewport.is_visible)
+    {
+        model::end_gizmo_drag(state); // its panel was closed or hidden
     }
     for (const auto &action : std::exchange(state.after_panels, {}))
     {

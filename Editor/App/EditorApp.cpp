@@ -13,10 +13,12 @@
 #include "Graphics/Scene.h"
 #include "ImGuiBackend.h"
 #include "Layout.h"
+#include "Model/EditorContent.h"
 #include "Model/EditorSettings.h"
 #include "Model/EditorState.h"
 #include "Model/PathText.h"
 #include "Model/ProjectActions.h"
+#include "Model/SceneView.h"
 #include "Panels/EditorUi.h"
 #include "Panels/Registry.h"
 #include "Platform/Platform.h"
@@ -48,6 +50,8 @@ struct App
     graphics::Surface surface;
     game_entity::Entity camera_entity;
     model::EditorState state;
+    model::EditorContent content;
+    model::SceneView scene_view;
     std::filesystem::path settings_file;
     std::string caption;  // the window's
     f32 theme_scale{0.f}; // the display scale the theme was applied for
@@ -202,6 +206,10 @@ auto start(App &app) -> bool
     }
     game_entity::world().add(ecs::entity_id{app.camera_entity.get_id()}, render::Camera{});
 
+    // Without it the editor still works, and mesh parts aren't drawn. It is logged.
+    static_cast<void>(
+        app.content.load(platform::executable_directory() / "shaders/EditorDefault.shaderpack", *backend).has_value());
+
     app.is_ui_started = ui::imgui_backend::initialize({.window = app.window});
     if (!app.is_ui_started)
     {
@@ -235,6 +243,12 @@ auto stop(App &app) -> void
     {
         app.is_ui_started = false; // removing the window still sends events
         ui::imgui_backend::shutdown();
+    }
+    app.scene_view.clear();
+    if (app.is_renderer_started)
+    {
+        graphics::scene::prepare(); // lets go of the content
+        app.content.unload();
     }
     if (app.camera_entity.is_valid())
     {
@@ -314,6 +328,7 @@ auto run_frame(App &app, const f32 seconds) -> void
     if (viewport.is_visible)
     {
         update_viewport_surface(viewport);
+        app.scene_view.update(model::active_scene(app.state), app.content.placeholder());
         update_camera_entity(app);
         graphics::scene::prepare();
         if (viewport.surface.is_valid())

@@ -3,6 +3,7 @@
 #pragma once
 #include "Common/PrimitiveTypes.h"
 #include "EditorCamera.h"
+#include "GizmoDrag.h"
 #include "Graphics/Renderer.h"
 #include "History.h"
 #include "LogView.h"
@@ -115,11 +116,23 @@ struct EditorState
 
     EditorCamera camera{};
     ViewportState viewport{};
+    GizmoState gizmo{};
 
     bool is_layout_checked{false};      // whether the layout file knows every panel
     bool is_layout_reset_wanted{false}; // the next frame docks the panels as at the first start
     bool is_exit_wanted{false};
 };
+
+// The scene that is open, or null: without a project, or when its file couldn't be read.
+[[nodiscard]] inline auto active_scene(const EditorState &state) -> const Scene *
+{
+    if (!state.project || state.project->active_scene >= state.project->scenes.size())
+    {
+        return nullptr;
+    }
+    const ProjectScene &active{state.project->scenes[state.project->active_scene]};
+    return active.problem ? nullptr : &active.scene;
+}
 
 // The time a frame moves things by. A file dialog or a debugger can hold the editor for minutes between two frames,
 // and the camera must not jump that far.

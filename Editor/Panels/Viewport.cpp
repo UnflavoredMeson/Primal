@@ -2,11 +2,17 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Viewport.h"
 
+#include "Gizmo.h"
+#include "Model/GizmoDrag.h"
+#include "Model/SceneMarkers.h"
 #include "Model/ViewMath.h"
 #include "Theme.h"
 #include "Widgets.h"
 
+#include <IconsLucide.h>
+
 #include <cmath>
+#include <optional>
 
 namespace primal::editor::panels
 {
@@ -24,15 +30,91 @@ constexpr f32 pan_speed{0.0015f};
 constexpr f32 fast_fly{3.f};
 constexpr f32 fly_speed_step{1.2f}; // per wheel notch
 
+constexpr const char *canvas_id{"##viewport"};
+
+auto to_ui(const model::GizmoOperation operation) -> ui::GizmoOperation
+{
+    switch (operation)
+    {
+        case model::GizmoOperation::move: return ui::GizmoOperation::move;
+        case model::GizmoOperation::rotate: return ui::GizmoOperation::rotate;
+        case model::GizmoOperation::scale: return ui::GizmoOperation::scale;
+    }
+    return ui::GizmoOperation::move;
 }
 
-auto viewport_lines(const model::EditorCamera &camera, const math::v2 size) -> std::vector<ui::CanvasLine>
+auto draw_gizmo(model::EditorState &state, const math::v2 origin, const math::v2 size, const bool is_snapping) -> void
+{
+    const model::Scene *const scene{model::active_scene(state)};
+    const std::optional<model::Guid> target{model::gizmo_target(state)};
+    if (scene == nullptr || !target)
+    {
+        model::end_gizmo_drag(state);
+        return;
+    }
+    model::GizmoState &gizmo{state.gizmo};
+    // A turn adds up in the matrix, so it gets its own one back. The others start from where the part is.
+    math::m4x4 matrix{
+        gizmo.drag && gizmo.operation == model::GizmoOperation::rotate ? gizmo.drag->matrix
+                                                                       : model::gizmo_matrix(*scene, *target)};
+    const ui::GizmoView view{
+        .origin = origin,
+        .size = size,
+        .view = state.camera.view(),
+        .projection = state.camera.gizmo_projection(size.x / size.y)};
+    const ui::GizmoResult result{ui::gizmo(
+        canvas_id,
+        view,
+        to_ui(gizmo.operation),
+        gizmo.space == model::GizmoSpace::world ? ui::GizmoSpace::world : ui::GizmoSpace::local,
+        matrix)};
+    if (!result.is_dragged)
+    {
+        model::end_gizmo_drag(state);
+        return;
+    }
+    if (!gizmo.drag)
+    {
+        model::begin_gizmo_drag(state);
+    }
+    model::update_gizmo_drag(state, matrix, is_snapping);
+}
+
+auto draw_toolbar(model::GizmoState &gizmo, const math::v2 origin) -> void
+{
+    constexpr f32 margin{8.f};
+    ui::begin_overlay({.x = origin.x + margin, .y = origin.y + margin});
+    const auto operation_button{
+        [&](const char *const label, const model::GizmoOperation operation, const char *const tooltip)
+        {
+            bool is_on{gizmo.operation == operation};
+            if (ui::toggle_button(label, is_on, tooltip))
+            {
+                gizmo.operation = operation;
+            }
+            ui::same_line();
+        }};
+    operation_button(ICON_LC_MOVE "##move", model::GizmoOperation::move, "Move (W)");
+    operation_button(ICON_LC_ROTATE_3D "##rotate", model::GizmoOperation::rotate, "Rotate (E)");
+    operation_button(ICON_LC_SCALE_3D "##scale", model::GizmoOperation::scale, "Scale (R)");
+    bool is_world{gizmo.space == model::GizmoSpace::world};
+    if (ui::toggle_button(ICON_LC_GLOBE "##world", is_world, "Along the world's axes, or the object's own"))
+    {
+        gizmo.space = is_world ? model::GizmoSpace::world : model::GizmoSpace::local;
+    }
+    ui::end_overlay();
+}
+
+}
+
+auto viewport_lines(const model::EditorState &state, const math::v2 size) -> std::vector<ui::CanvasLine>
 {
     std::vector<ui::CanvasLine> lines;
     if (size.x <= 0.f || size.y <= 0.f)
     {
         return lines;
     }
+    const model::EditorCamera &camera{state.camera};
     const math::m4x4 view_projection{camera.view_projection(size.x / size.y)};
     const auto add{
         [&](const math::v3 a, const math::v3 b, const ui::Color color)
@@ -51,6 +133,13 @@ auto viewport_lines(const model::EditorCamera &camera, const math::v2 size) -> s
         const ui::Color color{i % grid_major_step == 0 ? ui::Color::grid_major : ui::Color::grid};
         add({.x = at, .y = 0.f, .z = -extent}, {.x = at, .y = 0.f, .z = extent}, i == 0 ? ui::Color::axis_z : color);
         add({.x = -extent, .y = 0.f, .z = at}, {.x = extent, .y = 0.f, .z = at}, i == 0 ? ui::Color::axis_x : color);
+    }
+    if (const model::Scene *const scene{model::active_scene(state)})
+    {
+        for (const auto &[a, b, is_selected] : model::scene_markers(*scene, state.selection, camera.position()))
+        {
+            add(a, b, is_selected ? ui::Color::accent : ui::Color::text);
+        }
     }
     return lines;
 }
@@ -91,7 +180,11 @@ auto draw_viewport_panel(model::EditorState &state) -> void
     model::ViewportState &viewport{state.viewport};
     viewport.is_visible = true;
     viewport.wanted_size = {.x = static_cast<u32>(size.x), .y = static_cast<u32>(size.y)};
-    const ui::CanvasInput input{ui::canvas("##viewport", viewport.surface, size, viewport_lines(state.camera, size))};
+    const math::v2 origin{ui::content_origin()};
+    const ui::CanvasInput input{ui::canvas(canvas_id, viewport.surface, size, viewport_lines(state, size))};
+    // Where it was when the picture and the lines were made.
+    draw_gizmo(state, origin, size, input.ctrl);
+    draw_toolbar(state.gizmo, origin);
     apply_camera_input(state.camera, input, ui::frame_time());
 }
 

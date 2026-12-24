@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Charles Smith
+# Distributed under the MIT license. See the LICENSE file in the project root for more information.
+#
+# The editor's default material, compiled at build time into x64/<Config>/shaders/EditorDefault.shaderpack. The format
+# is explained in EngineTest/TestShader.shaders. The vertex shader's keys are the vertex formats
+# (tools::elements::ElementType in ContentTools/Geometry.h).
+
+group EditorDefaultVS vertex EditorDefaultMaterial.hlsl MainVS
+    variant 0 ELEMENTS_TYPE=0   # position_only
+    variant 1 ELEMENTS_TYPE=1   # static_normal
+    variant 3 ELEMENTS_TYPE=3   # static_normal_texture
+
+group EditorDefaultPS pixel EditorDefaultMaterial.hlsl MainPS
+    variant none

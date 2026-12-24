@@ -1,0 +1,363 @@
+// Copyright (c) 2026 Charles Smith
+// Distributed under the MIT license. See the LICENSE file in the project root for more information.
+#include "Components/Transform.h"
+#include "EngineAPI/Actor.h"
+#include "EngineAPI/GameEntity.h"
+#include "EngineAPI/RenderComponents.h"
+#include "Model/EditorState.h"
+#include "Model/Edits.h"
+#include "Model/GizmoDrag.h"
+#include "Model/NewActor.h"
+#include "Model/PartComponents.h"
+#include "Model/SceneMarkers.h"
+#include "Model/SceneView.h"
+#include "Model/WorldTransforms.h"
+#include "Utilities/Math.h"
+#include "Utilities/MathSimd.h"
+
+#include <doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cmath>
+#include <numbers>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+using namespace primal;
+using namespace primal::editor;
+
+namespace
+{
+
+constexpr model::PlaceholderMesh cube{.geometry = id::id_type{11}, .material = id::id_type{22}};
+
+struct Scene
+{
+    Scene()
+    {
+        state.project = model::Project{
+            .name = "Ship",
+            .file = "Ship.primal",
+            .scenes = {{.path = "Scenes/Main.scene", .scene = {.name = "Main"}}}};
+    }
+
+    auto add(const std::string_view part_class, const model::Transform &transform = {}) -> model::Guid
+    {
+        model::Actor actor{model::make_actor_of_part(part_class)};
+        actor.parts.front().transform = transform;
+        const model::Guid root{actor.parts.front().guid};
+        REQUIRE(model::add_actor(state, std::move(actor)).has_value());
+        return root;
+    }
+
+    [[nodiscard]] auto scene() const -> const model::Scene &
+    {
+        const model::Scene *const active{model::active_scene(state)};
+        REQUIRE(active != nullptr);
+        return *active;
+    }
+
+    [[nodiscard]] auto actor_of(const model::Guid &part) const -> const model::Actor &
+    {
+        const model::Actor *const actor{model::owner_of(scene(), part)};
+        REQUIRE(actor != nullptr);
+        return *actor;
+    }
+
+    [[nodiscard]] auto transform_of(const model::Guid &part) const -> model::Transform
+    {
+        const model::Actor &actor{actor_of(part)};
+        return std::ranges::find(actor.parts, part, &model::Part::guid)->transform;
+    }
+
+    model::EditorState state{};
+};
+
+auto check_near(const math::v3 &a, const math::v3 &b, const f32 tolerance = 1e-3f) -> void
+{
+    CHECK(std::abs(a.x - b.x) <= tolerance);
+    CHECK(std::abs(a.y - b.y) <= tolerance);
+    CHECK(std::abs(a.z - b.z) <= tolerance);
+}
+
+auto check_near(const math::m4x4 &a, const math::m4x4 &b, const f32 tolerance = 1e-3f) -> void
+{
+    using values = std::array<f32, 16>;
+    const auto left{std::bit_cast<values>(a)};
+    const auto right{std::bit_cast<values>(b)};
+    for (size_t i{0}; i < left.size(); ++i)
+    {
+        CHECK(std::abs(left[i] - right[i]) <= tolerance);
+    }
+}
+
+auto moved_by(math::m4x4 matrix, const math::v3 &delta) -> math::m4x4
+{
+    matrix._41 += delta.x;
+    matrix._42 += delta.y;
+    matrix._43 += delta.z;
+    return matrix;
+}
+
+// Turned in place about an axis of the world.
+auto turned_by(const math::m4x4 &matrix, const math::v3 &euler_radians) -> math::m4x4
+{
+    math::m4x4 result{};
+    math::store(
+        result,
+        math::mul(
+            math::load(matrix),
+            math::affine_transform(
+                math::load(math::v3{.x = 1.f, .y = 1.f, .z = 1.f}),
+                math::quat_identity(),
+                math::load(math::quat_from_euler(euler_radians)),
+                math::load(math::v3{}))));
+    result._41 = matrix._41;
+    result._42 = matrix._42;
+    result._43 = matrix._43;
+    return result;
+}
+
+}
+
+TEST_SUITE_BEGIN("editor_scene_view");
+
+TEST_CASE("part components: the class's values with the scene's over them")
+{
+    Scene s{};
+    const model::Guid lamp{s.add("actor::PointLightPart")};
+    REQUIRE(
+        model::set_field(s.state, {.object = lamp, .behavior = {}, .component = "render::PointLight"}, "range", "4.5")
+            .has_value());
+    const auto light{model::component_of<render::PointLight>(s.actor_of(lamp), s.actor_of(lamp).parts[0])};
+    REQUIRE(light.has_value());
+    CHECK(light.value_or(render::PointLight{}).range == 4.5f);
+    CHECK(light.value_or(render::PointLight{.intensity = -1.f}).intensity == render::PointLight{}.intensity);
+    CHECK_FALSE(model::component_of<render::SpotLight>(s.actor_of(lamp), s.actor_of(lamp).parts[0]).has_value());
+
+    // The actor's constructor gives its lamp another intensity than the light's class does.
+    const model::Actor crane{model::make_actor("EditTestCrane")};
+    const auto part{std::ranges::find(crane.parts, "Lamp", &model::Part::name)};
+    REQUIRE(part != crane.parts.end());
+    const auto made{model::component_of<render::PointLight>(crane, *part)};
+    CHECK(made.value_or(render::PointLight{}).intensity == 7.f);
+}
+
+TEST_CASE("scene view: entities follow parents, edits and undo, and go away")
+{
+    Scene s{};
+    const u32 count_before{game_entity::world().entity_count()};
+    const model::Guid base{s.add(
+        "actor::MeshPart",
+        {.position = {.x = 1.f, .y = 2.f, .z = 3.f},
+         .rotation_degrees = {.x = 0.f, .y = 90.f, .z = 0.f},
+         .scale = {.x = 1.f, .y = 1.f, .z = 3.f}})};
+    // Turned under a parent with an uneven scale: only a real hierarchy gets its shear right.
+    const model::Guid child{s.add(
+        "actor::PointLightPart",
+        {.position = {.x = 0.f, .y = 0.f, .z = 2.f}, .rotation_degrees = {.x = 0.f, .y = 45.f, .z = 0.f}})};
+    // Added after its parent, then moved in front of it: the order in the list doesn't matter.
+    REQUIRE(model::attach_actor(s.state, s.actor_of(base).guid, {}).has_value());
+    REQUIRE(model::attach_actor(s.state, s.actor_of(child).guid, base).has_value());
+
+    model::SceneView view{};
+    const auto check_matrices{[&]
+                              {
+                                  view.update(&s.scene(), cube);
+                                  transform::update_matrices();
+                                  for (const model::Guid &part : {base, child})
+                                  {
+                                      math::m4x4 world{};
+                                      math::m4x4 inverse{};
+                                      transform::get_transform_matrices(view.entity_of(part).get_id(), world, inverse);
+                                      check_near(world, model::world_matrix(s.scene(), part));
+                                  }
+                              }};
+    check_matrices();
+    CHECK(view.entity_count() == 2);
+    const render::MeshRenderer *const mesh{view.entity_of(base).get<render::MeshRenderer>()};
+    REQUIRE(mesh != nullptr);
+    CHECK(mesh->geometry == cube.geometry);
+    CHECK(mesh->materials[0] == cube.material);
+    CHECK(mesh->material_count == 1);
+    CHECK(mesh->visible);
+
+    // A moved part and a changed light keep their entities.
+    const game_entity::EntityId entity{view.entity_of(base).get_id()};
+    model::Transform transform{s.transform_of(base)};
+    transform.position.x = -4.f;
+    REQUIRE(model::set_transform(s.state, base, transform).has_value());
+    REQUIRE(
+        model::set_field(
+            s.state, {.object = child, .behavior = {}, .component = "render::PointLight"}, "intensity", "9.0")
+            .has_value());
+    check_matrices();
+    CHECK(view.entity_of(base).get_id() == entity);
+    REQUIRE(view.entity_of(child).get<render::PointLight>() != nullptr);
+    CHECK(view.entity_of(child).get<render::PointLight>()->intensity == 9.f);
+    REQUIRE(model::undo(s.state));
+    REQUIRE(model::undo(s.state));
+    check_matrices();
+    CHECK(view.entity_of(child).get<render::PointLight>()->intensity == render::PointLight{}.intensity);
+
+    // What hangs on something disabled is off too.
+    REQUIRE(model::set_part_enabled(s.state, base, false).has_value());
+    check_matrices();
+    CHECK_FALSE(view.entity_of(base).has<render::MeshRenderer>());
+    CHECK_FALSE(view.entity_of(child).has<render::PointLight>());
+
+    // The scene's data is never touched.
+    CHECK(s.actor_of(base).parts[0].components.empty());
+
+    view.update(nullptr, cube);
+    CHECK(view.entity_count() == 0);
+    CHECK(game_entity::world().entity_count() == count_before);
+}
+
+TEST_CASE("gizmo: moves in the world under a turned and scaled parent, as one step")
+{
+    Scene s{};
+    const model::Guid base{s.add(
+        "actor::Part",
+        {.position = {.x = 5.f, .y = 0.f, .z = 0.f},
+         .rotation_degrees = {.x = 0.f, .y = 90.f, .z = 0.f},
+         .scale = {.x = 2.f, .y = 2.f, .z = 2.f}})};
+    const model::Guid child{s.add("actor::MeshPart", {.position = {.x = 0.3f, .y = 0.f, .z = 0.2f}})};
+    REQUIRE(model::attach_actor(s.state, s.actor_of(child).guid, base).has_value());
+    s.state.selection = model::select_actor(s.actor_of(child).guid);
+    const model::Transform start{s.transform_of(child)};
+    const math::m4x4 matrix{model::gizmo_matrix(s.scene(), child)};
+    const u64 version_before{s.state.history.version()};
+
+    model::begin_gizmo_drag(s.state);
+    model::update_gizmo_drag(s.state, moved_by(matrix, {.x = 0.5f}), false);
+    model::update_gizmo_drag(s.state, moved_by(matrix, {.x = 1.7f}), false);
+    const math::m4x4 world{model::world_matrix(s.scene(), child)};
+    check_near(
+        {.x = world._41, .y = world._42, .z = world._43}, {.x = matrix._41 + 1.7f, .y = matrix._42, .z = matrix._43});
+    // To the world's grid, only along the axis that moved.
+    model::update_gizmo_drag(s.state, moved_by(matrix, {.x = 1.7f}), true);
+    const math::m4x4 snapped{model::world_matrix(s.scene(), child)};
+    CHECK(std::abs(std::remainder(snapped._41, model::move_step)) < 1e-3f);
+    CHECK(snapped._43 == doctest::Approx(matrix._43));
+    CHECK(std::abs(std::remainder(matrix._43, model::move_step)) > 1e-2f);
+    model::end_gizmo_drag(s.state);
+
+    REQUIRE(model::undo(s.state));
+    CHECK(s.transform_of(child) == start);
+    CHECK(s.state.history.version() == version_before);
+
+    // Back where it began: no step at all.
+    model::begin_gizmo_drag(s.state);
+    model::update_gizmo_drag(s.state, moved_by(matrix, {.y = 3.f}), false);
+    model::update_gizmo_drag(s.state, matrix, false);
+    model::end_gizmo_drag(s.state);
+    CHECK(s.transform_of(child) == start);
+    CHECK(s.state.history.version() == version_before);
+}
+
+TEST_CASE("gizmo: turns about the world's axes, past 90 degrees and in steps")
+{
+    Scene s{};
+    const model::Guid part{s.add(
+        "actor::MeshPart",
+        {.rotation_degrees = {.x = 0.f, .y = 80.f, .z = 0.f}, .scale = {.x = -1.f, .y = 2.f, .z = 1.f}})};
+    s.state.selection = model::select_part(s.actor_of(part).guid, part);
+    s.state.gizmo.operation = model::GizmoOperation::rotate;
+    const math::m4x4 matrix{model::gizmo_matrix(s.scene(), part)};
+    model::begin_gizmo_drag(s.state);
+    for (const f32 degrees : {10.f, 20.f, 60.f, 110.f, 150.f})
+    {
+        model::update_gizmo_drag(s.state, turned_by(matrix, {.y = degrees * math::to_rad}), false);
+        check_near(s.transform_of(part).rotation_degrees, {.x = 0.f, .y = 80.f + degrees, .z = 0.f}, 0.05f);
+    }
+    model::update_gizmo_drag(s.state, turned_by(matrix, {.y = 26.f * math::to_rad}), true);
+    check_near(s.transform_of(part).rotation_degrees, {.x = 0.f, .y = 110.f, .z = 0.f}, 0.05f);
+    // A mirrored object stays mirrored, and only the turn changes.
+    check_near(s.transform_of(part).scale, {.x = -1.f, .y = 2.f, .z = 1.f}, 0.f);
+    model::update_gizmo_drag(s.state, turned_by(matrix, {.x = 0.4f, .z = 0.3f}), false);
+    check_near(model::gizmo_matrix(s.scene(), part), turned_by(matrix, {.x = 0.4f, .z = 0.3f}));
+    model::end_gizmo_drag(s.state);
+}
+
+TEST_CASE("gizmo: scales along its own axes and never to 0")
+{
+    Scene s{};
+    const model::Guid part{s.add("actor::MeshPart", {.scale = {.x = 2.f, .y = -1.f, .z = 0.7f}})};
+    s.state.selection = model::select_actor(s.actor_of(part).guid);
+    s.state.gizmo.operation = model::GizmoOperation::scale;
+    math::m4x4 matrix{model::gizmo_matrix(s.scene(), part)};
+    model::begin_gizmo_drag(s.state);
+    matrix._11 *= 1.26f;
+    model::update_gizmo_drag(s.state, matrix, false);
+    check_near(s.transform_of(part).scale, {.x = 2.52f, .y = -1.f, .z = 0.7f});
+    model::update_gizmo_drag(s.state, matrix, true);
+    check_near(s.transform_of(part).scale, {.x = 2.5f, .y = -1.f, .z = 0.7f});
+    matrix._22 *= 0.001f;
+    model::update_gizmo_drag(s.state, matrix, true);
+    check_near(s.transform_of(part).scale, {.x = 2.5f, .y = -model::scale_step, .z = 0.7f});
+    model::end_gizmo_drag(s.state);
+}
+
+TEST_CASE("gizmo: survives what goes away under it")
+{
+    Scene s{};
+    const model::Guid part{s.add("actor::MeshPart")};
+    CHECK(model::gizmo_target(s.state) == part);
+    const math::m4x4 matrix{model::gizmo_matrix(s.scene(), part)};
+    model::begin_gizmo_drag(s.state);
+    REQUIRE(model::remove_actor(s.state, s.actor_of(part).guid).has_value());
+    model::update_gizmo_drag(s.state, moved_by(matrix, {.x = 1.f}), false);
+    CHECK_FALSE(s.state.gizmo.drag.has_value());
+    CHECK_FALSE(model::gizmo_target(s.state).has_value());
+    model::begin_gizmo_drag(s.state);
+    CHECK_FALSE(s.state.gizmo.drag.has_value());
+
+    // A parent with a scale of 0: there is no way back into it.
+    const model::Guid flat{s.add("actor::Part", {.scale = {.x = 0.f, .y = 1.f, .z = 1.f}})};
+    const model::Guid child{s.add("actor::MeshPart")};
+    REQUIRE(model::attach_actor(s.state, s.actor_of(child).guid, flat).has_value());
+    s.state.selection = model::select_actor(s.actor_of(child).guid);
+    model::begin_gizmo_drag(s.state);
+    model::update_gizmo_drag(s.state, moved_by(model::gizmo_matrix(s.scene(), child), {.x = 1.f}), false);
+    model::end_gizmo_drag(s.state);
+    CHECK(model::is_finite(s.transform_of(child)));
+}
+
+TEST_CASE("markers: lights and cameras have lines, and the selected one shows its reach")
+{
+    Scene s{};
+    s.add("actor::MeshPart");
+    constexpr math::v3 eye{.x = 0.f, .y = 0.f, .z = -10.f};
+    CHECK(model::scene_markers(s.scene(), {}, eye).empty());
+    const model::Guid lamp{s.add("actor::PointLightPart", {.scale = {.x = 9.f, .y = 9.f, .z = 9.f}})};
+    REQUIRE(
+        model::set_field(s.state, {.object = lamp, .behavior = {}, .component = "render::PointLight"}, "range", "6.0")
+            .has_value());
+    const auto reach{[&](const model::Selection &selection)
+                     {
+                         f32 farthest{0.f};
+                         for (const auto &[a, b, is_selected] : model::scene_markers(s.scene(), selection, eye))
+                         {
+                             farthest = std::max(farthest, std::hypot(a.x, a.y, a.z));
+                         }
+                         return farthest;
+                     }};
+    CHECK(reach({}) == doctest::Approx(0.3f));
+    CHECK(reach(model::select_actor(s.actor_of(lamp).guid)) == doctest::Approx(6.f));
+    for (const std::string_view part_class :
+         {"actor::DirectionalLightPart", "actor::SpotLightPart", "actor::AmbientLightPart", "actor::CameraPart"})
+    {
+        const size_t count_before{model::scene_markers(s.scene(), {}, eye).size()};
+        const model::Guid part{s.add(part_class)};
+        CHECK(model::scene_markers(s.scene(), {}, eye).size() > count_before);
+        const auto selected{model::scene_markers(s.scene(), model::select_actor(s.actor_of(part).guid), eye)};
+        CHECK(std::ranges::any_of(selected, &model::MarkerLine::is_selected));
+    }
+}
+
+TEST_SUITE_END();

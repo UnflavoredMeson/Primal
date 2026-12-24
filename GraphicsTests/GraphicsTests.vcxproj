@@ -65,7 +65,7 @@
       <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ShaderCompiler\;$(SolutionDir)ShaderCompilerTool\;$(SolutionDir)UnitTests\;$(SolutionDir)Editor\UI\;$(PrimalImGuiDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ShaderCompiler\;$(SolutionDir)ShaderCompilerTool\;$(SolutionDir)UnitTests\;$(SolutionDir)Editor\;$(SolutionDir)Editor\UI\;$(PrimalImGuiDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <FloatingPointModel>Fast</FloatingPointModel>
@@ -102,6 +102,7 @@
     <ClCompile Include="WindowInputTests.cpp" />
     <ClCompile Include="SurfaceTests.cpp" />
     <ClCompile Include="SceneTests.cpp" />
+    <ClCompile Include="EditorSceneTests.cpp" />
     <ClCompile Include="UiPassTests.cpp" />
     <ClCompile Include="OffscreenSurfaceTests.cpp" />
     <ClCompile Include="..\ShaderCompiler\ShaderManifest.cpp" />
@@ -118,6 +119,16 @@
     <None Include="packages.config" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\ContentTools\ContentToolsGeometry.vcxproj">
+      <Project>{6d1a4e2b-8f3c-4a91-b6d2-3f7c9e5a1b24}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\Editor\EditorCore.vcxproj">
+      <Project>{3d8f5b16-7c2a-4e09-a1d4-95be0c6f2e71}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
     <ProjectReference Include="..\Editor\UI\EditorUI.vcxproj">
       <Project>{f36a1cf2-f0f0-42ab-b3f4-2060056d99ee}</Project>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>

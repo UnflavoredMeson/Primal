@@ -13,10 +13,11 @@ namespace primal::editor::panels
 // The scene through the editor camera, with a ground grid.
 //   middle drag or Alt + left drag: orbit    Shift + middle drag: pan    wheel: zoom
 //   right drag: look, and fly with W A S D and Q E (Shift: faster; wheel: fly speed)
+// The gizmo changes what is selected. With Ctrl it goes in steps.
 auto draw_viewport_panel(model::EditorState &state) -> void;
 
 // The lines drawn over a view of `size` pixels.
-[[nodiscard]] auto viewport_lines(const model::EditorCamera &camera, math::v2 size) -> std::vector<ui::CanvasLine>;
+[[nodiscard]] auto viewport_lines(const model::EditorState &state, math::v2 size) -> std::vector<ui::CanvasLine>;
 // Moves the camera by a frame's input on the viewport.
 auto apply_camera_input(model::EditorCamera &camera, const ui::CanvasInput &input, f32 seconds) -> void;
 

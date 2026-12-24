@@ -8,6 +8,7 @@
 #include "Model/Edits.h"
 #include "Model/Guid.h"
 #include "Model/NewActor.h"
+#include "Model/PartComponents.h"
 #include "Model/Selection.h"
 #include "Theme.h"
 #include "Widgets.h"
@@ -144,11 +145,11 @@ auto draw_component(
     }
 }
 
-auto draw_components(model::EditorState &state, const model::Part &part) -> void
+auto draw_components(model::EditorState &state, const model::Actor &actor, const model::Part &part) -> void
 {
-    if (const model::ProbedClass *const probed{model::probe_class(part.class_name)}; probed && !probed->parts.empty())
+    if (const model::ProbedPart *const made{model::made_part(actor, part)})
     {
-        for (const model::ProbedComponent &component : probed->parts.front().components)
+        for (const model::ProbedComponent &component : made->components)
         {
             draw_component(state, part, component.type, &component.defaults, false);
         }
@@ -217,7 +218,7 @@ auto draw_part(model::EditorState &state, const model::Actor &actor, const model
         ui::end_property_grid();
     }
     draw_transform(state, part);
-    draw_components(state, part);
+    draw_components(state, actor, part);
     ui::separator();
     draw_add_component(state, part);
 }
@@ -266,7 +267,7 @@ auto draw_actor(model::EditorState &state, const model::Actor &actor) -> void
     }
     const model::Part &root{actor.parts.front()};
     draw_transform(state, root);
-    draw_components(state, root);
+    draw_components(state, actor, root);
     for (u32 i{0}; i < actor.behaviors.size(); ++i)
     {
         draw_behavior(state, actor, i);
