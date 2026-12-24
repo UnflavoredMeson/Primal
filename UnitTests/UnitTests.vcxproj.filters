@@ -142,6 +142,9 @@
     <ClCompile Include="RenderComponentTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="RenderPartTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="CameraTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

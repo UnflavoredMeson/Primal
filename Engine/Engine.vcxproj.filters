@@ -22,6 +22,7 @@
       <Filter>Reflection</Filter>
     </ClInclude>
     <ClInclude Include="EngineAPI\RenderComponents.h" />
+    <ClInclude Include="EngineAPI\RenderParts.h" />
     <ClInclude Include="Utilities\MathTypes.h" />
     <ClInclude Include="Components\Script.h" />
     <ClInclude Include="Content\ContentLoader.h" />

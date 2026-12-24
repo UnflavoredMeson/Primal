@@ -2,19 +2,18 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "TestRenderer.h"
 
-#include "Components/Entity.h"
 #include "Components/Script.h"
-#include "Components/Transform.h"
 #include "Content/ContentToEngine.h"
-#include "ECS/Ecs.h"
 #include "EngineAPI/Actor.h"
 #include "EngineAPI/RenderComponents.h"
+#include "EngineAPI/RenderParts.h"
 #include "Graphics/FrameTimings.h"
 #include "Graphics/Renderer.h"
 #include "Graphics/Scene.h"
 #include "Input/Input.h"
 #include "Platform/Platform.h"
 #include "Platform/PlatformTypes.h"
+#include "RendererActors.h"
 #include "Scripts.h"
 #include "ShaderHotReload.h"
 #include "Utilities/Math.h"
@@ -74,10 +73,11 @@ auto joint_test_workers() -> void
 
 /////////////////////////////////////////////////////////////////////////////////////
 
+using camera_actor = engine_test::SinglePartActor<actor::CameraPart>;
+
 struct CameraSurface
 {
-    game_entity::Entity entity{};
-    id::id_type camera_entity{id::invalid_id};
+    actor::ActorRef<camera_actor> camera;
     graphics::RenderSurface surface{};
 };
 
@@ -141,10 +141,9 @@ auto window_event_handler(const platform::WindowEvent &event) -> void
                 if (width && height && surface.surface.surface.is_valid())
                 {
                     surface.surface.surface.resize(width, height);
-                    render::Camera *const camera{game_entity::world().write<render::Camera>(surface.camera_entity)};
-                    if (camera != nullptr)
+                    if (const camera_actor *const camera{surface.camera.get()})
                     {
-                        camera->aspect_ratio = static_cast<f32>(width) / static_cast<f32>(height);
+                        camera->part().set_aspect_ratio(static_cast<f32>(width) / static_cast<f32>(height));
                     }
                 }
                 return;
@@ -179,25 +178,6 @@ auto window_event_handler(const platform::WindowEvent &event) -> void
     }
 }
 
-auto create_one_game_entity(const math::v3 position, const math::v3 rotation) -> game_entity::Entity
-{
-    transform::InitInfo transform_info{};
-    const math::v4 rot_quat{math::quat_from_euler(rotation)};
-    std::memcpy(&transform_info.rotation[0], &rot_quat.x, sizeof(transform_info.rotation));
-    std::memcpy(&transform_info.position[0], &position.x, sizeof(transform_info.position));
-
-    game_entity::EntityInfo entity_info{};
-    entity_info.transform = &transform_info;
-    game_entity::Entity ntt{game_entity::create(entity_info)};
-    assert(ntt.is_valid());
-    return ntt;
-}
-
-auto remove_game_entity(const game_entity::EntityId id) -> void
-{
-    game_entity::remove(id);
-}
-
 auto read_file(const std::filesystem::path &path, std::unique_ptr<u8[]> &data, u64 &size) -> bool
 {
     if (!std::filesystem::exists(path))
@@ -226,19 +206,19 @@ auto read_file(const std::filesystem::path &path, std::unique_ptr<u8[]> &data, u
 auto create_camera_surface(CameraSurface &surface) -> void
 {
     surface.surface.surface = graphics::create_surface(surface.surface.window);
-    surface.entity = create_one_game_entity({.x = 13.76f, .y = 3.f, .z = -1.1f}, {.x = -0.137f, .y = -1.70f, .z = 0.f});
-    surface.camera_entity = surface.entity.get_id();
-    engine_test::register_camera(surface.entity.get_id());
-
-    render::Camera camera{};
-    camera.projection = render::Projection::perspective;
-    camera.up = {.x = 0.f, .y = 1.f, .z = 0.f};
-    camera.field_of_view = 0.25f;
-    camera.aspect_ratio =
-        static_cast<f32>(surface.surface.window.width()) / static_cast<f32>(surface.surface.window.height());
-    camera.near_z = 0.1f;
-    camera.far_z = 100.f;
-    game_entity::world().add<render::Camera>(surface.camera_entity, camera);
+    surface.camera = actor::spawn<camera_actor>(
+        engine_test::spawn_info("Camera", {.x = 13.76f, .y = 3.f, .z = -1.1f}, {.x = -0.137f, .y = -1.70f, .z = 0.f}),
+        render::Camera{
+            .projection = render::Projection::perspective,
+            .up = {.x = 0.f, .y = 1.f, .z = 0.f},
+            .field_of_view = 0.25f,
+            .aspect_ratio =
+                static_cast<f32>(surface.surface.window.width()) / static_cast<f32>(surface.surface.window.height()),
+            .near_z = 0.1f,
+            .far_z = 100.f});
+    actor::Actor *const camera{surface.camera.get()};
+    assert(camera != nullptr);
+    engine_test::add_camera_controller(*camera);
 }
 
 auto destroy_camera_surface(CameraSurface &surface) -> void
@@ -254,11 +234,7 @@ auto destroy_camera_surface(CameraSurface &surface) -> void
     {
         platform::remove_window(temp.surface.window.get_id());
     }
-    if (temp.entity.is_valid())
-    {
-        engine_test::unregister_camera(temp.entity.get_id());
-        game_entity::remove(temp.entity.get_id());
-    }
+    actor::destroy(temp.camera.id());
 }
 
 auto test_initialize() -> bool
@@ -453,7 +429,8 @@ auto EngineTest::run(const f32 dt) -> void
     u32 frame_count{0};
     for (u32 i{0}; i < std::size(_surfaces); ++i)
     {
-        if (!_surfaces[i].surface.surface.is_valid())
+        const camera_actor *const camera{_surfaces[i].camera.get()};
+        if (!_surfaces[i].surface.surface.is_valid() || camera == nullptr)
         {
             continue;
         }
@@ -461,7 +438,7 @@ auto EngineTest::run(const f32 dt) -> void
         frame.surface = _surfaces[i].surface.surface;
         frame.info.light_set_key = light_set_key;
         frame.info.average_frame_time = dt;
-        frame.info.camera_entity = _surfaces[i].camera_entity;
+        frame.info.camera_entity = camera->part().entity().get_id();
     }
     graphics::render_frame(std::span<const graphics::SurfaceFrame>{frames.data(), frame_count});
 }

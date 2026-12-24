@@ -54,6 +54,7 @@ add_executable(UnitTests
         HierarchyTests.cpp
         ReflectionTests.cpp
         RenderComponentTests.cpp
+        RenderPartTests.cpp
         CameraTests.cpp
         LightSetTests.cpp
         SceneTests.cpp

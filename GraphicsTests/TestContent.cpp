@@ -136,7 +136,8 @@ auto add_quad(Submesh &mesh, math::v3 center, math::v3 normal, math::v3 tangent,
         mesh.uvs.emplace_back(corner[0] * 0.5f + 0.5f, corner[1] * 0.5f + 0.5f);
     }
 
-    for (const u32 index : {0u, 1u, 2u, 0u, 2u, 3u})
+    // Counterclockwise seen from the front: the other way round, the back faces are drawn and no light reaches them.
+    for (const u32 index : {0u, 2u, 1u, 0u, 3u, 2u})
     {
         mesh.indices.push_back(static_cast<u16>(first + index));
     }

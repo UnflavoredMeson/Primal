@@ -3,14 +3,19 @@
 #include "Components/Entity.h"
 #include "Content/ContentToEngine.h"
 #include "ECS/Ecs.h"
+#include "EngineAPI/Actor.h"
 #include "EngineAPI/GameEntity.h"
 #include "EngineAPI/RenderComponents.h"
+#include "EngineAPI/RenderParts.h"
 #include "GpuTestHelpers.h"
 #include "Graphics/FrameTimings.h"
+#include "Graphics/FramesInFlight.h"
+#include "Graphics/Readback.h"
 #include "Graphics/Renderer.h"
 #include "Graphics/Scene.h"
 #include "TestContent.h"
 #include "TestSession.h"
+#include "Utilities/Math.h"
 
 #include <doctest.h>
 
@@ -25,6 +30,8 @@
 #include <utility>
 #include <vector>
 
+import primal.frame;
+
 using namespace primal;
 
 // A hand-made scene through the whole renderer: a camera entity on a view, a directional light, an entity with a
@@ -35,6 +42,7 @@ namespace
 {
 
 constexpr u64 first_light_set{0};
+constexpr u64 second_light_set{1};
 constexpr const char *test_shader_pack{"shaders/TestShader.shaderpack"};
 
 // The order TestShader.hlsl reads a textured material's textures in.
@@ -78,7 +86,14 @@ auto read_file(const char *path, std::vector<u64> &blob, u64 &size) -> bool
 class TestScene
 {
   public:
-    TestScene()
+    enum class Contents : u8
+    {
+        mesh_and_light,
+        assets_only, // no entities: the test makes its own from geometry(), material() and ambient_light()
+    };
+
+    explicit TestScene(const Contents contents = Contents::mesh_and_light)
+        : _contents{contents}
     {
         _loaded = load();
     }
@@ -97,6 +112,22 @@ class TestScene
     [[nodiscard]] auto mesh_entity() const -> game_entity::Entity
     {
         return _mesh_entity;
+    }
+
+    [[nodiscard]] auto geometry() const -> id::id_type
+    {
+        return _geometry_id;
+    }
+
+    [[nodiscard]] auto material() const -> id::id_type
+    {
+        return _material_id;
+    }
+
+    // With textures only for Contents::assets_only.
+    [[nodiscard]] auto ambient_light() const -> render::AmbientLight
+    {
+        return {.diffuse_texture = _diffuse_id, .specular_texture = _specular_id, .brdf_lut_texture = _brdf_lut_id};
     }
 
   private:
@@ -135,7 +166,7 @@ class TestScene
         }
 
         if (!create_textures() || !create_material(vertex_shader, pixel_shader) || !create_geometry() ||
-            !create_entities())
+            !(_contents == Contents::assets_only ? create_environment() : create_entities()))
         {
             return false;
         }
@@ -214,6 +245,25 @@ class TestScene
         return true;
     }
 
+    // The pictures only have to be the same in every run, so the lookup table is just some texture.
+    auto create_environment() -> bool
+    {
+        using graphics_test::make_cube_map;
+        std::vector<u8> diffuse{make_cube_map(4, 1, {.x = 0.3f, .y = 0.35f, .z = 0.5f})};
+        std::vector<u8> specular{make_cube_map(16, 5, {.x = 0.6f, .y = 0.6f, .z = 0.7f})};
+        std::vector<u8> brdf_lut{graphics_test::make_checkerboard_texture(4, false, 0xff00'20e0, 0xff00'20e0)};
+        for (auto [blob, texture] :
+             {std::pair{&diffuse, &_diffuse_id}, {&specular, &_specular_id}, {&brdf_lut, &_brdf_lut_id}})
+        {
+            if (!set_usage(*blob))
+            {
+                return false;
+            }
+            *texture = _texture_ids.back();
+        }
+        return true;
+    }
+
     auto create_entities() -> bool
     {
         _mesh_entity = graphics_test::create_entity({.x = 0.f, .y = 0.f, .z = 0.f});
@@ -284,14 +334,95 @@ class TestScene
         _shader_pack_groups.clear();
     }
 
+    Contents _contents;
     bool _loaded{false};
     std::vector<content::ShaderPackGroup> _shader_pack_groups;
     std::vector<id::id_type> _texture_ids;
     id::id_type _material_id{id::invalid_id};
     id::id_type _geometry_id{id::invalid_id};
+    id::id_type _diffuse_id{id::invalid_id};
+    id::id_type _specular_id{id::invalid_id};
+    id::id_type _brdf_lut_id{id::invalid_id};
     game_entity::Entity _mesh_entity{};
     game_entity::Entity _light_entity{};
 };
+
+struct Place
+{
+    math::v3 position{};
+    math::v3 rotation{}; // pitch, yaw and roll in radians
+};
+
+// One of everything the engine's parts can make, in the order it is made.
+struct SceneContents
+{
+    Place camera_place{.position = {.x = 0.f, .y = 3.f, .z = -10.f}, .rotation = {.x = 0.25f}};
+    render::Camera camera{.aspect_ratio = 1.5f};
+    std::vector<Place> meshes{
+        {.position = {.x = -1.5f}, .rotation = {.y = 0.4f}},
+        {.position = {.x = 1.5f, .y = 0.3f, .z = -1.f}}};
+    render::AmbientLight ambient{};
+    Place sun_place{.rotation = {.x = 0.9f, .y = 0.4f}};
+    render::DirectionalLight sun{.color = {.x = 1.f, .y = 0.9f, .z = 0.7f}, .intensity = 0.6f};
+    Place lamp_place{.position = {.x = 0.f, .y = 1.f, .z = -1.5f}};
+    render::PointLight lamp{.color = {.x = 0.2f, .y = 0.6f, .z = 1.f}, .intensity = 3.f, .range = 5.f};
+    Place spot_place{.position = {.x = 1.5f, .y = 4.f, .z = -1.f}, .rotation = {.x = math::half_pi}};
+    render::SpotLight spot{
+        .color = {.x = 1.f, .y = 0.3f, .z = 0.2f},
+        .intensity = 6.f,
+        .range = 8.f,
+        .umbra = 0.3f,
+        .penumbra = 0.7f};
+};
+
+template <class C>
+auto create_plain(const Place &place, const C &component) -> game_entity::EntityId
+{
+    const game_entity::EntityId entity{graphics_test::create_entity(place.position, place.rotation).get_id()};
+    game_entity::world().add(entity, component);
+    return entity;
+}
+
+template <class T, class... Args>
+auto spawn_part(const Place &place, Args &&...args) -> T *
+{
+    actor::Actor *const spawned{
+        actor::spawn({.transform = {.position = place.position, .rotation = math::quat_from_euler(place.rotation)}})
+            .get()};
+    REQUIRE(spawned != nullptr);
+    T *const part{spawned->add_part<T>("Part", {}, nullptr, std::forward<Args>(args)...)};
+    REQUIRE(part != nullptr);
+    return part;
+}
+
+// The scene as the camera sees it, RGBA8.
+auto take_picture(const graphics::Surface surface, const game_entity::EntityId camera) -> std::vector<u8>
+{
+    std::vector<u8> picture;
+    REQUIRE(
+        graphics::request_readback(
+            surface.get_id(), [&](const graphics::ReadbackImage &image) { picture = graphics::to_rgba8_srgb(image); }));
+    for (u32 i{0}; i < graphics::frame_buffer_count + 1; ++i)
+    {
+        graphics_test::pump_events();
+        graphics::scene::prepare();
+        const graphics::SurfaceFrame frame{
+            .surface = surface, .info = {.light_set_key = first_light_set, .camera_entity = id::id_type{camera}}};
+        graphics::render_frame({&frame, 1});
+    }
+    return picture;
+}
+
+auto count_differences(const std::vector<u8> &a, const std::vector<u8> &b) -> u32
+{
+    REQUIRE(a.size() == b.size());
+    u32 count{0};
+    for (size_t i{0}; i < a.size(); ++i)
+    {
+        count += a[i] != b[i] ? 1 : 0;
+    }
+    return count;
+}
 
 auto render_scene(const render::Projection projection) -> void
 {
@@ -457,6 +588,206 @@ TEST_CASE("a hand-made scene renders through the whole renderer")
 TEST_CASE("the scene renders with an orthographic camera")
 {
     render_scene(render::Projection::orthographic);
+}
+
+TEST_CASE("actors give the same picture as plain entities")
+{
+    graphics_test::Session session{};
+    if (!session.is_running())
+    {
+        return;
+    }
+    {
+        const TestScene scene{TestScene::Contents::assets_only};
+        if (!scene.is_loaded())
+        {
+            return;
+        }
+        constexpr u32 width{240};
+        constexpr u32 height{160};
+        const graphics::Surface surface{graphics::create_offscreen_surface(width, height)};
+        REQUIRE(surface.is_valid());
+        const std::array<id::id_type, 1> materials{scene.material()};
+        const SceneContents contents{.ambient = scene.ambient_light()};
+
+        std::vector<game_entity::EntityId> entities{create_plain(contents.camera_place, contents.camera)};
+        for (const Place &place : contents.meshes)
+        {
+            entities.push_back(create_plain(
+                place,
+                render::MeshRenderer{
+                    .geometry = scene.geometry(), .materials = {scene.material()}, .material_count = 1}));
+        }
+        entities.push_back(create_plain({}, contents.ambient));
+        entities.push_back(create_plain(contents.sun_place, contents.sun));
+        entities.push_back(create_plain(contents.lamp_place, contents.lamp));
+        entities.push_back(create_plain(contents.spot_place, contents.spot));
+        const std::vector<u8> expected{take_picture(surface, entities.front())};
+        const graphics::scene::Stats expected_stats{graphics::scene::stats()};
+        for (const game_entity::EntityId entity : entities)
+        {
+            game_entity::remove(entity);
+        }
+
+        const actor::CameraPart *const camera{spawn_part<actor::CameraPart>(contents.camera_place, contents.camera)};
+        for (const Place &place : contents.meshes)
+        {
+            spawn_part<actor::MeshPart>(place, scene.geometry(), std::span<const id::id_type>{materials});
+        }
+        const actor::AmbientLightPart *const sky{spawn_part<actor::AmbientLightPart>({}, contents.ambient)};
+        const actor::DirectionalLightPart *const sun{
+            spawn_part<actor::DirectionalLightPart>(contents.sun_place, contents.sun)};
+        const actor::PointLightPart *const lamp{spawn_part<actor::PointLightPart>(contents.lamp_place, contents.lamp)};
+        const actor::SpotLightPart *const spot{spawn_part<actor::SpotLightPart>(contents.spot_place, contents.spot)};
+        const game_entity::EntityId camera_entity{camera->entity().get_id()};
+        const std::vector<u8> picture{take_picture(surface, camera_entity)};
+
+        REQUIRE(picture.size() == size_t{width} * height * 4);
+        CHECK(count_differences(picture, expected) == 0);
+        const graphics::scene::Stats stats{graphics::scene::stats()};
+        CHECK(stats.visible_render_items == 2);
+        CHECK(stats.lights == 4);
+        CHECK(stats.lights == expected_stats.lights);
+        CHECK(stats.visible_render_items == expected_stats.visible_render_items);
+
+        // Every light shows, or the comparison above would say little.
+        const auto changes_picture = [&](const auto &light)
+        {
+            light.set_enabled(false);
+            const u32 differences{count_differences(take_picture(surface, camera_entity), expected)};
+            light.set_enabled(true);
+            return differences > 100;
+        };
+        CHECK(changes_picture(*sky));
+        CHECK(changes_picture(*sun));
+        CHECK(changes_picture(*lamp));
+        CHECK(changes_picture(*spot));
+        CHECK(count_differences(take_picture(surface, camera_entity), expected) == 0);
+
+        actor::destroy_all();
+        graphics::scene::prepare();
+        graphics::remove_surface(surface.get_id());
+    }
+    session.shutdown_and_check();
+}
+
+TEST_CASE("the renderer follows changes of actors")
+{
+    graphics_test::Session session{};
+    if (!session.is_running())
+    {
+        return;
+    }
+    const std::array views{
+        session.add_view("Actors 1", 480, 320, false), session.add_view("Actors 2", 320, 400, false)};
+    if (!session.is_running())
+    {
+        return;
+    }
+    {
+        const TestScene scene{TestScene::Contents::assets_only};
+        if (!scene.is_loaded())
+        {
+            return;
+        }
+        const std::array<id::id_type, 1> materials{scene.material()};
+        const SceneContents contents{};
+        const std::array cameras{
+            spawn_part<actor::CameraPart>(contents.camera_place, contents.camera),
+            spawn_part<actor::CameraPart>(contents.camera_place, contents.camera)};
+
+        // One actor with the level's parts, and lamps that are actors of their own.
+        actor::Actor *const level{actor::spawn({.name = "Level"}).get()};
+        REQUIRE(level != nullptr);
+        actor::MeshPart *const first{level->add_part<actor::MeshPart>(
+            "First", {.position = {.x = -1.5f}}, nullptr, scene.geometry(), std::span<const id::id_type>{materials})};
+        actor::MeshPart *const second{level->add_part<actor::MeshPart>(
+            "Second", {.position = {.x = 1.5f}}, nullptr, scene.geometry(), std::span<const id::id_type>{materials})};
+        REQUIRE(first != nullptr);
+        REQUIRE(second != nullptr);
+        for (const u64 light_set : {first_light_set, second_light_set})
+        {
+            render::AmbientLight sky{scene.ambient_light()};
+            sky.light_set = light_set;
+            level->add_part<actor::AmbientLightPart>(light_set == 0 ? "Sky 1" : "Sky 2", {}, nullptr, sky);
+            level->add_part<actor::DirectionalLightPart>(
+                light_set == 0 ? "Sun 1" : "Sun 2",
+                {.rotation = math::quat_from_euler(contents.sun_place.rotation)},
+                nullptr,
+                render::DirectionalLight{.light_set = light_set});
+        }
+        std::vector<actor::PointLightPart *> lamps;
+        for (s32 x{-2}; x <= 2; ++x)
+        {
+            lamps.push_back(
+                spawn_part<actor::PointLightPart>(
+                    Place{.position = {.x = static_cast<f32>(x), .y = 1.f, .z = -1.5f}}, contents.lamp));
+        }
+
+        const auto render_frames = [&](const u32 count)
+        {
+            for (u32 i{0}; i < count; ++i)
+            {
+                graphics_test::pump_events();
+                frame::run(
+                    1.f / 60.f,
+                    [&]
+                    {
+                        graphics::scene::prepare();
+                        std::array<graphics::SurfaceFrame, 2> frames{};
+                        for (u32 v{0}; v < frames.size(); ++v)
+                        {
+                            frames[v].surface = views[v].surface;
+                            frames[v].info.light_set_key = v == 0 ? first_light_set : second_light_set;
+                            frames[v].info.camera_entity = id::id_type{cameras[v]->entity().get_id()};
+                        }
+                        graphics::render_frame(frames);
+                    });
+            }
+        };
+
+        constexpr u32 frame_count{4};
+        render_frames(frame_count);
+        graphics::scene::Stats stats{graphics::scene::stats()};
+        CHECK(stats.render_items == 2);
+        CHECK(stats.visible_render_items == 2);
+        CHECK(stats.lights == 9);
+        CHECK(stats.light_sets == 2);
+
+        first->set_visible(false);
+        second->set_position({.x = 1.f, .y = 1.f, .z = 0.f});
+        lamps[0]->set_light_set(second_light_set);
+        lamps[1]->set_range(6.f);
+        lamps[2]->set_enabled(false);
+        cameras[0]->set_field_of_view(0.4f);
+        cameras[1]->set_projection(render::Projection::orthographic);
+        cameras[1]->set_view_size(12.f, 15.f);
+        render_frames(frame_count);
+        stats = graphics::scene::stats();
+        CHECK(stats.render_items == 2);
+        CHECK(stats.visible_render_items == 1);
+        CHECK(stats.lights == 8);
+
+        // Its place in the list may be given to the new actor's mesh in the same frame.
+        level->remove_part(*first);
+        lamps.back()->owner().destroy();
+        spawn_part<actor::MeshPart>(
+            {.position = {.x = -2.f}}, scene.geometry(), std::span<const id::id_type>{materials});
+        lamps[2]->set_enabled(true);
+        render_frames(frame_count);
+        stats = graphics::scene::stats();
+        CHECK(stats.render_items == 2);
+        CHECK(stats.visible_render_items == 2);
+        CHECK(stats.lights == 8);
+
+        // The render items go before the content they draw.
+        actor::destroy_all();
+        graphics::scene::prepare();
+        stats = graphics::scene::stats();
+        CHECK(stats.render_items == 0);
+        CHECK(stats.lights == 0);
+    }
+    session.shutdown_and_check();
 }
 
 TEST_CASE("benchmark: the renderer's job pass" * doctest::skip())
