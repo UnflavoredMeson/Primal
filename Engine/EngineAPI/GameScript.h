@@ -82,6 +82,11 @@ class GameScript : public ScriptBase
     {
     }
 
+    // After the update() of every script, actor and system, before the transforms are computed.
+    virtual auto late_update(f32) -> void
+    {
+    }
+
     virtual auto end_play() -> void
     {
     }

@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 module;
 
+#include "../Actors/ActorSystem.h"
 #include "../Common/PrimitiveTypes.h"
 #include "../Components/Entity.h"
 #include "../Components/Script.h"
@@ -54,11 +55,18 @@ auto run_update_phases(f32 dt) -> void
     enter(Phase::sync);
     game_entity::process_queued_commands();
     game_entity::world().apply_commands();
+    actor::system::process_queued();
     script::begin_play_new_scripts();
+    actor::system::begin_play_new();
 
     enter(Phase::game_update);
     script::update_scripts(dt);
+    actor::system::update(dt);
     game_entity::world().run_systems(std::to_underlying(game_entity::SystemGroup::game_update));
+
+    enter(Phase::late_update);
+    script::late_update_scripts(dt);
+    actor::system::late_update(dt);
 
     enter(Phase::transform_update);
     transform::update_matrices();

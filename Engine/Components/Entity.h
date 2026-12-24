@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "../ECS/Ecs.h"
+#include "../EngineAPI/Actor.h"
 #include "ComponentsCommon.h"
 
 namespace primal
@@ -20,10 +21,6 @@ struct ComponentType
 namespace game_entity
 {
 
-// ECS entities from this world are removed only through remove() or queue_remove(); direct World::destroy() bypasses
-// hierarchy bookkeeping.
-[[nodiscard]] PRIMAL_API auto world() -> ecs::World &;
-
 struct EntityInfo
 {
     transform::InitInfo *transform{nullptr};
@@ -40,6 +37,8 @@ enum class SystemGroup : u32
 // Immediate: only between frames or at the sync point (frame::structural_changes_allowed(); asserted in Debug).
 // The frame thread's own code (game setup, the editor, tools) uses these.
 PRIMAL_API auto create(const EntityInfo info) -> Entity;
+// The children go too, but an actor on them is detached and stays where it is in the world. An entity of an actor is
+// refused: actor::destroy() and Actor::remove_part() remove those.
 PRIMAL_API auto remove(const EntityId id) -> void;
 PRIMAL_API auto set_parent(EntityId child, EntityId parent, transform::KeepWorld keep = transform::KeepWorld::yes)
     -> bool;
@@ -59,5 +58,11 @@ PRIMAL_API auto queue_remove(EntityId id) -> void;
 
 // The sync point: runs the queued commands. A command that queues more (a callback) runs at the next sync point.
 auto process_queued_commands() -> void;
+
+namespace detail
+{
+// remove() for the actor that owns the entity.
+auto remove_owned(EntityId id, actor::ActorId owner) -> void;
+}
 }
 }

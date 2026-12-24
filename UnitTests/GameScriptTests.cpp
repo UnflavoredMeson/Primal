@@ -28,6 +28,9 @@ struct State
     u32 constructed{0};
     u32 begun{0};
     u32 updates{0};
+    u32 late_updates{0};
+    u32 updates_before_late{0};
+    bool is_late_phase{false};
     u32 ended{0};
     bool every_script_exists_before_begin{true};
     bool create_entities{false};
@@ -111,6 +114,13 @@ class ObserverScript : public script::GameScript
         ++state.updates;
     }
 
+    auto late_update(f32) -> void override
+    {
+        ++state.late_updates;
+        state.updates_before_late = state.updates;
+        state.is_late_phase = frame::phase() == frame::Phase::late_update;
+    }
+
     auto end_play() -> void override
     {
         ++state.ended;
@@ -163,6 +173,9 @@ TEST_CASE("game scripts start at the first sync point and update every frame")
     CHECK(game_script_tests::state.constructed == 2);
     CHECK(game_script_tests::state.begun == 2);
     CHECK(game_script_tests::state.every_script_exists_before_begin);
+    CHECK(game_script_tests::state.late_updates == 1);
+    CHECK(game_script_tests::state.updates_before_late == 2);
+    CHECK(game_script_tests::state.is_late_phase);
     CHECK(game_script_tests::state.updates == 2);
     CHECK(game_script_tests::state.rules_name == "Rules");
 

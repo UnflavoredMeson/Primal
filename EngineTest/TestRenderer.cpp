@@ -7,6 +7,7 @@
 #include "Components/Transform.h"
 #include "Content/ContentToEngine.h"
 #include "ECS/Ecs.h"
+#include "EngineAPI/Actor.h"
 #include "EngineAPI/RenderComponents.h"
 #include "Graphics/FrameTimings.h"
 #include "Graphics/Renderer.h"
@@ -389,6 +390,7 @@ auto test_shutdown() -> void
         return;
     }
     is_graphics_initialized = false;
+    actor::destroy_all();
     script::end_game_scripts();
 
     input::unbind(std::hash<std::string>()("move"));

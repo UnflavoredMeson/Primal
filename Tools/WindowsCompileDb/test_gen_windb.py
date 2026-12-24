@@ -59,7 +59,7 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
             entries = [(database, json.loads(database.read_text(encoding="utf-8"))) for database in databases]
             self.assertEqual(
                 sum(len(items) for database, items in entries if database.parent.name != "headers"),
-                528,
+                534,
             )
 
             for _, items in entries:
@@ -167,7 +167,7 @@ class WindowsCompileDatabaseTests(unittest.TestCase):
             unittests_debug = json.loads(
                 (output / "unittests-debug" / "compile_commands.json").read_text(encoding="utf-8")
             )
-            self.assertEqual(len(unittests_debug), 59)
+            self.assertEqual(len(unittests_debug), 60)
             data_directory_define = f'/DPRIMAL_TEST_DATA_DIR="{REPO / "UnitTests" / "Data"}/"'
             self.assertTrue(
                 any(entry["file"].endswith("/ReflectionTool/ReflectParser.cpp") for entry in unittests_debug)

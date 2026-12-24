@@ -1,7 +1,10 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
+#include "../Common/CommonDefinitions.h"
 #include "../Common/Id.h"
+#include "../ECS/Ecs.h"
+#include "../Utilities/MathTypes.h"
 #include "TransformComponent.h"
 
 #include <span>
@@ -10,6 +13,10 @@ namespace primal::game_entity
 {
 
 DEFINE_TYPED_ID(EntityId);
+
+// ECS entities from this world are removed only through remove() or queue_remove(); direct World::destroy() bypasses
+// hierarchy bookkeeping.
+[[nodiscard]] PRIMAL_API auto world() -> ecs::World &;
 
 class Entity
 {
@@ -87,6 +94,24 @@ class Entity
     [[nodiscard]] auto local_frame() const -> math::m3x3
     {
         return transform().local_frame();
+    }
+
+    // The entity's components. Null when it doesn't have a T. A pointer is valid until the next structural change:
+    // until the frame's end in update(). write() marks the component as changed.
+    template <ecs::ComponentData T>
+    [[nodiscard]] auto get() const -> const T *
+    {
+        return world().get<T>(_id);
+    }
+    template <ecs::ComponentData T>
+    [[nodiscard]] auto write() const -> T *
+    {
+        return world().write<T>(_id);
+    }
+    template <ecs::ComponentData T>
+    [[nodiscard]] auto has() const -> bool
+    {
+        return world().has<T>(_id);
     }
 
     PRIMAL_API auto set_position(math::v3 position) const -> void;

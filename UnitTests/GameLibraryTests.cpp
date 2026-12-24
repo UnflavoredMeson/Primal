@@ -6,6 +6,7 @@
 #include "Core/Log.h"
 #include "DynamicLibrary.h"
 #include "ECS/Ecs.h"
+#include "EngineAPI/Actor.h"
 #include "EngineAPI/GameEntity.h"
 #include "EngineAPI/GameScript.h"
 #include "EngineAPI/Reflection.h"
@@ -16,6 +17,7 @@
 #include <cstddef>
 #include <cstring>
 #include <memory>
+#include <ostream> // doctest prints string views with it (MSVC)
 
 import primal.frame;
 
@@ -45,6 +47,7 @@ auto load_game_library() -> std::unique_ptr<test::DynamicLibrary>
 
 auto unload_game_library(std::unique_ptr<test::DynamicLibrary> &library) -> void
 {
+    actor::destroy_all();
     script::end_game_scripts();
     reflect::release_library_types();
     log::flush();
@@ -76,7 +79,7 @@ TEST_CASE("a game library's script registers, runs, and is released")
     const auto registered_types{reflect::registered_types()};
     CHECK(std::find(registered_types.begin(), registered_types.end(), script_type) != registered_types.end());
     {
-        std::unique_ptr<script::GameScript> instance{script_type->create_game_script()};
+        const std::unique_ptr<script::GameScript> instance{script_type->create_game_script()};
         REQUIRE(instance != nullptr);
     }
     const reflect::TypeInfo *const counter_type{reflect::find_type("GameLibraryCounter")};
@@ -98,6 +101,11 @@ TEST_CASE("a game library's script registers, runs, and is released")
 
     frame::run(1.f / 60.f, [] {});
     CHECK(script::game_script_count() == 3);
+    REQUIRE(actor::actor_count() == 1);
+    const actor::Actor *const library_actor{actor::find_actors<actor::Actor>().front()};
+    CHECK(library_actor->class_name() == "LibraryActor");
+    CHECK(library_actor->is_playing());
+    CHECK(actor::owner_of(library_actor->root()->entity().get_id()) == library_actor);
     frame::run(1.f / 60.f, [] {});
     const void *const counter{game_entity::world().get(entity.get_id(), counter_id)};
     REQUIRE(counter != nullptr);
@@ -109,6 +117,7 @@ TEST_CASE("a game library's script registers, runs, and is released")
     CHECK(reflect::find_type("GameLibraryCounter") == counter_type);
     CHECK(counter_type->fields.size() == 2);
     CHECK(script::game_script_count() == 0);
+    CHECK(actor::actor_count() == 0);
 
     frame::run(1.f / 60.f, [] {});
     const void *const counter_after_unload{game_entity::world().get(entity.get_id(), counter_id)};

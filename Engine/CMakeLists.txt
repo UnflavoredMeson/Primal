@@ -8,6 +8,7 @@ target_sources(Engine PRIVATE
         Core/Log.cpp
         ECS/World.cpp
         Reflection/Reflection.cpp
+        Actors/Actor.cpp
         Components/Entity.cpp
         Components/Script.cpp
         Components/Transform.cpp

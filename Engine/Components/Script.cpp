@@ -78,6 +78,14 @@ auto update_scripts(const f32 dt) -> void
     }
 }
 
+auto late_update_scripts(const f32 dt) -> void
+{
+    for (const auto &instance : game_scripts)
+    {
+        instance->late_update(dt);
+    }
+}
+
 auto start_game_scripts() -> void
 {
     if (game_scripts_running)
@@ -150,6 +158,7 @@ auto update(const f32 dt) -> void
     begin_play_new_scripts();
     update_scripts(dt);
     game_entity::world().run_systems(std::to_underlying(game_entity::SystemGroup::game_update));
+    late_update_scripts(dt);
 }
 
 }
