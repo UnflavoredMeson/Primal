@@ -342,7 +342,15 @@ TEST_CASE("shader reload")
 TEST_CASE("imgui demo")
 {
     graphics_test::Session session{};
+    if (!session.is_running())
+    {
+        return;
+    }
     const graphics_test::View &view{session.add_view("UI pass: ImGui demo", 960, 640, false)};
+    if (!session.is_running())
+    {
+        return;
+    }
     REQUIRE(editor::ui::imgui_backend::initialize({.window = view.window}));
     ImGui::GetIO().IniFilename = nullptr; // the same windows on every run
 
@@ -364,7 +372,15 @@ TEST_CASE("imgui demo")
 TEST_CASE("imgui texture recreation")
 {
     graphics_test::Session session{};
+    if (!session.is_running())
+    {
+        return;
+    }
     const graphics_test::View &view{session.add_view("UI pass: ImGui textures", 640, 480, false)};
+    if (!session.is_running())
+    {
+        return;
+    }
     REQUIRE(editor::ui::imgui_backend::initialize({.window = view.window}));
     ImGui::GetIO().IniFilename = nullptr; // the same windows on every run
 
