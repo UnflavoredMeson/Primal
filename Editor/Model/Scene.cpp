@@ -6,6 +6,7 @@
 #include "EngineAPI/Reflection.h"
 #include "FieldValues.h"
 #include "JsonFile.h"
+#include "PrefabInstances.h"
 
 #include <algorithm>
 #include <format>
@@ -67,6 +68,7 @@ auto drop_dead(
     const std::string_view class_name,
     std::vector<Field> &fields,
     const std::set<Guid> &known,
+    const std::span<const Actor> actors,
     const std::string_view file) -> void
 {
     const reflect::TypeInfo *const type{reflect::find_type(class_name)};
@@ -89,7 +91,7 @@ auto drop_dead(
                 {
                     const Guid guid{
                         guid_from_text(text.is_string() ? text.get<std::string>() : std::string{}).value_or(Guid{})};
-                    return guid.is_valid() && !known.contains(guid);
+                    return guid.is_valid() && !known.contains(guid) && owner_of_missing_part(actors, guid) == nullptr;
                 }};
             if (!(value.is_array() ? std::ranges::any_of(value, is_dead) : is_dead(value)))
             {
@@ -154,11 +156,17 @@ auto find_problem(const std::span<const Actor> actors) -> std::string
     for (const Actor &actor : actors)
     {
         const auto target{actor_of_part.find(actor.attached_to)};
-        if (actor.attached_to.is_valid() && target == actor_of_part.end())
+        Guid holder{target != actor_of_part.end() ? target->second : Guid{}};
+        if (actor.attached_to.is_valid() && !holder.is_valid())
         {
-            return std::format(R"("{}" is attached to a part that isn't there)", actor.name);
+            const Actor *const unseen{owner_of_missing_part(actors, actor.attached_to)};
+            if (unseen == nullptr)
+            {
+                return std::format(R"("{}" is attached to a part that isn't there)", actor.name);
+            }
+            holder = unseen->guid;
         }
-        attachments.emplace(actor.guid, target == actor_of_part.end() ? Guid{} : target->second);
+        attachments.emplace(actor.guid, holder);
     }
     return has_loop(attachments) ? "actors are attached to each other in a circle" : std::string{};
 }
@@ -176,17 +184,17 @@ auto drop_dead_references(const std::span<Actor> actors, const std::string_view 
     }
     for (Actor &actor : actors)
     {
-        drop_dead(actor.class_name, actor.fields, known, file);
+        drop_dead(actor.class_name, actor.fields, known, actors, file);
         for (Behavior &behavior : actor.behaviors)
         {
-            drop_dead(behavior.class_name, behavior.fields, known, file);
+            drop_dead(behavior.class_name, behavior.fields, known, actors, file);
         }
         for (Part &part : actor.parts)
         {
-            drop_dead(part.class_name, part.fields, known, file);
+            drop_dead(part.class_name, part.fields, known, actors, file);
             for (Component &component : part.components)
             {
-                drop_dead(component.type, component.fields, known, file);
+                drop_dead(component.type, component.fields, known, actors, file);
             }
         }
     }

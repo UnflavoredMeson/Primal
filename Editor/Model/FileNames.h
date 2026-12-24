@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Charles Smith
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
+#include "Common/PrimitiveTypes.h"
+
+#include <format>
 #include <string>
 #include <string_view>
 
@@ -18,5 +21,17 @@ namespace primal::editor::model
 [[nodiscard]] auto file_name_from(std::string_view text) -> std::string;
 // Whether Windows takes them for the same file. Only ASCII letters are compared without their case.
 [[nodiscard]] auto is_same_file_name(std::string_view a, std::string_view b) -> bool;
+
+// `is_taken(name)` decides whether "Name 2", "Name 3", ... is needed.
+template <class Predicate>
+[[nodiscard]] auto numbered_name(const std::string &name, const Predicate &is_taken) -> std::string
+{
+    std::string result{name};
+    for (u32 number{2}; is_taken(result); ++number)
+    {
+        result = std::format("{} {}", name, number);
+    }
+    return result;
+}
 
 }

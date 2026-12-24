@@ -93,7 +93,8 @@ struct EditorState
 {
     std::optional<Project> project;
     History history;
-    u64 saved_version{0}; // the history's when the project was opened or saved, see is_modified()
+    u64 saved_version{0};                    // the history's when the project was opened or saved, see is_modified()
+    static constexpr u64 never_saved{~0ull}; // a saved_version for changes that no step stands for
     Selection selection{};
     BrowserState browser;
     std::optional<ProjectAction> prompt; // waits for the user's answer about the unsaved changes

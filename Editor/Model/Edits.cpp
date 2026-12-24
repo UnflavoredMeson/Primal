@@ -12,6 +12,7 @@
 #include "JsonFile.h"
 #include "NewActor.h"
 #include "PathText.h"
+#include "PrefabInstances.h"
 #include "WorldTransforms.h"
 
 #include <algorithm>
@@ -26,18 +27,6 @@ namespace primal::editor::model
 {
 namespace
 {
-
-// `is_taken(name)` decides whether "Name 2", "Name 3", ... is needed.
-template <class Predicate>
-auto numbered_name(const std::string &name, const Predicate &is_taken) -> std::string
-{
-    std::string result{name};
-    for (u32 number{2}; is_taken(result); ++number)
-    {
-        result = std::format("{} {}", name, number);
-    }
-    return result;
-}
 
 auto active_scene_of(const EditorState &state) -> std::expected<const Scene *, EditError>
 {
@@ -74,6 +63,7 @@ struct ActorEdit
     std::string label;
     u64 merge_key{0};
     std::optional<Selection> selection;
+    bool is_for_instances{true}; // or only for what isn't an instance of a prefab
 };
 
 // One step that is `change(Actor &) -> edit_result`, made on a copy of the actor.
@@ -88,6 +78,10 @@ auto edit_actor(EditorState &state, const Actor *const actor, ActorEdit edit, co
     if (actor == nullptr)
     {
         return std::unexpected{EditError::not_found};
+    }
+    if (actor->prefab.is_valid() && !edit.is_for_instances)
+    {
+        return std::unexpected{EditError::from_prefab};
     }
     Actor after{*actor};
     if (const edit_result changed{change(after)}; !changed)
@@ -117,6 +111,12 @@ auto owner_in(const EditorState &state, const Guid &part) -> const Actor *
 {
     const auto scene{active_scene_of(state)};
     return scene ? owner_of(**scene, part) : nullptr;
+}
+
+auto is_root(const EditorState &state, const Guid &part) -> bool
+{
+    const Actor *const owner{owner_in(state, part)};
+    return owner != nullptr && owner->parts.front().guid == part;
 }
 
 auto part_in(Actor &actor, const Guid &part) -> Part &
@@ -315,6 +315,17 @@ auto merge_key(const std::string_view what, const FieldOwner &owner, const std::
     return hash != 0 ? hash : 1;
 }
 
+// After an undo or redo: a step remembers its actors as they were, and a prefab may have changed since.
+auto settle(EditorState &state, Project &project) -> bool
+{
+    if (!update_all_instances(project))
+    {
+        state.saved_version = EditorState::never_saved;
+    }
+    state.selection = closest_selection(project, state.selection);
+    return true;
+}
+
 auto new_scene_path(const Project &project, const std::string_view name) -> std::string
 {
     const auto path_of{[](const std::string &file_name) { return "Scenes/" + file_name + ".scene"; }};
@@ -348,6 +359,10 @@ auto to_message(const EditError error) -> std::string_view
         case EditError::wrong_class: return "A class of this name can't be added there.";
         case EditError::unknown_field: return "The class has no such field.";
         case EditError::refused_value: return "The field can't have this value.";
+        case EditError::from_prefab: return "It belongs to the prefab. Edit the prefab, or unpack the actor.";
+        case EditError::is_instance: return "It is an instance of a prefab. Unpack it first.";
+        case EditError::prefab_missing: return "Its prefab isn't there.";
+        case EditError::cannot_write: return "The prefab can't be written. The log says why.";
     }
     return {};
 }
@@ -465,7 +480,8 @@ auto remove_actor(EditorState &state, const Guid &actor) -> edit_result
     {
         return std::unexpected{EditError::not_found};
     }
-    std::set<Guid> removed{actor};
+    std::set<Guid> removed{missing_parts(**scene, *found)};
+    removed.insert(actor);
     for (const Part &part : found->parts)
     {
         removed.insert(part.guid);
@@ -527,7 +543,8 @@ auto attach_actor(EditorState &state, const Guid &actor, const Guid &part) -> ed
             }
             for (Guid at{part}; at.is_valid();)
             {
-                const Actor *const owner{owner_of(scene, at)};
+                const Actor *const seen{owner_of(scene, at)};
+                const Actor *const owner{seen != nullptr ? seen : owner_of_missing_part(scene.actors, at)};
                 if (owner == nullptr)
                 {
                     break;
@@ -553,7 +570,7 @@ auto add_part(EditorState &state, const Guid &actor, const Guid &parent, const s
     const edit_result added{edit_actor(
         state,
         actor_in(state, actor),
-        {.label = "Add Part", .selection = select_part(actor, guid)},
+        {.label = "Add Part", .selection = select_part(actor, guid), .is_for_instances = false},
         [&](Actor &changed) -> edit_result
         {
             const reflect::TypeInfo *const type{reflect::find_type(class_name)};
@@ -593,6 +610,10 @@ auto remove_part(EditorState &state, const Guid &part) -> edit_result
     {
         return std::unexpected{EditError::not_found};
     }
+    if (owner->prefab.is_valid())
+    {
+        return std::unexpected{EditError::from_prefab};
+    }
     const std::set<Guid> removed{with_children(*owner, part)};
     if (std::ranges::any_of(
             owner->parts,
@@ -616,7 +637,7 @@ auto rename_part(EditorState &state, const Guid &part, std::string name) -> edit
     return edit_part(
         state,
         part,
-        {.label = "Rename Part"},
+        {.label = "Rename Part", .is_for_instances = false},
         [&](const Actor &actor, Part &changed) -> edit_result
         {
             if (changed.name == name)
@@ -645,7 +666,7 @@ auto set_part_enabled(EditorState &state, const Guid &part, const bool is_enable
     return edit_part(
         state,
         part,
-        {.label = is_enabled ? "Enable Part" : "Disable Part"},
+        {.label = is_enabled ? "Enable Part" : "Disable Part", .is_for_instances = false},
         [&](const Actor &, Part &changed) -> edit_result
         {
             changed.is_enabled = is_enabled;
@@ -658,7 +679,7 @@ auto set_part_parent(EditorState &state, const Guid &part, const Guid &parent) -
     return edit_part(
         state,
         part,
-        {.label = "Move Part"},
+        {.label = "Move Part", .is_for_instances = false},
         [&](const Actor &actor, Part &changed) -> edit_result
         {
             if (!std::ranges::contains(actor.parts, parent, &Part::guid))
@@ -689,7 +710,9 @@ auto set_transform(EditorState &state, const Guid &part, const Transform &transf
     return edit_part(
         state,
         part,
-        {.label = "Transform", .merge_key = merge_key("transform", {.object = part}, {})},
+        {.label = "Transform",
+         .merge_key = merge_key("transform", {.object = part}, {}),
+         .is_for_instances = is_root(state, part)},
         [&](const Actor &, Part &changed) -> edit_result
         {
             if (!is_finite(transform))
@@ -708,7 +731,7 @@ auto add_behavior(EditorState &state, const Guid &actor, const std::string_view 
     return edit_actor(
         state,
         found,
-        {.label = "Add Behavior", .selection = select_behavior(actor, index)},
+        {.label = "Add Behavior", .selection = select_behavior(actor, index), .is_for_instances = false},
         [&](Actor &changed) -> edit_result
         {
             const reflect::TypeInfo *const type{reflect::find_type(class_name)};
@@ -739,7 +762,7 @@ auto remove_behavior(EditorState &state, const Guid &actor, const u32 index) -> 
     return edit_actor(
         state,
         actor_in(state, actor),
-        {.label = "Remove Behavior", .selection = std::move(selection)},
+        {.label = "Remove Behavior", .selection = std::move(selection), .is_for_instances = false},
         [&](Actor &changed) -> edit_result
         {
             if (index >= changed.behaviors.size())
@@ -756,7 +779,7 @@ auto add_component(EditorState &state, const Guid &part, const std::string_view 
     return edit_part(
         state,
         part,
-        {.label = "Add Component"},
+        {.label = "Add Component", .is_for_instances = false},
         [&](const Actor &, Part &changed) -> edit_result
         {
             if (component_defaults(type) == nullptr)
@@ -777,7 +800,7 @@ auto remove_component(EditorState &state, const Guid &part, const std::string_vi
     return edit_part(
         state,
         part,
-        {.label = "Remove Component"},
+        {.label = "Remove Component", .is_for_instances = false},
         [&](const Actor &, Part &changed) -> edit_result
         {
             if (is_made_by_class(changed, type))
@@ -796,7 +819,9 @@ auto set_field(EditorState &state, const FieldOwner &owner, const std::string_vi
     return edit_actor(
         state,
         owner_of_field(state, owner),
-        {.label = std::format("Set {}", name), .merge_key = merge_key("field", owner, name)},
+        {.label = std::format("Set {}", name),
+         .merge_key = merge_key("field", owner, name),
+         .is_for_instances = actor_in(state, owner.object) != nullptr},
         [&](Actor &changed) -> edit_result
         {
             const std::optional<FieldList> list{fields_of(changed, owner)};
@@ -832,7 +857,7 @@ auto reset_field(EditorState &state, const FieldOwner &owner, const std::string_
     return edit_actor(
         state,
         owner_of_field(state, owner),
-        {.label = std::format("Reset {}", name)},
+        {.label = std::format("Reset {}", name), .is_for_instances = actor_in(state, owner.object) != nullptr},
         [&](Actor &changed) -> edit_result
         {
             const std::optional<FieldList> list{fields_of(changed, owner)};
@@ -905,12 +930,12 @@ auto end_merge(EditorState &state) -> void
 
 auto undo(EditorState &state) -> bool
 {
-    return state.project && state.history.undo(*state.project, state.selection);
+    return state.project && state.history.undo(*state.project, state.selection) && settle(state, *state.project);
 }
 
 auto redo(EditorState &state) -> bool
 {
-    return state.project && state.history.redo(*state.project, state.selection);
+    return state.project && state.history.redo(*state.project, state.selection) && settle(state, *state.project);
 }
 
 }

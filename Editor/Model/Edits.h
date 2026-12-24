@@ -11,7 +11,8 @@
 #include <string_view>
 
 // Every change of the open project. Each is one undo step. A refused edit changes nothing, and one that would change
-// nothing succeeds without a step. Actors are those of the active scene.
+// nothing succeeds without a step. Actors are those of the active scene. An instance of a prefab has only its own name,
+// state, attachment, root transform and fields; the rest is refused.
 namespace primal::editor::model
 {
 
@@ -30,6 +31,10 @@ enum class EditError : u8
     wrong_class, // unknown, or not one that goes there
     unknown_field,
     refused_value,
+    from_prefab,    // only the prefab has it
+    is_instance,    // of a prefab already
+    prefab_missing, // its file couldn't be opened, or it isn't an instance
+    cannot_write,
 };
 [[nodiscard]] auto to_message(EditError error) -> std::string_view;
 

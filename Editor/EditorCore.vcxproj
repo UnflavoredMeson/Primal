@@ -118,6 +118,8 @@
     <ClInclude Include="Model\JsonFile.h" />
     <ClInclude Include="Model\LogView.h" />
     <ClInclude Include="Model\NewActor.h" />
+    <ClInclude Include="Model\PrefabEdits.h" />
+    <ClInclude Include="Model\PrefabInstances.h" />
     <ClInclude Include="Model\NewProject.h" />
     <ClInclude Include="Model\PathText.h" />
     <ClInclude Include="Model\Project.h" />
@@ -156,6 +158,8 @@
     <ClCompile Include="Model\JsonFile.cpp" />
     <ClCompile Include="Model\LogView.cpp" />
     <ClCompile Include="Model\NewActor.cpp" />
+    <ClCompile Include="Model\PrefabEdits.cpp" />
+    <ClCompile Include="Model\PrefabInstances.cpp" />
     <ClCompile Include="Model\NewProject.cpp" />
     <ClCompile Include="Model\PathText.cpp" />
     <ClCompile Include="Model\Project.cpp" />

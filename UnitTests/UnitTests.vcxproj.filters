@@ -47,6 +47,9 @@
     <ClCompile Include="EditorEditTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="EditorPrefabTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="EditorFileTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
