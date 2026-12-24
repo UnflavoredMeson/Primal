@@ -58,6 +58,7 @@ ALLOWED_DEPENDENCIES = {
     "Actors": {
         "Common": "Actors use the engine's shared definitions, IDs, and primitive types.",
         "Components": "Every part owns a game entity with a transform.",
+        "ECS": "Prefabs read and write the components of a part by their reflected types.",
         "EngineAPI": "The actor runtime implements the game-facing EngineAPI/Actor.h.",
     },
     "Components": {

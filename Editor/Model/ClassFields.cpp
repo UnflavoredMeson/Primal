@@ -93,6 +93,7 @@ auto new_element(const reflect::FieldInfo &field) -> std::string
         case FieldType::entity:
         case FieldType::actor_ref:
         case FieldType::part_ref:
+        case FieldType::prefab_ref:
         case FieldType::array:
         case FieldType::list:
         case FieldType::string: return R"("")";

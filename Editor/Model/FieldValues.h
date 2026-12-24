@@ -11,7 +11,7 @@
 // Values of reflected fields as JSON text, the form in which the model and the files keep them: numbers, true and
 // false, vectors as arrays, matrices as four rows, enums by the entry's name. 64-bit integers are strings, since a
 // JSON number is a double for most programs and that holds only 53 bits. A reference is the GUID of a part or an
-// actor, or an empty string.
+// actor, or an empty string. A prefab is its name, or "#" and the hash of its name when it comes from an object.
 namespace primal::editor::model
 {
 

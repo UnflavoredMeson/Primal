@@ -9,6 +9,7 @@ target_sources(Engine PRIVATE
         ECS/World.cpp
         Reflection/Reflection.cpp
         Actors/Actor.cpp
+        Actors/Prefab.cpp
         Actors/References.cpp
         Components/Entity.cpp
         Components/Script.cpp

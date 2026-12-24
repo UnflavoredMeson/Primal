@@ -163,6 +163,7 @@
      <ClCompile Include="RenderComponentTests.cpp" />
      <ClCompile Include="RenderPartTests.cpp" />
      <ClCompile Include="ActorReflectionTests.cpp" />
+     <ClCompile Include="PrefabTests.cpp" />
      <ClCompile Include="CameraTests.cpp" />
      <ClCompile Include="LightSetTests.cpp" />
      <ClCompile Include="SceneTests.cpp" />

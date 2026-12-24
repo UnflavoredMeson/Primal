@@ -154,6 +154,9 @@
     <ClCompile Include="ActorReflectionTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="PrefabTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="CameraTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

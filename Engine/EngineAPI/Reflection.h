@@ -34,8 +34,13 @@ namespace primal::actor
 class Actor;
 class Part;
 class Behavior;
+class PrefabRef;
 struct SpawnInfo;
 struct Transform;
+namespace detail
+{
+struct BuildStep;
+}
 }
 
 namespace primal::reflect
@@ -56,6 +61,7 @@ enum class FieldType : u8
     entity,
     actor_ref, // actor::ActorRef<T>
     part_ref,  // actor::PartRef<T>
+    prefab_ref,
     enumeration,
     array,
     list,
@@ -123,10 +129,16 @@ struct FieldInfo
     u64 referenced_class{0};
 };
 
+// Where the field's value is. `object` is as for a field_address.
+[[nodiscard]] inline auto value_address(const FieldInfo &field, void *const object) -> void *
+{
+    return field.offset != u32_invalid_id ? static_cast<std::byte *>(object) + field.offset : field.address(object);
+}
+
 using game_script_creator = auto (*)() -> std::unique_ptr<script::GameScript>;
 // Behind actor::spawn_by_type(), Actor::add_part_by_type() and Actor::add_behavior_by_type(). The first one returns an
-// actor::ActorId.
-using actor_spawner = auto (*)(const actor::SpawnInfo &info) -> u32;
+// actor::ActorId, and may be given a step that finishes the actor.
+using actor_spawner = auto (*)(const actor::SpawnInfo &info, actor::detail::BuildStep *step) -> u32;
 using part_adder =
     auto (*)(actor::Actor &owner, std::string_view name, const actor::Transform &local, actor::Part *parent)
         -> actor::Part *;
@@ -255,6 +267,11 @@ concept ReferenceValue = requires {
 
 template <ReferenceValue T>
 struct field_type_of<T> : std::integral_constant<FieldType, T::reference_type>
+{
+};
+
+template <>
+struct field_type_of<actor::PrefabRef> : std::integral_constant<FieldType, FieldType::prefab_ref>
 {
 };
 
@@ -410,9 +427,8 @@ template <class Self, auto member>
     static_assert(
         FieldValue<value_type>,
         "A reflected field must be bool, s32, u32, s64, u64, f32, math::v2/v3/v4/m4x4, game_entity::Entity, "
-        "actor::ActorRef<T>, actor::PartRef<T>, an enum declared with PRIMAL_ENUM(), a std::array of one of those, a "
-        "std::vector or utl::vector of one "
-        "of those, or a std::string. Not a C array: use std::array.");
+        "actor::ActorRef<T>, actor::PartRef<T>, actor::PrefabRef, an enum declared with PRIMAL_ENUM(), a std::array of "
+        "one of those, a std::vector or utl::vector of one of those, or a std::string. Not a C array: use std::array.");
 
     FieldInfo field{
         .name = name,

@@ -220,6 +220,7 @@ auto edit_value(
         case FieldType::actor_ref:
         case FieldType::part_ref: return edit_reference(scene, field, type, id, value);
         case FieldType::u64: // an s64 to drag can't hold all of them
+        case FieldType::prefab_ref:
         case FieldType::string: return edit_text(id, value);
         case FieldType::array:
         case FieldType::list: break; // they have no arrays as elements

@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <functional>
 #include <initializer_list>
@@ -71,6 +72,7 @@ struct Everything
     game_entity::Entity target;
     actor::ActorRef<actor::Actor> leader;
     actor::PartRef<actor::Part> seat;
+    actor::PrefabRef bullet{"Bullet"};
     Mood mood{Mood::calm};
     std::array<u64, 2> seeds{};
     std::vector<f32> list;
@@ -93,6 +95,7 @@ struct Everything
             reflect::make_field<Everything, &Everything::target>("target"),
             reflect::make_field<Everything, &Everything::leader>("leader"),
             reflect::make_field<Everything, &Everything::seat>("seat"),
+            reflect::make_field<Everything, &Everything::bullet>("bullet"),
             reflect::make_field<Everything, &Everything::mood>("mood"),
             reflect::make_field<Everything, &Everything::seeds>("seeds"),
             reflect::make_field<Everything, &Everything::list>("list"),
@@ -291,6 +294,29 @@ TEST_CASE("field values: every type comes back exactly")
     CHECK(model::field_text(field_named("seed"), &object) == R"("9007199254740993")");
     CHECK(model::field_text(field_named("speed"), &object) == "0.1");
     CHECK(model::field_text(field_named("mood"), &object) == R"("angry")");
+}
+
+TEST_CASE("field values: a prefab is named, and one read from an object is its name's hash")
+{
+    const reflect::FieldInfo &bullet{field_named("bullet")};
+    CHECK_FALSE(model::is_reference(bullet));
+    Everything object{};
+    const std::string hash{std::format("\"#{}\"", reflect::name_hash("Bullet"))};
+    CHECK(model::field_text(bullet, &object) == hash);
+
+    REQUIRE(model::set_field(bullet, R"("Tower")", &object).has_value());
+    CHECK(object.bullet == actor::PrefabRef{"Tower"});
+    REQUIRE(model::set_field(bullet, hash, &object).has_value());
+    CHECK(object.bullet == actor::PrefabRef{"Bullet"});
+    REQUIRE(model::set_field(bullet, R"("")", &object).has_value());
+    CHECK_FALSE(object.bullet.is_set());
+    CHECK(model::field_text(bullet, &object) == R"("")");
+
+    // Not a whole number after the '#': a name like any other.
+    REQUIRE(model::set_field(bullet, R"("#12 mm")", &object).has_value());
+    CHECK(object.bullet == actor::PrefabRef{"#12 mm"});
+    CHECK(model::set_field(bullet, "12", &object).error() == model::FieldError::wrong_type);
+    CHECK(object.bullet == actor::PrefabRef{"#12 mm"});
 }
 
 TEST_CASE("field values: what a field can't hold is refused and changes nothing")
