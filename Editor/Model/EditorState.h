@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -62,6 +63,18 @@ struct BrowserState
     std::optional<NewProjectError> new_problem;
 };
 
+struct OutlinerState
+{
+    // The name being changed, of a scene, an actor or a part.
+    struct Rename
+    {
+        Selection target;
+        bool is_new{true}; // not drawn yet
+    };
+    std::optional<Rename> rename;
+    Selection shown; // the selection when the tree was drawn last: another one is made visible
+};
+
 // Something that leaves the open project.
 struct ProjectAction
 {
@@ -83,7 +96,7 @@ struct EditorState
     Selection selection{};
     BrowserState browser;
     std::optional<ProjectAction> prompt; // waits for the user's answer about the unsaved changes
-    std::string problem;                 // what went wrong last, shown in the browser and the prompt
+    std::string problem;                 // what went wrong last, shown in the browser, the prompt or the menu bar
     // What a file dialog chose; the next frame acts on it.
     std::optional<std::filesystem::path> chosen_project;
     std::optional<std::filesystem::path> chosen_location;
@@ -92,6 +105,10 @@ struct EditorState
     std::filesystem::path templates_folder;
     platform::Window window; // the file dialogs' parent
 
+    OutlinerState outliner;
+    // What the panels want done once all of them are drawn: they draw from the project that it changes.
+    std::vector<std::function<void(EditorState &)>> after_panels;
+
     LogView log;
     LogFilter log_filter{};
     bool log_follows_end{true};
@@ -99,6 +116,7 @@ struct EditorState
     EditorCamera camera{};
     ViewportState viewport{};
 
+    bool is_layout_checked{false};      // whether the layout file knows every panel
     bool is_layout_reset_wanted{false}; // the next frame docks the panels as at the first start
     bool is_exit_wanted{false};
 };

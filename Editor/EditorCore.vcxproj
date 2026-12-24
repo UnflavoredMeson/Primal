@@ -102,6 +102,7 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="Model\ClassFields.h" />
     <ClInclude Include="Model\ClassProbe.h" />
     <ClInclude Include="Model\EditorCamera.h" />
     <ClInclude Include="Model\EditorSettings.h" />
@@ -127,13 +128,17 @@
     <ClInclude Include="Model\Selection.h" />
     <ClInclude Include="Model\ViewMath.h" />
     <ClInclude Include="Model\WorldTransforms.h" />
+    <ClInclude Include="Panels\Details.h" />
     <ClInclude Include="Panels\EditorUi.h" />
     <ClInclude Include="Panels\LogPanel.h" />
+    <ClInclude Include="Panels\FieldEditor.h" />
+    <ClInclude Include="Panels\Outliner.h" />
     <ClInclude Include="Panels\ProjectBrowser.h" />
     <ClInclude Include="Panels\Registry.h" />
     <ClInclude Include="Panels\Viewport.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Model\ClassFields.cpp" />
     <ClCompile Include="Model\ClassProbe.cpp" />
     <ClCompile Include="Model\EditorCamera.cpp" />
     <ClCompile Include="Model\EditorSettings.cpp" />
@@ -156,8 +161,11 @@
     <ClCompile Include="Model\Selection.cpp" />
     <ClCompile Include="Model\ViewMath.cpp" />
     <ClCompile Include="Model\WorldTransforms.cpp" />
+    <ClCompile Include="Panels\Details.cpp" />
     <ClCompile Include="Panels\EditorUi.cpp" />
     <ClCompile Include="Panels\LogPanel.cpp" />
+    <ClCompile Include="Panels\FieldEditor.cpp" />
+    <ClCompile Include="Panels\Outliner.cpp" />
     <ClCompile Include="Panels\ProjectBrowser.cpp" />
     <ClCompile Include="Panels\Registry.cpp" />
     <ClCompile Include="Panels\Viewport.cpp" />

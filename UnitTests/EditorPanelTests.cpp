@@ -5,8 +5,12 @@
 #include "Core/Log.h"
 #include "ImGuiBackend.h"
 #include "Layout.h"
+#include "Model/ClassFields.h"
+#include "Model/ClassProbe.h"
 #include "Model/EditorState.h"
 #include "Model/Edits.h"
+#include "Model/Guid.h"
+#include "Model/NewActor.h"
 #include "Model/PathText.h"
 #include "Model/ProjectActions.h"
 #include "Panels/EditorUi.h"
@@ -169,6 +173,25 @@ TEST_CASE("editor: the first start docks the viewport above the log")
     CHECK(viewport->Size.y > log_window->Size.y);
     CHECK(editor.state.viewport.is_visible);
     CHECK(editor.state.viewport.wanted_size.x == static_cast<u32>(viewport->Size.x));
+}
+
+TEST_CASE("editor: a layout file without a place for a new panel gets the default layout, once")
+{
+    Editor editor{};
+    editor.state.is_layout_reset_wanted = false; // there is a file, and it knows none of the panels
+    CHECK(editor.run("old file", [](ImGuiTestContext *const context) { context->Yield(3); }));
+    CHECK(window("Outliner")->DockIsActive);
+    CHECK(window("Details")->DockIsActive);
+    CHECK(editor.run(
+        "undock",
+        [](ImGuiTestContext *const context)
+        {
+            context->UndockWindow("//###Details");
+            context->Yield(3);
+        }));
+    editor.state.is_layout_checked = false; // the next start: every panel has a place
+    CHECK(editor.run("start again", [](ImGuiTestContext *const context) { context->Yield(3); }));
+    CHECK_FALSE(window("Details")->DockIsActive);
 }
 
 TEST_CASE("editor: a floating panel stays where it is, and Reset Layout docks and opens everything")
@@ -501,6 +524,372 @@ TEST_CASE("unsaved changes: the prompt shows alone and over the browser")
         }));
     CHECK(editor.state.is_exit_wanted);
     CHECK_FALSE(model::is_modified(editor.state));
+}
+
+// An open project with a scene that has only its light, and the tree's rows by GUID.
+auto open_scene(Editor &editor, const std::filesystem::path &file = "Ship.primal") -> model::Guid
+{
+    model::Scene scene{model::make_scene("Main")};
+    const model::Guid light{scene.actors.at(0).guid};
+    editor.state.project = model::Project{
+        .name = "Ship", .file = file, .scenes = {{.path = "Scenes/Main.scene", .scene = std::move(scene)}}};
+    return light;
+}
+
+auto active_scene(const Editor &editor) -> const model::Scene &
+{
+    static const model::Scene none{};
+    const std::optional<model::Project> &project{editor.state.project};
+    return project ? project->scenes.at(project->active_scene).scene : none;
+}
+
+auto tree_row(const model::Guid &guid) -> std::string
+{
+    return "//###Outliner/**/###" + to_text(guid);
+}
+
+auto details(const std::string_view item) -> std::string
+{
+    return "//###Details/**/" + std::string{item};
+}
+
+TEST_CASE("outliner: Add Actor adds, selects and undoes")
+{
+    Editor editor{};
+    open_scene(editor);
+    editor.state.camera.focus = {.x = 1.f, .y = 2.f, .z = 3.f};
+    CHECK(editor.run(
+        "add",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->ItemClick("//###Outliner/" ICON_LC_PLUS " Add Actor");
+            context->Yield(2);
+            context->ItemClick("//$FOCUSED/" ICON_LC_LIGHTBULB " Point Light");
+            context->Yield(3);
+        }));
+    REQUIRE(active_scene(editor).actors.size() == 2);
+    const model::Actor lamp{active_scene(editor).actors[1]};
+    CHECK(lamp.name == "Point Light");
+    CHECK(lamp.parts[0].class_name == "actor::PointLightPart");
+    CHECK(lamp.parts[0].transform.position.y == 2.f);
+    CHECK(editor.state.selection == model::select_actor(lamp.guid));
+    CHECK(editor.run("undo", [](ImGuiTestContext *const context) { context->KeyPress(ImGuiMod_Ctrl | ImGuiKey_Z); }));
+    CHECK(active_scene(editor).actors.size() == 1);
+    CHECK(editor.run(
+        "redo, delete",
+        [](ImGuiTestContext *const context)
+        {
+            context->MenuClick("//##MainMenuBar/Edit/###Redo");
+            context->Yield(2);
+            context->KeyPress(ImGuiKey_Delete);
+            context->Yield(2);
+        }));
+    CHECK(active_scene(editor).actors.size() == 1);
+    CHECK(editor.state.history.undo_label() == "Remove Actor");
+}
+
+TEST_CASE("outliner: renames with F2, and Escape leaves the name")
+{
+    Editor editor{};
+    const model::Guid light{open_scene(editor)};
+    const std::string old_name{active_scene(editor).actors[0].name};
+    CHECK(editor.run(
+        "escape",
+        [&](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->ItemClick(tree_row(light).c_str());
+            context->KeyPress(ImGuiKey_F2);
+            context->Yield(3);
+            context->KeyChars("Moon");
+            context->KeyPress(ImGuiKey_Escape);
+            context->Yield(3);
+        }));
+    CHECK(editor.state.selection == model::select_actor(light));
+    CHECK(active_scene(editor).actors[0].name == old_name);
+    CHECK_FALSE(editor.state.outliner.rename.has_value());
+    CHECK(editor.run(
+        "enter",
+        [](ImGuiTestContext *const context)
+        {
+            context->KeyPress(ImGuiKey_F2);
+            context->Yield(3);
+            context->KeyChars("Sun");
+            context->KeyPress(ImGuiKey_Enter);
+            context->Yield(3);
+        }));
+    CHECK(active_scene(editor).actors[0].name == "Sun");
+    CHECK_FALSE(editor.state.outliner.rename.has_value());
+    CHECK(editor.run(
+        "Delete edits the text, not the scene",
+        [](ImGuiTestContext *const context)
+        {
+            context->KeyPress(ImGuiKey_F2);
+            context->Yield(3);
+            context->KeyPress(ImGuiKey_Delete);
+            context->KeyChars("Star");
+            context->KeyPress(ImGuiKey_Enter);
+            context->Yield(3);
+        }));
+    REQUIRE(active_scene(editor).actors.size() == 1);
+    CHECK(active_scene(editor).actors[0].name == "Star");
+}
+
+TEST_CASE("outliner: an actor dropped on another hangs on it, and dropped on the scene it is free again")
+{
+    Editor editor{};
+    const model::Guid light{open_scene(editor)};
+    const model::Guid flag{model::add_actor(editor.state, model::make_actor("actor::Actor")).value_or(model::Guid{})};
+    CHECK(editor.run(
+        "attach",
+        [&](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->ItemDragAndDrop(tree_row(light).c_str(), tree_row(flag).c_str());
+            context->Yield(3);
+        }));
+    const model::Actor *const attached{model::find_actor(active_scene(editor), light)};
+    REQUIRE(attached != nullptr);
+    CHECK(attached->attached_to == model::find_actor(active_scene(editor), flag)->parts[0].guid);
+    // The other way round it would hang on itself: refused, and the user sees why.
+    editor.state.selection = model::select_actor(light);
+    CHECK(editor.run(
+        "refused",
+        [&](ImGuiTestContext *const context)
+        {
+            context->Yield(3); // the selected row is made visible in its new place
+            context->ItemDragAndDrop(tree_row(flag).c_str(), tree_row(light).c_str());
+            context->Yield(3);
+        }));
+    CHECK_FALSE(model::find_actor(active_scene(editor), flag)->attached_to.is_valid());
+    CHECK(editor.state.problem == model::to_message(model::EditError::loop));
+    CHECK(editor.run(
+        "detach",
+        [&](ImGuiTestContext *const context)
+        {
+            context->ItemDragAndDrop(tree_row(light).c_str(), "//###Outliner/**/###Scenes\\/Main.scene");
+            context->Yield(3);
+        }));
+    CHECK_FALSE(model::find_actor(active_scene(editor), light)->attached_to.is_valid());
+    CHECK(editor.state.problem.empty());
+}
+
+TEST_CASE("outliner: File/New Scene opens a scene and asks for its name")
+{
+    Editor editor{};
+    open_scene(editor);
+    CHECK(editor.run(
+        "new scene",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->MenuClick("//##MainMenuBar/File/###New Scene");
+            context->Yield(4);
+            context->KeyChars("Cave");
+            context->KeyPress(ImGuiKey_Enter);
+            context->Yield(3);
+        }));
+    CHECK(editor.state.project.value_or(model::Project{}).scenes.size() == 2);
+    CHECK(active_scene(editor).name == "Cave");
+    CHECK(active_scene(editor).actors.size() == 1);
+    CHECK(editor.run(
+        "the first again",
+        [](ImGuiTestContext *const context)
+        {
+            context->ItemDoubleClick("//###Outliner/**/###Scenes\\/Main.scene");
+            context->Yield(2);
+        }));
+    CHECK(active_scene(editor).name == "Main");
+}
+
+TEST_CASE("details: a drag is one step, a reset is another")
+{
+    Editor editor{};
+    const model::Guid light{open_scene(editor)};
+    editor.state.selection = model::select_actor(light);
+    const auto component{
+        [&] -> const model::Component *
+        {
+            const model::Part &root{active_scene(editor).actors[0].parts[0]};
+            return root.components.empty() ? nullptr : &root.components[0];
+        }};
+    CHECK(editor.run(
+        "drag",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->ItemDragWithDelta(details("##intensity").c_str(), {80.f, 0.f});
+            context->Yield(2);
+        }));
+    REQUIRE(component() != nullptr);
+    CHECK(component()->type == "render::DirectionalLight");
+    CHECK(component()->fields.at(0).name == "intensity");
+    CHECK(editor.state.history.undo_label() == "Set intensity");
+    CHECK(editor.run(
+        "type",
+        [](ImGuiTestContext *const context)
+        {
+            context->ItemInputValue(details("##intensity").c_str(), 4.5f);
+            context->Yield(2);
+        }));
+    CHECK(component()->fields.at(0).value == "4.5");
+    CHECK(editor.run(
+        "reset",
+        [](ImGuiTestContext *const context)
+        {
+            context->ItemClick(details(ICON_LC_UNDO_2 "##reset").c_str());
+            context->Yield(2);
+        }));
+    CHECK(component() == nullptr);
+    REQUIRE(model::undo(editor.state));
+    REQUIRE(model::undo(editor.state));
+    REQUIRE(model::undo(editor.state));
+    CHECK_FALSE(model::undo(editor.state));
+}
+
+TEST_CASE("details: a name that is still typed belongs to the object it was typed for, also on Ctrl+S")
+{
+    Editor editor{};
+    const ProjectFolder folder{};
+    const model::Guid light{open_scene(editor, folder.path() / "Ship.primal")};
+    const model::Guid flag{model::add_actor(editor.state, model::make_actor("actor::Actor")).value_or(model::Guid{})};
+    editor.state.selection = model::select_actor(light);
+    CHECK(editor.run(
+        "select another while typing",
+        [&](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->ItemClick(details("##name").c_str());
+            context->KeyCharsReplace("Sun");
+            context->ItemClick(tree_row(flag).c_str());
+            context->Yield(3);
+        }));
+    CHECK(editor.state.selection == model::select_actor(flag));
+    CHECK(model::find_actor(active_scene(editor), light)->name == "Sun");
+    CHECK(model::find_actor(active_scene(editor), flag)->name == "Actor");
+    CHECK(editor.run(
+        "save while typing",
+        [](ImGuiTestContext *const context)
+        {
+            context->ItemClick(details("##name").c_str());
+            context->KeyCharsReplace("Flag");
+            context->KeyPress(ImGuiMod_Ctrl | ImGuiKey_S);
+            context->Yield(3);
+        }));
+    CHECK_FALSE(model::is_modified(editor.state));
+    const auto saved{model::load_project(folder.path() / "Ship.primal")};
+    REQUIRE(saved.has_value());
+    REQUIRE(saved->scenes.size() == 1);
+    CHECK(saved->scenes[0].scene == active_scene(editor));
+    CHECK(model::find_actor(saved->scenes[0].scene, flag)->name == "Flag");
+}
+
+TEST_CASE("details: fields of a game class, with inherited ones, limits, whole 64-bit numbers and references")
+{
+    Editor editor{};
+    open_scene(editor);
+    model::EditorState &state{editor.state};
+    const model::Guid crane{model::add_actor(state, model::make_actor("EditTestCrane")).value_or(model::Guid{})};
+    const model::Guid tall{model::add_actor(state, model::make_actor("EditTestTallCrane")).value_or(model::Guid{})};
+    const auto value{
+        [&](const std::string_view name) -> std::string
+        {
+            const std::string *const found{
+                model::find_value(model::find_actor(active_scene(editor), tall)->fields, name)};
+            return found != nullptr ? *found : "none";
+        }};
+    CHECK(editor.run(
+        "values",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->ItemInputValue(details("##speed").c_str(), 99.f);
+            context->ItemInputValue(details("##serial").c_str(), "18446744073709551614");
+            context->ItemClick(details("##partner").c_str());
+            context->Yield(2);
+            context->ItemClick("//$FOCUSED/$$1/Edit Test Crane");
+            context->Yield(2);
+        }));
+    CHECK(value("speed") == "10.0"); // its limit
+    CHECK(value("serial") == R"("18446744073709551614")");
+    CHECK(value("partner") == '"' + to_text(crane) + '"');
+    CHECK(editor.run(
+        "not a number",
+        [](ImGuiTestContext *const context)
+        {
+            context->ItemInputValue(details("##serial").c_str(), "many");
+            context->Yield(2);
+        }));
+    CHECK(value("serial") == R"("18446744073709551614")");
+    CHECK_FALSE(state.problem.empty());
+}
+
+TEST_CASE("details: a whole number stays in its limits: the field's, or its type's")
+{
+    Editor editor{};
+    const model::Guid light{open_scene(editor)};
+    REQUIRE(model::add_behavior(editor.state, light, "EditTestSwing").has_value());
+    editor.state.selection = model::select_behavior(light, 0);
+    const auto type{
+        [&](const char *const text) -> std::string
+        {
+            CHECK(editor.run(
+                "type",
+                [text](ImGuiTestContext *const context)
+                {
+                    context->Yield(3);
+                    context->ItemInputValue(details("##steps").c_str(), text);
+                    context->Yield(2);
+                }));
+            const std::vector<model::Field> &fields{active_scene(editor).actors.at(0).behaviors.at(0).fields};
+            const std::string *const value{model::find_value(fields, "steps")};
+            return value != nullptr ? *value : "none";
+        }};
+    CHECK(type("9000") == "500");
+    CHECK(type("-3") == "0");
+}
+
+TEST_CASE("details: every selection and every class is drawn without a change")
+{
+    Editor editor{};
+    open_scene(editor);
+    model::EditorState &state{editor.state};
+    REQUIRE(state.project.has_value());
+    model::Actor unknown{model::make_actor("actor::Actor")};
+    unknown.class_name = "game::Gone";
+    unknown.fields = {{.name = "old", .value = "[1]"}};
+    REQUIRE(model::add_actor(state, unknown).has_value());
+    for (const std::string &name : model::part_classes())
+    {
+        REQUIRE(model::add_actor(state, model::make_actor_of_part(name)).has_value());
+    }
+    for (const std::string &name : model::component_types())
+    {
+        static_cast<void>(model::add_component(state, unknown.parts[0].guid, name).has_value());
+    }
+    for (const std::string &name : model::behavior_classes())
+    {
+        REQUIRE(model::add_behavior(state, unknown.guid, name).has_value());
+    }
+    std::vector<model::Selection> selections{{}, model::select_scene("Scenes/Main.scene")};
+    for (const model::Actor &actor : active_scene(editor).actors)
+    {
+        selections.push_back(model::select_actor(actor.guid));
+        for (const model::Part &part : actor.parts)
+        {
+            selections.push_back(model::select_part(actor.guid, part.guid));
+        }
+    }
+    selections.push_back(model::select_behavior(unknown.guid, 0));
+    const u64 version_before{state.history.version()};
+    for (const model::Selection &selection : selections)
+    {
+        state.selection = selection;
+        REQUIRE(editor.run("draw", [](ImGuiTestContext *const context) { context->Yield(2); }));
+        CHECK(state.selection == selection);
+    }
+    CHECK(state.history.version() == version_before);
 }
 
 TEST_CASE("pictures: a PNG file is read, and a broken one is refused")

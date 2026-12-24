@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Edits.h"
 
+#include "ClassFields.h"
 #include "ClassProbe.h"
 #include "EditorState.h"
 #include "EngineAPI/Reflection.h"
@@ -236,34 +237,6 @@ auto with_children(const Actor &actor, const Guid &part) -> std::set<Guid>
         }
     }
     return found;
-}
-
-// Whether the class is `base` or comes from it.
-auto is_class(const std::string_view class_name, const u64 base) -> bool
-{
-    const reflect::TypeInfo *type{reflect::find_type(class_name)};
-    while (type != nullptr && type->class_identity != base)
-    {
-        type = reflect::base_of(*type);
-    }
-    return type != nullptr;
-}
-
-auto can_refer_to(const Scene &scene, const reflect::FieldInfo &field, const reflect::FieldType type, const Guid &guid)
-    -> bool
-{
-    const Actor *const actor{find_actor(scene, guid)};
-    if (type == reflect::FieldType::actor_ref)
-    {
-        return actor != nullptr && is_class(actor->class_name, field.referenced_class);
-    }
-    const Actor *const owner{owner_of(scene, guid)};
-    if (type == reflect::FieldType::entity)
-    {
-        return actor != nullptr || owner != nullptr;
-    }
-    return owner != nullptr &&
-           is_class(std::ranges::find(owner->parts, guid, &Part::guid)->class_name, field.referenced_class);
 }
 
 auto check_value(const Scene &scene, const reflect::FieldInfo &field, const std::string_view text) -> bool
@@ -898,6 +871,31 @@ auto is_made_by_class(const Part &part, const std::string_view component) -> boo
     const ProbedClass *const probed{probe_class(part.class_name)};
     return probed != nullptr && !probed->parts.empty() &&
            std::ranges::contains(probed->parts.front().components, component, &ProbedComponent::type);
+}
+
+auto report(EditorState &state, const edit_result &result) -> void
+{
+    state.problem = result ? std::string{} : std::string{to_message(result.error())};
+}
+
+auto remove_selected(EditorState &state) -> edit_result
+{
+    const Selection selection{state.selection};
+    switch (selection.kind)
+    {
+        case SelectionKind::scene:
+            if (state.project)
+            {
+                const auto scene{std::ranges::find(state.project->scenes, selection.scene, &ProjectScene::path)};
+                return remove_scene(state, static_cast<u32>(scene - state.project->scenes.begin()));
+            }
+            break;
+        case SelectionKind::actor: return remove_actor(state, selection.actor);
+        case SelectionKind::part: return remove_part(state, selection.part);
+        case SelectionKind::behavior: return remove_behavior(state, selection.actor, selection.behavior);
+        case SelectionKind::none: break;
+    }
+    return std::unexpected{EditError::not_found};
 }
 
 auto end_merge(EditorState &state) -> void

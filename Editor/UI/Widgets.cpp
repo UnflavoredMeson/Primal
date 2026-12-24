@@ -136,6 +136,16 @@ auto frame_time() -> f32
     return ImGui::GetIO().DeltaTime;
 }
 
+auto begin_disabled(const bool is_disabled) -> void
+{
+    ImGui::BeginDisabled(is_disabled);
+}
+
+auto end_disabled() -> void
+{
+    ImGui::EndDisabled();
+}
+
 auto checkbox(const char *const label, bool &value) -> EditResult
 {
     const bool changed{ImGui::Checkbox(label, &value)};
@@ -211,12 +221,20 @@ auto axis_fields(const char *const label, const std::span<f32> values, const f32
     return result;
 }
 
-auto text_field(const char *const label, std::string &value) -> EditResult
+auto color_field(const char *const label, const std::span<f32, 3> rgb) -> EditResult
+{
+    return edit_result(ImGui::ColorEdit3(label, rgb.data(), ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR));
+}
+
+namespace
+{
+
+auto edit_text(const char *const label, std::string &value, const ImGuiInputTextFlags flags) -> EditResult
 {
     // ImGui keeps the text being typed, and gives it to this copy in every frame, also in the one that ends the typing.
     std::string text{value};
     ImGui::InputText(
-        label, text.data(), text.capacity() + 1, ImGuiInputTextFlags_CallbackResize, &resize_callback, &text);
+        label, text.data(), text.capacity() + 1, flags | ImGuiInputTextFlags_CallbackResize, &resize_callback, &text);
     EditResult result{edit_result(false)};
     if (ImGui::IsItemDeactivatedAfterEdit() && text != value)
     {
@@ -224,6 +242,23 @@ auto text_field(const char *const label, std::string &value) -> EditResult
         result.changed = true;
     }
     return result;
+}
+
+}
+
+auto text_field(const char *const label, std::string &value) -> EditResult
+{
+    return edit_text(label, value, ImGuiInputTextFlags_None);
+}
+
+auto rename_field(const char *const label, std::string &value, const bool is_new) -> EditResult
+{
+    if (is_new)
+    {
+        ImGui::SetKeyboardFocusHere();
+    }
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    return edit_text(label, value, ImGuiInputTextFlags_AutoSelectAll);
 }
 
 auto live_text_field(const char *const label, std::string &value, const char *const hint, const f32 width) -> bool
@@ -249,7 +284,13 @@ auto combo(const char *const label, const std::span<const std::string> items, u3
 {
     const char *const preview{selected < items.size() ? items[selected].c_str() : ""};
     bool changed{false};
-    if (ImGui::BeginCombo(label, preview))
+    [[maybe_unused]] const ImGuiID id{ImGui::GetID(label)};
+    const bool is_open{ImGui::BeginCombo(label, preview)};
+    // ImGui doesn't tell the test engine a combo's label, and tests look for it.
+    // NOLINTNEXTLINE(misc-const-correctness): the test engine's hook takes the context as non-const
+    [[maybe_unused]] ImGuiContext &g{*ImGui::GetCurrentContext()};
+    IMGUI_TEST_ENGINE_ITEM_INFO(id, label, ImGuiItemStatusFlags_Openable | (is_open ? ImGuiItemStatusFlags_Opened : 0));
+    if (is_open)
     {
         for (u32 i{0}; i < items.size(); ++i)
         {
@@ -315,6 +356,82 @@ auto list_row(const ListRow &row) -> RowResult
     return result;
 }
 
+auto tree_row(const TreeRow &row) -> TreeRowResult
+{
+    ImGuiTreeNodeFlags flags{ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_OpenOnArrow};
+    flags |= row.is_selected ? ImGuiTreeNodeFlags_Selected : ImGuiTreeNodeFlags_None;
+    flags |= row.has_children ? ImGuiTreeNodeFlags_None : ImGuiTreeNodeFlags_Leaf;
+    flags |= row.is_open_by_default ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None;
+    if (row.must_open)
+    {
+        ImGui::SetNextItemOpen(true);
+    }
+    const Color text_color{row.is_dimmed ? Color::disabled : row.is_accented ? Color::accent : Color::text};
+    ImGui::PushStyleColor(ImGuiCol_Text, color(text_color));
+    const bool is_open{ImGui::TreeNodeEx((row.label + "###" + row.id).c_str(), flags)};
+    ImGui::PopStyleColor();
+    const bool is_on_label{ImGui::IsItemHovered() && !ImGui::IsItemToggledOpen()};
+    const TreeRowResult result{
+        .is_open = is_open,
+        .is_clicked = ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen(),
+        .is_double_clicked = is_on_label && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)};
+    if (!row.detail.empty())
+    {
+        // Drawn, not an item: menus and drags belong to the row.
+        const ImVec2 min{ImGui::GetItemRectMin()};
+        const ImVec2 max{ImGui::GetItemRectMax()};
+        const f32 x{
+            min.x + ImGui::GetTreeNodeToLabelSpacing() + ImGui::CalcTextSize(row.label.c_str()).x +
+            ImGui::GetStyle().ItemSpacing.x};
+        ImDrawList &draw_list{*ImGui::GetWindowDrawList()};
+        draw_list.PushClipRect(min, max, true);
+        const f32 y{(min.y + max.y - ImGui::GetTextLineHeight()) * 0.5f};
+        draw_list.AddText({x, y}, color(Color::disabled), row.detail.c_str());
+        draw_list.PopClipRect();
+    }
+    return result;
+}
+
+auto end_tree_row() -> void
+{
+    ImGui::TreePop();
+}
+
+auto drag_source(const char *const type, const std::string_view payload, const std::string_view label) -> void
+{
+    if (ImGui::BeginDragDropSource())
+    {
+        ImGui::SetDragDropPayload(type, payload.data(), payload.size());
+        text(Color::text, label);
+        ImGui::EndDragDropSource();
+    }
+}
+
+auto drop_target(const char *const type) -> std::optional<std::string>
+{
+    std::optional<std::string> dropped;
+    if (ImGui::BeginDragDropTarget())
+    {
+        if (const ImGuiPayload *const payload{ImGui::AcceptDragDropPayload(type)})
+        {
+            dropped.emplace(static_cast<const char *>(payload->Data), static_cast<size_t>(payload->DataSize));
+        }
+        ImGui::EndDragDropTarget();
+    }
+    return dropped;
+}
+
+auto free_space_drop_target(const char *const type) -> std::optional<std::string>
+{
+    const ImVec2 size{ImGui::GetContentRegionAvail()};
+    if (size.x < 1.f || size.y < 1.f)
+    {
+        return std::nullopt;
+    }
+    ImGui::Dummy(size);
+    return drop_target(type);
+}
+
 auto begin_property_grid(const char *const id) -> bool
 {
     if (!ImGui::BeginTable(id, 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX))
@@ -326,7 +443,7 @@ auto begin_property_grid(const char *const id) -> bool
     return true;
 }
 
-auto property_label(const std::string_view label, const char *const tooltip) -> void
+auto property_label(const std::string_view label, const char *const tooltip, bool *const reset) -> void
 {
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
@@ -336,6 +453,20 @@ auto property_label(const std::string_view label, const char *const tooltip) -> 
     if (tooltip != nullptr)
     {
         ImGui::SetItemTooltip("%s", tooltip);
+    }
+    if (reset != nullptr)
+    {
+        ImGui::PushID(label.data(), label.data() + label.size());
+        const f32 size{ImGui::GetFrameHeight()};
+        ImGui::SameLine();
+        // At the column's right edge.
+        const f32 rest{ImGui::GetContentRegionAvail().x - size};
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + rest);
+        ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32_BLACK_TRANS);
+        *reset = ImGui::Button(ICON_LC_UNDO_2 "##reset", {size, size});
+        ImGui::PopStyleColor();
+        ImGui::SetItemTooltip("Back to the default");
+        ImGui::PopID();
     }
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN); // the whole column

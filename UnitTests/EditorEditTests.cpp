@@ -76,7 +76,7 @@ class Swing : public actor::Behavior
     PRIMAL_GENERATED_BODY()
   public:
     using Behavior::Behavior;
-    PRIMAL_PROPERTY()
+    PRIMAL_PROPERTY(.max = 500.f)
     u32 steps{4};
 };
 

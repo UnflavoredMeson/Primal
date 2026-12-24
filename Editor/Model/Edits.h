@@ -87,6 +87,10 @@ struct FieldOwner
 [[nodiscard]] auto is_made_by_class(const Actor &actor, const Part &part) -> bool;
 [[nodiscard]] auto is_made_by_class(const Part &part, std::string_view component) -> bool;
 
+[[nodiscard]] auto remove_selected(EditorState &state) -> edit_result;
+// Shows the user why an edit was refused, or that all is well again.
+auto report(EditorState &state, const edit_result &result) -> void;
+
 // A drag or typing in a field is over: the next edit is a step of its own.
 auto end_merge(EditorState &state) -> void;
 // False when there is nothing to undo or redo.

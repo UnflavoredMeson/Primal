@@ -3,6 +3,7 @@
 #pragma once
 #include "Model/EditorState.h"
 
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -28,6 +29,10 @@ struct MenuItem
 {
     const char *path; // "File/Open...": the menu "File", the item "Open..."
     panel_function run;
+    const char *shortcut{nullptr};  // "Ctrl+S", see ui::is_shortcut_pressed()
+    bool works_while_typing{false}; // the shortcut commits the typed text first; the others wait for the end of it
+    auto (*is_enabled)(const model::EditorState &) -> bool{nullptr};   // null: always
+    auto (*label)(const model::EditorState &) -> std::string{nullptr}; // null: the item's name
 };
 
 // A title registered twice is an error (logged); the first registration stays.
@@ -42,6 +47,8 @@ auto set_panel_open(u32 index, bool open) -> void;
 // The menus in the order their first item was registered, and a menu's items in registration order.
 [[nodiscard]] auto menus() -> std::vector<std::string_view>;
 [[nodiscard]] auto menu_items_of(std::string_view menu) -> std::vector<MenuItem>;
+// The item whose shortcut was pressed in this frame, if it is enabled.
+[[nodiscard]] auto pressed_menu_item(const model::EditorState &state) -> std::optional<MenuItem>;
 // The item's name in its menu ("Open..." of "File/Open...").
 [[nodiscard]] auto item_name(const MenuItem &item) -> std::string_view;
 

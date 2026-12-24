@@ -31,6 +31,9 @@
     <ClInclude Include="Model\Guid.h">
       <Filter>Model</Filter>
     </ClInclude>
+    <ClInclude Include="Model\ClassFields.h">
+      <Filter>Model</Filter>
+    </ClInclude>
     <ClInclude Include="Model\ClassProbe.h">
       <Filter>Model</Filter>
     </ClInclude>
@@ -82,10 +85,19 @@
     <ClInclude Include="Model\ViewMath.h">
       <Filter>Model</Filter>
     </ClInclude>
+    <ClInclude Include="Panels\Details.h">
+      <Filter>Panels</Filter>
+    </ClInclude>
     <ClInclude Include="Panels\EditorUi.h">
       <Filter>Panels</Filter>
     </ClInclude>
     <ClInclude Include="Panels\LogPanel.h">
+      <Filter>Panels</Filter>
+    </ClInclude>
+    <ClInclude Include="Panels\FieldEditor.h">
+      <Filter>Panels</Filter>
+    </ClInclude>
+    <ClInclude Include="Panels\Outliner.h">
       <Filter>Panels</Filter>
     </ClInclude>
     <ClInclude Include="Panels\ProjectBrowser.h">
@@ -110,6 +122,9 @@
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\Guid.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\ClassFields.cpp">
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\ClassProbe.cpp">
@@ -163,10 +178,19 @@
     <ClCompile Include="Model\ViewMath.cpp">
       <Filter>Model</Filter>
     </ClCompile>
+    <ClCompile Include="Panels\Details.cpp">
+      <Filter>Panels</Filter>
+    </ClCompile>
     <ClCompile Include="Panels\EditorUi.cpp">
       <Filter>Panels</Filter>
     </ClCompile>
     <ClCompile Include="Panels\LogPanel.cpp">
+      <Filter>Panels</Filter>
+    </ClCompile>
+    <ClCompile Include="Panels\FieldEditor.cpp">
+      <Filter>Panels</Filter>
+    </ClCompile>
+    <ClCompile Include="Panels\Outliner.cpp">
       <Filter>Panels</Filter>
     </ClCompile>
     <ClCompile Include="Panels\ProjectBrowser.cpp">
