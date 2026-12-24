@@ -19,6 +19,24 @@
     <ClInclude Include="Model\JsonError.h">
       <Filter>Model</Filter>
     </ClInclude>
+    <ClInclude Include="Model\FieldValues.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\FileError.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\FileFormat.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\Guid.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\Scene.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\SceneFile.h">
+      <Filter>Model</Filter>
+    </ClInclude>
     <ClInclude Include="Model\JsonFile.h">
       <Filter>Model</Filter>
     </ClInclude>
@@ -62,6 +80,21 @@
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\EditorSettings.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\FieldValues.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\FileFormat.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\Guid.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\Scene.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\SceneFile.cpp">
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\JsonFile.cpp">

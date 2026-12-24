@@ -28,7 +28,7 @@ auto today() -> std::string
 }
 
 // Empty when it isn't there or isn't text.
-auto text_of(const nlohmann::json &object, const char *const key) -> std::string
+auto text_of(const json_value &object, const char *const key) -> std::string
 {
     const auto value{object.find(key)};
     return value != object.end() && value->is_string() ? value->get<std::string>() : std::string{};
@@ -54,7 +54,7 @@ auto read_recent_projects(const std::filesystem::path &file) -> std::expected<st
         return {};
     }
     std::vector<RecentProject> projects;
-    for (const nlohmann::json &entry : (*json)["projects"])
+    for (const json_value &entry : (*json)["projects"])
     {
         if (!entry.is_object())
         {
@@ -88,7 +88,7 @@ auto add_recent_project(const std::filesystem::path &file, const Project &projec
             projects.push_back(other);
         }
     }
-    nlohmann::json list = nlohmann::json::array();
+    json_value list = json_value::array();
     for (const RecentProject &entry : projects)
     {
         list.push_back({{"name", entry.name}, {"file", to_utf8(entry.file)}, {"date", entry.date}});

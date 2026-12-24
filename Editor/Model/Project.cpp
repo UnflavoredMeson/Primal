@@ -3,9 +3,12 @@
 #include "Project.h"
 
 #include "Core/Log.h"
-#include "JsonFile.h"
+#include "FileFormat.h"
 #include "PathText.h"
+#include "SceneFile.h"
 
+#include <algorithm>
+#include <string_view>
 #include <utility>
 
 namespace primal::editor::model
@@ -13,67 +16,128 @@ namespace primal::editor::model
 namespace
 {
 
-constexpr const char *format_name{"primal-project"};
-constexpr s64 format_version{1};
+constexpr FileFormat project_format{.name = "primal-project", .version = 1};
 
-}
-
-auto to_message(const ProjectError error) -> std::string_view
+// Whether the path stays in the project's folder and means the same on every system.
+auto is_inside_project(const std::string_view path) -> bool
 {
-    switch (error)
+    if (path.empty() || path.find_first_of("\\:") != std::string_view::npos)
     {
-        case ProjectError::missing_file: return "The project file doesn't exist.";
-        case ProjectError::cannot_read: return "The project file can't be read.";
-        case ProjectError::not_a_project: return "The file isn't a project of this editor.";
-        case ProjectError::newer_version: return "The project was saved by a newer version of the editor.";
-        case ProjectError::cannot_write: return "The project file can't be written.";
+        return false;
     }
-    return {};
+    const std::filesystem::path normal{path_from_utf8(path).lexically_normal()};
+    return !normal.has_root_path() && normal.has_filename() && *normal.begin() != ".." && normal != ".";
 }
 
-auto load_project(const std::filesystem::path &file) -> std::expected<Project, ProjectError>
+auto load_project_scene(const std::filesystem::path &folder, std::string path) -> ProjectScene
 {
-    const auto json{read_json(file)};
+    ProjectScene entry{.path = std::move(path)};
+    if (!is_inside_project(entry.path))
+    {
+        log::error(log::Category::editor, "The scene {} is outside the project's folder.", entry.path);
+        entry.problem = FileError::outside_project;
+        return entry;
+    }
+    auto scene{load_scene(folder / path_from_utf8(entry.path))};
+    if (!scene)
+    {
+        log::error(log::Category::editor, "The scene {} isn't opened: {}", entry.path, to_message(scene.error()));
+        entry.problem = scene.error();
+        return entry;
+    }
+    entry.scene = std::move(*scene);
+    return entry;
+}
+
+}
+
+auto load_project(const std::filesystem::path &file) -> std::expected<Project, FileError>
+{
+    const auto json{read_format(file, project_format)};
     if (!json)
     {
-        switch (json.error())
-        {
-            case JsonError::missing_file: return std::unexpected{ProjectError::missing_file};
-            case JsonError::bad_format: return std::unexpected{ProjectError::not_a_project};
-            default: return std::unexpected{ProjectError::cannot_read};
-        }
+        return std::unexpected{json.error()};
     }
-    const auto fail{[&](const ProjectError error, const std::string_view reason)
+    const auto fail{[&](const std::string_view reason)
                     {
                         log::warning(log::Category::editor, "{} can't be opened: {}.", to_utf8(file), reason);
-                        return std::unexpected{error};
+                        return std::unexpected{FileError::bad_data};
                     }};
-    if (!json->is_object() || json->value("format", nlohmann::json{}) != format_name)
-    {
-        return fail(ProjectError::not_a_project, "it isn't a project file");
-    }
-    const auto file_version{json->find("version")};
-    if (file_version == json->end() || !file_version->is_number_integer() || *file_version < 1)
-    {
-        return fail(ProjectError::not_a_project, "it has no format version");
-    }
-    if (*file_version > format_version)
-    {
-        return fail(ProjectError::newer_version, "its format is newer than this editor");
-    }
     const auto name{json->find("name")};
     if (name == json->end() || !name->is_string() || name->get_ref<const std::string &>().empty())
     {
-        return fail(ProjectError::not_a_project, "it has no name");
+        return fail("it has no name");
     }
-    return Project{.name = name->get<std::string>(), .file = file};
+    Project project{.name = name->get<std::string>(), .file = file};
+    const auto scenes{json->find("scenes")};
+    if (scenes == json->end())
+    {
+        return project; // the first projects had none
+    }
+    if (!scenes->is_array() || !std::ranges::all_of(*scenes, [](const json_value &path) { return path.is_string(); }))
+    {
+        return fail("its scenes aren't a list of paths");
+    }
+    for (const json_value &path : *scenes)
+    {
+        project.scenes.push_back(load_project_scene(file.parent_path(), path.get<std::string>()));
+    }
+    if (const auto active{json->find("active_scene")}; active != json->end())
+    {
+        const auto scene{std::ranges::find_if(
+            project.scenes, [&](const ProjectScene &candidate) { return *active == candidate.path; })};
+        if (scene != project.scenes.end())
+        {
+            project.active_scene = static_cast<u32>(scene - project.scenes.begin());
+        }
+        else
+        {
+            log::warning(log::Category::editor, "{}: the active scene isn't in the list.", to_utf8(file));
+        }
+    }
+    return project;
 }
 
-auto save_project(const Project &project) -> std::expected<void, ProjectError>
+auto save_project(const Project &project) -> std::expected<void, FileError>
 {
-    if (!write_json(project.file, {{"format", format_name}, {"version", format_version}, {"name", project.name}}))
+    const std::filesystem::path folder{project.file.parent_path()};
+    for (const ProjectScene &entry : project.scenes)
     {
-        return std::unexpected{ProjectError::cannot_write};
+        if (entry.problem)
+        {
+            continue;
+        }
+        if (!is_inside_project(entry.path))
+        {
+            log::error(log::Category::editor, "The scene {} is outside the project's folder.", entry.path);
+            return std::unexpected{FileError::outside_project};
+        }
+        if (!can_save(folder / path_from_utf8(entry.path), entry.scene))
+        {
+            return std::unexpected{FileError::bad_data};
+        }
+    }
+    json_value json = begin_format(project_format);
+    json["name"] = project.name;
+    json["scenes"] = json_value::array();
+    for (const ProjectScene &entry : project.scenes)
+    {
+        if (!entry.problem)
+        {
+            if (const auto saved{save_scene(folder / path_from_utf8(entry.path), entry.scene)}; !saved)
+            {
+                return saved;
+            }
+        }
+        json["scenes"].push_back(entry.path);
+    }
+    if (project.active_scene < project.scenes.size())
+    {
+        json["active_scene"] = project.scenes[project.active_scene].path;
+    }
+    if (!write_json(project.file, json))
+    {
+        return std::unexpected{FileError::cannot_write};
     }
     return {};
 }

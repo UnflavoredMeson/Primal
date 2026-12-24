@@ -113,7 +113,7 @@ auto read_templates(const std::filesystem::path &templates_folder) -> std::vecto
             .folders = {}};
         if (const auto list{json->find("folders")}; list != json->end() && list->is_array())
         {
-            for (const nlohmann::json &entry : *list)
+            for (const json_value &entry : *list)
             {
                 if (entry.is_string())
                 {
@@ -186,7 +186,10 @@ auto create_project(
     }
     const std::string project_name{trim(name)};
     const std::filesystem::path folder{location / path_from_utf8(project_name)};
-    Project project{.name = project_name, .file = folder / path_from_utf8(project_name + ".primal")};
+    Project project{
+        .name = project_name,
+        .file = folder / path_from_utf8(project_name + ".primal"),
+        .scenes = {{.path = "Scenes/Main.scene", .scene = {.name = "Main"}}}};
 
     std::error_code error{};
     std::filesystem::create_directories(location, error);

@@ -36,7 +36,7 @@ auto load_settings(const std::filesystem::path &file) -> EditorSettings
     }
     if (const auto closed{json->find("closed_panels")}; closed != json->end() && closed->is_array())
     {
-        for (const nlohmann::json &title : *closed)
+        for (const json_value &title : *closed)
         {
             if (title.is_string())
             {

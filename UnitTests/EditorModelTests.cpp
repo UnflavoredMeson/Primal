@@ -14,6 +14,7 @@
 #include "Model/RecentProjects.h"
 #include "Model/ViewMath.h"
 #include "Platform/Platform.h"
+#include "TestFolder.h"
 #include "Utilities/Math.h"
 #include "Utilities/MathSimd.h"
 
@@ -45,44 +46,9 @@ auto check_near(const math::v3 a, const math::v3 b, const f32 tolerance = 1e-3f)
     CHECK(std::abs(a.z - b.z) <= tolerance);
 }
 
-// A folder of its own for one test, whose name the system code page can't hold.
-class TestFolder
-{
-  public:
-    TestFolder()
-    {
-        std::error_code error{};
-        std::filesystem::remove_all(_path, error);
-        std::filesystem::create_directories(_path);
-    }
-    ~TestFolder()
-    {
-        std::error_code error{};
-        std::filesystem::remove_all(_path, error);
-    }
-    TestFolder(const TestFolder &) = delete;
-    auto operator=(const TestFolder &) -> TestFolder & = delete;
-    TestFolder(TestFolder &&) = delete;
-    auto operator=(TestFolder &&) -> TestFolder & = delete;
-
-    [[nodiscard]] auto path() const -> const std::filesystem::path &
-    {
-        return _path;
-    }
-
-  private:
-    std::filesystem::path _path{
-        std::filesystem::temp_directory_path() / std::filesystem::path{u8"primal-editor-\u30d5\u30a9"}};
-};
-
 auto open_name(const model::EditorState &state) -> std::string
 {
     return state.project ? state.project->name : std::string{};
-}
-
-auto write_text(const std::filesystem::path &file, const std::string_view text) -> void
-{
-    std::ofstream{file, std::ios::binary} << text;
 }
 
 }
@@ -278,23 +244,23 @@ TEST_CASE("project: it comes back from its file, and other files are refused")
 {
     const TestFolder folder{};
     const std::filesystem::path file{folder.path() / "Ship.primal"};
-    CHECK(model::load_project(file).error() == model::ProjectError::missing_file);
+    CHECK(model::load_project(file).error() == model::FileError::missing_file);
     REQUIRE(model::save_project({.name = "Ship \xc3\xa4", .file = file}));
     const auto project{model::load_project(file)};
     REQUIRE(project.has_value());
     CHECK(project->name == "Ship \xc3\xa4");
     CHECK(project->file == file);
 
-    using enum model::ProjectError;
-    const std::pair<std::string_view, model::ProjectError> refused[]{
-        {"<Game Name=\"Old\"/>", not_a_project},
-        {"[]", not_a_project},
-        {"{}", not_a_project},
-        {R"({"format": 1, "version": 1, "name": "A"})", not_a_project},
-        {R"({"format": "primal-project", "name": "A"})", not_a_project},
-        {R"({"format": "primal-project", "version": "1", "name": "A"})", not_a_project},
-        {R"({"format": "primal-project", "version": 0, "name": "A"})", not_a_project},
-        {R"({"format": "primal-project", "version": 1, "name": ""})", not_a_project},
+    using enum model::FileError;
+    const std::pair<std::string_view, model::FileError> refused[]{
+        {"<Game Name=\"Old\"/>", old_project},
+        {"[]", wrong_format},
+        {"{}", wrong_format},
+        {R"({"format": 1, "version": 1, "name": "A"})", wrong_format},
+        {R"({"format": "primal-project", "name": "A"})", wrong_format},
+        {R"({"format": "primal-project", "version": "1", "name": "A"})", wrong_format},
+        {R"({"format": "primal-project", "version": 0, "name": "A"})", wrong_format},
+        {R"({"format": "primal-project", "version": 1, "name": ""})", bad_data},
         {R"({"format": "primal-project", "version": 2, "name": "A"})", newer_version},
     };
     for (const auto &[text, error] : refused)
@@ -368,6 +334,9 @@ TEST_CASE("new project: the editor's templates make projects that open")
         const auto opened{model::load_project(project->file)};
         REQUIRE(opened.has_value());
         CHECK(opened->name == project->name);
+        REQUIRE(opened->scenes.size() == 1);
+        CHECK(opened->scenes[0].scene.name == "Main");
+        CHECK_FALSE(opened->scenes[0].problem.has_value());
         const std::filesystem::path made{project->file.parent_path()};
         CHECK(std::filesystem::is_directory(made / "Content"));
         CHECK(std::filesystem::is_directory(made / "GameCode"));

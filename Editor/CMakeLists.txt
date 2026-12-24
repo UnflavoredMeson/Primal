@@ -11,6 +11,9 @@ add_subdirectory(UI)
 add_library(EditorCore STATIC
     Model/EditorCamera.cpp
     Model/EditorSettings.cpp
+    Model/FieldValues.cpp
+    Model/FileFormat.cpp
+    Model/Guid.cpp
     Model/JsonFile.cpp
     Model/LogView.cpp
     Model/NewProject.cpp
@@ -18,6 +21,8 @@ add_library(EditorCore STATIC
     Model/Project.cpp
     Model/ProjectActions.cpp
     Model/RecentProjects.cpp
+    Model/Scene.cpp
+    Model/SceneFile.cpp
     Model/ViewMath.cpp
     Panels/EditorUi.cpp
     Panels/LogPanel.cpp

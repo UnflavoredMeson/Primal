@@ -41,6 +41,7 @@ add_executable(UnitTests
         LogTests.cpp
         InputSDLTests.cpp
         DialogTests.cpp
+        EditorFileTests.cpp
         EditorModelTests.cpp
         EditorPanelTests.cpp
         EditorThemeTests.cpp

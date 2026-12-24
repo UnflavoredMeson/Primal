@@ -105,6 +105,10 @@
     <ClInclude Include="Model\EditorCamera.h" />
     <ClInclude Include="Model\EditorSettings.h" />
     <ClInclude Include="Model\EditorState.h" />
+    <ClInclude Include="Model\FieldValues.h" />
+    <ClInclude Include="Model\FileError.h" />
+    <ClInclude Include="Model\FileFormat.h" />
+    <ClInclude Include="Model\Guid.h" />
     <ClInclude Include="Model\JsonError.h" />
     <ClInclude Include="Model\JsonFile.h" />
     <ClInclude Include="Model\LogView.h" />
@@ -113,6 +117,8 @@
     <ClInclude Include="Model\Project.h" />
     <ClInclude Include="Model\ProjectActions.h" />
     <ClInclude Include="Model\RecentProjects.h" />
+    <ClInclude Include="Model\Scene.h" />
+    <ClInclude Include="Model\SceneFile.h" />
     <ClInclude Include="Model\ViewMath.h" />
     <ClInclude Include="Panels\EditorUi.h" />
     <ClInclude Include="Panels\LogPanel.h" />
@@ -123,6 +129,9 @@
   <ItemGroup>
     <ClCompile Include="Model\EditorCamera.cpp" />
     <ClCompile Include="Model\EditorSettings.cpp" />
+    <ClCompile Include="Model\FieldValues.cpp" />
+    <ClCompile Include="Model\FileFormat.cpp" />
+    <ClCompile Include="Model\Guid.cpp" />
     <ClCompile Include="Model\JsonFile.cpp" />
     <ClCompile Include="Model\LogView.cpp" />
     <ClCompile Include="Model\NewProject.cpp" />
@@ -130,6 +139,8 @@
     <ClCompile Include="Model\Project.cpp" />
     <ClCompile Include="Model\ProjectActions.cpp" />
     <ClCompile Include="Model\RecentProjects.cpp" />
+    <ClCompile Include="Model\Scene.cpp" />
+    <ClCompile Include="Model\SceneFile.cpp" />
     <ClCompile Include="Model\ViewMath.cpp" />
     <ClCompile Include="Panels\EditorUi.cpp" />
     <ClCompile Include="Panels\LogPanel.cpp" />

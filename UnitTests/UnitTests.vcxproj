@@ -103,6 +103,7 @@
     <ClInclude Include="..\PrimalImport\Batch.h" />
     <ClInclude Include="EngineFormatReader.h" />
     <ClInclude Include="TypeRegistryTests.h" />
+    <ClInclude Include="TestFolder.h" />
     <ClInclude Include="UiTestEngine.h" />
   </ItemGroup>
   <ItemGroup>
@@ -128,6 +129,7 @@
      <ClCompile Include="FrameTests.cpp" />
      <ClCompile Include="JobTests.cpp" />
      <ClCompile Include="IdTests.cpp" />
+     <ClCompile Include="EditorFileTests.cpp" />
      <ClCompile Include="EditorModelTests.cpp" />
      <ClCompile Include="EditorPanelTests.cpp" />
      <ClCompile Include="EditorThemeTests.cpp" />

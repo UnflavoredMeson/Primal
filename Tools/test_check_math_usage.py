@@ -20,6 +20,8 @@ class MathUsageTests(unittest.TestCase):
         )
 
     def test_directxmath_calling_convention_types_are_rejected(self) -> None:
+        self.assertEqual(find_math_usages("Editor/Model/FileError.h", "// XML of the old editor"), [])
+        self.assertEqual(find_math_usages("Editor/Model/Scene.cpp", "XMLoadFloat3(&v);"), [(1, "XMLoadFloat3")])
         self.assertEqual(find_math_usages("Engine/EngineAPI/Camera.h", "FXMVECTOR vector;"), [(1, "FXMVECTOR")])
 
     def test_directxtex_namespace_is_allowed(self) -> None:
