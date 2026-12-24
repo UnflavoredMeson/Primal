@@ -20,6 +20,8 @@
 #include "Model/PrefabEditing.h"
 #include "Model/ProjectActions.h"
 #include "Model/SceneView.h"
+#include "Model/ViewLayout.h"
+#include "Model/ViewportState.h"
 #include "Panels/EditorUi.h"
 #include "Panels/Registry.h"
 #include "Platform/Platform.h"
@@ -49,7 +51,7 @@ struct App
 {
     platform::Window window;
     graphics::Surface surface;
-    game_entity::Entity camera_entity;
+    std::array<game_entity::Entity, model::view_count> cameras; // the renderer's, one for each view
     model::EditorState state;
     model::EditorContent content;
     model::SceneView scene_view;
@@ -155,7 +157,7 @@ auto load_user_settings(App &app) -> void
     }
     app.settings_file = folder / "settings.json";
     const model::EditorSettings settings{model::load_settings(app.settings_file)};
-    app.state.camera.set_fly_speed(settings.fly_speed);
+    model::set_fly_speed(app.state.viewport, settings.fly_speed);
     if (!app.state.is_layout_reset_wanted)
     {
         panels::close_panels(settings.closed_panels);
@@ -199,13 +201,16 @@ auto start(App &app) -> bool
     {
         return false;
     }
-    transform::InitInfo transform_info{};
-    app.camera_entity = game_entity::create({.transform = &transform_info});
-    if (!app.camera_entity.is_valid())
+    for (game_entity::Entity &camera : app.cameras)
     {
-        return false;
+        transform::InitInfo transform_info{};
+        camera = game_entity::create({.transform = &transform_info});
+        if (!camera.is_valid())
+        {
+            return false;
+        }
+        game_entity::world().add(ecs::entity_id{camera.get_id()}, render::Camera{});
     }
-    game_entity::world().add(ecs::entity_id{app.camera_entity.get_id()}, render::Camera{});
 
     // Without it the editor still works, and mesh parts aren't drawn. It is logged.
     static_cast<void>(
@@ -237,7 +242,9 @@ auto stop(App &app) -> void
     if (app.are_panels_registered)
     {
         model::save_settings(
-            app.settings_file, {.closed_panels = panels::closed_panels(), .fly_speed = app.state.camera.fly_speed});
+            app.settings_file,
+            {.closed_panels = panels::closed_panels(),
+             .fly_speed = model::active_camera(app.state.viewport).fly_speed});
         panels::clear_registry();
     }
     if (app.is_ui_started)
@@ -251,17 +258,25 @@ auto stop(App &app) -> void
         graphics::scene::prepare(); // lets go of the content
         app.content.unload();
     }
-    if (app.camera_entity.is_valid())
+    for (const game_entity::Entity camera : app.cameras)
     {
-        game_entity::remove(app.camera_entity.get_id());
-    }
-    for (const graphics::Surface surface : {app.state.viewport.surface, app.surface})
-    {
-        if (surface.is_valid())
+        if (camera.is_valid())
         {
-            graphics::remove_surface(surface.get_id());
+            game_entity::remove(camera.get_id());
         }
     }
+    const auto remove_surface{[](const graphics::Surface surface)
+                              {
+                                  if (surface.is_valid())
+                                  {
+                                      graphics::remove_surface(surface.get_id());
+                                  }
+                              }};
+    for (const model::ViewState &view : app.state.viewport.views)
+    {
+        remove_surface(view.surface);
+    }
+    remove_surface(app.surface);
     if (app.window.is_valid())
     {
         platform::remove_window(app.window.get_id());
@@ -272,31 +287,29 @@ auto stop(App &app) -> void
     }
 }
 
-// The viewport's surface at the size of its panel.
-auto update_viewport_surface(model::ViewportState &viewport) -> void
+// The view's surface at the size of its part of the panel.
+auto update_view_surface(model::ViewState &view) -> void
 {
-    const math::u32v2 size{viewport.wanted_size};
-    if (!viewport.surface.is_valid())
+    const math::u32v2 size{view.wanted_size};
+    if (!view.surface.is_valid())
     {
-        viewport.surface = graphics::create_offscreen_surface(size.x, size.y);
+        view.surface = graphics::create_offscreen_surface(size.x, size.y);
     }
-    else if (viewport.surface.width() != size.x || viewport.surface.height() != size.y)
+    else if (view.surface.width() != size.x || view.surface.height() != size.y)
     {
-        viewport.surface.resize(size.x, size.y);
+        view.surface.resize(size.x, size.y);
     }
 }
 
-// The renderer's camera follows the editor's.
-auto update_camera_entity(const App &app) -> void
+// The renderer's camera follows the view's.
+auto update_camera_entity(const game_entity::Entity entity, const model::ViewState &view) -> void
 {
-    const model::EditorCamera &camera{app.state.camera};
-    const game_entity::Entity entity{app.camera_entity};
+    const model::EditorCamera &camera{view.camera};
     entity.set_position(camera.position());
     entity.set_rotation(camera.orientation);
     if (render::Camera *const component{game_entity::world().write<render::Camera>(ecs::entity_id{entity.get_id()})})
     {
-        const math::u32v2 size{app.state.viewport.wanted_size};
-        component->aspect_ratio = static_cast<f32>(size.x) / static_cast<f32>(size.y);
+        component->aspect_ratio = model::aspect_ratio_of(view);
         component->projection =
             model::is_orthographic(camera.kind) ? render::Projection::orthographic : render::Projection::perspective;
         component->view_width = camera.view_width;
@@ -305,7 +318,6 @@ auto update_camera_entity(const App &app) -> void
         component->near_z = camera.near_z;
         component->far_z = camera.far_z;
     }
-    transform::update_matrices();
 }
 
 auto run_frame(App &app, const f32 seconds) -> void
@@ -327,21 +339,30 @@ auto run_frame(App &app, const f32 seconds) -> void
         app.caption = std::move(caption);
     }
 
-    std::array<graphics::SurfaceFrame, 2> frames{};
+    // The views before the window, whose UI shows their pictures.
+    std::array<graphics::SurfaceFrame, model::view_count + 1> frames{};
     size_t count{0};
     model::ViewportState &viewport{app.state.viewport};
-    if (viewport.is_visible)
+    if (model::is_any_view_visible(viewport))
     {
-        update_viewport_surface(viewport);
         model::Scene storage;
         app.scene_view.update(model::scene_to_show(app.state, storage), app.content.placeholder());
-        update_camera_entity(app);
-        graphics::scene::prepare();
-        if (viewport.surface.is_valid())
+        for (u32 i{0}; i < model::view_count; ++i)
         {
-            // Before the window, whose UI shows its picture.
-            frames[count++] = {.surface = viewport.surface, .info = {.camera_entity = app.camera_entity.get_id()}};
+            model::ViewState &view{viewport.views[i]};
+            if (!view.is_visible)
+            {
+                continue;
+            }
+            update_view_surface(view);
+            update_camera_entity(app.cameras[i], view);
+            if (view.surface.is_valid())
+            {
+                frames[count++] = {.surface = view.surface, .info = {.camera_entity = app.cameras[i].get_id()}};
+            }
         }
+        transform::update_matrices();
+        graphics::scene::prepare();
     }
     const graphics::UiDrawData &ui_data{ui::imgui_backend::render()};
     frames[count++] = {.surface = app.surface, .ui = &ui_data};

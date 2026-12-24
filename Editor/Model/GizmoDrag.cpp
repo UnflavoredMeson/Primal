@@ -270,7 +270,7 @@ auto gizmo_matrix(const Scene &scene, const Guid &part) -> math::m4x4
     return result;
 }
 
-auto begin_gizmo_drag(EditorState &state) -> void
+auto begin_gizmo_drag(EditorState &state, const u32 view) -> void
 {
     end_gizmo_drag(state);
     const Scene *const scene{active_scene(state)};
@@ -282,6 +282,7 @@ auto begin_gizmo_drag(EditorState &state) -> void
     end_merge(state);
     const math::m4x4 matrix{gizmo_matrix(*scene, *target)};
     state.gizmo.drag = GizmoDrag{
+        .view = view,
         .part = *target,
         .start = find_part(*scene, *target)->transform,
         .start_matrix = matrix,

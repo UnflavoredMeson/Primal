@@ -160,7 +160,7 @@ auto delete_item(actions &todo, const model::Selection &self, const bool is_enab
 
 auto add_at_focus(model::EditorState &state, model::Actor actor) -> void
 {
-    actor.parts.front().transform.position = state.camera.focus;
+    actor.parts.front().transform.position = model::active_camera(state.viewport).focus;
     report(state, model::add_actor(state, std::move(actor)).transform([](const model::Guid &) {}));
 }
 
@@ -176,7 +176,12 @@ auto draw_prefab_menu(const model::Project &project, actions &todo) -> void
         {
             todo.emplace_back(
                 [guid = prefab.guid](model::EditorState &s)
-                { report(s, model::add_instance(s, guid, s.camera.focus).transform([](const model::Guid &) {})); });
+                {
+                    report(
+                        s,
+                        model::add_instance(s, guid, model::active_camera(s.viewport).focus)
+                            .transform([](const model::Guid &) {}));
+                });
         }
     }
     ui::end_menu();

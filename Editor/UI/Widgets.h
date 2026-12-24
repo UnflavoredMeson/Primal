@@ -3,6 +3,7 @@
 #pragma once
 #include "Common/PrimitiveTypes.h"
 #include "Theme.h"
+#include "Utilities/MathTypes.h"
 
 #include <filesystem>
 #include <optional>
@@ -111,6 +112,22 @@ struct TreeRowResult
 };
 [[nodiscard]] auto tree_row(const TreeRow &row) -> TreeRowResult;
 auto end_tree_row() -> void;
+
+enum class SplitterAxis : u8
+{
+    columns, // moves left and right
+    rows,    // up and down
+    both,    // where two of them cross
+};
+struct SplitterResult
+{
+    bool is_dragged{false};
+    bool is_reset{false}; // double-clicked
+    math::v2 position{};  // while dragging: where the mouse has the line's top-left corner on the screen
+};
+// The line between two areas, `size` pixels at `min` on the screen. It can be grabbed a little beside it too, so it
+// comes before what lies next to it, and the crossing before its two lines.
+[[nodiscard]] auto splitter(const char *id, math::v2 min, math::v2 size, SplitterAxis axis) -> SplitterResult;
 
 // The last widget can be dragged. `type` says what the payload is, `label` shows at the mouse.
 auto drag_source(const char *type, std::string_view payload, std::string_view label) -> void;

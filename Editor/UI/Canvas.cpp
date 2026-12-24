@@ -30,15 +30,24 @@ auto content_origin() -> math::v2
     return {.x = origin.x, .y = origin.y};
 }
 
-auto begin_overlay(const math::v2 origin) -> void
+auto set_content_origin(const math::v2 origin) -> void
 {
     ImGui::SetCursorScreenPos({origin.x, origin.y});
+}
+
+auto begin_overlay(const char *const id, const math::v2 origin, const math::v2 size, const math::v2 offset) -> void
+{
+    ImGui::PushID(id);
+    ImGui::PushClipRect({origin.x, origin.y}, {origin.x + size.x, origin.y + size.y}, true);
+    ImGui::SetCursorScreenPos({origin.x + offset.x, origin.y + offset.y});
     ImGui::BeginGroup();
 }
 
 auto end_overlay() -> void
 {
     ImGui::EndGroup();
+    ImGui::PopClipRect();
+    ImGui::PopID();
 }
 
 auto canvas(
@@ -75,6 +84,8 @@ auto canvas(
     draw_list.PopClipRect();
 
     const ImGuiIO &io{ImGui::GetIO()};
+    input.mouse = {
+        .x = (io.MousePos.x - min.x) / size.x * 2.f - 1.f, .y = 1.f - (io.MousePos.y - min.y) / size.y * 2.f};
     input.shift = io.KeyShift;
     input.alt = io.KeyAlt;
     input.ctrl = io.KeyCtrl;
@@ -92,6 +103,11 @@ auto canvas(
             .x = axis(ImGuiKey_D, ImGuiKey_A), .y = axis(ImGuiKey_E, ImGuiKey_Q), .z = axis(ImGuiKey_W, ImGuiKey_S)};
     }
     return input;
+}
+
+auto outline(const math::v2 origin, const math::v2 size, const u32 color) -> void
+{
+    ImGui::GetWindowDrawList()->AddRect({origin.x, origin.y}, {origin.x + size.x, origin.y + size.y}, color);
 }
 
 }

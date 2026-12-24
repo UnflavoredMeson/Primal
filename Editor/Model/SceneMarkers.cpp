@@ -16,7 +16,8 @@ namespace primal::editor::model
 namespace
 {
 
-constexpr f32 symbol_size{0.03f}; // of the distance to the eye
+constexpr f32 symbol_size{0.03f};  // of the distance to the eye
+constexpr f32 symbol_width{0.02f}; // of the width that an orthographic view shows
 constexpr u32 circle_segments{24};
 
 auto along(const math::v3 &from, const math::v3 &direction, const f32 distance) -> math::v3
@@ -160,16 +161,21 @@ auto draw_part(const Pen &pen, const Actor &actor, const Part &part, const f32 s
 
 }
 
-auto scene_markers(const Scene &scene, const Selection &selection, const math::v3 eye) -> std::vector<MarkerLine>
+auto scene_markers(const Scene &scene, const Selection &selection, const EditorCamera &camera)
+    -> std::vector<MarkerLine>
 {
     std::vector<MarkerLine> lines;
+    const math::v3 eye{camera.position()};
     for (const Actor &actor : scene.actors)
     {
         for (const Part &part : actor.parts)
         {
             const math::m4x4 world{world_matrix(scene, part.guid)};
             const math::v3 position{.x = world._41, .y = world._42, .z = world._43};
-            const f32 distance{std::hypot(position.x - eye.x, position.y - eye.y, position.z - eye.z)};
+            const f32 size{
+                is_orthographic(camera.kind)
+                    ? camera.view_width * symbol_width
+                    : std::hypot(position.x - eye.x, position.y - eye.y, position.z - eye.z) * symbol_size};
             const bool is_root{!part.parent.is_valid()};
             const Pen pen{
                 .lines = lines,
@@ -182,7 +188,7 @@ auto scene_markers(const Scene &scene, const Selection &selection, const math::v
                     (selection.kind == SelectionKind::part
                          ? selection.part == part.guid
                          : selection.kind != SelectionKind::none && selection.kind != SelectionKind::scene && is_root)};
-            draw_part(pen, actor, part, distance * symbol_size);
+            draw_part(pen, actor, part, size);
         }
     }
     return lines;

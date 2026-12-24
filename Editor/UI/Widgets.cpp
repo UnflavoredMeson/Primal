@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <cfloat>
+#include <utility>
 
 namespace primal::editor::ui
 {
@@ -22,6 +23,7 @@ namespace
 // value in steps.
 constexpr const char *number_format{"%.6g"};
 constexpr f32 axis_mark_width{3.f};
+constexpr f32 splitter_grab{3.f}; // pixels beside the line
 
 // std::string as ImGui's text buffer: it grows as the text does.
 auto resize_callback(ImGuiInputTextCallbackData *const data) -> int
@@ -502,6 +504,39 @@ auto begin_section(const char *const label, bool *const remove) -> bool
         ImGui::PopID();
     }
     return is_open;
+}
+
+auto splitter(const char *const id, const math::v2 min, const math::v2 size, const SplitterAxis axis) -> SplitterResult
+{
+    const math::v2 grab{
+        .x = axis != SplitterAxis::rows ? splitter_grab : 0.f,
+        .y = axis != SplitterAxis::columns ? splitter_grab : 0.f};
+    ImGui::SetCursorScreenPos({min.x - grab.x, min.y - grab.y});
+    ImGui::InvisibleButton(id, {size.x + 2.f * grab.x, size.y + 2.f * grab.y});
+    const bool is_held{ImGui::IsItemActive()};
+    const bool is_lit{is_held || ImGui::IsItemHovered()};
+    if (is_lit)
+    {
+        constexpr std::array cursors{ImGuiMouseCursor_ResizeEW, ImGuiMouseCursor_ResizeNS, ImGuiMouseCursor_ResizeAll};
+        ImGui::SetMouseCursor(cursors.at(std::to_underlying(axis)));
+    }
+    if (axis != SplitterAxis::both)
+    {
+        ImGui::GetWindowDrawList()->AddRectFilled(
+            {min.x, min.y},
+            {min.x + size.x, min.y + size.y},
+            is_lit ? color(Color::accent) : ImGui::GetColorU32(ImGuiCol_Border));
+    }
+    // By the place where it was grabbed, not by the mouse's steps: past a limit those would add up to a wrong place.
+    // The press that ends a double click moves nothing, or it would undo the reset.
+    const ImGuiContext &g{*ImGui::GetCurrentContext()};
+    const bool is_double{g.IO.MouseClickedLastCount[ImGuiMouseButton_Left] > 1};
+    return {
+        .is_dragged = is_held && !is_double,
+        .is_reset = is_held && is_double && ImGui::IsItemActivated(),
+        .position = {
+            .x = g.IO.MousePos.x - g.ActiveIdClickOffset.x + grab.x,
+            .y = g.IO.MousePos.y - g.ActiveIdClickOffset.y + grab.y}};
 }
 
 auto end_section() -> void

@@ -4,6 +4,7 @@
 #include "EngineAPI/Actor.h"
 #include "EngineAPI/GameEntity.h"
 #include "EngineAPI/RenderComponents.h"
+#include "Model/EditorCamera.h"
 #include "Model/EditorState.h"
 #include "Model/Edits.h"
 #include "Model/GizmoDrag.h"
@@ -25,6 +26,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace primal;
@@ -332,8 +334,8 @@ TEST_CASE("markers: lights and cameras have lines, and the selected one shows it
 {
     Scene s{};
     s.add("actor::MeshPart");
-    constexpr math::v3 eye{.x = 0.f, .y = 0.f, .z = -10.f};
-    CHECK(model::scene_markers(s.scene(), {}, eye).empty());
+    model::EditorCamera camera{.orientation = {.x = 0.f, .y = 0.f, .z = 0.f, .w = 1.f}, .distance = 10.f};
+    CHECK(model::scene_markers(s.scene(), {}, camera).empty());
     const model::Guid lamp{s.add("actor::PointLightPart", {.scale = {.x = 9.f, .y = 9.f, .z = 9.f}})};
     REQUIRE(
         model::set_field(s.state, {.object = lamp, .behavior = {}, .component = "render::PointLight"}, "range", "6.0")
@@ -341,7 +343,7 @@ TEST_CASE("markers: lights and cameras have lines, and the selected one shows it
     const auto reach{[&](const model::Selection &selection)
                      {
                          f32 farthest{0.f};
-                         for (const auto &[a, b, is_selected] : model::scene_markers(s.scene(), selection, eye))
+                         for (const auto &[a, b, is_selected] : model::scene_markers(s.scene(), selection, camera))
                          {
                              farthest = std::max(farthest, std::hypot(a.x, a.y, a.z));
                          }
@@ -349,13 +351,23 @@ TEST_CASE("markers: lights and cameras have lines, and the selected one shows it
                      }};
     CHECK(reach({}) == doctest::Approx(0.3f));
     CHECK(reach(model::select_actor(s.actor_of(lamp).guid)) == doctest::Approx(6.f));
+    // An orthographic view has no distance: the symbols go by how much it shows.
+    model::EditorCamera top{};
+    top.set_kind(model::ViewKind::top, 1.f);
+    top.view_width = 10.f;
+    std::swap(camera, top);
+    const f32 near_reach{reach({})};
+    CHECK(near_reach == doctest::Approx(0.2f));
+    camera.view_width = 20.f;
+    camera.focus.y = 400.f;
+    CHECK(reach({}) == doctest::Approx(2.f * near_reach));
     for (const std::string_view part_class :
          {"actor::DirectionalLightPart", "actor::SpotLightPart", "actor::AmbientLightPart", "actor::CameraPart"})
     {
-        const size_t count_before{model::scene_markers(s.scene(), {}, eye).size()};
+        const size_t count_before{model::scene_markers(s.scene(), {}, camera).size()};
         const model::Guid part{s.add(part_class)};
-        CHECK(model::scene_markers(s.scene(), {}, eye).size() > count_before);
-        const auto selected{model::scene_markers(s.scene(), model::select_actor(s.actor_of(part).guid), eye)};
+        CHECK(model::scene_markers(s.scene(), {}, camera).size() > count_before);
+        const auto selected{model::scene_markers(s.scene(), model::select_actor(s.actor_of(part).guid), camera)};
         CHECK(std::ranges::any_of(selected, &model::MarkerLine::is_selected));
     }
 }

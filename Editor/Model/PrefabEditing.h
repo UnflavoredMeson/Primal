@@ -8,7 +8,7 @@
 
 // Editing a prefab: its actor alone in a scene that takes the place of the project's. The panels and the edits work
 // there as in any other scene, with an undo history of its own. What belongs to the project's scenes is refused.
-// The project's scenes wait in EditorState::prefab_session with their history, selection and camera.
+// The project's scenes wait in EditorState::prefab_session with their history, selection and cameras.
 namespace primal::editor::model
 {
 

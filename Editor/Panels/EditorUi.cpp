@@ -216,6 +216,16 @@ auto register_editor_panels() -> void
     register_edit_menu();
     register_gizmo_items();
     register_menu_item(
+        {.path = "View/Maximize View",
+         .run = [](model::EditorState &state)
+         { model::toggle_maximized(state.viewport.layout, model::active_view(state.viewport)); },
+         .shortcut = "Alt+W",
+         .is_enabled = [](const model::EditorState &state) { return model::is_any_view_visible(state.viewport); },
+         .label = [](const model::EditorState &state)
+         { return std::string{state.viewport.layout.maximized ? "Show All Views" : "Maximize View"}; }});
+    register_menu_item(
+        {.path = "View/Frame Selected", .run = &model::frame_selected, .shortcut = "F", .is_enabled = &has_selection});
+    register_menu_item(
         {.path = "View/Reset Layout", .run = [](model::EditorState &state) { state.is_layout_reset_wanted = true; }});
 }
 
@@ -223,7 +233,6 @@ auto draw_editor_ui(model::EditorState &state) -> void
 {
     state.log.update();
     model::handle_dialog_results(state);
-    state.viewport.is_visible = false; // the panel says otherwise when it is drawn
     // It runs after the panels: a text that is being typed is committed first.
     const std::optional<MenuItem> pressed{pressed_menu_item(state)};
     if (pressed && ui::is_typing())
@@ -236,6 +245,10 @@ auto draw_editor_ui(model::EditorState &state) -> void
         state.is_layout_reset_wanted = state.is_layout_reset_wanted || is_layout_outdated();
     }
     draw_menu_bar(state);
+    for (model::ViewState &view : state.viewport.views)
+    {
+        view.is_visible = false; // the panel says otherwise when it draws it
+    }
     const u32 dock{ui::dock_space()};
     if (state.is_layout_reset_wanted)
     {
@@ -259,7 +272,7 @@ auto draw_editor_ui(model::EditorState &state) -> void
             draw_panel(i, panel, state);
         }
     }
-    if (!state.viewport.is_visible)
+    if (!model::is_any_view_visible(state.viewport))
     {
         model::end_gizmo_drag(state); // its panel was closed or hidden
     }

@@ -34,6 +34,7 @@ inline constexpr f32 scale_step{0.1f};
 
 struct GizmoDrag
 {
+    u32 view{0}; // the one whose gizmo is dragged
     Guid part;
     Transform start;
     math::m4x4 start_matrix; // as gizmo_matrix() gives it
@@ -54,7 +55,7 @@ struct GizmoState
 [[nodiscard]] auto gizmo_matrix(const Scene &scene, const Guid &part) -> math::m4x4;
 
 // Nothing happens without a target.
-auto begin_gizmo_drag(EditorState &state) -> void;
+auto begin_gizmo_drag(EditorState &state, u32 view = 0) -> void;
 // `matrix` is what the gizmo made of the one it was given.
 auto update_gizmo_drag(EditorState &state, const math::m4x4 &matrix, bool is_snapping) -> void;
 auto end_gizmo_drag(EditorState &state) -> void;

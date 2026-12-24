@@ -13,6 +13,9 @@
     <ClInclude Include="Model\ViewLayout.h">
       <Filter>Model</Filter>
     </ClInclude>
+    <ClInclude Include="Model\ViewportState.h">
+      <Filter>Model</Filter>
+    </ClInclude>
     <ClInclude Include="Model\EditorSettings.h">
       <Filter>Model</Filter>
     </ClInclude>
@@ -140,6 +143,9 @@
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\ViewLayout.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\ViewportState.cpp">
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\EditorSettings.cpp">

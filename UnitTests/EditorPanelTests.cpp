@@ -3,10 +3,12 @@
 #include "Canvas.h"
 #include "Common/PrimitiveTypes.h"
 #include "Core/Log.h"
+#include "Gizmo.h"
 #include "ImGuiBackend.h"
 #include "Layout.h"
 #include "Model/ClassFields.h"
 #include "Model/ClassProbe.h"
+#include "Model/EditorCamera.h"
 #include "Model/EditorState.h"
 #include "Model/Edits.h"
 #include "Model/GizmoDrag.h"
@@ -17,26 +19,35 @@
 #include "Model/PrefabEdits.h"
 #include "Model/PrefabInstances.h"
 #include "Model/ProjectActions.h"
+#include "Model/ViewLayout.h"
+#include "Model/ViewportState.h"
 #include "Panels/EditorUi.h"
 #include "Panels/Registry.h"
 #include "Panels/Viewport.h"
 #include "Platform/Platform.h"
 #include "PngFile.h"
+#include "Theme.h"
 #include "UiTestEngine.h"
+#include "Utilities/MathSimd.h"
+#include "Utilities/MathTypes.h"
 
 #include <IconsLucide.h>
 #include <doctest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <imgui_te_context.h>
+#include <imgui_te_internal.h>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 using namespace primal;
@@ -177,8 +188,11 @@ TEST_CASE("editor: the first start docks the viewport above the log")
     REQUIRE(log_window->DockIsActive);
     CHECK(viewport->Pos.y + viewport->Size.y <= log_window->Pos.y);
     CHECK(viewport->Size.y > log_window->Size.y);
-    CHECK(editor.state.viewport.is_visible);
-    CHECK(editor.state.viewport.wanted_size.x == static_cast<u32>(viewport->Size.x));
+    const model::ViewportState &views{editor.state.viewport};
+    CHECK(std::ranges::all_of(views.views, &model::ViewState::is_visible));
+    // Side by side with the splitter between them.
+    CHECK(views.views[0].wanted_size.x + views.views[1].wanted_size.x + 1 == static_cast<u32>(viewport->Size.x));
+    CHECK(views.views[0].wanted_size.y == views.views[1].wanted_size.y);
 }
 
 TEST_CASE("editor: a layout file without a place for a new panel gets the default layout, once")
@@ -238,7 +252,7 @@ TEST_CASE("editor: closing the viewport stops its rendering, the View menu bring
             context->MenuClick("//##MainMenuBar/View/Viewport");
             context->Yield(2);
         }));
-    CHECK_FALSE(editor.state.viewport.is_visible);
+    CHECK_FALSE(model::is_any_view_visible(editor.state.viewport));
     CHECK_FALSE(panels::is_panel_open(panel_index("Viewport")));
     CHECK(editor.run(
         "open",
@@ -247,7 +261,7 @@ TEST_CASE("editor: closing the viewport stops its rendering, the View menu bring
             context->MenuClick("//##MainMenuBar/View/Viewport");
             context->Yield(2);
         }));
-    CHECK(editor.state.viewport.is_visible);
+    CHECK(model::is_any_view_visible(editor.state.viewport));
     CHECK(editor.run("exit", [](ImGuiTestContext *const context) { context->MenuClick("//##MainMenuBar/File/Exit"); }));
     CHECK(editor.state.is_exit_wanted);
 }
@@ -352,38 +366,40 @@ TEST_CASE("viewport panel: the mouse and the keys move the camera, and a drag do
         {
             context->Yield(3);
             context->SetRef("//###Viewport");
-            context->ItemDragWithDelta("##viewport", {50.f, 0.f});
+            context->ItemDragWithDelta("##view3", {50.f, 0.f});
         }));
-    CHECK(editor.state.camera.front().x == start.front().x); // a plain left drag is for selecting, later
+    CHECK(
+        editor.state.viewport.views[3].camera.front().x ==
+        start.front().x); // a plain left drag is for selecting, later
     CHECK(window("Viewport")->DockIsActive);
     CHECK(editor.run(
         "middle drag",
         [](ImGuiTestContext *const context)
         {
-            context->MouseMove("//###Viewport/##viewport");
+            context->MouseMove("//###Viewport/##view3");
             context->MouseDown(ImGuiMouseButton_Middle);
             context->MouseMoveToPos({ImGui::GetMousePos().x + 60.f, ImGui::GetMousePos().y});
             context->MouseUp(ImGuiMouseButton_Middle);
         }));
-    CHECK(editor.state.camera.front().x < start.front().x);
-    CHECK(editor.state.camera.focus.x == doctest::Approx(start.focus.x));
+    CHECK(editor.state.viewport.views[3].camera.front().x < start.front().x);
+    CHECK(editor.state.viewport.views[3].camera.focus.x == doctest::Approx(start.focus.x));
 
-    const math::v3 eye{editor.state.camera.position()};
+    const math::v3 eye{editor.state.viewport.views[3].camera.position()};
     CHECK(editor.run(
         "fly",
         [](ImGuiTestContext *const context)
         {
-            context->MouseMove("//###Viewport/##viewport");
+            context->MouseMove("//###Viewport/##view3");
             context->KeyDown(ImGuiKey_W); // without the right button W does nothing
             context->Yield(3);
             context->KeyUp(ImGuiKey_W);
         }));
-    CHECK(editor.state.camera.position().z == doctest::Approx(eye.z));
+    CHECK(editor.state.viewport.views[3].camera.position().z == doctest::Approx(eye.z));
     CHECK(editor.run(
         "fly",
         [](ImGuiTestContext *const context)
         {
-            context->MouseMove("//###Viewport/##viewport");
+            context->MouseMove("//###Viewport/##view3");
             context->MouseDown(ImGuiMouseButton_Right);
             context->KeyDown(ImGuiKey_W);
             context->Yield(10);
@@ -392,8 +408,8 @@ TEST_CASE("viewport panel: the mouse and the keys move the camera, and a drag do
             context->MouseWheelY(1.f);
             context->Yield(2);
         }));
-    CHECK(editor.state.camera.position().z > eye.z);
-    CHECK(editor.state.camera.distance < start.distance);
+    CHECK(editor.state.viewport.views[3].camera.position().z > eye.z);
+    CHECK(editor.state.viewport.views[3].camera.distance < start.distance);
 }
 
 // An open project with a scene that has only its light, and the tree's rows by GUID.
@@ -427,8 +443,8 @@ TEST_CASE("viewport: the grid is drawn and a view without a size has none")
 {
     const ui_test::Session session{};
     const model::EditorState state{};
-    CHECK(panels::viewport_lines(state, {.x = 800.f, .y = 600.f}).size() > 100);
-    CHECK(panels::viewport_lines(state, {}).empty());
+    CHECK(panels::viewport_lines(state, state.viewport.views[3].camera, {.x = 800.f, .y = 600.f}).size() > 100);
+    CHECK(panels::viewport_lines(state, state.viewport.views[3].camera, {}).empty());
 }
 
 TEST_CASE("viewport: a drag of the gizmo moves what is selected, once in the undo list")
@@ -445,13 +461,13 @@ TEST_CASE("viewport: a drag of the gizmo moves what is selected, once in the und
             const model::Actor *const actor{model::find_actor(active_scene(editor), box)};
             return actor != nullptr ? actor->parts.at(0).transform : model::Transform{};
         }};
-    const model::EditorCamera camera_before{state.camera};
+    const model::EditorCamera camera_before{state.viewport.views[3].camera};
     // The gizmo's center is the middle of the picture, where the camera looks; its X handle points to the left, since
     // the camera looks along +Z.
     const auto drag{[](ImGuiTestContext *const context, const f32 by, const bool with_alt)
                     {
                         context->Yield(3);
-                        const ImGuiTestItemInfo canvas{context->ItemInfo("//###Viewport/##viewport")};
+                        const ImGuiTestItemInfo canvas{context->ItemInfo("//###Viewport/##view3")};
                         const ImVec2 center{canvas.RectFull.GetCenter()};
                         context->MouseMoveToPos({center.x - 40.f, center.y});
                         if (with_alt)
@@ -474,15 +490,15 @@ TEST_CASE("viewport: a drag of the gizmo moves what is selected, once in the und
     CHECK(moved.position.x > 0.2f);
     CHECK(moved.position.y == 0.f);
     CHECK(moved.position.z == 0.f);
-    CHECK(state.camera.front().x == camera_before.front().x);
+    CHECK(state.viewport.views[3].camera.front().x == camera_before.front().x);
     CHECK_FALSE(state.gizmo.drag.has_value());
     REQUIRE(model::undo(state));
     CHECK(transform() == model::Transform{});
 
     CHECK(editor.run("alt orbits", [&](ImGuiTestContext *const context) { drag(context, 60.f, true); }));
     CHECK(transform() == model::Transform{});
-    CHECK(state.camera.front().x != camera_before.front().x);
-    state.camera = camera_before;
+    CHECK(state.viewport.views[3].camera.front().x != camera_before.front().x);
+    state.viewport.views[3].camera = camera_before;
 
     CHECK(editor.run(
         "keys and buttons",
@@ -500,12 +516,542 @@ TEST_CASE("viewport: a drag of the gizmo moves what is selected, once in the und
         "toolbar",
         [](ImGuiTestContext *const context)
         {
-            context->ItemClick("//###Viewport/" ICON_LC_ROTATE_3D "##rotate");
-            context->ItemClick("//###Viewport/" ICON_LC_GLOBE "##world");
+            context->ItemClick("//###Viewport/view 3/" ICON_LC_ROTATE_3D "##rotate");
+            context->ItemClick("//###Viewport/view 3/" ICON_LC_GLOBE "##world");
             context->Yield(2);
         }));
     CHECK(state.gizmo.operation == model::GizmoOperation::rotate);
     CHECK(state.gizmo.space == model::GizmoSpace::local);
+}
+
+constexpr std::array<const char *, model::view_count>
+    view_items{"//###Viewport/##view0", "//###Viewport/##view1", "//###Viewport/##view2", "//###Viewport/##view3"};
+
+auto view_center(ImGuiTestContext *const context, const u32 view) -> ImVec2
+{
+    return context->ItemInfo(view_items.at(view)).RectFull.GetCenter();
+}
+
+// From a place near the center of a view, by so many pixels.
+auto drag_in_view(
+    ImGuiTestContext *const context,
+    const u32 view,
+    const ImVec2 from,
+    const ImVec2 by,
+    const ImGuiMouseButton button = ImGuiMouseButton_Left) -> void
+{
+    context->Yield(2);
+    const ImVec2 center{view_center(context, view)};
+    context->MouseMoveToPos({center.x + from.x, center.y + from.y});
+    context->Yield(2);
+    context->MouseDown(button);
+    context->Yield(2);
+    context->MouseMoveToPos({center.x + from.x + by.x, center.y + from.y + by.y});
+    context->Yield(2);
+    context->MouseUp(button);
+    context->Yield(2);
+}
+
+// A scene with a selected box at the origin, which the gizmos change.
+struct BoxEditor : Editor
+{
+    BoxEditor()
+    {
+        open_scene(*this);
+        model::Actor made{model::make_actor_of_part("actor::MeshPart")};
+        box = made.guid;
+        REQUIRE(model::add_actor(state, std::move(made)).has_value());
+    }
+    [[nodiscard]] auto transform() const -> model::Transform
+    {
+        const model::Actor *const actor{model::find_actor(active_scene(*this), box)};
+        return actor != nullptr ? actor->parts.at(0).transform : model::Transform{};
+    }
+
+    model::Guid box;
+};
+
+TEST_CASE("viewport: each view's grid lies in the plane that it faces")
+{
+    const ui_test::Session session{};
+    const model::EditorState state{};
+    constexpr math::v2 size{.x = 800.f, .y = 600.f};
+    using enum ui::Color;
+    struct Expected
+    {
+        model::ViewKind kind;
+        ui::Color across;
+        ui::Color upwards;
+    };
+    for (const auto &[kind, across, upwards] : {
+             Expected{.kind = model::ViewKind::top, .across = axis_x, .upwards = axis_z},
+             Expected{.kind = model::ViewKind::bottom, .across = axis_x, .upwards = axis_z},
+             Expected{.kind = model::ViewKind::front, .across = axis_x, .upwards = axis_y},
+             Expected{.kind = model::ViewKind::back, .across = axis_x, .upwards = axis_y},
+             Expected{.kind = model::ViewKind::left, .across = axis_z, .upwards = axis_y},
+             Expected{.kind = model::ViewKind::right, .across = axis_z, .upwards = axis_y},
+         })
+    {
+        CAPTURE(model::view_kind_name(kind));
+        model::EditorCamera camera{};
+        camera.set_kind(kind, size.x / size.y);
+        u32 horizontal_count{0};
+        u32 vertical_count{0};
+        for (const ui::CanvasLine &line : panels::viewport_lines(state, camera, size))
+        {
+            const bool is_horizontal{std::abs(line.a.y - line.b.y) < 0.1f && std::abs(line.a.x - line.b.x) > 1.f};
+            const bool is_vertical{std::abs(line.a.x - line.b.x) < 0.1f && std::abs(line.a.y - line.b.y) > 1.f};
+            horizontal_count += is_horizontal ? 1 : 0;
+            vertical_count += is_vertical ? 1 : 0;
+            if (is_horizontal && std::abs(line.a.y - size.y / 2.f) < 0.1f)
+            {
+                CHECK(line.color == ui::color(across));
+            }
+            if (is_vertical && std::abs(line.a.x - size.x / 2.f) < 0.1f)
+            {
+                CHECK(line.color == ui::color(upwards));
+            }
+        }
+        CHECK(horizontal_count == 101);
+        CHECK(vertical_count == 101);
+    }
+}
+
+TEST_CASE("viewport: the splitters follow the mouse, stop at the smallest view, and a double click centers them")
+{
+    Editor editor{};
+    const model::ViewLayout &layout{editor.state.viewport.layout};
+    const auto &views{editor.state.viewport.views};
+    CHECK(editor.run("start", [](ImGuiTestContext *const context) { context->Yield(3); }));
+    const math::u32v2 before{views[0].wanted_size};
+    CHECK(editor.run(
+        "columns",
+        [](ImGuiTestContext *const context)
+        {
+            const ImRect bar{context->ItemInfo("//###Viewport/##split_x").RectFull};
+            context->MouseMoveToPos({bar.GetCenter().x, bar.Min.y + 60.f});
+            context->MouseDown();
+            context->MouseMoveToPos({bar.GetCenter().x + 100.f, bar.Min.y + 60.f});
+            context->MouseUp();
+            context->Yield(2);
+        }));
+    CHECK(std::abs(static_cast<f32>(views[0].wanted_size.x) - static_cast<f32>(before.x) - 100.f) <= 1.f);
+    CHECK(views[2].wanted_size.x == views[0].wanted_size.x);
+    CHECK(views[0].wanted_size.y == before.y);
+    CHECK(window("Viewport")->DockIsActive);
+
+    CHECK(editor.run(
+        "past the limit and back",
+        [&](ImGuiTestContext *const context)
+        {
+            const ImRect bar{context->ItemInfo("//###Viewport/##split_y").RectFull};
+            const ImVec2 start{bar.Min.x + 60.f, bar.GetCenter().y};
+            context->MouseMoveToPos(start);
+            context->MouseDown();
+            context->MouseMoveToPos({start.x, start.y - static_cast<f32>(before.y) - 50.f});
+            context->Yield(2);
+            IM_CHECK_EQ(views[0].wanted_size.y, 64u);
+            context->MouseMoveToPos({start.x, start.y - 20.f});
+            context->Yield(2);
+            context->MouseUp();
+            context->Yield(2);
+        }));
+    CHECK(std::abs(static_cast<f32>(views[0].wanted_size.y) - static_cast<f32>(before.y) + 20.f) <= 1.f);
+
+    CHECK(editor.run(
+        "center",
+        [](ImGuiTestContext *const context)
+        {
+            const ImRect bar{context->ItemInfo("//###Viewport/##split_x").RectFull};
+            context->MouseMoveToPos({bar.GetCenter().x, bar.Min.y + 60.f});
+            context->MouseClick();
+            // Held a while: the line must not go back to the mouse. MouseDown() would make it a single click.
+            context->Inputs->MouseButtonsValue = 1;
+            context->Yield(3);
+            context->MouseUp();
+            context->Yield(3);
+        }));
+    CHECK(layout.split_x == 0.5f);
+    CHECK(layout.split_y != 0.5f);
+    CHECK(editor.run(
+        "both",
+        [](ImGuiTestContext *const context)
+        {
+            const ImVec2 cross{context->ItemInfo("//###Viewport/##split_xy").RectFull.GetCenter()};
+            context->MouseMoveToPos(cross);
+            context->MouseDown();
+            context->MouseMoveToPos({cross.x - 50.f, cross.y + 70.f});
+            context->MouseUp();
+            context->Yield(2);
+        }));
+    CHECK(std::abs(static_cast<f32>(views[0].wanted_size.x) - static_cast<f32>(before.x) + 50.f) <= 1.f);
+    CHECK(std::abs(static_cast<f32>(views[0].wanted_size.y) - static_cast<f32>(before.y) - 50.f) <= 1.f);
+    CHECK(editor.run(
+        "center both",
+        [](ImGuiTestContext *const context)
+        {
+            context->MouseMoveToPos(context->ItemInfo("//###Viewport/##split_xy").RectFull.GetCenter());
+            context->MouseDoubleClick();
+            context->Yield(3);
+        }));
+    CHECK(layout == model::ViewLayout{});
+}
+
+TEST_CASE("viewport: Alt+W and the button give the panel to one view and back")
+{
+    Editor editor{};
+    model::ViewportState &viewport{editor.state.viewport};
+    const auto press{[](ImGuiTestContext *const context, const u32 view)
+                     {
+                         context->Yield(2);
+                         context->MouseMoveToPos(view_center(context, view));
+                         context->Yield(2);
+                         context->KeyPress(ImGuiMod_Alt | ImGuiKey_W);
+                         context->Yield(3);
+                     }};
+    const model::GizmoOperation operation{model::GizmoOperation::rotate};
+    editor.state.gizmo.operation = operation;
+    CHECK(editor.run("maximize", [&](ImGuiTestContext *const context) { press(context, 1); }));
+    CHECK(viewport.layout.maximized == 1u);
+    CHECK(viewport.views[1].is_visible);
+    CHECK_FALSE(viewport.views[0].is_visible);
+    CHECK_FALSE(viewport.views[3].is_visible);
+    CHECK(viewport.views[1].wanted_size.x == static_cast<u32>(window("Viewport")->Size.x));
+    CHECK(model::active_view(viewport) == 1);
+    CHECK(editor.state.gizmo.operation == operation); // W alone is Move
+    CHECK(editor.run("restore", [&](ImGuiTestContext *const context) { press(context, 1); }));
+    CHECK_FALSE(viewport.layout.maximized.has_value());
+    CHECK(std::ranges::all_of(viewport.views, &model::ViewState::is_visible));
+    const auto click{[](ImGuiTestContext *const context)
+                     {
+                         context->ItemClick("//###Viewport/view 2/###maximize");
+                         context->Yield(3);
+                     }};
+    CHECK(editor.run("button", click));
+    CHECK(viewport.layout.maximized == 2u);
+    CHECK(editor.run("button again", click));
+    CHECK_FALSE(viewport.layout.maximized.has_value());
+}
+
+TEST_CASE("viewport: a view's menu changes what it shows")
+{
+    Editor editor{};
+    const model::ViewportState &viewport{editor.state.viewport};
+    const auto choose{[&](const char *const kind)
+                      {
+                          CHECK(editor.run(
+                              kind,
+                              [kind](ImGuiTestContext *const context)
+                              {
+                                  context->Yield(2);
+                                  context->ItemClick("//###Viewport/view 1/###kind");
+                                  context->Yield(2);
+                                  context->ItemClick((std::string{"//$FOCUSED/"} + kind).c_str());
+                                  context->Yield(2);
+                              }));
+                      }};
+    choose("Right");
+    CHECK(viewport.views[1].camera.kind == model::ViewKind::right);
+    CHECK(viewport.layout.kinds[1] == model::ViewKind::right);
+    CHECK(viewport.views[0].camera.kind == model::ViewKind::top);
+    choose("Perspective");
+    CHECK(viewport.views[1].camera.kind == model::ViewKind::perspective);
+    CHECK(viewport.views[1].camera.orientation.x == doctest::Approx(model::EditorCamera{}.orientation.x));
+}
+
+TEST_CASE("viewport: input goes to the view under the mouse, and a drag stays in its view")
+{
+    Editor editor{};
+    model::ViewportState &viewport{editor.state.viewport};
+    CHECK(editor.run(
+        "pan in Top, far into Front",
+        [](ImGuiTestContext *const context)
+        { drag_in_view(context, 0, {30.f, 20.f}, {500.f, 10.f}, ImGuiMouseButton_Middle); }));
+    const model::EditorCamera top{viewport.views[0].camera};
+    CHECK(top.kind == model::ViewKind::top);
+    // What was under the mouse stays under it.
+    const f32 unit{top.view_width / static_cast<f32>(viewport.views[0].wanted_size.x)};
+    CHECK(top.focus.x == doctest::Approx(-500.f * unit).epsilon(0.01));
+    CHECK(top.focus.z == doctest::Approx(-10.f * unit).epsilon(0.05));
+    CHECK(viewport.views[1].camera.focus.x == 0.f);
+    CHECK(viewport.views[3].camera.focus.x == 0.f);
+
+    CHECK(editor.run(
+        "wheel in Front",
+        [](ImGuiTestContext *const context)
+        {
+            const ImVec2 center{view_center(context, 1)};
+            context->MouseMoveToPos({center.x + 100.f, center.y - 50.f});
+            context->MouseWheelY(2.f);
+            context->Yield(2);
+        }));
+    const model::EditorCamera front{viewport.views[1].camera};
+    CHECK(front.view_width < 20.f);
+    CHECK(front.focus.x > 0.f); // toward the mouse
+    CHECK(front.focus.y > 0.f);
+    CHECK(viewport.views[0].camera.view_width == 20.f);
+    CHECK(model::active_view(viewport) == 1);
+
+    CHECK(editor.run(
+        "right drag and W in Left",
+        [](ImGuiTestContext *const context)
+        {
+            context->KeyDown(ImGuiKey_W);
+            drag_in_view(context, 2, {50.f, 20.f}, {40.f, 10.f}, ImGuiMouseButton_Right);
+            context->KeyUp(ImGuiKey_W);
+        }));
+    CHECK(viewport.views[2].camera.kind == model::ViewKind::left);
+    CHECK(viewport.views[2].camera.focus.x == 0.f);
+    CHECK(editor.run(
+        "Alt + left drag in Left",
+        [](ImGuiTestContext *const context)
+        {
+            context->KeyDown(ImGuiMod_Alt);
+            drag_in_view(context, 2, {50.f, 20.f}, {40.f, 10.f});
+            context->KeyUp(ImGuiMod_Alt);
+        }));
+    CHECK(viewport.views[2].camera.kind == model::ViewKind::user);
+    CHECK(viewport.layout.kinds[2] == model::ViewKind::left);
+}
+
+TEST_CASE("viewport: a fly speed set in one view is the one of all")
+{
+    Editor editor{};
+    const f32 before{editor.state.viewport.views[3].camera.fly_speed};
+    CHECK(editor.run(
+        "wheel while flying",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(2);
+            context->MouseMoveToPos(view_center(context, 3));
+            context->MouseDown(ImGuiMouseButton_Right);
+            context->MouseWheelY(3.f);
+            context->Yield(2);
+            context->MouseUp(ImGuiMouseButton_Right);
+        }));
+    CHECK(editor.state.viewport.views[3].camera.fly_speed > before);
+    CHECK(editor.state.viewport.views[0].camera.fly_speed == editor.state.viewport.views[3].camera.fly_speed);
+}
+
+TEST_CASE("viewport: a gizmo in an orthographic view moves in its plane only, as one undo step")
+{
+    BoxEditor editor{};
+    const auto drag{
+        [&](const u32 view, const ImVec2 from, const ImVec2 by) -> math::v3
+        {
+            CHECK(editor.run("drag", [&](ImGuiTestContext *const context) { drag_in_view(context, view, from, by); }));
+            CHECK_FALSE(editor.state.gizmo.drag.has_value());
+            const math::v3 moved{editor.transform().position};
+            REQUIRE(model::undo(editor.state));
+            CHECK(editor.transform() == model::Transform{});
+            return moved;
+        }};
+    const auto &views{editor.state.viewport.views};
+    CHECK(editor.run("start", [](ImGuiTestContext *const context) { context->Yield(3); }));
+    const f32 unit{views[0].camera.view_width / static_cast<f32>(views[0].wanted_size.x)};
+
+    // The square in the middle, in Top: X to the right, Z down.
+    const math::v3 free{drag(0, {}, {60.f, 30.f})};
+    CHECK(free.x == doctest::Approx(60.f * unit).epsilon(0.03));
+    CHECK(free.z == doctest::Approx(30.f * unit).epsilon(0.03));
+    CHECK(free.y == 0.f);
+    // A handle: its own axis only.
+    const math::v3 along_x{drag(0, {40.f, 0.f}, {50.f, 25.f})};
+    CHECK(along_x.x == doctest::Approx(50.f * unit).epsilon(0.03));
+    CHECK(along_x.y == 0.f);
+    CHECK(along_x.z == 0.f);
+    const math::v3 along_z{drag(0, {0.f, 14.f}, {0.f, 40.f})};
+    CHECK(along_z.x == 0.f);
+    CHECK(along_z.y == 0.f);
+    CHECK(along_z.z == doctest::Approx(40.f * unit).epsilon(0.03));
+    // Closer to the center ImGuizmo finds the Y axis, which points at the eye and must not be dragged.
+    CHECK(editor.run(
+        "axis to the eye",
+        [](ImGuiTestContext *const context) { drag_in_view(context, 0, {0.f, 11.5f}, {0.f, 40.f}); }));
+    CHECK(editor.transform() == model::Transform{});
+    // Front: X to the right, Y up. Left looks along +X: Z to the right.
+    const math::v3 up{drag(1, {0.f, -40.f}, {10.f, -30.f})};
+    CHECK(up.x == 0.f);
+    CHECK(up.y == doctest::Approx(30.f * unit).epsilon(0.03));
+    CHECK(up.z == 0.f);
+    const math::v3 side{drag(2, {40.f, 0.f}, {30.f, 5.f})};
+    CHECK(side.x == 0.f);
+    CHECK(side.y == 0.f);
+    CHECK(side.z == doctest::Approx(30.f * unit).epsilon(0.03));
+}
+
+TEST_CASE("viewport: scaling and turning in an orthographic view")
+{
+    BoxEditor editor{};
+    editor.state.gizmo.operation = model::GizmoOperation::scale;
+    CHECK(editor.run(
+        "scale", [](ImGuiTestContext *const context) { drag_in_view(context, 0, {40.f, 0.f}, {40.f, 0.f}); }));
+    const math::v3 scale{editor.transform().scale};
+    CHECK(scale.x == doctest::Approx(2.f).epsilon(0.05));
+    CHECK(scale.y == 1.f);
+    CHECK(scale.z == 1.f);
+    REQUIRE(model::undo(editor.state));
+
+    editor.state.gizmo.operation = model::GizmoOperation::rotate;
+    CHECK(editor.run(
+        "turn",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(2);
+            // The ring around Y faces the eye.
+            const ImVec2 center{view_center(context, 0)};
+            constexpr f32 radius{64.f * 1.2f};
+            context->MouseMoveToPos({center.x + radius, center.y});
+            context->Yield(2);
+            context->MouseDown();
+            context->Yield(2);
+            context->MouseMoveToPos({center.x + radius * 0.7071f, center.y + radius * 0.7071f});
+            context->Yield(2);
+            context->MouseUp();
+            context->Yield(2);
+        }));
+    const math::v3 turned{editor.transform().rotation_degrees};
+    CHECK(turned.x == doctest::Approx(0.f));
+    CHECK(std::abs(turned.y) == doctest::Approx(45.f).epsilon(0.05));
+    CHECK(turned.z == doctest::Approx(0.f));
+}
+
+TEST_CASE("viewport: a drag shows in the other views while it goes on, and belongs to one view")
+{
+    BoxEditor editor{};
+    CHECK(editor.run(
+        "drag",
+        [&](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            const ImVec2 center{view_center(context, 0)};
+            context->MouseMoveToPos(center);
+            context->Yield(2);
+            context->MouseDown();
+            context->Yield(2);
+            // Across Front, whose own gizmo is in the way.
+            context->MouseMoveToPos(view_center(context, 1));
+            context->Yield(2);
+            IM_CHECK(editor.state.gizmo.drag.has_value());
+            IM_CHECK_EQ(editor.state.gizmo.drag->view, 0u);
+            IM_CHECK_GT(editor.transform().position.x, 1.f);
+            IM_CHECK_EQ(editor.transform().position.y, 0.f);
+            context->MouseUp();
+            context->Yield(2);
+        }));
+    CHECK_FALSE(editor.state.gizmo.drag.has_value());
+    CHECK(editor.state.viewport.views[1].camera.focus.x == 0.f);
+    REQUIRE(model::undo(editor.state));
+    CHECK(editor.transform() == model::Transform{});
+}
+
+TEST_CASE("viewport: a drag in many steps is one undo step, in every view")
+{
+    BoxEditor editor{};
+    for (u32 view{0}; view < 3; ++view)
+    {
+        CAPTURE(view);
+        CHECK(editor.run(
+            "drag",
+            [&](ImGuiTestContext *const context)
+            {
+                context->Yield(3);
+                const ImVec2 center{view_center(context, view)};
+                context->MouseMoveToPos(center);
+                context->Yield(2);
+                context->MouseDown();
+                for (u32 i{1}; i < 5; ++i)
+                {
+                    context->MouseMoveToPos({center.x + 15.f * static_cast<f32>(i), center.y});
+                    context->Yield(2);
+                    IM_CHECK(editor.state.gizmo.drag.has_value());
+                    IM_CHECK_EQ(editor.state.gizmo.drag->view, view);
+                }
+                context->MouseUp();
+                context->Yield(2);
+            }));
+        CHECK(editor.transform() != model::Transform{});
+        REQUIRE(model::undo(editor.state));
+        CHECK(editor.transform() == model::Transform{});
+    }
+}
+
+TEST_CASE("viewport: a drag that is let go over another panel is over")
+{
+    BoxEditor editor{};
+    for (const model::GizmoOperation operation :
+         {model::GizmoOperation::move, model::GizmoOperation::rotate, model::GizmoOperation::scale})
+    {
+        CAPTURE(std::to_underlying(operation));
+        editor.state.gizmo.operation = operation;
+        const f32 from{operation == model::GizmoOperation::rotate ? 64.f * 1.2f : 40.f};
+        CHECK(editor.run(
+            "drag out",
+            [&](ImGuiTestContext *const context)
+            {
+                context->Yield(3);
+                const ImVec2 center{view_center(context, 0)};
+                context->MouseMoveToPos({center.x + from, center.y});
+                context->Yield(2);
+                context->MouseDown();
+                context->Yield(2);
+                context->MouseMoveToPos(context->GetWindowByRef("//###Outliner")->Rect().GetCenter());
+                context->Yield(2);
+                IM_CHECK(editor.state.gizmo.drag.has_value());
+                context->MouseUp();
+                context->Yield(3);
+            }));
+        CHECK_FALSE(editor.state.gizmo.drag.has_value());
+        REQUIRE(model::undo(editor.state));
+    }
+}
+
+TEST_CASE("gizmo: one behind the camera leaves the drawing as it was")
+{
+    ui_test::Session session{};
+    const model::EditorCamera camera{};
+    int clips_before{0};
+    int clips_after{0};
+    CHECK(session.run(
+        "behind",
+        [](ImGuiTestContext *const context) { context->Yield(2); },
+        [&]
+        {
+            ImGui::Begin("Behind");
+            static_cast<void>(ui::canvas("##canvas", {}, {.x = 200.f, .y = 100.f}, {}));
+            math::m4x4 matrix{};
+            math::store(matrix, math::mat_identity());
+            matrix._43 = -50.f;
+            clips_before = ImGui::GetWindowDrawList()->_ClipRectStack.Size;
+            const ui::GizmoView view{
+                .size = {.x = 200.f, .y = 100.f}, .view = camera.view(), .projection = camera.gizmo_projection(2.f)};
+            static_cast<void>(ui::gizmo("##canvas", view, ui::GizmoOperation::move, ui::GizmoSpace::world, matrix));
+            clips_after = ImGui::GetWindowDrawList()->_ClipRectStack.Size;
+            ImGui::End();
+        }));
+    CHECK(clips_before > 0);
+    CHECK(clips_after == clips_before);
+}
+
+TEST_CASE("viewport: F shows what is selected in the view under the mouse")
+{
+    BoxEditor editor{};
+    REQUIRE(
+        model::set_transform(editor.state, active_scene(editor).actors[1].parts[0].guid, {.position = {.x = 30.f}})
+            .has_value());
+    CHECK(editor.run(
+        "F over Top",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(2);
+            context->MouseMoveToPos(view_center(context, 0));
+            context->Yield(2);
+            context->KeyPress(ImGuiKey_F);
+            context->Yield(2);
+        }));
+    CHECK(editor.state.viewport.views[0].camera.focus.x == doctest::Approx(30.f));
+    CHECK(editor.state.viewport.views[0].camera.view_width < 20.f);
+    CHECK(editor.state.viewport.views[3].camera.focus.x == 0.f);
 }
 
 TEST_CASE("project browser: makes a project from a template and opens it")
@@ -640,7 +1186,7 @@ TEST_CASE("outliner: Add Actor adds, selects and undoes")
 {
     Editor editor{};
     open_scene(editor);
-    editor.state.camera.focus = {.x = 1.f, .y = 2.f, .z = 3.f};
+    model::active_camera(editor.state.viewport).focus = {.x = 1.f, .y = 2.f, .z = 3.f};
     CHECK(editor.run(
         "add",
         [](ImGuiTestContext *const context)
@@ -1021,8 +1567,8 @@ struct PrefabEditor : Editor
     model::Guid prefab;
 };
 
-constexpr const char *save_prefab_button{"//###Viewport/" ICON_LC_SAVE " Save Prefab"};
-constexpr const char *close_prefab_button{"//###Viewport/" ICON_LC_X " Close"};
+constexpr const char *save_prefab_button{"//###Viewport/view 0/" ICON_LC_SAVE " Save Prefab"};
+constexpr const char *close_prefab_button{"//###Viewport/view 0/" ICON_LC_X " Close"};
 
 TEST_CASE("prefabs: made from an actor, placed, changed on one copy, and edited for all")
 {
@@ -1032,7 +1578,7 @@ TEST_CASE("prefabs: made from an actor, placed, changed on one copy, and edited 
     REQUIRE(editor.prefabs().size() == 1);
     CHECK(model::find_actor(active_scene(editor), editor.crane)->prefab == editor.prefabs()[0].guid);
 
-    state.camera.focus = {.x = 3.f};
+    state.viewport.views[3].camera.focus = {.x = 3.f};
     CHECK(editor.run(
         "place",
         [](ImGuiTestContext *const context)
@@ -1069,10 +1615,21 @@ TEST_CASE("prefabs: made from an actor, placed, changed on one copy, and edited 
     editor.click(close_prefab_button);
     CHECK(model::opened_prefab(state) == nullptr);
     CHECK(state.selection == model::select_actor(copy));
-    CHECK(state.camera.focus.x == 3.f);
+    CHECK(state.viewport.views[3].camera.focus.x == 3.f);
     CHECK(editor.speed_of(copy) == "9.0");
     CHECK(editor.speed_of(editor.crane) == "none");
     CHECK(*model::find_value(editor.prefabs()[0].actor.fields, "speed") == "1.0");
+}
+
+TEST_CASE("prefabs: the bar of the edited prefab is in the maximized view")
+{
+    PrefabEditor editor{};
+    editor.click(details(ICON_LC_PACKAGE " Save as Prefab"));
+    editor.click(details(ICON_LC_PACKAGE_OPEN " Edit Prefab"));
+    REQUIRE(model::opened_prefab(editor.state) != nullptr);
+    editor.state.viewport.layout.maximized = 3;
+    editor.click("//###Viewport/view 3/" ICON_LC_X " Close");
+    CHECK(model::opened_prefab(editor.state) == nullptr);
 }
 
 TEST_CASE("prefabs: Details shows the prefab's values, reverts and unpacks")

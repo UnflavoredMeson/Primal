@@ -2,9 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "Common/PrimitiveTypes.h"
-#include "EditorCamera.h"
 #include "GizmoDrag.h"
-#include "Graphics/Renderer.h"
 #include "Guid.h"
 #include "History.h"
 #include "LogView.h"
@@ -14,7 +12,7 @@
 #include "RecentProjects.h"
 #include "Scene.h"
 #include "Selection.h"
-#include "Utilities/MathTypes.h"
+#include "ViewportState.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -26,13 +24,6 @@
 // Everything the editor's panels show and change. The app makes one; panels keep nothing of their own.
 namespace primal::editor::model
 {
-
-struct ViewportState
-{
-    graphics::Surface surface; // made and resized by the app
-    math::u32v2 wanted_size{}; // the panel's size in pixels; (0, 0) until it was drawn once
-    bool is_visible{false};    // drawn in this frame: nothing is rendered for a closed or hidden panel
-};
 
 enum class BrowserTab : u8
 {
@@ -102,7 +93,7 @@ struct PrefabSession
     History history;
     u64 saved_version{0};
     Selection selection;
-    EditorCamera camera{};
+    view_cameras cameras{};
 };
 
 struct EditorState
@@ -132,8 +123,7 @@ struct EditorState
     LogFilter log_filter{};
     bool log_follows_end{true};
 
-    EditorCamera camera{};
-    ViewportState viewport{};
+    ViewportState viewport;
     GizmoState gizmo{};
 
     bool is_layout_checked{false};      // whether the layout file knows every panel

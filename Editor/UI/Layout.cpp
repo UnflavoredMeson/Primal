@@ -163,6 +163,7 @@ auto is_shortcut_pressed(std::string_view shortcut) -> bool
                     }};
     take("Ctrl+", ImGuiMod_Ctrl);
     take("Shift+", ImGuiMod_Shift);
+    take("Alt+", ImGuiMod_Alt);
     ImGuiKey key{ImGuiKey_None};
     if (shortcut == "Del")
     {

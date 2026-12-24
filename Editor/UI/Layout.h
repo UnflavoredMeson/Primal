@@ -54,8 +54,8 @@ auto end_context_menu() -> void;
 // A button that opens a menu. Call end_context_menu() only when it returns true.
 [[nodiscard]] auto begin_menu_button(const char *label, bool is_enabled = true) -> bool;
 
-// "Ctrl+S", "Ctrl+Shift+Z", "F2" or "Del" was pressed in this frame. Not while a window blocks the others, a popup is
-// open or the mouse drags something.
+// "Ctrl+S", "Ctrl+Shift+Z", "Alt+W", "F2" or "Del" was pressed in this frame. Not while a window blocks the others, a
+// popup is open or the mouse drags something.
 [[nodiscard]] auto is_shortcut_pressed(std::string_view shortcut) -> bool;
 // The keyboard types into a text field, and end_typing() commits that: the field reports it in this frame.
 [[nodiscard]] auto is_typing() -> bool;

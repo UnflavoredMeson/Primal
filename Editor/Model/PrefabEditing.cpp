@@ -35,13 +35,6 @@ auto end_input(EditorState &state) -> void
     state.outliner = {};
 }
 
-auto reset_camera(EditorState &state, const EditorCamera &camera) -> void
-{
-    const f32 fly_speed{state.camera.fly_speed}; // a setting of the user, not of the scene
-    state.camera = camera;
-    state.camera.set_fly_speed(fly_speed);
-}
-
 }
 
 auto open_prefab(EditorState &state, const Guid &prefab) -> edit_result
@@ -66,9 +59,9 @@ auto open_prefab(EditorState &state, const Guid &prefab) -> edit_result
                   prefab_file(*state.project, found->name).lexically_relative(state.project->file.parent_path())),
               .scene = {.name = found->name, .actors = {found->actor}}}},
         .selection = select_actor(found->actor.guid),
-        .camera = state.camera};
+        .cameras = cameras_of(state.viewport)};
     swap_scenes(state, *state.project, session);
-    reset_camera(state, {});
+    reset_cameras(state.viewport);
     state.prefab_session = std::move(session);
     return {};
 }
@@ -105,7 +98,7 @@ auto close_prefab(EditorState &state) -> void
     PrefabSession session{*std::move(state.prefab_session)};
     state.prefab_session.reset();
     swap_scenes(state, *state.project, session);
-    reset_camera(state, session.camera);
+    set_cameras(state.viewport, session.cameras);
 }
 
 auto opened_prefab(const EditorState &state) -> const Prefab *

@@ -27,16 +27,17 @@ struct GizmoView
     math::v2 size;
     math::m4x4 view;
     math::m4x4 projection; // near is 0 and far is 1
+    bool is_orthographic{false};
 };
 
 struct GizmoResult
 {
-
     bool is_dragged{false}; // from the click until the button is up
 };
 
 // Right after the canvas with that id, whose clicks on a handle it takes. A click with Alt is the camera's. A drag
-// changes `matrix`, the object's place in the world.
+// changes `matrix`, the object's place in the world. Several canvases can show the gizmo of one object: a drag is only
+// the one's that it began in.
 [[nodiscard]] auto gizmo(
     const char *canvas_id,
     const GizmoView &view,

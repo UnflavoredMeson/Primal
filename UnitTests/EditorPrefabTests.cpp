@@ -12,6 +12,8 @@
 #include "Model/Scene.h"
 #include "Model/SceneFile.h"
 #include "Model/Selection.h"
+#include "Model/ViewLayout.h"
+#include "Model/ViewportState.h"
 #include "Model/WorldTransforms.h"
 #include "TestFolder.h"
 
@@ -715,7 +717,11 @@ TEST_CASE("edit prefab: it is alone in a scene of its own, and the project comes
     REQUIRE(model::add_scene(state, "Other").has_value());
     const model::Guid far{editing.place(prefab)};
     REQUIRE(model::save_open_project(state));
-    state.camera.focus = {.x = 5.f};
+    state.viewport.views[0].camera.focus = {.x = 5.f};
+    state.viewport.views[3].camera.focus = {.x = 7.f};
+    model::set_view_kind(state.viewport, 1, model::ViewKind::right);
+    state.viewport.views[2].camera.orbit(0.5f, 0.2f); // makes it User
+    const model::view_cameras cameras{model::cameras_of(state.viewport)};
     const std::vector<model::ProjectScene> scenes{editing.project().scenes};
     const model::Selection selection{state.selection};
     const u64 version_before{state.history.version()};
@@ -729,7 +735,10 @@ TEST_CASE("edit prefab: it is alone in a scene of its own, and the project comes
     CHECK(state.selection == model::select_actor(edited));
     CHECK_FALSE(state.history.can_undo());
     CHECK_FALSE(model::is_modified(state));
-    CHECK(state.camera.focus.x == 0.f);
+    CHECK(state.viewport.views[0].camera.focus.x == 0.f);
+    CHECK(state.viewport.views[3].camera.focus.x == 0.f);
+    CHECK(state.viewport.views[1].camera.kind == model::ViewKind::right);
+    CHECK(state.viewport.views[2].camera.kind == model::ViewKind::left);
     CHECK(model::open_prefab(state, prefab).error() == EditError::in_prefab);
 
     editing.set({.object = edited}, "speed", "1.0");
@@ -737,7 +746,8 @@ TEST_CASE("edit prefab: it is alone in a scene of its own, and the project comes
     CHECK(model::is_prefab_modified(state));
     CHECK(model::is_modified(state));
     CHECK(value_of(editing.prefab(prefab).actor.fields, "speed") == "4.0");
-    state.camera.set_fly_speed(33.f);
+    model::set_fly_speed(state.viewport, 33.f);
+    model::set_view_kind(state.viewport, 1, model::ViewKind::back);
 
     SUBCASE("closed without saving")
     {
@@ -768,8 +778,16 @@ TEST_CASE("edit prefab: it is alone in a scene of its own, and the project comes
     CHECK(state.selection == selection);
     CHECK(state.history.version() == version_before);
     CHECK(state.history.can_undo());
-    CHECK(state.camera.focus.x == 5.f);
-    CHECK(state.camera.fly_speed == 33.f); // the user's setting
+    for (u32 i{0}; i < model::view_count; ++i)
+    {
+        const model::EditorCamera &camera{state.viewport.views[i].camera};
+        CHECK(camera.kind == cameras[i].kind);
+        CHECK(camera.focus.x == cameras[i].focus.x);
+        CHECK(camera.orientation.y == cameras[i].orientation.y);
+        CHECK(camera.fly_speed == 33.f); // the user's setting
+    }
+    CHECK(state.viewport.layout.kinds[1] == model::ViewKind::right);
+    CHECK(state.viewport.layout.kinds[2] == model::ViewKind::left); // User is never the chosen one
     CHECK_FALSE(model::is_modified(state));
     CHECK(model::open_prefab(state, {}).error() == EditError::prefab_missing);
 }

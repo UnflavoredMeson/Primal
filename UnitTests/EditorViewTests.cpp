@@ -4,6 +4,7 @@
 #include "Model/EditorCamera.h"
 #include "Model/EditorSettings.h"
 #include "Model/ViewLayout.h"
+#include "Model/ViewportState.h"
 #include "TestFolder.h"
 #include "Utilities/Math.h"
 #include "Utilities/MathSimd.h"
@@ -374,6 +375,48 @@ TEST_CASE("layout: it comes back from the settings, and bad values give the defa
         CHECK(layout.split_y == 0.5f);
         CHECK_FALSE(layout.maximized.has_value());
         CHECK(layout.kinds == model::ViewLayout{}.kinds);
+    }
+}
+
+TEST_CASE("viewport state: four views of the default kinds, one of them active")
+{
+    model::ViewportState viewport{};
+    for (u32 i{0}; i < model::view_count; ++i)
+    {
+        CHECK(viewport.views[i].camera.kind == viewport.layout.kinds[i]);
+        CHECK_FALSE(viewport.views[i].is_visible);
+    }
+    check_near(viewport.views[0].camera.front(), {.x = 0.f, .y = -1.f, .z = 0.f});
+    CHECK(viewport.views[3].camera.kind == ViewKind::perspective);
+    CHECK(model::active_view(viewport) == 3);
+    viewport.last_active = 1;
+    CHECK(&model::active_camera(viewport) == &viewport.views[1].camera);
+    viewport.layout.maximized = 2; // the others aren't there
+    CHECK(model::active_view(viewport) == 2);
+    CHECK_FALSE(model::is_any_view_visible(viewport));
+    viewport.views[2].is_visible = true;
+    CHECK(model::is_any_view_visible(viewport));
+}
+
+TEST_CASE("viewport state: new cameras keep the kinds and the fly speed")
+{
+    model::ViewportState viewport{};
+    model::set_view_kind(viewport, 0, ViewKind::bottom);
+    CHECK(viewport.layout.kinds[0] == ViewKind::bottom);
+    viewport.views[0].camera.pan(4.f, 2.f);
+    viewport.views[0].camera.zoom(5.f);
+    viewport.views[1].camera.orbit(0.3f, 0.3f);
+    CHECK(viewport.views[1].camera.kind == ViewKind::user);
+    model::set_fly_speed(viewport, 12.f);
+    model::reset_cameras(viewport);
+    CHECK(viewport.views[0].camera.kind == ViewKind::bottom);
+    check_near(viewport.views[0].camera.focus, {});
+    CHECK(viewport.views[0].camera.view_width == model::EditorCamera{}.view_width);
+    CHECK(viewport.views[1].camera.kind == ViewKind::front); // what was chosen last
+    check_near(viewport.views[1].camera.front(), {.x = 0.f, .y = 0.f, .z = -1.f});
+    for (const model::ViewState &view : viewport.views)
+    {
+        CHECK(view.camera.fly_speed == 12.f);
     }
 }
 

@@ -25,9 +25,7 @@ auto open_project(EditorState &state, const std::filesystem::path &file) -> void
         state.problem = to_message(project.error());
         return;
     }
-    const f32 fly_speed{state.camera.fly_speed}; // a setting of the user, not of the project
-    state.camera = {};
-    state.camera.set_fly_speed(fly_speed);
+    reset_cameras(state.viewport);
     state.project = std::move(*project);
     state.prefab_session.reset();
     state.history = {};

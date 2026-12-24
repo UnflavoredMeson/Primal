@@ -15,8 +15,11 @@ namespace primal::editor::ui
 [[nodiscard]] auto content_size() -> math::v2;
 // Where the next widget goes, in the screen's pixels.
 [[nodiscard]] auto content_origin() -> math::v2;
-// The widgets until end_overlay() go over the last canvas, from this place on the screen. They take the mouse from it.
-auto begin_overlay(math::v2 origin) -> void;
+// The next widget goes there.
+auto set_content_origin(math::v2 origin) -> void;
+// The widgets until end_overlay() go over the last canvas, `offset` from its corner. They take the mouse from it and
+// don't show outside of it. `id` tells the overlays of several canvases apart.
+auto begin_overlay(const char *id, math::v2 origin, math::v2 size, math::v2 offset) -> void;
 auto end_overlay() -> void;
 
 // A line in the canvas's pixels, from its top-left corner.
@@ -39,6 +42,7 @@ struct CanvasInput
     bool shift{false};
     bool alt{false};
     bool ctrl{false};
+    math::v2 mouse{};       // where it is: -1 to 1 across the canvas, y up
     math::v2 mouse_delta{}; // while dragging
     f32 wheel{0.f};         // while hovered or dragging; positive away from the user
     math::v3 move{};        // while dragging: D/A, E/Q and W/S, each -1, 0 or 1
@@ -47,5 +51,7 @@ struct CanvasInput
 // Draws the surface's picture (nothing for an invalid surface) with the lines over it, clipped to it.
 [[nodiscard]] auto canvas(const char *id, graphics::Surface surface, math::v2 size, std::span<const CanvasLine> lines)
     -> CanvasInput;
+// A line around the canvas, one pixel wide and inside of it.
+auto outline(math::v2 origin, math::v2 size, u32 color) -> void;
 
 }
