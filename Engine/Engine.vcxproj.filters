@@ -9,10 +9,13 @@
       <Filter>ECS</Filter>
     </ClInclude>
     <ClInclude Include="Common\Id.h" />
+    <ClInclude Include="Actors\ActorSystem.h" />
+    <ClInclude Include="Actors\References.h" />
     <ClInclude Include="Components\Entity.h" />
     <ClInclude Include="Components\ComponentsCommon.h" />
     <ClInclude Include="Components\Transform.h" />
     <ClInclude Include="Utilities\Utilities.h" />
+    <ClInclude Include="EngineAPI\Actor.h" />
     <ClInclude Include="EngineAPI\GameEntity.h" />
     <ClInclude Include="EngineAPI\GameScript.h" />
     <ClInclude Include="EngineAPI\TransformComponent.h" />
@@ -20,6 +23,7 @@
       <Filter>Reflection</Filter>
     </ClInclude>
     <ClInclude Include="EngineAPI\RenderComponents.h" />
+    <ClInclude Include="EngineAPI\RenderParts.h" />
     <ClInclude Include="Utilities\MathTypes.h" />
     <ClInclude Include="Components\Script.h" />
     <ClInclude Include="Content\ContentLoader.h" />
@@ -128,6 +132,8 @@
     </None>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Actors\Actor.cpp" />
+    <ClCompile Include="Actors\References.cpp" />
     <ClCompile Include="Components\Entity.cpp" />
     <ClCompile Include="ECS\World.cpp">
       <Filter>ECS</Filter>

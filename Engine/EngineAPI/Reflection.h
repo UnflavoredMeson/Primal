@@ -29,6 +29,15 @@ namespace primal::script
 class GameScript;
 }
 
+namespace primal::actor
+{
+class Actor;
+class Part;
+class Behavior;
+struct SpawnInfo;
+struct Transform;
+}
+
 namespace primal::reflect
 {
 
@@ -45,6 +54,8 @@ enum class FieldType : u8
     v4,
     m4x4,
     entity,
+    actor_ref, // actor::ActorRef<T>
+    part_ref,  // actor::PartRef<T>
     enumeration,
     array,
     list,
@@ -55,6 +66,9 @@ enum class TypeKind : u8
 {
     component,
     game_script,
+    actor,
+    part,
+    behavior,
 };
 
 struct FieldMeta
@@ -81,6 +95,8 @@ struct EnumInfo
     std::span<const EnumEntry> entries;
 };
 
+// For a field of an actor, part or behavior class, `object` is its actor::Actor, actor::Part or actor::Behavior, so
+// that it also works for the fields a class inherits.
 using field_address = auto (*)(void *object) -> void *;
 
 struct ListOps
@@ -103,9 +119,18 @@ struct FieldInfo
     u32 element_size{0};
     u32 count{0};
     const ListOps *list{nullptr};
+    // For actor_ref and part_ref, also as elements: the class_identity of the class that is referred to.
+    u64 referenced_class{0};
 };
 
 using game_script_creator = auto (*)() -> std::unique_ptr<script::GameScript>;
+// Behind actor::spawn_by_type(), Actor::add_part_by_type() and Actor::add_behavior_by_type(). The first one returns an
+// actor::ActorId.
+using actor_spawner = auto (*)(const actor::SpawnInfo &info) -> u32;
+using part_adder =
+    auto (*)(actor::Actor &owner, std::string_view name, const actor::Transform &local, actor::Part *parent)
+        -> actor::Part *;
+using behavior_adder = auto (*)(actor::Actor &owner) -> actor::Behavior *;
 
 struct TypeInfo
 {
@@ -116,6 +141,13 @@ struct TypeInfo
     u32 alignment{0};
     std::span<const FieldInfo> fields;
     game_script_creator create_game_script{nullptr};
+    // The one of the class's kind. Null when its constructor needs more than the engine gives it.
+    actor_spawner spawn_actor{nullptr};
+    part_adder add_part{nullptr};
+    behavior_adder add_behavior{nullptr};
+    // Actor, part and behavior classes: what is_a() asks for, and the same of the nearest marked base class.
+    u64 class_identity{0};
+    u64 base_class{0};
     const void *default_value{nullptr};
     bool saved{true};
     u64 identity{0};
@@ -160,6 +192,9 @@ PRIMAL_API auto register_type(const TypeInfo &info) -> u32;
 PRIMAL_API auto begin_library_load() -> void;
 PRIMAL_API auto end_library_load() -> void;
 PRIMAL_API auto release_library_types() -> void;
+// The type that an actor, part or behavior class inherits fields from, or null.
+[[nodiscard]] PRIMAL_API auto base_of(const TypeInfo &type) -> const TypeInfo *;
+// Looks in the base classes too. TypeInfo::fields has only the class's own.
 [[nodiscard]] PRIMAL_API auto find_field(const TypeInfo &type, std::string_view name) -> const FieldInfo *;
 [[nodiscard]] PRIMAL_API auto find_field(const TypeInfo &type, u64 name_hash) -> const FieldInfo *;
 
@@ -208,6 +243,18 @@ struct field_type_of<math::m4x4> : std::integral_constant<FieldType, FieldType::
 };
 template <>
 struct field_type_of<game_entity::Entity> : std::integral_constant<FieldType, FieldType::entity>
+{
+};
+
+// actor::ActorRef<T> and actor::PartRef<T>.
+template <class T>
+concept ReferenceValue = requires {
+    { T::reference_type } -> std::same_as<const FieldType &>;
+    { T::referenced_class() } -> std::same_as<u64>;
+} && sizeof(T) == sizeof(u32) && std::is_trivially_copyable_v<T>;
+
+template <ReferenceValue T>
+struct field_type_of<T> : std::integral_constant<FieldType, T::reference_type>
 {
 };
 
@@ -268,7 +315,14 @@ struct member_pointer_traits<V C::*>
 template <class Self, auto member>
 auto address_of(void *const object) -> void *
 {
-    return &(static_cast<Self *>(object)->*member);
+    if constexpr (requires { typename Self::primal_root; })
+    {
+        return &(static_cast<Self *>(static_cast<Self::primal_root *>(object))->*member);
+    }
+    else
+    {
+        return &(static_cast<Self *>(object)->*member);
+    }
 }
 
 template <class T>
@@ -282,6 +336,10 @@ auto describe_single(FieldInfo &field) -> void
     else
     {
         field.element_type = field_type_of<T>::value;
+        if constexpr (ReferenceValue<T>)
+        {
+            field.referenced_class = T::referenced_class();
+        }
     }
 }
 
@@ -352,7 +410,8 @@ template <class Self, auto member>
     static_assert(
         FieldValue<value_type>,
         "A reflected field must be bool, s32, u32, s64, u64, f32, math::v2/v3/v4/m4x4, game_entity::Entity, "
-        "an enum declared with PRIMAL_ENUM(), a std::array of one of those, a std::vector or utl::vector of one "
+        "actor::ActorRef<T>, actor::PartRef<T>, an enum declared with PRIMAL_ENUM(), a std::array of one of those, a "
+        "std::vector or utl::vector of one "
         "of those, or a std::string. Not a C array: use std::array.");
 
     FieldInfo field{
@@ -407,7 +466,7 @@ auto register_reflected(
     }
     else
     {
-        static_assert(kind == TypeKind::game_script, "TypeKind must be component or game_script");
+        static_assert(kind == TypeKind::game_script, "Actor classes register with actor::detail::register_class()");
         static_assert(
             std::is_base_of_v<script::GameScript, Self>, "A PRIMAL_GAME_SCRIPT() derives from script::GameScript");
     }

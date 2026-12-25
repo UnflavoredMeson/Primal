@@ -65,7 +65,6 @@ struct TempTrash
             ::unsetenv("XDG_DATA_HOME");
         }
         std::error_code error;
-        std::filesystem::permissions(trash() / "files", std::filesystem::perms::owner_all, error);
         std::filesystem::remove_all(root, error);
     }
     TempTrash(const TempTrash &) = delete;
@@ -229,10 +228,9 @@ TEST_CASE("a trash that can't be written leaves the file")
     const TempTrash temp;
     const std::filesystem::path file{temp.files() / "Cube.asset"};
     write_text(file, "x");
-    std::filesystem::create_directories(temp.trash() / "files");
     std::filesystem::create_directories(temp.trash() / "info");
-    std::filesystem::permissions(
-        temp.trash() / "files", std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec);
+    // A file where the folder should be. Permissions wouldn't do: they don't stop root, which CI runs as.
+    write_text(temp.trash() / "files", "not a folder");
     const auto result{platform::move_to_trash(file)};
     REQUIRE_FALSE(result.has_value());
     CHECK(result.error() == platform::TrashError::failed);

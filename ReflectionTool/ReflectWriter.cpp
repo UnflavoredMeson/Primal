@@ -42,7 +42,39 @@ auto namespace_name(const std::vector<std::string> &namespaces) -> std::string
 
 auto kind_name(const TypeKind kind) -> std::string_view
 {
-    return kind == TypeKind::component ? "component" : "game_script";
+    switch (kind)
+    {
+        case TypeKind::component: return "component";
+        case TypeKind::game_script: return "game_script";
+        case TypeKind::actor: return "actor";
+        case TypeKind::part: return "part";
+        case TypeKind::behavior: return "behavior";
+    }
+    return {};
+}
+
+// What an actor, part or behavior class has more than the others: public, since a class derived from it calls its
+// is_a() and registers with its primal_type.
+auto actor_class_members(const Type &type) -> std::string
+{
+    std::string output{"  public: \\\n    using primal_type = "};
+    output += type.name;
+    output += "; \\\n"
+              "    [[nodiscard]] auto is_a(const ::u64 class_identity) const -> bool override \\\n"
+              "    { \\\n"
+              "        return class_identity == ::primal::actor::detail::class_identity<";
+    output += type.name;
+    output += ">() || \\\n               ";
+    output += type.base;
+    output += "::is_a(class_identity); \\\n"
+              "    } \\\n"
+              "    [[nodiscard]] auto class_name() const -> ::std::string_view override \\\n"
+              "    { \\\n"
+              "        return \"";
+    output += escape(type.registered_name);
+    output += "\"; \\\n"
+              "    } \\\n";
+    return output;
 }
 
 }
@@ -164,8 +196,13 @@ auto write_generated(const Header &header, const std::string_view header_name, c
         output += id;
         output += '_';
         output += std::to_string(type.body_line);
-        output += "_BODY \\\n"
-                  "    static auto primal_fields() -> ::std::span<const ::primal::reflect::FieldInfo> \\\n"
+        output += "_BODY \\\n";
+        const bool actor_class{is_actor_class(type.kind)};
+        if (actor_class)
+        {
+            output += actor_class_members(type);
+        }
+        output += "    static auto primal_fields() -> ::std::span<const ::primal::reflect::FieldInfo> \\\n"
                   "    { \\\n"
                   "        static const ::std::array<::primal::reflect::FieldInfo, ";
         output += std::to_string(type.fields.size());
@@ -188,8 +225,14 @@ auto write_generated(const Header &header, const std::string_view header_name, c
                   "        return fields; \\\n"
                   "    } \\\n"
                   "    [[maybe_unused]] inline static const ::u8 primal_registration{ \\\n"
-                  "        ::primal::reflect::detail::register_reflected<";
+                  "        ::primal::";
+        output += actor_class ? "actor::detail::register_class<" : "reflect::detail::register_reflected<";
         output += type.name;
+        if (actor_class)
+        {
+            output += ", ";
+            output += type.base;
+        }
         output += ", ::primal::reflect::TypeKind::";
         output += kind_name(type.kind);
         output += ">( \\\n"
@@ -200,7 +243,12 @@ auto write_generated(const Header &header, const std::string_view header_name, c
         {
             output += ", false";
         }
-        output += ")};\n// clang-format on\n";
+        output += ")};";
+        if (actor_class)
+        {
+            output += " \\\n  private:"; // as in a class without the body, until the next access specifier
+        }
+        output += "\n// clang-format on\n";
     }
     return output;
 }

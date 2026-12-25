@@ -232,9 +232,23 @@ enum class MarkerKind
 {
     component,
     game_script,
+    actor,
+    part,
+    behavior,
     enumeration,
-    unsupported,
 };
+
+auto type_kind(const MarkerKind kind) -> TypeKind
+{
+    switch (kind)
+    {
+        case MarkerKind::game_script: return TypeKind::game_script;
+        case MarkerKind::actor: return TypeKind::actor;
+        case MarkerKind::part: return TypeKind::part;
+        case MarkerKind::behavior: return TypeKind::behavior;
+        default: return TypeKind::component;
+    }
+}
 
 struct Marker
 {
@@ -427,14 +441,21 @@ class Parser
         {
             marker.kind = MarkerKind::game_script;
         }
-        else if (macro == "PRIMAL_ENUM")
+        else if (macro == "PRIMAL_ACTOR")
         {
-            marker.kind = MarkerKind::enumeration;
+            marker.kind = MarkerKind::actor;
+        }
+        else if (macro == "PRIMAL_PART")
+        {
+            marker.kind = MarkerKind::part;
+        }
+        else if (macro == "PRIMAL_BEHAVIOR")
+        {
+            marker.kind = MarkerKind::behavior;
         }
         else
         {
-            marker.kind = MarkerKind::unsupported;
-            error(i, "actor classes, parts, and behaviors come with the actor runtime");
+            marker.kind = MarkerKind::enumeration;
         }
         if (text(i + 1) != "(")
         {
@@ -536,6 +557,49 @@ class Parser
         return end;
     }
 
+    // The first base class between a class's name and its body: without access and `virtual`, and with a space only
+    // between two words. Empty when there is none.
+    [[nodiscard]] auto first_base(std::size_t i, const std::size_t open) const -> std::string
+    {
+        while (i < open && text(i) != ":")
+        {
+            ++i;
+        }
+        std::string result;
+        int depth{0};
+        bool last_was_word{false};
+        for (++i; i < open; ++i)
+        {
+            const std::string_view token{text(i)};
+            if (token == "public" || token == "protected" || token == "private" || token == "virtual")
+            {
+                continue;
+            }
+            if (token == "," && depth == 0)
+            {
+                break;
+            }
+            if (token == "(")
+            {
+                const std::size_t after{skip_group(i)};
+                result += _source.substr(_tokens[i].begin, _tokens[after - 1].end - _tokens[i].begin);
+                i = after - 1;
+                last_was_word = false;
+                continue;
+            }
+            depth += token == "<" ? 1 : 0;
+            depth -= token == ">" ? 1 : 0;
+            const bool is_word{_tokens[i].kind == TokenKind::identifier || _tokens[i].kind == TokenKind::number};
+            if (is_word && last_was_word)
+            {
+                result += ' ';
+            }
+            result += token;
+            last_was_word = is_word;
+        }
+        return result;
+    }
+
     auto parse_scope(
         std::size_t i,
         const std::size_t end,
@@ -583,7 +647,10 @@ class Parser
 
             if (token == "PRIMAL_PROPERTY")
             {
-                error(i, "PRIMAL_PROPERTY() is outside a class marked with PRIMAL_COMPONENT() or PRIMAL_GAME_SCRIPT()");
+                error(
+                    i,
+                    "PRIMAL_PROPERTY() is outside a class marked with PRIMAL_COMPONENT(), PRIMAL_GAME_SCRIPT(), "
+                    "PRIMAL_ACTOR(), PRIMAL_PART() or PRIMAL_BEHAVIOR()");
                 i = text(i + 1) == "(" ? skip_group(i + 1) : i + 1;
                 continue;
             }
@@ -724,7 +791,7 @@ class Parser
         {
             if (marker && marker->kind != MarkerKind::enumeration)
             {
-                error(i, "PRIMAL_COMPONENT() and PRIMAL_GAME_SCRIPT() must precede a class or struct, not an enum");
+                error(i, "this marker must precede a class or struct: PRIMAL_ENUM() is the one for an enum");
             }
             else if (marker)
             {
@@ -748,20 +815,27 @@ class Parser
             error(i, "PRIMAL_ENUM() must be followed by an enum class");
             return after;
         }
-        if (marker && marker->kind == MarkerKind::unsupported)
-        {
-            return after;
-        }
-
         std::optional<Type> type;
         if (marker)
         {
             type = Type{
-                .kind = marker->kind == MarkerKind::component ? TypeKind::component : TypeKind::game_script,
+                .kind = type_kind(marker->kind),
                 .name = name,
                 .registered_name = marker->named ? marker->name : name,
                 .saved = marker->saved,
                 .line = marker->line};
+            if (is_actor_class(type->kind))
+            {
+                type->base = first_base(name_index + 1, open);
+                if (type->base.empty())
+                {
+                    error(
+                        i,
+                        "marked class " + name +
+                            " needs its base class: actor::Actor, actor::Part, actor::Behavior or one derived from "
+                            "them");
+                }
+            }
         }
         parse_class_body(open + 1, close, namespaces, type ? &*type : nullptr);
         if (type)
@@ -980,6 +1054,12 @@ class Parser
         return std::ranges::find(keywords, token) != std::ranges::end(keywords);
     }
 
+    // Whether the token before `i` ends a member's or a base class's name, as in `Base<T>{...}`.
+    [[nodiscard]] auto follows_type_or_name(const std::size_t i) const -> bool
+    {
+        return i > 0 && (_tokens[i - 1].kind == TokenKind::identifier || text(i - 1) == ">");
+    }
+
     auto parse_member(
         const std::size_t start,
         const std::size_t end,
@@ -1028,8 +1108,7 @@ class Parser
                     i = skip_group(i) - 1;
                     continue;
                 }
-                if (constructor_initializers && expecting_initializer && i > start &&
-                    _tokens[i - 1].kind == TokenKind::identifier)
+                if (constructor_initializers && expecting_initializer && follows_type_or_name(i))
                 {
                     i = skip_group(i) - 1;
                     expecting_initializer = false;
@@ -1070,13 +1149,14 @@ class Parser
                 }
                 continue;
             }
+            if (token == "," && constructor_initializers)
+            {
+                expecting_initializer = true;
+                continue;
+            }
             if (token == "," && !is_function)
             {
-                if (constructor_initializers)
-                {
-                    expecting_initializer = true;
-                }
-                else if (!problem)
+                if (!problem)
                 {
                     problem = i;
                     problem_text = "declare one declarator per reflected member";
@@ -1087,8 +1167,7 @@ class Parser
             {
                 if (is_function)
                 {
-                    if (constructor_initializers && expecting_initializer && i > start &&
-                        _tokens[i - 1].kind == TokenKind::identifier)
+                    if (constructor_initializers && expecting_initializer && follows_type_or_name(i))
                     {
                         i = skip_group(i) - 1;
                         expecting_initializer = false;

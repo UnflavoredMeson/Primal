@@ -8,6 +8,8 @@ target_sources(Engine PRIVATE
         Core/Log.cpp
         ECS/World.cpp
         Reflection/Reflection.cpp
+        Actors/Actor.cpp
+        Actors/References.cpp
         Components/Entity.cpp
         Components/Script.cpp
         Components/Transform.cpp
@@ -92,7 +94,7 @@ set_target_properties(Engine PROPERTIES
         ARCHIVE_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/x64/$<CONFIG>"
 )
 
-primal_reflect(Engine PUBLIC Components/Transform.h EngineAPI/RenderComponents.h)
+primal_reflect(Engine PUBLIC Components/Transform.h EngineAPI/RenderComponents.h EngineAPI/RenderParts.h)
 
 add_library(EngineMain STATIC Core/MainLinux.cpp)
 target_link_libraries(EngineMain PUBLIC Engine)

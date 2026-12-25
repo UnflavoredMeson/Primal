@@ -5,6 +5,7 @@
 #include "Components/Script.h"
 #include "Content/ContentLoader.h"
 #include "Core/Log.h"
+#include "EngineAPI/Actor.h"
 #include "Graphics/Renderer.h"
 #include "Platform/Platform.h"
 #include "Platform/PlatformTypes.h"
@@ -65,6 +66,8 @@ PRIMAL_API auto engine_update() -> void
 PRIMAL_API auto engine_shutdown() -> void
 {
     platform::remove_window(game_window.window.get_id());
+    actor::destroy_all();
+    script::end_game_scripts();
     content::unload_game();
 }
 #endif

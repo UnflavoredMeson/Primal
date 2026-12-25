@@ -26,6 +26,7 @@ add_executable(UnitTests
         ../PrimalImport/Batch.cpp
         ../PrimalImport/Import.cpp
         FreeListTests.cpp
+        ActorTests.cpp
         FrameTests.cpp
         JobTests.cpp
         VectorTests.cpp
@@ -53,6 +54,8 @@ add_executable(UnitTests
         HierarchyTests.cpp
         ReflectionTests.cpp
         RenderComponentTests.cpp
+        RenderPartTests.cpp
+        ActorReflectionTests.cpp
         CameraTests.cpp
         LightSetTests.cpp
         SceneTests.cpp
@@ -73,7 +76,7 @@ target_compile_definitions(UnitTests PRIVATE
         PRIMAL_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Data"
         PRIMAL_IMPORT_PATH="$<TARGET_FILE:PrimalImport>"
 )
-primal_reflect(UnitTests PRIVATE GameScriptTests.cpp)
+primal_reflect(UnitTests PRIVATE GameScriptTests.cpp ActorReflectionTests.cpp)
 
 add_library(EngineStateTestPlugin MODULE EngineStateTestPlugin.cpp)
 target_link_libraries(EngineStateTestPlugin PRIVATE Engine)

@@ -12,7 +12,16 @@ enum class TypeKind
 {
     component,
     game_script,
+    actor,
+    part,
+    behavior,
 };
+
+// The classes of the actor runtime: their generated body knows the base class.
+[[nodiscard]] constexpr auto is_actor_class(const TypeKind kind) -> bool
+{
+    return kind == TypeKind::actor || kind == TypeKind::part || kind == TypeKind::behavior;
+}
 
 struct Field
 {
@@ -27,6 +36,7 @@ struct Type
     std::string name;
     std::string registered_name;
     bool saved{true};
+    std::string base; // the first base class as it is written, for actor, part and behavior classes
     int line{0};
     int body_line{0};
     std::vector<Field> fields;

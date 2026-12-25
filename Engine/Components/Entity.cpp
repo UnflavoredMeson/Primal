@@ -2,6 +2,8 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Entity.h"
 
+#include "../Core/Log.h"
+#include "../EngineAPI/Actor.h"
 #include "Transform.h"
 
 #include <mutex>
@@ -30,6 +32,33 @@ std::mutex command_mutex;
 std::vector<Command> queued_commands;
 // The batch process_queued_commands() runs; kept to reuse its memory.
 std::vector<Command> running_commands;
+
+auto owner_id(const EntityId id) -> actor::ActorId
+{
+    const actor::ActorOwner *const owner{world().get<actor::ActorOwner>(id)};
+    return owner != nullptr ? owner->actor : actor::ActorId{id::invalid_id};
+}
+
+// Removes plain entities and those of `owner`; what belongs to another actor is detached.
+auto remove_tree(const EntityId id, const actor::ActorId owner) -> void
+{
+    const std::span<const EntityId> child_span{transform::children_of(id)};
+    const std::vector<EntityId> children{child_span.begin(), child_span.end()}; // the list changes meanwhile
+    for (const EntityId child : children)
+    {
+        const actor::ActorId child_owner{owner_id(child)};
+        if (id::is_valid(child_owner) && child_owner != owner)
+        {
+            static_cast<void>(transform::set_parent(child, EntityId{id::invalid_id}, transform::KeepWorld::yes));
+        }
+        else
+        {
+            remove_tree(child, owner);
+        }
+    }
+    transform::remove(Entity{id}.transform());
+    world().destroy(id);
+}
 
 auto run_command(Command &command) -> void
 {
@@ -114,17 +143,28 @@ auto remove(const EntityId id) -> void
     {
         return;
     }
-
-    const std::span<const EntityId> child_span{transform::children_of(id)};
-    const std::vector<EntityId> child_ids{child_span.begin(), child_span.end()};
-    for (const EntityId child : child_ids)
+    if (id::is_valid(owner_id(id)))
     {
-        remove(child);
+        log::error(
+            log::Category::core,
+            "Entity {} is an actor's: actor::destroy() or remove_part() removes it",
+            id::id_type{id});
+        assert(false && "An actor's entity goes with actor::destroy() or Actor::remove_part().");
+        return;
     }
+    remove_tree(id, actor::ActorId{id::invalid_id});
+}
 
-    transform::remove(Entity{id}.transform());
+namespace detail
+{
 
-    world().destroy(id);
+auto remove_owned(const EntityId id, const actor::ActorId owner) -> void
+{
+    assert(frame::structural_changes_allowed());
+    assert(is_alive(id) && owner_id(id) == owner);
+    remove_tree(id, owner);
+}
+
 }
 
 auto queue_create(EntityInfo info, created_callback on_created, void *user_data) -> void

@@ -126,6 +126,7 @@
      <ClCompile Include="..\PrimalImport\Batch.cpp" />
      <ClCompile Include="..\PrimalImport\Import.cpp" />
      <ClCompile Include="FreeListTests.cpp" />
+     <ClCompile Include="ActorTests.cpp" />
      <ClCompile Include="FrameTests.cpp" />
      <ClCompile Include="JobTests.cpp" />
      <ClCompile Include="IdTests.cpp" />
@@ -158,6 +159,8 @@
      <ClCompile Include="GameScriptTests.cpp" />
      <ClCompile Include="GameLibraryTests.cpp" />
      <ClCompile Include="RenderComponentTests.cpp" />
+     <ClCompile Include="RenderPartTests.cpp" />
+     <ClCompile Include="ActorReflectionTests.cpp" />
      <ClCompile Include="CameraTests.cpp" />
      <ClCompile Include="LightSetTests.cpp" />
      <ClCompile Include="SceneTests.cpp" />

@@ -55,6 +55,11 @@ IMGUI_CHECKED_ROOTS = (
 # Every non-App edge below is present in the current include graph. A new edge
 # must be reviewed here and given a reason before it can pass the check.
 ALLOWED_DEPENDENCIES = {
+    "Actors": {
+        "Common": "Actors use the engine's shared definitions, IDs, and primitive types.",
+        "Components": "Every part owns a game entity with a transform.",
+        "EngineAPI": "The actor runtime implements the game-facing EngineAPI/Actor.h.",
+    },
     "Components": {
         "Common": "Components use the engine's shared definitions, IDs, and primitive types.",
         "Core": "Scripts report lifecycle and game messages through the thread-safe engine logger.",
@@ -80,6 +85,7 @@ ALLOWED_DEPENDENCIES = {
     "EngineAPI": {
         "Common": "The game API uses the public ID and primitive-type headers.",
         "Core": "The public script API routes game messages through the engine logger.",
+        "ECS": "Game code reads and writes components through the typed, header-only ECS API.",
         "Utilities": "The game API exposes the approved math and utl::vector headers.",
     },
     "Graphics": {
@@ -130,6 +136,7 @@ PUBLIC_API_HEADERS = {
     "Engine/Common/Id.h",
     "Engine/Common/PrimitiveTypes.h",
     "Engine/Core/Log.h",
+    "Engine/ECS/Ecs.h",
     "Engine/Utilities/Math.h",
     "Engine/Utilities/MathTypes.h",
     "Engine/Utilities/Vector.h",

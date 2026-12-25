@@ -2,14 +2,15 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "../ContentTools/Geometry.h"
 #include "CommonHeaders.h"
-#include "Components/Entity.h"
 #include "Content/ContentToEngine.h"
 #include "Core/Log.h"
-#include "ECS/Ecs.h"
+#include "EngineAPI/Actor.h"
 #include "EngineAPI/RenderComponents.h"
+#include "EngineAPI/RenderParts.h"
 #include "Graphics/Renderer.h"
 #include "Graphics/Scene.h"
 #include "Platform/Platform.h"
+#include "RendererActors.h"
 #include "Scripts.h"
 #include "Test.h"
 #include "TestRenderer.h"
@@ -30,30 +31,19 @@
 
 using namespace primal;
 
-auto create_one_game_entity(const math::v3 position, const math::v3 rotation) -> game_entity::Entity;
-auto remove_game_entity(const game_entity::EntityId id) -> void;
 auto read_file(const std::filesystem::path &path, std::unique_ptr<u8[]> &data, u64 &size) -> bool;
 
 namespace
 {
+
+using mesh_actor = engine_test::SinglePartActor<actor::MeshPart>;
+using sky_actor = engine_test::SinglePartActor<actor::AmbientLightPart>;
 
 id::id_type fan_model_id{id::invalid_id};
 id::id_type int_model_id{id::invalid_id};
 id::id_type lab_model_id{id::invalid_id};
 id::id_type fembot_model_id{id::invalid_id};
 id::id_type sphere_model_id{id::invalid_id};
-
-game_entity::EntityId fan_entity_id{id::invalid_id};
-game_entity::EntityId int_entity_id{id::invalid_id};
-game_entity::EntityId lab_entity_id{id::invalid_id};
-game_entity::EntityId fembot_entity_id{id::invalid_id};
-// The spheres are entities, so an empty one is an invalid id: a default entity id is 0, and 0 is a valid entity (the
-// world's first).
-std::array<game_entity::Entity, 12> sphere_entity_ids{};
-
-// The stress spheres (PRIMAL_TEST_EXTRA_SPHERES): a grid of extra render items, so the renderer has thousands of
-// them to draw and to record.
-std::vector<game_entity::EntityId> extra_sphere_entity_ids;
 
 enum class TextureUsage : u32
 {
@@ -80,8 +70,6 @@ id::id_type default_mtl_id{id::invalid_id};
 id::id_type fembot_mtl_id{id::invalid_id};
 
 id::id_type pbr_mtl_ids[12];
-
-game_entity::EntityId ibl_light_entity_id{id::invalid_id};
 
 [[nodiscard]] auto load_asset(const std::filesystem::path &path, const content::AssetType type) -> id::id_type
 {
@@ -210,27 +198,20 @@ auto create_material() -> void
 
 auto create_ibl_light() -> void
 {
-    ibl_light_entity_id = create_one_game_entity({}, {}).get_id();
-    game_entity::world().add<render::AmbientLight>(
-        ibl_light_entity_id,
+    actor::spawn<sky_actor>(
+        {.name = "Sky"},
         render::AmbientLight{
             .diffuse_texture = ibl_diffuse_id,
             .specular_texture = ibl_specular_id,
             .brdf_lut_texture = ibl_brdf_lut_id});
 }
 
-auto add_mesh_renderer(
-    const game_entity::EntityId entity_id,
-    const id::id_type geometry,
-    const id::id_type *const material_ids,
-    const u32 material_count) -> void
+auto spawn_mesh(const actor::SpawnInfo &info, const id::id_type geometry, const std::span<const id::id_type> materials)
+    -> actor::Actor &
 {
-    assert(material_count <= render::max_mesh_materials);
-    render::MeshRenderer mesh{};
-    mesh.geometry = geometry;
-    mesh.material_count = material_count;
-    std::memcpy(mesh.materials.data(), material_ids, sizeof(id::id_type) * material_count);
-    game_entity::world().add<render::MeshRenderer>(entity_id, mesh);
+    mesh_actor *const spawned{actor::spawn<mesh_actor>(info, geometry, materials).get()};
+    assert(spawned != nullptr);
+    return *spawned;
 }
 
 auto remove_model(const id::id_type model_id) -> void
@@ -344,33 +325,31 @@ auto create_render_items() -> bool
 
     // NOTE: we need shaders to be ready before creating materials
     create_material();
-    id::id_type materials[]{default_mtl_id};
-    id::id_type fembot_materials[]{fembot_mtl_id, fembot_mtl_id};
+    const id::id_type materials[]{default_mtl_id};
+    const id::id_type fembot_materials[]{fembot_mtl_id, fembot_mtl_id};
+    using engine_test::spawn_info;
 
-    lab_entity_id = create_one_game_entity({}, {}).get_id();
-    add_mesh_renderer(lab_entity_id, lab_model_id, &materials[0], std::size(materials));
+    spawn_mesh({.name = "Lab"}, lab_model_id, materials);
 
-    fan_entity_id = create_one_game_entity({.x = -10.47f, .y = 5.93f, .z = -6.7f}, {}).get_id();
-    add_mesh_renderer(fan_entity_id, fan_model_id, &materials[0], std::size(materials));
-    engine_test::add_rotator(fan_entity_id, {.x = 1.f, .y = 0.f, .z = 0.f}, -math::two_pi);
+    actor::Actor &fan{spawn_mesh(spawn_info("Fan", {.x = -10.47f, .y = 5.93f, .z = -6.7f}), fan_model_id, materials)};
+    engine_test::add_rotator(fan, {.x = 1.f, .y = 0.f, .z = 0.f}, -math::two_pi);
 
-    int_entity_id = create_one_game_entity({.x = 0.f, .y = 1.3f, .z = -6.6f}, {}).get_id();
-    add_mesh_renderer(int_entity_id, int_model_id, &materials[0], std::size(materials));
-    engine_test::add_wibbly_wobbly(int_entity_id);
+    actor::Actor &wobbler{
+        spawn_mesh(spawn_info("Wobbler", {.x = 0.f, .y = 1.3f, .z = -6.6f}), int_model_id, materials)};
+    engine_test::add_wibbly_wobbly(wobbler);
 
-    fembot_entity_id =
-        create_one_game_entity({.x = -6.f, .y = 0.f, .z = 10.f}, {.x = 0.f, .y = math::pi, .z = 0.f}).get_id();
-    add_mesh_renderer(fembot_entity_id, fembot_model_id, &fembot_materials[0], std::size(fembot_materials));
-    engine_test::add_rotator(fembot_entity_id, {.x = 0.f, .y = 1.f, .z = 0.f}, 0.1f * math::two_pi);
+    actor::Actor &fembot{spawn_mesh(
+        spawn_info("Fembot", {.x = -6.f, .y = 0.f, .z = 10.f}, {.x = 0.f, .y = math::pi, .z = 0.f}),
+        fembot_model_id,
+        fembot_materials)};
+    engine_test::add_rotator(fembot, {.x = 0.f, .y = 1.f, .z = 0.f}, 0.1f * math::two_pi);
 
-    for (u32 i{0}; i < std::size(sphere_entity_ids); ++i)
+    for (u32 i{0}; i < std::size(pbr_mtl_ids); ++i)
     {
-        const id::id_type material_id{pbr_mtl_ids[i]};
-        const f32 x{-6.f + i % 6};
+        const f32 x{-6.f + static_cast<f32>(i % 6)};
         const f32 y{(i < 6) ? 7.f : 5.5f};
         const f32 z{x};
-        sphere_entity_ids[i] = create_one_game_entity({.x = x, .y = y, .z = z}, {});
-        add_mesh_renderer(sphere_entity_ids[i].get_id(), sphere_model_id, &material_id, 1);
+        spawn_mesh(spawn_info("Sphere", {.x = x, .y = y, .z = z}), sphere_model_id, std::span{&pbr_mtl_ids[i], 1});
     }
 
     // The stress spheres: PRIMAL_TEST_EXTRA_SPHERES=n makes n more spheres in a grid over the scene, so the renderer
@@ -384,49 +363,23 @@ auto create_render_items() -> bool
         {
             ++side;
         }
-        extra_sphere_entity_ids.reserve(extra_count);
         for (u32 i{0}; i < extra_count; ++i)
         {
             const f32 x{(static_cast<f32>(i % side) - static_cast<f32>(side) / 2.f) * spacing};
             const f32 z{(static_cast<f32>(i / side) - static_cast<f32>(side) / 2.f) * spacing};
-            const id::id_type material_id{pbr_mtl_ids[i % std::size(pbr_mtl_ids)]};
-            extra_sphere_entity_ids.push_back(create_one_game_entity({.x = x, .y = 12.f, .z = z}, {}).get_id());
-            add_mesh_renderer(extra_sphere_entity_ids.back(), sphere_model_id, &material_id, 1);
+            spawn_mesh(
+                spawn_info("Extra sphere", {.x = x, .y = 12.f, .z = z}),
+                sphere_model_id,
+                std::span{&pbr_mtl_ids[i % std::size(pbr_mtl_ids)], 1});
         }
         log::info(log::Category::test, "{} extra spheres (PRIMAL_TEST_EXTRA_SPHERES)", extra_count);
     }
     return true;
 }
 
+// Removes the content. The actors that show it went with actor::destroy_all().
 auto destroy_render_items() -> void
 {
-    const auto remove_if_alive = [](const game_entity::EntityId id)
-    {
-        if (game_entity::is_alive(id))
-        {
-            remove_game_entity(id);
-        }
-    };
-    remove_if_alive(lab_entity_id);
-    remove_if_alive(fan_entity_id);
-    remove_if_alive(int_entity_id);
-    remove_if_alive(fembot_entity_id);
-
-    for (const game_entity::Entity &sphere : sphere_entity_ids)
-    {
-        remove_if_alive(sphere.get_id());
-    }
-    for (const game_entity::EntityId id : extra_sphere_entity_ids)
-    {
-        remove_if_alive(id);
-    }
-    extra_sphere_entity_ids.clear();
-    remove_if_alive(ibl_light_entity_id);
-    const game_entity::EntityId invalid_entity{id::invalid_id};
-    lab_entity_id = fan_entity_id = int_entity_id = fembot_entity_id = invalid_entity;
-    ibl_light_entity_id = invalid_entity;
-    sphere_entity_ids.fill(game_entity::Entity{});
-
     // The scene's render items go before the content they use.
     graphics::scene::release();
 

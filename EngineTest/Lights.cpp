@@ -1,10 +1,9 @@
 // Copyright (c) Arash Khatami
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
-#include "Components/Entity.h"
-#include "ECS/Ecs.h"
-#include "EngineAPI/GameEntity.h"
+#include "EngineAPI/Actor.h"
 #include "EngineAPI/RenderComponents.h"
-#include "EngineAPI/TransformComponent.h"
+#include "EngineAPI/RenderParts.h"
+#include "RendererActors.h"
 #include "Test.h"
 #include "Utilities/Math.h"
 #include "Utilities/Utilities.h"
@@ -17,30 +16,24 @@ constexpr bool random_lights{true};
 
 using namespace primal;
 
-auto create_one_game_entity(const math::v3 position, const math::v3 rotation) -> game_entity::Entity;
-auto remove_game_entity(const game_entity::EntityId id) -> void;
-
 namespace
 {
 constexpr u64 left_set{0};
 constexpr u64 right_set{1};
 constexpr f32 inv_rand_max{1.f / RAND_MAX};
 
+using directional_light_actor = engine_test::SinglePartActor<actor::DirectionalLightPart>;
+using point_light_actor = engine_test::SinglePartActor<actor::PointLightPart>;
+using spot_light_actor = engine_test::SinglePartActor<actor::SpotLightPart>;
+
 enum class LightType : u8
 {
-    directional,
     point,
     spot,
 };
 
-struct LightEntry
-{
-    game_entity::EntityId entity{id::invalid_id};
-    LightType type{LightType::directional};
-};
-
-utl::vector<LightEntry> lights;
-utl::vector<LightEntry> disabled_lights;
+utl::vector<actor::ActorId> lights;
+utl::vector<actor::ActorId> disabled_lights;
 
 constexpr auto rgb_to_color(const u8 r, const u8 g, const u8 b) -> math::v3
 {
@@ -52,54 +45,41 @@ auto random_float(const f32 min = 0.f) -> f32
     return std::max(min, static_cast<f32>(std::rand()) * inv_rand_max);
 }
 
-auto set_light_enabled(const LightEntry &light, const bool enabled) -> void
+// Calls change(part) with the light part of the actor.
+template <class Function>
+auto change_light(const actor::ActorId id, const Function &change) -> void
 {
-    ecs::World &world{game_entity::world()};
-    switch (light.type)
+    if (const directional_light_actor *const sun{actor::ActorRef<directional_light_actor>{id}.get()})
     {
-        case LightType::directional:
-        {
-            render::DirectionalLight *const component{world.write<render::DirectionalLight>(light.entity)};
-            if (component != nullptr)
-            {
-                component->enabled = enabled;
-            }
-            break;
-        }
-        case LightType::point:
-        {
-            render::PointLight *const component{world.write<render::PointLight>(light.entity)};
-            if (component != nullptr)
-            {
-                component->enabled = enabled;
-            }
-            break;
-        }
-        case LightType::spot:
-        {
-            render::SpotLight *const component{world.write<render::SpotLight>(light.entity)};
-            if (component != nullptr)
-            {
-                component->enabled = enabled;
-            }
-            break;
-        }
+        change(sun->part());
     }
+    else if (const point_light_actor *const lamp{actor::ActorRef<point_light_actor>{id}.get()})
+    {
+        change(lamp->part());
+    }
+    else if (const spot_light_actor *const spot{actor::ActorRef<spot_light_actor>{id}.get()})
+    {
+        change(spot->part());
+    }
+}
+
+auto set_light_enabled(const actor::ActorId light, const bool enabled) -> void
+{
+    change_light(light, [enabled](const auto &part) { part.set_enabled(enabled); });
 }
 
 auto create_directional_light(const math::v3 rotation, const math::v3 color, const u64 light_set_key) -> void
 {
-    const game_entity::EntityId entity_id{create_one_game_entity({}, rotation).get_id()};
-    game_entity::world().add<render::DirectionalLight>(
-        entity_id, render::DirectionalLight{.color = color, .intensity = 1.f, .light_set = light_set_key});
-    lights.push_back(LightEntry{.entity = entity_id, .type = LightType::directional});
+    lights.push_back(
+        actor::spawn<directional_light_actor>(
+            engine_test::spawn_info("Directional light", {}, rotation),
+            render::DirectionalLight{.color = color, .intensity = 1.f, .light_set = light_set_key})
+            .id());
 }
 
 auto create_light(const math::v3 position, const math::v3 rotation, const LightType type, const u64 light_set_key)
     -> void
 {
-    const game_entity::EntityId entity_id{create_one_game_entity(position, rotation).get_id()};
-
     const math::v3 color{.x = random_float(0.2f), .y = random_float(0.2f), .z = random_float(0.2f)};
     f32 range{1.f};
     f32 umbra{0.1f * math::pi};
@@ -131,37 +111,34 @@ auto create_light(const math::v3 position, const math::v3 rotation, const LightT
         }
     }
 
-    ecs::World &world{game_entity::world()};
     if (type == LightType::point)
     {
-        world.add<render::PointLight>(
-            entity_id,
-            render::PointLight{
-                .color = color,
-                .intensity = 1.f,
-                .attenuation = attenuation,
-                .range = range,
-                .light_set = light_set_key});
-    }
-    else if (type == LightType::spot)
-    {
-        world.add<render::SpotLight>(
-            entity_id,
-            render::SpotLight{
-                .color = color,
-                .intensity = 1.f,
-                .attenuation = attenuation,
-                .range = range,
-                .umbra = umbra,
-                .penumbra = penumbra,
-                .light_set = light_set_key});
+        lights.push_back(
+            actor::spawn<point_light_actor>(
+                engine_test::spawn_info("Point light", position, rotation),
+                render::PointLight{
+                    .color = color,
+                    .intensity = 1.f,
+                    .attenuation = attenuation,
+                    .range = range,
+                    .light_set = light_set_key})
+                .id());
     }
     else
     {
-        world.add<render::DirectionalLight>(
-            entity_id, render::DirectionalLight{.color = color, .intensity = 1.f, .light_set = light_set_key});
+        lights.push_back(
+            actor::spawn<spot_light_actor>(
+                engine_test::spawn_info("Spotlight", position, rotation),
+                render::SpotLight{
+                    .color = color,
+                    .intensity = 1.f,
+                    .attenuation = attenuation,
+                    .range = range,
+                    .umbra = umbra,
+                    .penumbra = penumbra,
+                    .light_set = light_set_key})
+                .id());
     }
-    lights.push_back(LightEntry{.entity = entity_id, .type = type});
 }
 
 }
@@ -236,18 +213,9 @@ auto generate_lights() -> void
     }
 }
 
+// The actors themselves went with actor::destroy_all().
 auto remove_lights() -> void
 {
-    for (const LightEntry &light : lights)
-    {
-        remove_game_entity(light.entity);
-    }
-
-    for (const LightEntry &light : disabled_lights)
-    {
-        remove_game_entity(light.entity);
-    }
-
     lights.clear();
     disabled_lights.clear();
 }
@@ -259,36 +227,9 @@ auto test_lights(const f32) -> void
     t += 0.05f;
     for (u32 i{0}; i < static_cast<u32>(lights.size()); ++i)
     {
-        f32 sine{std::sin(t + lights[i].entity)};
+        f32 sine{std::sin(t + static_cast<f32>(i))};
         sine *= sine;
-        ecs::World &world{game_entity::world()};
-        switch (lights[i].type)
-        {
-            case LightType::directional:
-            {
-                if (render::DirectionalLight *const light{world.write<render::DirectionalLight>(lights[i].entity)})
-                {
-                    light->intensity = 2.f * sine;
-                }
-                break;
-            }
-            case LightType::point:
-            {
-                if (render::PointLight *const light{world.write<render::PointLight>(lights[i].entity)})
-                {
-                    light->intensity = 2.f * sine;
-                }
-                break;
-            }
-            case LightType::spot:
-            {
-                if (render::SpotLight *const light{world.write<render::SpotLight>(lights[i].entity)})
-                {
-                    light->intensity = 2.f * sine;
-                }
-                break;
-            }
-        }
+        change_light(lights[i], [sine](const auto &part) { part.set_intensity(2.f * sine); });
     }
 #else
     u32 count{static_cast<u32>(random_float(0.1f) * 100)};
@@ -299,7 +240,7 @@ auto test_lights(const f32) -> void
             break;
         }
         const u32 index{static_cast<u32>(random_float() * static_cast<f32>(lights.size() - 1))};
-        const LightEntry light{lights[index]};
+        const actor::ActorId light{lights[index]};
         set_light_enabled(light, false);
         utl::erase_unordered(lights, index);
         disabled_lights.emplace_back(light);
@@ -313,8 +254,8 @@ auto test_lights(const f32) -> void
             break;
         }
         const u32 index{static_cast<u32>(random_float() * static_cast<f32>(lights.size() - 1))};
-        const LightEntry light{lights[index]};
-        remove_game_entity(light.entity);
+        const actor::ActorId light{lights[index]};
+        actor::destroy(light);
         utl::erase_unordered(lights, index);
     }
 
@@ -326,8 +267,8 @@ auto test_lights(const f32) -> void
             break;
         }
         const u32 index{static_cast<u32>(random_float() * static_cast<f32>(disabled_lights.size() - 1))};
-        const LightEntry light{disabled_lights[index]};
-        remove_game_entity(light.entity);
+        const actor::ActorId light{disabled_lights[index]};
+        actor::destroy(light);
         utl::erase_unordered(disabled_lights, index);
     }
 
@@ -339,7 +280,7 @@ auto test_lights(const f32) -> void
             break;
         }
         const u32 index{static_cast<u32>(random_float() * static_cast<f32>(disabled_lights.size() - 1))};
-        const LightEntry light{disabled_lights[index]};
+        const actor::ActorId light{disabled_lights[index]};
         set_light_enabled(light, true);
         utl::erase_unordered(disabled_lights, index);
         lights.emplace_back(light);

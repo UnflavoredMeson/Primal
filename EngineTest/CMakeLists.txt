@@ -21,7 +21,6 @@ if (PRIMAL_ENGINE_TEST STREQUAL "RENDERER")
             Lights.cpp
             Scripts.cpp
     )
-    primal_reflect(EngineTest PRIVATE Scripts.cpp)
     target_link_libraries(EngineTest PRIVATE ShaderCompiler)
 endif ()
 

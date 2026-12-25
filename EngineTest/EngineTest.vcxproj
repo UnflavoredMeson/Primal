@@ -140,6 +140,7 @@
     <ClInclude Include="TestEditorUi.h" />
     <ClInclude Include="TestEditorUiPlatform.h" />
     <ClInclude Include="TestEditorUiWidgets.h" />
+    <ClInclude Include="RendererActors.h" />
     <ClInclude Include="Scripts.h" />
     <ClInclude Include="..\ShaderCompiler\ShaderHotReload.h" />
     <ClInclude Include="TestWindow.h" />

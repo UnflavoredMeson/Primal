@@ -25,6 +25,8 @@
     <ClInclude Include="Common\PlatformDetection.h" />
     <ClInclude Include="Common\Id.h" />
     <ClInclude Include="Common\PrimitiveTypes.h" />
+    <ClInclude Include="Actors\ActorSystem.h" />
+    <ClInclude Include="Actors\References.h" />
     <ClInclude Include="ECS\Ecs.h" />
     <ClInclude Include="Components\ComponentsCommon.h" />
     <ClInclude Include="Components\Entity.h" />
@@ -33,12 +35,14 @@
     <ClInclude Include="Content\ContentLoader.h" />
     <ClInclude Include="Content\ContentToEngine.h" />
     <ClInclude Include="Content\EngineShaderBlob.h" />
+    <ClInclude Include="EngineAPI\Actor.h" />
     <ClInclude Include="EngineAPI\GameEntity.h" />
     <ClInclude Include="EngineAPI\GameScript.h" />
     <ClInclude Include="EngineAPI\Input.h" />
     <ClInclude Include="EngineAPI\TransformComponent.h" />
     <ClInclude Include="EngineAPI\Reflection.h" />
     <ClInclude Include="EngineAPI\RenderComponents.h" />
+    <ClInclude Include="EngineAPI\RenderParts.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12CommonHeaders.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12Content.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12Core.h" />
@@ -114,6 +118,8 @@
     <None Include="Graphics\Shaders\UiPass.hlsl" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Actors\Actor.cpp" />
+    <ClCompile Include="Actors\References.cpp" />
     <ClCompile Include="Components\Entity.cpp" />
     <ClCompile Include="ECS\World.cpp" />
     <ClCompile Include="Reflection\Reflection.cpp" />

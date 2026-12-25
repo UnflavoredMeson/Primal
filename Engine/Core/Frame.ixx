@@ -15,11 +15,13 @@ module;
 //     }
 //
 // frame::run() runs
-//     2. the sync point: entity commands, then the game world's component commands, then begin_play() of every script
-//        created since the last frame;
-//     3. the game update: every script's update(dt), which writes transform changes directly to the ECS;
-//     4. the transform update: local/world matrices are computed (job system);
-//     5. render: the function passed in (render preparation, recording, submit).
+//     2. the sync point: entity commands, the game world's component commands, the actors' commands, then begin_play()
+//        of the game scripts and of the actors and behaviors that are new since the last frame;
+//     3. the game update: update(dt) of the scripts, then of the actors with their behaviors, then the game's systems.
+//        They write transform changes directly to the ECS;
+//     4. the late update: late_update(dt) in the same order, for what follows something else, such as a camera;
+//     5. the transform update: local/world matrices are computed (job system);
+//     6. render: the function passed in (render preparation, recording, submit).
 // Between phases nothing runs; structural changes (entities created or removed) only happen at the sync point or
 // between frames.
 export module primal.frame;
@@ -32,6 +34,7 @@ enum class Phase : u8
     between_frames, // also before the first frame, and in programs that don't call run() (the editor)
     sync,
     game_update,
+    late_update,
     transform_update,
     render,
 };
@@ -48,10 +51,10 @@ enum class Phase : u8
 
 namespace detail
 {
-// Phases 2 to 4; leaves the frame in Phase::render.
+// Phases 2 to 5; leaves the frame in Phase::render.
 PRIMAL_API auto run_update_phases(f32 dt) -> void;
 
-// Ends phase 5 and counts the frame.
+// Ends phase 6 and counts the frame.
 PRIMAL_API auto end_frame() -> void;
 }
 
