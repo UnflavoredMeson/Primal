@@ -131,6 +131,7 @@
     <ClInclude Include="Model\Scene.h" />
     <ClInclude Include="Model\SceneFile.h" />
     <ClInclude Include="Model\EditorContent.h" />
+    <ClInclude Include="Model\FrameStats.h" />
     <ClInclude Include="Model\GizmoDrag.h" />
     <ClInclude Include="Model\PartComponents.h" />
     <ClInclude Include="Model\SceneMarkers.h" />
@@ -174,6 +175,7 @@
     <ClCompile Include="Model\Scene.cpp" />
     <ClCompile Include="Model\SceneFile.cpp" />
     <ClCompile Include="Model\EditorContent.cpp" />
+    <ClCompile Include="Model\FrameStats.cpp" />
     <ClCompile Include="Model\GizmoDrag.cpp" />
     <ClCompile Include="Model\PartComponents.cpp" />
     <ClCompile Include="Model\SceneMarkers.cpp" />

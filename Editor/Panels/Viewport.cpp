@@ -16,6 +16,7 @@
 
 #include <IconsLucide.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <format>
@@ -38,6 +39,8 @@ constexpr f32 look_speed{0.004f};
 constexpr f32 pan_speed{0.0015f};
 constexpr f32 fast_fly{3.f};
 constexpr f32 fly_speed_step{1.2f}; // per wheel notch
+
+constexpr math::v2 overlay_margin{.x = 8.f, .y = 8.f};
 
 constexpr std::array<const char *, model::view_count> canvas_ids{"##view0", "##view1", "##view2", "##view3"};
 constexpr std::array<const char *, model::view_count> overlay_ids{"view 0", "view 1", "view 2", "view 3"};
@@ -253,6 +256,45 @@ auto draw_splitters(model::ViewLayout &layout, const Area &panel) -> void
     move(rows_line, false, true);
 }
 
+// At the view's top right, with the frame rate below it. A view that has no room for them beside the toolbar and what
+// is below it, `toolbar_width` wide, shows none.
+auto draw_view_cube(model::EditorState &state, const u32 index, const Area &area, const f32 toolbar_width) -> void
+{
+    const f32 size{ui::view_cube_size()};
+    const std::string frame_rate{state.frame_stats.text()};
+    const math::v2 plate{ui::text_plate_size(frame_rate)};
+    const f32 width{std::max(size, plate.x)};
+    if (area.size.x < toolbar_width + width + 3.f * overlay_margin.x ||
+        area.size.y < size + plate.y + 3.f * overlay_margin.y)
+    {
+        return;
+    }
+    model::ViewportState &viewport{state.viewport};
+    model::EditorCamera &camera{viewport.views.at(index).camera};
+    const f32 right{area.origin.x + area.size.x - overlay_margin.x};
+    const f32 top{area.origin.y + overlay_margin.y};
+    ui::begin_overlay(overlay_ids.at(index), area.origin, area.size, {});
+    math::m4x4 view_matrix{camera.view()};
+    const ui::ViewCubeResult cube{ui::view_cube("##cube", view_matrix, {.x = right - size, .y = top}, size)};
+    if (cube.is_turned)
+    {
+        model::turn_view(viewport, index, view_matrix);
+    }
+    if (cube.drag.x != 0.f || cube.drag.y != 0.f)
+    {
+        camera.orbit(-cube.drag.x * orbit_speed, -cube.drag.y * orbit_speed);
+    }
+    if (cube.is_used)
+    {
+        viewport.last_active = index;
+    }
+    if (!frame_rate.empty())
+    {
+        ui::text_plate({.x = right - plate.x, .y = top + size + overlay_margin.y}, frame_rate);
+    }
+    ui::end_overlay();
+}
+
 // True when it shall be maximized, or give the panel back.
 [[nodiscard]] auto draw_view(model::EditorState &state, const u32 index, const Area &area, const bool has_prefab_bar)
     -> bool
@@ -274,15 +316,15 @@ auto draw_splitters(model::ViewLayout &layout, const Area &panel) -> void
             ui::outline(area.origin, area.size, ui::color(ui::Color::accent));
         }
     }
-    constexpr math::v2 margin{.x = 8.f, .y = 8.f};
-    ui::begin_overlay(overlay_ids.at(index), area.origin, area.size, margin);
+    ui::begin_overlay(overlay_ids.at(index), area.origin, area.size, overlay_margin);
     const bool is_toggled{draw_toolbar(state, index)};
     const model::Prefab *const prefab{has_prefab_bar ? model::opened_prefab(state) : nullptr};
     if (prefab != nullptr)
     {
         draw_prefab_buttons(state, prefab->name);
     }
-    ui::end_overlay();
+    const math::v2 toolbar{ui::end_overlay()};
+    draw_view_cube(state, index, area, toolbar.x);
 
     apply_camera_input(view.camera, input, area.size, ui::frame_time());
     if (input.right && input.wheel != 0.f)

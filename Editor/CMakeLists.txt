@@ -20,6 +20,7 @@ add_library(EditorCore STATIC
     Model/FieldValues.cpp
     Model/FileFormat.cpp
     Model/FileNames.cpp
+    Model/FrameStats.cpp
     Model/GizmoDrag.cpp
     Model/Guid.cpp
     Model/History.cpp

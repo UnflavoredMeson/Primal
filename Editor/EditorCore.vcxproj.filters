@@ -67,6 +67,9 @@
     <ClInclude Include="Model\EditorContent.h">
       <Filter>Model</Filter>
     </ClInclude>
+    <ClInclude Include="Model\FrameStats.h">
+      <Filter>Model</Filter>
+    </ClInclude>
     <ClInclude Include="Model\GizmoDrag.h">
       <Filter>Model</Filter>
     </ClInclude>
@@ -188,6 +191,9 @@
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\EditorContent.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\FrameStats.cpp">
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\GizmoDrag.cpp">

@@ -3,6 +3,7 @@
 #include "Canvas.h"
 
 #include "ImGuiBackend.h"
+#include "Theme.h"
 
 #include <imgui.h>
 
@@ -43,11 +44,13 @@ auto begin_overlay(const char *const id, const math::v2 origin, const math::v2 s
     ImGui::BeginGroup();
 }
 
-auto end_overlay() -> void
+auto end_overlay() -> math::v2
 {
     ImGui::EndGroup();
+    const ImVec2 size{ImGui::GetItemRectSize()};
     ImGui::PopClipRect();
     ImGui::PopID();
+    return {.x = size.x, .y = size.y};
 }
 
 auto canvas(
@@ -108,6 +111,30 @@ auto canvas(
 auto outline(const math::v2 origin, const math::v2 size, const u32 color) -> void
 {
     ImGui::GetWindowDrawList()->AddRect({origin.x, origin.y}, {origin.x + size.x, origin.y + size.y}, color);
+}
+
+auto text_plate_size(const std::string_view text) -> math::v2
+{
+    const ImVec2 size{ImGui::CalcTextSize(text.data(), text.data() + text.size())};
+    const ImVec2 padding{ImGui::GetStyle().FramePadding};
+    return {.x = size.x + 2.f * padding.x, .y = size.y + 2.f * padding.y};
+}
+
+auto text_plate(const math::v2 origin, const std::string_view text) -> void
+{
+    ImDrawList &draw_list{*ImGui::GetWindowDrawList()};
+    const ImGuiStyle &style{ImGui::GetStyle()};
+    const math::v2 size{text_plate_size(text)};
+    draw_list.AddRectFilled(
+        {origin.x, origin.y},
+        {origin.x + size.x, origin.y + size.y},
+        ImGui::GetColorU32(ImGuiCol_PopupBg),
+        style.FrameRounding);
+    draw_list.AddText(
+        {origin.x + style.FramePadding.x, origin.y + style.FramePadding.y},
+        color(Color::text),
+        text.data(),
+        text.data() + text.size());
 }
 
 }

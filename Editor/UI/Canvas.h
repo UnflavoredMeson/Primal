@@ -6,6 +6,7 @@
 #include "Utilities/MathTypes.h"
 
 #include <span>
+#include <string_view>
 
 // A panel that is a picture: an offscreen surface with lines over it, and the mouse and keys on it.
 namespace primal::editor::ui
@@ -20,7 +21,7 @@ auto set_content_origin(math::v2 origin) -> void;
 // The widgets until end_overlay() go over the last canvas, `offset` from its corner. They take the mouse from it and
 // don't show outside of it. `id` tells the overlays of several canvases apart.
 auto begin_overlay(const char *id, math::v2 origin, math::v2 size, math::v2 offset) -> void;
-auto end_overlay() -> void;
+auto end_overlay() -> math::v2; // the size of what was drawn
 
 // A line in the canvas's pixels, from its top-left corner.
 struct CanvasLine
@@ -53,5 +54,8 @@ struct CanvasInput
     -> CanvasInput;
 // A line around the canvas, one pixel wide and inside of it.
 auto outline(math::v2 origin, math::v2 size, u32 color) -> void;
+// Text on a dark plate over the canvas, which keeps the mouse.
+[[nodiscard]] auto text_plate_size(std::string_view text) -> math::v2;
+auto text_plate(math::v2 origin, std::string_view text) -> void;
 
 }

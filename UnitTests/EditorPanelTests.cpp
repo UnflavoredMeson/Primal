@@ -814,6 +814,299 @@ TEST_CASE("viewport: input goes to the view under the mouse, and a drag stays in
     CHECK(viewport.layout.kinds[2] == model::ViewKind::left);
 }
 
+constexpr std::array<const char *, model::view_count> cube_items{
+    "//###Viewport/view 0/##cube",
+    "//###Viewport/view 1/##cube",
+    "//###Viewport/view 2/##cube",
+    "//###Viewport/view 3/##cube"};
+
+// On a view's cube, from its center in shares of its size.
+auto move_to_cube(ImGuiTestContext *const context, const u32 view, const ImVec2 from) -> void
+{
+    context->Yield(2);
+    const ImRect cube{context->ItemInfo(cube_items.at(view)).RectFull};
+    context->MouseMoveToPos(
+        {cube.GetCenter().x + from.x * cube.GetWidth(), cube.GetCenter().y + from.y * cube.GetHeight()});
+    context->Yield(2);
+}
+
+auto click_cube(ImGuiTestContext *const context, const u32 view, const ImVec2 from) -> void
+{
+    move_to_cube(context, view, from);
+    context->MouseClick();
+}
+
+// The frames that a turn takes, and some more.
+constexpr int turn_frames{45};
+
+TEST_CASE("view cube: a click on a face turns the view to it, around the focus")
+{
+    Editor editor{};
+    model::ViewportState &viewport{editor.state.viewport};
+    model::EditorCamera &top{viewport.views[0].camera};
+    top.pan(3.f, 1.f);
+    const math::v3 focus{top.focus};
+    top.orbit(0.f, 0.7f); // the cube's front face shows below its center
+    REQUIRE(top.kind == model::ViewKind::user);
+    CHECK(editor.run(
+        "the front face",
+        [&](ImGuiTestContext *const context)
+        {
+            click_cube(context, 0, {0.f, 0.2f});
+            context->Yield(3);
+            IM_CHECK(top.kind == model::ViewKind::user); // on the way
+            context->Yield(turn_frames);
+        }));
+    CHECK(top.kind == model::ViewKind::front);
+    CHECK(viewport.layout.kinds[0] == model::ViewKind::front);
+    CHECK(top.focus.x == focus.x);
+    CHECK(top.focus.z == focus.z);
+    CHECK(top.view_width == model::EditorCamera{}.view_width);
+    CHECK(viewport.views[1].camera.kind == model::ViewKind::front);
+    CHECK(model::active_view(viewport) == 0);
+
+    // A hand that shakes a little still clicks.
+    CHECK(editor.run(
+        "the same face",
+        [&](ImGuiTestContext *const context)
+        {
+            move_to_cube(context, 2, {});
+            context->MouseDown();
+            context->Yield(2);
+            const ImVec2 at{ImGui::GetIO().MousePos};
+            context->MouseMoveToPos({at.x + 2.f, at.y + 1.f});
+            context->Yield(2);
+            IM_CHECK(viewport.views[2].camera.kind == model::ViewKind::left);
+            context->MouseUp();
+            context->Yield(turn_frames);
+        }));
+    CHECK(viewport.views[2].camera.kind == model::ViewKind::left);
+
+    const model::EditorCamera &perspective{viewport.views[3].camera};
+    const math::v3 before{perspective.front()};
+    CHECK(editor.run(
+        "perspective, shaking",
+        [](ImGuiTestContext *const context)
+        {
+            move_to_cube(context, 3, {});
+            context->MouseDown();
+            context->Yield(2);
+            const ImVec2 at{ImGui::GetIO().MousePos};
+            context->MouseMoveToPos({at.x + 2.f, at.y + 1.f});
+            context->MouseUp();
+            context->Yield(turn_frames);
+        }));
+    CHECK(before.y < -0.1f);
+    CHECK(std::abs(perspective.front().y) < 0.001f); // straight at the face that it looked down on
+    CHECK(perspective.front().z == doctest::Approx(1.f).epsilon(0.001));
+    CHECK(perspective.kind == model::ViewKind::perspective);
+}
+
+TEST_CASE("view cube: a drag orbits as Alt and the mouse do, and leaves the object alone")
+{
+    BoxEditor editor{};
+    model::ViewportState &viewport{editor.state.viewport};
+    const auto drag_cube{[&](const u32 view, const ImVec2 by)
+                         {
+                             CHECK(editor.run(
+                                 "drag",
+                                 [&](ImGuiTestContext *const context)
+                                 {
+                                     move_to_cube(context, view, {});
+                                     const ImVec2 at{ImGui::GetIO().MousePos};
+                                     context->MouseDown();
+                                     context->Yield(3); // held still: nothing turns
+                                     context->MouseMoveToPos({at.x + by.x, at.y + by.y});
+                                     context->Yield(2);
+                                     context->MouseUp();
+                                     context->Yield(turn_frames);
+                                 }));
+                         }};
+    const model::EditorCamera before{viewport.views[3].camera};
+    drag_cube(3, {60.f, 200.f}); // far out of the cube
+    model::EditorCamera orbited{before};
+    orbited.orbit(-60.f * 0.005f, -200.f * 0.005f);
+    const math::v3 front{viewport.views[3].camera.front()};
+    CHECK(front.x == doctest::Approx(orbited.front().x).epsilon(0.03));
+    CHECK(front.y == doctest::Approx(orbited.front().y).epsilon(0.03));
+    CHECK(front.z == doctest::Approx(orbited.front().z).epsilon(0.03));
+
+    // Straight down, where no direction is up.
+    drag_cube(0, {40.f, -80.f});
+    const model::EditorCamera &top{viewport.views[0].camera};
+    CHECK(top.kind == model::ViewKind::user);
+    CHECK(viewport.layout.kinds[0] == model::ViewKind::top);
+    CHECK(top.front().y > -0.95f);
+    CHECK(top.front().y < -0.8f);
+    CHECK(viewport.views[1].camera.kind == model::ViewKind::front);
+    CHECK(editor.transform() == model::Transform{});
+}
+
+TEST_CASE("view cube: what else turns the view ends the cube's turn")
+{
+    Editor editor{};
+    model::ViewportState &viewport{editor.state.viewport};
+    model::EditorCamera &camera{viewport.views[3].camera};
+    CHECK(editor.run(
+        "a click, and an orbit on the way",
+        [&](ImGuiTestContext *const context)
+        {
+            click_cube(context, 3, {});
+            context->Yield(4);
+            camera.orbit(0.5f, -0.3f);
+            const math::v3 front{camera.front()};
+            context->Yield(turn_frames);
+            IM_CHECK_LT(std::abs(camera.front().x - front.x), 0.001f);
+            IM_CHECK_LT(std::abs(camera.front().y - front.y), 0.001f);
+            // The next click turns again.
+            click_cube(context, 3, {});
+            context->Yield(turn_frames);
+            IM_CHECK_GT(std::abs(camera.front().y - front.y), 0.05f);
+        }));
+    CHECK(editor.run(
+        "a click, and a drag of the cube on the way",
+        [&](ImGuiTestContext *const context)
+        {
+            click_cube(context, 3, {0.f, -0.2f});
+            context->Yield(4);
+            const ImVec2 at{ImGui::GetIO().MousePos};
+            context->MouseDown();
+            context->MouseMoveToPos({at.x + 40.f, at.y + 30.f});
+            context->Yield(2);
+            const math::v3 front{camera.front()};
+            context->MouseUp();
+            context->Yield(turn_frames);
+            IM_CHECK_LT(std::abs(camera.front().x - front.x), 0.001f);
+            IM_CHECK_LT(std::abs(camera.front().y - front.y), 0.001f);
+        }));
+    CHECK(editor.run(
+        "a click, and another kind on the way",
+        [&](ImGuiTestContext *const context)
+        {
+            click_cube(context, 3, {0.f, -0.2f});
+            context->Yield(4);
+            model::set_view_kind(viewport, 3, model::ViewKind::bottom);
+            context->Yield(turn_frames);
+        }));
+    CHECK(camera.kind == model::ViewKind::bottom);
+}
+
+TEST_CASE("view cube: a button that was pressed elsewhere doesn't use it")
+{
+    Editor editor{};
+    const model::EditorCamera before{editor.state.viewport.views[3].camera};
+    CHECK(editor.run(
+        "from the view onto the cube",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(2);
+            context->MouseMoveToPos(view_center(context, 3));
+            context->MouseDown();
+            context->Yield(2);
+            context->MouseMoveToPos(context->ItemInfo(cube_items[3]).RectFull.GetCenter());
+            context->Yield(2);
+            context->MouseUp();
+            context->Yield(turn_frames);
+        }));
+    CHECK(editor.state.viewport.views[3].camera.front().y == before.front().y);
+    CHECK(editor.state.viewport.views[3].camera.front().x == before.front().x);
+}
+
+TEST_CASE("view cube: a view without the room for it has none")
+{
+    Editor editor{};
+    const auto has_cube{[&](const u32 view)
+                        {
+                            bool is_there{false};
+                            CHECK(editor.run(
+                                "look",
+                                [&](ImGuiTestContext *const context)
+                                {
+                                    context->Yield(3);
+                                    is_there = context->ItemExists(cube_items.at(view));
+                                }));
+                            return is_there;
+                        }};
+    CHECK(has_cube(0));
+    CHECK(has_cube(3));
+    editor.state.viewport.layout.split_x = 0.2f; // the toolbar needs all of it
+    CHECK_FALSE(has_cube(0));
+    CHECK(has_cube(1));
+    editor.state.viewport.layout.split_x = 0.5f;
+    editor.state.viewport.layout.split_y = 0.01f;
+    CHECK_FALSE(has_cube(1));
+    CHECK(has_cube(3));
+}
+
+TEST_CASE("view cube: each face has the hue of its axis")
+{
+    Editor editor{};
+    CHECK(editor.run("away from the cubes", [](ImGuiTestContext *const context) { context->Yield(3); }));
+    for (const auto &[view, axis] :
+         {std::pair{0u, ui::Color::axis_y}, std::pair{1u, ui::Color::axis_z}, std::pair{2u, ui::Color::axis_x}})
+    {
+        CAPTURE(view);
+        ImRect cube{};
+        CHECK(editor.run(
+            "place", [&](ImGuiTestContext *const context) { cube = context->ItemInfo(cube_items.at(view)).RectFull; }));
+        const auto strongest{[](const u32 packed)
+                             {
+                                 const std::array channels{packed & 0xffu, packed >> 8u & 0xffu, packed >> 16u & 0xffu};
+                                 return std::ranges::max_element(channels) - channels.begin();
+                             }};
+        u32 count{0};
+        for (const ImDrawVert &vertex : window("Viewport")->DrawList->VtxBuffer)
+        {
+            if (cube.Contains(vertex.pos) && vertex.col >> 24u == 0xffu)
+            {
+                ++count;
+                CHECK(strongest(vertex.col) == strongest(ui::color(axis)));
+            }
+        }
+        CHECK(count >= 9 * 4); // the face's panels
+    }
+}
+
+TEST_CASE("viewport: each view shows the frame rate below its cube")
+{
+    Editor editor{};
+    std::array<ImRect, model::view_count> cubes{};
+    // What the panel draws below each cube.
+    const auto count{
+        [&]
+        {
+            std::array<u32, model::view_count> counts{};
+            CHECK(editor.run(
+                "look",
+                [&](ImGuiTestContext *const context)
+                {
+                    context->Yield(3);
+                    for (u32 i{0}; i < model::view_count; ++i)
+                    {
+                        const ImRect cube{context->ItemInfo(cube_items[i]).RectFull};
+                        cubes[i] = {{cube.Min.x - 60.f, cube.Max.y + 1.f}, {cube.Max.x, cube.Max.y + 40.f}};
+                    }
+                    for (const ImDrawVert &vertex : window("Viewport")->DrawList->VtxBuffer)
+                    {
+                        for (u32 i{0}; i < model::view_count; ++i)
+                        {
+                            const bool is_light{(vertex.col & 0xffu) > 0x90u && (vertex.col >> 24u) > 0xf0u};
+                            counts[i] += is_light && cubes[i].Contains(vertex.pos) ? 1 : 0;
+                        }
+                    }
+                }));
+            return counts;
+        }};
+    const auto without{count()};
+    editor.state.frame_stats.add(1.f / 60.f);
+    const auto with{count()};
+    for (u32 i{0}; i < model::view_count; ++i)
+    {
+        CAPTURE(i);
+        CHECK(with[i] == without[i] + 4 * 11); // the characters of "16.7 ms  60 FPS"
+    }
+}
+
 TEST_CASE("viewport: a fly speed set in one view is the one of all")
 {
     Editor editor{};

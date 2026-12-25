@@ -352,14 +352,14 @@ TEST_CASE("layout: it comes back from the settings, and bad values give the defa
         .split_x = 0.3f,
         .split_y = 0.7f,
         .maximized = 1u,
-        .kinds = {ViewKind::front, ViewKind::user, ViewKind::bottom, ViewKind::perspective}};
+        .kinds = {ViewKind::front, ViewKind::right, ViewKind::bottom, ViewKind::perspective}};
     model::save_settings(file, settings);
     CHECK(model::load_settings(file) == settings);
     settings.layout.maximized.reset();
     model::save_settings(file, settings);
     CHECK(model::load_settings(file) == settings);
 
-    write_text(file, R"({"views": {"split": ["a", 0.2], "kinds": ["bottom", "sideways", 3], "maximized": 7}})");
+    write_text(file, R"({"views": {"split": ["a", 0.2], "kinds": ["bottom", "sideways", 3, "user"], "maximized": 7}})");
     CHECK(
         model::load_settings(file).layout ==
         model::ViewLayout{
@@ -418,6 +418,41 @@ TEST_CASE("viewport state: new cameras keep the kinds and the fly speed")
     {
         CHECK(view.camera.fly_speed == 12.f);
     }
+}
+
+TEST_CASE("viewport state: an axis that the view cube turned to counts as chosen")
+{
+    model::ViewportState viewport{};
+    model::turn_view(viewport, 0, view_looking({.x = 0.6f, .y = -0.8f, .z = 0.f}, {.x = 0.8f, .y = 0.6f, .z = 0.f}));
+    CHECK(viewport.views[0].camera.kind == ViewKind::user);
+    CHECK(viewport.layout.kinds[0] == ViewKind::top);
+    model::turn_view(viewport, 0, view_looking({.x = 0.f, .y = 0.f, .z = 1.f}, {.x = 0.f, .y = 1.f, .z = 0.f}));
+    CHECK(viewport.views[0].camera.kind == ViewKind::back);
+    CHECK(viewport.layout.kinds[0] == ViewKind::back);
+    model::turn_view(viewport, 3, view_looking({.x = 1.f, .y = 0.f, .z = 0.f}, {.x = 0.f, .y = 1.f, .z = 0.f}));
+    check_near(viewport.views[3].camera.front(), {.x = 1.f, .y = 0.f, .z = 0.f});
+    CHECK(viewport.views[3].camera.kind == ViewKind::perspective);
+    CHECK(viewport.layout.kinds[3] == ViewKind::perspective);
+}
+
+TEST_CASE("viewport state: a layout from the settings makes cameras of its kinds")
+{
+    model::ViewportState viewport{};
+    model::set_fly_speed(viewport, 7.f);
+    const model::ViewLayout layout{
+        .split_x = 0.3f,
+        .split_y = 0.6f,
+        .maximized = 2u,
+        .kinds = {ViewKind::perspective, ViewKind::back, ViewKind::bottom, ViewKind::right}};
+    model::restore_layout(viewport, layout);
+    CHECK(viewport.layout == layout);
+    for (u32 i{0}; i < model::view_count; ++i)
+    {
+        CHECK(viewport.views[i].camera.kind == layout.kinds[i]);
+        CHECK(viewport.views[i].camera.fly_speed == 7.f);
+    }
+    check_near(viewport.views[3].camera.front(), {.x = -1.f, .y = 0.f, .z = 0.f});
+    CHECK(model::active_view(viewport) == 2);
 }
 
 TEST_SUITE_END();

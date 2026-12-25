@@ -43,6 +43,10 @@ struct ViewportState
 [[nodiscard]] auto aspect_ratio_of(const ViewState &view) -> f32;
 
 auto set_view_kind(ViewportState &viewport, u32 view, ViewKind kind) -> void;
+// The view cube's answer, see set_view_rotation(). An axis that it turned to counts as chosen.
+auto turn_view(ViewportState &viewport, u32 view, const math::m4x4 &view_matrix) -> void;
+// What the settings remember, with new cameras of its kinds.
+auto restore_layout(ViewportState &viewport, const ViewLayout &layout) -> void;
 // A setting of the user: the same in every view, and it outlives the cameras.
 auto set_fly_speed(ViewportState &viewport, f32 speed) -> void;
 // Cameras as at the start, of the kinds that were chosen.

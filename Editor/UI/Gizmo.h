@@ -45,4 +45,18 @@ struct GizmoResult
     GizmoSpace space,
     math::m4x4 &matrix) -> GizmoResult;
 
+struct ViewCubeResult
+{
+    bool is_turned{false}; // `view` changed
+    bool is_used{false};   // the mouse is on it or drags it
+    math::v2 drag{};       // the mouse's way in this frame while it drags the cube
+};
+
+[[nodiscard]] auto view_cube_size() -> f32; // on this display
+
+// A cube that shows which way the view with that matrix looks, over a canvas. A click on a face, an edge or a corner
+// turns `view` to look at it, over some frames; a change of the view from elsewhere ends that. Dragging turns nothing
+// by itself: the caller's camera orbits.
+[[nodiscard]] auto view_cube(const char *id, math::m4x4 &view, math::v2 origin, f32 size) -> ViewCubeResult;
+
 }

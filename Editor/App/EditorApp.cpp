@@ -157,6 +157,7 @@ auto load_user_settings(App &app) -> void
     }
     app.settings_file = folder / "settings.json";
     const model::EditorSettings settings{model::load_settings(app.settings_file)};
+    model::restore_layout(app.state.viewport, settings.layout);
     model::set_fly_speed(app.state.viewport, settings.fly_speed);
     if (!app.state.is_layout_reset_wanted)
     {
@@ -244,7 +245,8 @@ auto stop(App &app) -> void
         model::save_settings(
             app.settings_file,
             {.closed_panels = panels::closed_panels(),
-             .fly_speed = model::active_camera(app.state.viewport).fly_speed});
+             .fly_speed = model::active_camera(app.state.viewport).fly_speed,
+             .layout = app.state.viewport.layout});
         panels::clear_registry();
     }
     if (app.is_ui_started)
@@ -379,6 +381,7 @@ auto run_frames(App &app) -> void
         const auto now{std::chrono::steady_clock::now()};
         const f32 seconds{std::chrono::duration<f32>{now - last_frame}.count()};
         last_frame = now;
+        app.state.frame_stats.add(seconds);
         run_frame(app, model::frame_seconds(seconds));
         ++count;
         if (app.state.is_exit_wanted || (limit != 0 && count >= limit))

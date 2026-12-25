@@ -14,6 +14,7 @@ namespace primal::editor::panels
 //   middle drag or Alt + left drag: orbit    Shift + middle drag: pan    wheel: zoom
 //   right drag: look, and fly with W A S D and Q E (Shift: faster; wheel: fly speed)
 // In an orthographic one a middle drag pans, the wheel zooms at the mouse and nothing flies.
+// The cube at the top right turns the view to the side that is clicked, and orbits when it is dragged.
 // The gizmo changes what is selected. With Ctrl it goes in steps.
 auto draw_viewport_panel(model::EditorState &state) -> void;
 

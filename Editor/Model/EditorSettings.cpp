@@ -55,9 +55,11 @@ auto read_layout(const json_value &json) -> ViewLayout
             const json_value &name{(*kinds)[i]};
             for (size_t kind{0}; kind < kind_names.size(); ++kind)
             {
-                if (name.is_string() && name.get<std::string>() == kind_names[kind])
+                const ViewKind read{static_cast<ViewKind>(kind)};
+                // User is never the one that was chosen.
+                if (read != ViewKind::user && name.is_string() && name.get<std::string>() == kind_names[kind])
                 {
-                    layout.kinds[i] = static_cast<ViewKind>(kind);
+                    layout.kinds[i] = read;
                 }
             }
         }

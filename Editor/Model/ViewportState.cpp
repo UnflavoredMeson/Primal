@@ -96,6 +96,22 @@ auto set_view_kind(ViewportState &viewport, const u32 view, const ViewKind kind)
     viewport.layout.kinds.at(view) = kind;
 }
 
+auto turn_view(ViewportState &viewport, const u32 view, const math::m4x4 &view_matrix) -> void
+{
+    EditorCamera &camera{viewport.views.at(view).camera};
+    camera.set_view_rotation(view_matrix);
+    if (camera.kind != ViewKind::user)
+    {
+        viewport.layout.kinds.at(view) = camera.kind;
+    }
+}
+
+auto restore_layout(ViewportState &viewport, const ViewLayout &layout) -> void
+{
+    viewport.layout = layout;
+    reset_cameras(viewport);
+}
+
 auto set_fly_speed(ViewportState &viewport, const f32 speed) -> void
 {
     for (ViewState &view : viewport.views)

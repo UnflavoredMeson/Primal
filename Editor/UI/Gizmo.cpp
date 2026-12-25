@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <unordered_map>
 
 namespace primal::editor::ui
 {
@@ -32,6 +33,20 @@ auto set_colors() -> void
         colors[ImGuizmo::PLANE_X + i].w = 0.5f;
     }
     colors[ImGuizmo::SELECTION] = to_vec4(Color::accent);
+}
+
+// ImGuizmo sets the highest bit of each channel of a face's color, which changes the hue. These have it already:
+// halfway between the axis's color and white.
+auto set_cube_colors() -> void
+{
+    ImVec4 *const colors{ImGuizmo::GetStyle().Colors};
+    constexpr Color axes[3]{Color::axis_x, Color::axis_y, Color::axis_z};
+    for (int i{0}; i < 3; ++i)
+    {
+        const u32 halved{color(axes[i]) >> 1u & 0x7f7f7fu};
+        colors[ImGuizmo::DIRECTION_X + i] = ImGui::ColorConvertU32ToFloat4(halved | 0xff808080u);
+    }
+    colors[ImGuizmo::SELECTION] = ImGui::ColorConvertU32ToFloat4(color(Color::accent));
 }
 
 auto to_imguizmo(const GizmoOperation operation) -> ImGuizmo::OPERATION
@@ -161,6 +176,66 @@ class HiddenCanvas
     ImGuiID _active;
 };
 
+// The view cube reads the mouse itself and takes a click only while no item is held, but its own item is. A mouse that
+// moves a little is still a click.
+class CubeMouse
+{
+  public:
+    explicit CubeMouse(const bool is_held)
+        : _active{ImGui::GetCurrentContext()->ActiveId}
+        , _delta{ImGui::GetIO().MouseDelta}
+    {
+        ImGuiIO &io{ImGui::GetIO()};
+        const bool is_drag{is_held && ImGui::IsMouseDragging(ImGuiMouseButton_Left)};
+        ImGui::GetCurrentContext()->ActiveId = 0;
+        io.MouseDelta = is_drag ? ImVec2{1.f, 0.f} : ImVec2{};
+    }
+    ~CubeMouse()
+    {
+        ImGuiIO &io{ImGui::GetIO()};
+        ImGui::GetCurrentContext()->ActiveId = _active;
+        io.MouseDelta = _delta;
+    }
+    CubeMouse(const CubeMouse &) = delete;
+    auto operator=(const CubeMouse &) -> CubeMouse & = delete;
+    CubeMouse(CubeMouse &&) = delete;
+    auto operator=(CubeMouse &&) -> CubeMouse & = delete;
+
+  private:
+    ImGuiID _active;
+    ImVec2 _delta;
+};
+
+// ImGuizmo turns a view for some frames after a click and can't be stopped. A cube with another id knows nothing of it.
+struct CubeTurn
+{
+    int generation{0}; // a part of the id
+    bool is_running{false};
+    math::m4x4 view{}; // as the last step left it
+};
+std::unordered_map<ImGuiID, CubeTurn> cube_turns;
+
+auto is_same_rotation(const math::m4x4 &a, const math::m4x4 &b) -> bool
+{
+    constexpr f32 tolerance{0.001f}; // less than the mouse turns by one pixel
+    const std::array differences{
+        a._11 - b._11,
+        a._12 - b._12,
+        a._13 - b._13,
+        a._21 - b._21,
+        a._22 - b._22,
+        a._23 - b._23,
+        a._31 - b._31,
+        a._32 - b._32,
+        a._33 - b._33};
+    return std::ranges::all_of(differences, [](const f32 difference) { return std::abs(difference) < tolerance; });
+}
+
+constexpr math::m4x4 identity{._11 = 1.f, ._22 = 1.f, ._33 = 1.f, ._44 = 1.f};
+// ImGuizmo reads from the projection whether a view is right-handed, and takes an orthographic one for left-handed. The
+// cube then answers with the opposite side. So it always gets this one.
+constexpr math::m4x4 right_handed_projection{._11 = 1.f, ._22 = 1.f, ._33 = -1.f, ._34 = -1.f, ._43 = -0.1f};
+
 }
 
 auto gizmo(
@@ -204,6 +279,61 @@ auto gizmo(
     const bool is_dragged{ImGuizmo::IsUsing()};
     ImGuizmo::PopID();
     return {.is_dragged = is_dragged};
+}
+
+auto view_cube_size() -> f32
+{
+    return 96.f * ImGui::GetStyle().FontScaleDpi;
+}
+
+auto view_cube(const char *const id, math::m4x4 &view, const math::v2 origin, const f32 size) -> ViewCubeResult
+{
+    ImGui::SetCursorScreenPos({origin.x, origin.y});
+    ImGui::InvisibleButton(id, {size, size});
+    const bool is_held{ImGui::IsItemActive()};
+    const bool is_hovered{ImGui::IsItemHovered()};
+    const math::m4x4 before{view};
+
+    CubeTurn &turn{cube_turns[ImGui::GetItemID()]};
+    if (turn.is_running && !is_same_rotation(view, turn.view))
+    {
+        ++turn.generation;
+    }
+    ImGuizmo::BeginFrame(); // so that IsUsingViewManipulate() is about this cube
+    ImGuizmo::PushID(static_cast<int>(ImGui::GetItemID()));
+    ImGuizmo::PushID(turn.generation);
+    {
+        const MouseWindow mouse_window{is_held || is_hovered};
+        const CubeMouse mouse{is_held};
+        set_cube_colors();
+        ImGuizmo::SetDrawlist();
+        math::m4x4 object{identity};
+        ImGuizmo::ViewManipulate(
+            &view._11,
+            &right_handed_projection._11,
+            ImGuizmo::TRANSLATE,
+            ImGuizmo::WORLD,
+            &object._11,
+            1.f, // the distance to the focus, which only the rotation's user knows
+            {origin.x, origin.y},
+            {size, size},
+            0);
+    }
+    ImGuizmo::PopID();
+    ImGuizmo::PopID();
+    if (is_held)
+    {
+        // ImGuizmo's own drag can't start from a view that looks straight up or down.
+        view = before;
+        turn.is_running = false;
+        const bool is_drag{ImGui::IsMouseDragging(ImGuiMouseButton_Left)};
+        const ImVec2 delta{ImGui::GetIO().MouseDelta};
+        return {.is_used = true, .drag = is_drag ? math::v2{.x = delta.x, .y = delta.y} : math::v2{}};
+    }
+    // The last step is made in the frame in which it is no longer in use.
+    const bool is_turned{turn.is_running};
+    turn = {.generation = turn.generation, .is_running = ImGuizmo::IsUsingViewManipulate(), .view = view};
+    return {.is_turned = is_turned, .is_used = is_hovered};
 }
 
 }

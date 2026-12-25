@@ -6,6 +6,7 @@
 #include "Model/EditorSettings.h"
 #include "Model/EditorState.h"
 #include "Model/Edits.h"
+#include "Model/FrameStats.h"
 #include "Model/JsonFile.h"
 #include "Model/LogView.h"
 #include "Model/NewProject.h"
@@ -501,6 +502,37 @@ TEST_CASE("path text: UTF-8 both ways")
     const std::string text{"/tmp/\xe3\x83\x95\xc3\xbc/a b"};
     CHECK(model::path_from_utf8(text).generic_u8string() == std::u8string{text.begin(), text.end()});
     CHECK(model::path_from_utf8(model::to_utf8(model::path_from_utf8(text))) == model::path_from_utf8(text));
+}
+
+TEST_CASE("frame stats: the average of the last half second")
+{
+    model::FrameStats stats;
+    CHECK(stats.milliseconds() == 0.f);
+    CHECK(stats.text().empty());
+    const auto add{[&](const u32 count, const f32 seconds)
+                   {
+                       for (u32 i{0}; i < count; ++i)
+                       {
+                           stats.add(seconds);
+                       }
+                   }};
+    add(3, 0.02f);
+    CHECK(stats.milliseconds() == doctest::Approx(20.f));
+    add(60, 1.f / 60.f);
+    CHECK(stats.milliseconds() == doctest::Approx(16.667f).epsilon(0.001));
+    CHECK(stats.text() == "16.7 ms  60 FPS");
+    add(8, 1.f / 30.f);
+    CHECK(stats.milliseconds() > 17.f);
+    CHECK(stats.milliseconds() < 33.f);
+    add(8, 1.f / 30.f);
+    CHECK(stats.text() == "33.3 ms  30 FPS");
+    // A file dialog held the editor: that is over after half a second.
+    stats.add(60.f);
+    CHECK(stats.milliseconds() == doctest::Approx(60'000.f));
+    add(31, 1.f / 60.f);
+    CHECK(stats.text() == "16.7 ms  60 FPS");
+    stats.add(0.f); // two frames in one tick of the clock
+    CHECK(stats.milliseconds() > 0.f);
 }
 
 TEST_SUITE_END();

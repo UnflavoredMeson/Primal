@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "Common/PrimitiveTypes.h"
+#include "FrameStats.h"
 #include "GizmoDrag.h"
 #include "Guid.h"
 #include "History.h"
@@ -125,6 +126,7 @@ struct EditorState
 
     ViewportState viewport;
     GizmoState gizmo{};
+    FrameStats frame_stats;
 
     bool is_layout_checked{false};      // whether the layout file knows every panel
     bool is_layout_reset_wanted{false}; // the next frame docks the panels as at the first start
