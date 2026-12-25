@@ -184,10 +184,9 @@ auto scene_markers(const Scene &scene, const Selection &selection, const EditorC
                 .up = unit(world._21, world._22, world._23),
                 .front = unit(world._31, world._32, world._33),
                 .is_selected =
-                    selection.actor == actor.guid &&
-                    (selection.kind == SelectionKind::part
-                         ? selection.part == part.guid
-                         : selection.kind != SelectionKind::none && selection.kind != SelectionKind::scene && is_root)};
+                    contains(selection, select_part(actor.guid, part.guid)) ||
+                    (is_root && (contains(selection, select_actor(actor.guid)) ||
+                                 (selection.kind == SelectionKind::behavior && selection.actor == actor.guid)))};
             draw_part(pen, actor, part, size);
         }
     }

@@ -487,6 +487,11 @@ auto draw_details(model::EditorState &state) -> void
         draw_scene(state, scene, static_cast<u32>(selected.scene - state.project->scenes.data()));
         return;
     }
+    if (const size_t others{state.selection.others.size()}; others != 0)
+    {
+        ui::text(ui::Color::disabled, std::format("{} actors are selected.", others + 1));
+        return;
+    }
     // Drawn from a copy: the edits change the scene while the rest of the panel is drawn.
     const model::Actor actor{*selected.actor};
     if (selected.part != nullptr)

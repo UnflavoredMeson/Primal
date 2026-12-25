@@ -67,7 +67,9 @@ struct OutlinerState
         bool is_new{true}; // not drawn yet
     };
     std::optional<Rename> rename;
-    Selection shown; // the selection when the tree was drawn last: another one is made visible
+    Selection shown;              // the selection when the tree was drawn last: another one is made visible
+    std::vector<Guid> actor_rows; // those of the actors, from top to bottom, when the tree was drawn last
+    Guid range_start;             // the actor that was clicked last without Shift
 };
 
 // Something that leaves the open project.

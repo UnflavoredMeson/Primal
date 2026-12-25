@@ -16,9 +16,12 @@
 #include "WorldTransforms.h"
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <format>
+#include <functional>
 #include <set>
+#include <span>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -66,39 +69,53 @@ struct ActorEdit
     bool is_for_instances{true}; // or only for what isn't an instance of a prefab
 };
 
-// One step that is `change(Actor &) -> edit_result`, made on a copy of the actor.
+// One step that is `change(Actor &) -> edit_result`, made on a copy of each actor. Refused for one, none changes.
 template <class Change>
-auto edit_actor(EditorState &state, const Actor *const actor, ActorEdit edit, const Change &change) -> edit_result
+auto edit_actors(EditorState &state, const std::span<const Actor *const> actors, ActorEdit edit, const Change &change)
+    -> edit_result
 {
     const auto scene{active_scene_of(state)};
     if (!scene)
     {
         return std::unexpected{scene.error()};
     }
-    if (actor == nullptr)
-    {
-        return std::unexpected{EditError::not_found};
-    }
-    if (actor->prefab.is_valid() && !edit.is_for_instances)
-    {
-        return std::unexpected{EditError::from_prefab};
-    }
-    Actor after{*actor};
-    if (const edit_result changed{change(after)}; !changed)
-    {
-        return changed;
-    }
-    if (after == *actor)
-    {
-        return {};
-    }
     Command command{make_command(state, std::move(edit.label))};
     command.merge_key = edit.merge_key;
     command.selection_after = std::move(edit.selection);
-    command.actors.push_back(
-        {.index = static_cast<u32>(actor - (*scene)->actors.data()), .before = *actor, .after = std::move(after)});
-    run(state, std::move(command));
+    for (const Actor *const actor : actors)
+    {
+        if (actor == nullptr)
+        {
+            return std::unexpected{EditError::not_found};
+        }
+        if (actor->prefab.is_valid() && !edit.is_for_instances)
+        {
+            return std::unexpected{EditError::from_prefab};
+        }
+        Actor after{*actor};
+        if (const edit_result changed{change(after)}; !changed)
+        {
+            return changed;
+        }
+        if (after != *actor)
+        {
+            command.actors.push_back(
+                {.index = static_cast<u32>(actor - (*scene)->actors.data()),
+                 .before = *actor,
+                 .after = std::move(after)});
+        }
+    }
+    if (!command.actors.empty())
+    {
+        run(state, std::move(command));
+    }
     return {};
+}
+
+template <class Change>
+auto edit_actor(EditorState &state, const Actor *const actor, ActorEdit edit, const Change &change) -> edit_result
+{
+    return edit_actors(state, std::span{&actor, 1}, std::move(edit), change);
 }
 
 auto actor_in(const EditorState &state, const Guid &actor) -> const Actor *
@@ -206,16 +223,20 @@ auto forget(const Scene &scene, Actor &actor, const std::set<Guid> &removed) -> 
     }
 }
 
-// The changes of the scene's actors, but for the one at `skipped`, when the objects go.
-auto forget_everywhere(const Scene &scene, const std::set<Guid> &removed, const u32 skipped) -> std::vector<ActorChange>
+// The changes of the scene's actors, but for the removed ones, when the objects go.
+auto forget_everywhere(const Scene &scene, const std::set<Guid> &removed) -> std::vector<ActorChange>
 {
     std::vector<ActorChange> changes;
     for (u32 i{0}; i < scene.actors.size(); ++i)
     {
         const Actor &before{scene.actors[i]};
+        if (removed.contains(before.guid))
+        {
+            continue;
+        }
         Actor after{before};
         forget(scene, after, removed);
-        if (i != skipped && after != before)
+        if (after != before)
         {
             changes.push_back({.index = i, .before = before, .after = std::move(after)});
         }
@@ -489,6 +510,11 @@ auto add_actor(EditorState &state, Actor actor) -> std::expected<Guid, EditError
 
 auto remove_actor(EditorState &state, const Guid &actor) -> edit_result
 {
+    return remove_actors(state, std::span{&actor, 1});
+}
+
+auto remove_actors(EditorState &state, const std::span<const Guid> actors) -> edit_result
+{
     if (state.prefab_session)
     {
         return std::unexpected{EditError::in_prefab};
@@ -498,26 +524,39 @@ auto remove_actor(EditorState &state, const Guid &actor) -> edit_result
     {
         return std::unexpected{scene.error()};
     }
-    const Actor *const found{find_actor(**scene, actor)};
-    if (found == nullptr)
+    std::set<u32, std::greater<>> indices;
+    std::set<Guid> removed;
+    for (const Guid &actor : actors)
+    {
+        const Actor *const found{find_actor(**scene, actor)};
+        if (found == nullptr)
+        {
+            return std::unexpected{EditError::not_found};
+        }
+        indices.insert(static_cast<u32>(found - (*scene)->actors.data()));
+        removed.merge(missing_parts(**scene, *found));
+        removed.insert(actor);
+        for (const Part &part : found->parts)
+        {
+            removed.insert(part.guid);
+        }
+    }
+    if (indices.empty())
     {
         return std::unexpected{EditError::not_found};
     }
-    std::set<Guid> removed{missing_parts(**scene, *found)};
-    removed.insert(actor);
-    for (const Part &part : found->parts)
+    Command command{make_command(state, indices.size() == 1 ? "Remove Actor" : "Remove Actors")};
+    command.actors = forget_everywhere(**scene, removed);
+    // From the last one: the others keep their places.
+    for (const u32 index : indices)
     {
-        removed.insert(part.guid);
+        command.actors.push_back({.index = index, .before = (*scene)->actors[index], .after = {}});
     }
-    const u32 index{static_cast<u32>(found - (*scene)->actors.data())};
-    Command command{make_command(state, "Remove Actor")};
-    command.actors = forget_everywhere(**scene, removed, index);
-    command.actors.push_back({.index = index, .before = *found, .after = {}});
     run(state, std::move(command));
     return {};
 }
 
-auto rename_actor(EditorState &state, const Guid &actor, std::string name) -> edit_result
+auto rename_actor(EditorState &state, const Guid &actor, const std::string &name) -> edit_result
 {
     if (state.prefab_session)
     {
@@ -533,7 +572,7 @@ auto rename_actor(EditorState &state, const Guid &actor, std::string name) -> ed
             {
                 return std::unexpected{EditError::empty_name};
             }
-            changed.name = std::move(name);
+            changed.name = name;
             return {};
         });
 }
@@ -557,14 +596,30 @@ auto set_actor_enabled(EditorState &state, const Guid &actor, const bool is_enab
 
 auto attach_actor(EditorState &state, const Guid &actor, const Guid &part) -> edit_result
 {
+    return attach_actors(state, std::span{&actor, 1}, part);
+}
+
+auto attach_actors(EditorState &state, const std::span<const Guid> actors, const Guid &part) -> edit_result
+{
     if (state.prefab_session)
     {
         return std::unexpected{EditError::in_prefab};
     }
-    return edit_actor(
+    const auto active{active_scene_of(state)};
+    if (!active)
+    {
+        return std::unexpected{active.error()};
+    }
+    std::vector<const Actor *> found;
+    for (const Guid &actor : topmost_actors(**active, actors))
+    {
+        found.push_back(actor_in(state, actor));
+    }
+    const std::string label{part.is_valid() ? "Attach Actor" : "Detach Actor"};
+    return edit_actors(
         state,
-        actor_in(state, actor),
-        {.label = part.is_valid() ? "Attach Actor" : "Detach Actor"},
+        found,
+        {.label = found.size() == 1 ? label : label + "s"},
         [&](Actor &changed) -> edit_result
         {
             if (changed.attached_to == part)
@@ -584,7 +639,7 @@ auto attach_actor(EditorState &state, const Guid &actor, const Guid &part) -> ed
                 {
                     break;
                 }
-                if (owner->guid == actor)
+                if (owner->guid == changed.guid)
                 {
                     return std::unexpected{EditError::loop};
                 }
@@ -664,13 +719,14 @@ auto remove_part(EditorState &state, const Guid &part) -> edit_result
     std::erase_if(after.parts, [&](const Part &other) { return removed.contains(other.guid); });
     forget(**scene, after, removed);
     Command command{make_command(state, "Remove Part")};
-    command.actors = forget_everywhere(**scene, removed, index);
+    command.actors = forget_everywhere(**scene, removed);
+    std::erase_if(command.actors, [&](const ActorChange &change) { return change.index == index; });
     command.actors.push_back({.index = index, .before = *owner, .after = std::move(after)});
     run(state, std::move(command));
     return {};
 }
 
-auto rename_part(EditorState &state, const Guid &part, std::string name) -> edit_result
+auto rename_part(EditorState &state, const Guid &part, const std::string &name) -> edit_result
 {
     return edit_part(
         state,
@@ -694,7 +750,7 @@ auto rename_part(EditorState &state, const Guid &part, std::string name) -> edit
             {
                 return std::unexpected{EditError::name_taken};
             }
-            changed.name = std::move(name);
+            changed.name = name;
             return {};
         });
 }
@@ -745,26 +801,46 @@ auto set_part_parent(EditorState &state, const Guid &part, const Guid &parent) -
 
 auto set_transform(EditorState &state, const Guid &part, const Transform &transform) -> edit_result
 {
-    const bool is_of_root{is_root(state, part)};
-    return edit_actor(
+    return set_transforms(state, std::array{PartTransform{.part = part, .transform = transform}});
+}
+
+auto set_transforms(EditorState &state, const std::span<const PartTransform> transforms) -> edit_result
+{
+    std::vector<const Actor *> actors;
+    std::string keys;
+    bool are_roots{true};
+    for (const auto &[part, transform] : transforms)
+    {
+        if (!is_finite(transform))
+        {
+            return std::unexpected{EditError::refused_value};
+        }
+        if (const Actor *const owner{owner_in(state, part)}; !std::ranges::contains(actors, owner))
+        {
+            actors.push_back(owner);
+        }
+        are_roots = are_roots && is_root(state, part);
+        keys += to_text(part);
+    }
+    return edit_actors(
         state,
-        owner_in(state, part),
+        actors,
         {.label = "Transform",
-         .merge_key = merge_key("transform", {.object = part}, {}),
-         .is_for_instances = is_of_root},
+         .merge_key = merge_key("transform", {}, keys),
+         // Of an instance only the root is its own.
+         .is_for_instances = are_roots},
         [&](Actor &changed) -> edit_result
         {
-            if (!is_finite(transform))
+            for (const auto &[part, transform] : transforms)
             {
-                return std::unexpected{EditError::refused_value};
-            }
-            if (is_of_root)
-            {
-                set_root_transform(changed, transform);
-            }
-            else
-            {
-                part_in(changed, part).transform = transform;
+                if (changed.parts.front().guid == part)
+                {
+                    set_root_transform(changed, transform);
+                }
+                else if (std::ranges::contains(changed.parts, part, &Part::guid))
+                {
+                    part_in(changed, part).transform = transform;
+                }
             }
             return {};
         });
@@ -961,7 +1037,7 @@ auto remove_selected(EditorState &state) -> edit_result
                 return remove_scene(state, static_cast<u32>(scene - state.project->scenes.begin()));
             }
             break;
-        case SelectionKind::actor: return remove_actor(state, selection.actor);
+        case SelectionKind::actor: return remove_actors(state, selected_actors(selection));
         case SelectionKind::part: return remove_part(state, selection.part);
         case SelectionKind::behavior: return remove_behavior(state, selection.actor, selection.behavior);
         case SelectionKind::none: break;

@@ -272,7 +272,7 @@ TEST_CASE("gizmo: turns about the world's axes, past 90 degrees and in steps")
     s.state.gizmo.operation = model::GizmoOperation::rotate;
     const math::m4x4 matrix{model::gizmo_matrix(s.scene(), part)};
     model::begin_gizmo_drag(s.state);
-    for (const f32 degrees : {10.f, 20.f, 60.f, 110.f, 150.f})
+    for (const f32 degrees : {10.f, 20.f, 60.f, 110.f, 150.f, 200.f})
     {
         model::update_gizmo_drag(s.state, turned_by(matrix, {.y = degrees * math::to_rad}), false);
         check_near(s.transform_of(part).rotation_degrees, {.x = 0.f, .y = 80.f + degrees, .z = 0.f}, 0.05f);
@@ -305,6 +305,146 @@ TEST_CASE("gizmo: scales along its own axes and never to 0")
     model::end_gizmo_drag(s.state);
 }
 
+// Three actors: `child` hangs on `base`, `other` is free. The main one, with the gizmo, is the last in `selected`.
+struct Several : Scene
+{
+    model::Guid base{add("actor::Part", {.position = {.x = 5.f}, .scale = {.x = 2.f, .y = 2.f, .z = 2.f}})};
+    model::Guid child{add("actor::MeshPart", {.position = {.x = 6.f, .y = 1.f}})};
+    model::Guid other{
+        add("actor::MeshPart",
+            {.position = {.x = 1.f, .y = 0.f, .z = 4.f}, .rotation_degrees = {.x = 20.f, .y = 30.f, .z = 0.f}})};
+
+    Several()
+    {
+        REQUIRE(model::attach_actor(state, actor_of(child).guid, base).has_value());
+    }
+    auto select(const std::vector<model::Guid> &parts) -> void
+    {
+        std::vector<model::Guid> actors;
+        actors.reserve(parts.size());
+        for (const model::Guid &part : parts)
+        {
+            actors.push_back(actor_of(part).guid);
+        }
+        state.selection = model::select_actors(actors);
+    }
+    [[nodiscard]] auto place(const model::Guid &part) const -> math::v3
+    {
+        const math::m4x4 world{model::world_matrix(scene(), part)};
+        return {.x = world._41, .y = world._42, .z = world._43};
+    }
+};
+
+TEST_CASE("gizmo: moves all that is selected by the same way, in one step")
+{
+    Several s{};
+    for (const bool is_child_main : {false, true})
+    {
+        CAPTURE(is_child_main);
+        s.select(is_child_main ? std::vector{s.other, s.base, s.child} : std::vector{s.child, s.base, s.other});
+        const model::Guid main{is_child_main ? s.child : s.other};
+        REQUIRE(model::gizmo_target(s.state) == main);
+        const math::m4x4 matrix{model::gizmo_matrix(s.scene(), main)};
+        const std::array before{s.transform_of(s.base), s.transform_of(s.child), s.transform_of(s.other)};
+        const std::array places{s.place(s.base), s.place(s.child), s.place(s.other)};
+        const u64 version_before{s.state.history.version()};
+        model::begin_gizmo_drag(s.state);
+        model::update_gizmo_drag(s.state, moved_by(matrix, {.y = 0.6f}), false);
+        model::update_gizmo_drag(s.state, moved_by(matrix, {.x = 1.2f}), false);
+        check_near(s.place(s.base), {.x = places[0].x + 1.2f, .y = places[0].y, .z = places[0].z});
+        // Once, with what it hangs on.
+        check_near(s.place(s.child), {.x = places[1].x + 1.2f, .y = places[1].y, .z = places[1].z});
+        CHECK(s.transform_of(s.child) == before[1]);
+        check_near(s.place(s.other), {.x = places[2].x + 1.2f, .y = places[2].y, .z = places[2].z});
+        // The main one goes to the grid, and the others keep their distance to it.
+        model::update_gizmo_drag(s.state, moved_by(matrix, {.x = 1.2f}), true);
+        CHECK(std::abs(std::remainder(s.place(main).x, model::move_step)) < 1e-3f);
+        const math::v3 base{s.place(s.base)};
+        const math::v3 other{s.place(s.other)};
+        CHECK(other.x - base.x == doctest::Approx(places[2].x - places[0].x));
+        model::end_gizmo_drag(s.state);
+        REQUIRE(model::undo(s.state));
+        CHECK(std::array{s.transform_of(s.base), s.transform_of(s.child), s.transform_of(s.other)} == before);
+        CHECK(s.state.history.version() == version_before);
+        CHECK(model::selected_actors(s.state.selection).size() == 3);
+    }
+}
+
+TEST_CASE("gizmo: turns all that is selected as one object around the main one")
+{
+    Several s{};
+    s.select({s.child, s.base, s.other});
+    s.state.gizmo.operation = model::GizmoOperation::rotate;
+    const math::m4x4 matrix{model::gizmo_matrix(s.scene(), s.other)};
+    const math::m4x4 base{model::gizmo_matrix(s.scene(), s.base)};
+    const math::m4x4 child{model::world_matrix(s.scene(), s.child)};
+    const model::Transform other{s.transform_of(s.other)};
+    model::begin_gizmo_drag(s.state);
+    model::update_gizmo_drag(s.state, turned_by(matrix, {.y = 91.f * math::to_rad}), true);
+    // A quarter turn about the world's y axis takes x to -z and z to x.
+    const auto turned{
+        [&](const math::v3 &place) -> math::v3
+        {
+            return {
+                .x = other.position.x + (place.z - other.position.z),
+                .y = place.y,
+                .z = other.position.z - (place.x - other.position.x)};
+        }};
+    check_near(s.place(s.base), turned({.x = base._41, .y = base._42, .z = base._43}));
+    check_near(s.place(s.child), turned({.x = child._41, .y = child._42, .z = child._43}));
+    check_near(s.transform_of(s.other).position, other.position, 0.f);
+    check_near(model::gizmo_matrix(s.scene(), s.other), turned_by(matrix, {.y = 90.f * math::to_rad}));
+    check_near(s.transform_of(s.base).rotation_degrees, {.x = 0.f, .y = 90.f, .z = 0.f}, 0.05f);
+    check_near(s.transform_of(s.base).scale, {.x = 2.f, .y = 2.f, .z = 2.f}, 0.f);
+    model::end_gizmo_drag(s.state);
+}
+
+TEST_CASE("gizmo: scales each selected one in its place")
+{
+    Several s{};
+    s.select({s.child, s.base, s.other});
+    s.state.gizmo.operation = model::GizmoOperation::scale;
+    math::m4x4 matrix{model::gizmo_matrix(s.scene(), s.other)};
+    const math::v3 base{s.place(s.base)};
+    const math::v3 other{s.place(s.other)};
+    for (f32 *const value : {&matrix._11, &matrix._12, &matrix._13})
+    {
+        *value *= 1.5f;
+    }
+    model::begin_gizmo_drag(s.state);
+    model::update_gizmo_drag(s.state, matrix, false);
+    check_near(s.transform_of(s.other).scale, {.x = 1.5f, .y = 1.f, .z = 1.f});
+    check_near(s.transform_of(s.base).scale, {.x = 3.f, .y = 2.f, .z = 2.f});
+    check_near(s.transform_of(s.child).scale, {.x = 0.5f, .y = 0.5f, .z = 0.5f});
+    check_near(s.place(s.base), base, 0.f);
+    check_near(s.place(s.other), other, 0.f);
+    model::end_gizmo_drag(s.state);
+}
+
+TEST_CASE("gizmo: a part of the selection that goes during a drag ends it")
+{
+    Several s{};
+    s.select({s.base, s.other});
+    const math::m4x4 matrix{model::gizmo_matrix(s.scene(), s.other)};
+    model::begin_gizmo_drag(s.state);
+    REQUIRE(model::remove_actor(s.state, s.actor_of(s.base).guid).has_value());
+    model::update_gizmo_drag(s.state, moved_by(matrix, {.x = 1.f}), false);
+    CHECK_FALSE(s.state.gizmo.drag.has_value());
+    check_near(s.place(s.other), {.x = 1.f, .y = 0.f, .z = 4.f}, 0.f);
+}
+
+TEST_CASE("frame selected: all of the selected actors are in the view")
+{
+    Several s{};
+    model::ViewportState &viewport{s.state.viewport};
+    const model::Guid far_away{s.add("actor::MeshPart", {.position = {.x = 41.f, .y = 0.f, .z = 4.f}})};
+    s.select({s.other, far_away});
+    model::frame_selected(s.state);
+    const model::EditorCamera &camera{viewport.views.at(model::active_view(viewport)).camera};
+    check_near(camera.focus, {.x = 21.f, .y = 0.f, .z = 4.f}, 0.5f);
+    CHECK(camera.distance > 20.f);
+}
+
 TEST_CASE("gizmo: survives what goes away under it")
 {
     Scene s{};
@@ -327,6 +467,15 @@ TEST_CASE("gizmo: survives what goes away under it")
     model::begin_gizmo_drag(s.state);
     model::update_gizmo_drag(s.state, moved_by(model::gizmo_matrix(s.scene(), child), {.x = 1.f}), false);
     model::end_gizmo_drag(s.state);
+    CHECK(model::is_finite(s.transform_of(child)));
+
+    // It doesn't hold back what is selected with it.
+    const model::Guid free{s.add("actor::MeshPart")};
+    s.state.selection = model::select_actors(std::vector{s.actor_of(child).guid, s.actor_of(free).guid});
+    model::begin_gizmo_drag(s.state);
+    model::update_gizmo_drag(s.state, moved_by(model::gizmo_matrix(s.scene(), free), {.x = 1.f}), false);
+    model::end_gizmo_drag(s.state);
+    CHECK(s.transform_of(free).position.x == doctest::Approx(1.f));
     CHECK(model::is_finite(s.transform_of(child)));
 }
 
@@ -351,6 +500,9 @@ TEST_CASE("markers: lights and cameras have lines, and the selected one shows it
                      }};
     CHECK(reach({}) == doctest::Approx(0.3f));
     CHECK(reach(model::select_actor(s.actor_of(lamp).guid)) == doctest::Approx(6.f));
+    const model::Guid first{s.actor_of(lamp).guid};
+    const model::Guid second{s.scene().actors.front().guid};
+    CHECK(reach(model::select_actors(std::vector{first, second})) == doctest::Approx(6.f));
     // An orthographic view has no distance: the symbols go by how much it shows.
     model::EditorCamera top{};
     top.set_kind(model::ViewKind::top, 1.f);

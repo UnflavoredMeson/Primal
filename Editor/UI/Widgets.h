@@ -107,8 +107,11 @@ struct TreeRow
 struct TreeRowResult
 {
     bool is_open{false};
-    bool is_clicked{false}; // not on the arrow
-    bool is_double_clicked{false};
+    bool is_clicked{false};        // the button went down, not on the arrow
+    bool is_released{false};       // it went up again without a drag
+    bool is_double_clicked{false}; // without Ctrl and Shift
+    bool is_ctrl_down{false};
+    bool is_shift_down{false};
 };
 [[nodiscard]] auto tree_row(const TreeRow &row) -> TreeRowResult;
 auto end_tree_row() -> void;

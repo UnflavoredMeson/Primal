@@ -701,6 +701,156 @@ TEST_CASE("selection: it names what is there, and is cleared with it")
         &editing.project().scenes[0]);
 }
 
+TEST_CASE("selection: several actors, the last one is the main one")
+{
+    Editing editing{};
+    model::EditorState &state{editing.state};
+    const model::Guid a{editing.add("actor::Actor")};
+    const model::Guid b{editing.add("actor::Actor")};
+    const model::Guid c{editing.add(crane_class)};
+    using guids = std::vector<model::Guid>;
+
+    model::Selection selection{model::toggled(model::select_actor(a), b)};
+    selection = model::toggled(selection, c);
+    CHECK(selection == model::select_actors(guids{a, b, c}));
+    CHECK(selection.actor == c);
+    CHECK(model::selected_actors(selection) == guids{a, b, c});
+    CHECK(model::contains(selection, model::select_actor(b)));
+    CHECK(model::contains(selection, model::select_actor(c)));
+    CHECK_FALSE(model::contains(selection, model::select_part(c, editing.root(c))));
+    // Without the main one, the one before it is.
+    CHECK(model::toggled(selection, c) == model::select_actors(guids{a, b}));
+    CHECK(model::toggled(selection, a) == model::select_actors(guids{b, c}));
+    CHECK(model::toggled(model::select_actor(a), a) == model::Selection{});
+    CHECK(model::select_actors({}) == model::Selection{});
+    CHECK(model::select_actors(guids{a}) == model::select_actor(a));
+    CHECK(model::select_actors(guids{a, b, a}) == model::select_actors(guids{b, a}));
+    CHECK(model::select_actors(guids{a, a, b}) == model::select_actors(guids{a, b}));
+    // Only actors are selected together.
+    const model::Selection part{model::select_part(a, editing.root(a))};
+    CHECK(model::selected_actors(part).empty());
+    CHECK(model::contains(part, part));
+    CHECK_FALSE(model::contains(part, model::select_actor(a)));
+    CHECK(model::toggled(part, b) == model::select_actor(b));
+    CHECK(model::toggled(model::select_scene("Scenes/Main.scene"), b) == model::select_actor(b));
+
+    // What goes leaves the selection, and undo brings all of it back.
+    state.selection = selection;
+    REQUIRE(model::remove_actor(state, c).has_value());
+    CHECK(state.selection == model::select_actors(guids{a, b}));
+    REQUIRE(model::remove_actor(state, a).has_value());
+    CHECK(state.selection == model::select_actor(b));
+    REQUIRE(model::undo(state));
+    REQUIRE(model::undo(state));
+    CHECK(state.selection == selection);
+}
+
+TEST_CASE("edits: several actors go in one step")
+{
+    Editing editing{};
+    model::EditorState &state{editing.state};
+    using guids = std::vector<model::Guid>;
+    const model::Guid a{editing.add("actor::Actor")};
+    const model::Guid crane{editing.add(crane_class)};
+    const model::Guid stays{editing.add(crane_class)};
+    const model::Guid b{editing.add("actor::Actor")};
+    REQUIRE(model::set_transform(state, editing.root(b), {.position = {.x = 2.f}}).has_value());
+    REQUIRE(model::set_transform(state, editing.root(stays), {.position = {.y = 3.f}}).has_value());
+    REQUIRE(model::attach_actor(state, stays, editing.root(b)).has_value());
+    REQUIRE(model::set_field(state, {.object = stays}, "partner", "\"" + to_text(crane) + "\"").has_value());
+    const math::v3 place{translation(model::world_matrix(editing.scene(), editing.root(stays)))};
+
+    state.selection = model::select_actors(guids{b, a, crane});
+    check_step(editing, "Remove Actors", [&] { return model::remove_selected(state); });
+    REQUIRE(editing.scene().actors.size() == 1);
+    CHECK(state.selection == model::Selection{});
+    // The one that hung on a removed one stays where it was, and refers to none of them.
+    CHECK_FALSE(editing.actor(stays).attached_to.is_valid());
+    CHECK(is_near(translation(model::world_matrix(editing.scene(), editing.root(stays))), place));
+    CHECK(value_of(editing.actor(stays).fields, "partner") == "\"\"");
+
+    check_refused(editing, EditError::not_found, [&] { return model::remove_actors(state, guids{stays, a}); });
+    check_refused(editing, EditError::not_found, [&] { return model::remove_actors(state, {}); });
+    check_step(editing, "Remove Actor", [&] { return model::remove_actors(state, guids{stays, stays}); });
+}
+
+TEST_CASE("edits: several actors hang on a part in one step, with what hangs on them")
+{
+    Editing editing{};
+    model::EditorState &state{editing.state};
+    using guids = std::vector<model::Guid>;
+    const model::Guid a{editing.add("actor::Actor")};
+    const model::Guid child{editing.add("actor::Actor")};
+    const model::Guid b{editing.add("actor::Actor")};
+    const model::Guid target{editing.add("actor::Actor")};
+    REQUIRE(model::set_transform(state, editing.root(b), {.position = {.x = 2.f}}).has_value());
+    REQUIRE(model::set_transform(state, editing.root(target), {.position = {.x = 7.f}}).has_value());
+    REQUIRE(model::attach_actor(state, child, editing.root(a)).has_value());
+    model::end_merge(state);
+
+    const guids all{child, a, b};
+    CHECK(model::topmost_actors(editing.scene(), all) == guids{a, b});
+    check_step(editing, "Attach Actors", [&] { return model::attach_actors(state, all, editing.root(target)); });
+    CHECK(editing.actor(a).attached_to == editing.root(target));
+    CHECK(editing.actor(b).attached_to == editing.root(target));
+    CHECK(editing.actor(child).attached_to == editing.root(a));
+    CHECK(is_near(translation(model::world_matrix(editing.scene(), editing.root(b))), {.x = 2.f}));
+    CHECK(editing.part(editing.root(b)).transform.position.x == doctest::Approx(-5.f));
+
+    // One of them can't: none does.
+    check_refused(
+        editing, EditError::loop, [&] { return model::attach_actors(state, guids{b, target}, editing.root(a)); });
+    check_step(editing, "Detach Actors", [&] { return model::attach_actors(state, all, {}); });
+    CHECK_FALSE(editing.actor(a).attached_to.is_valid());
+    CHECK(editing.actor(child).attached_to == editing.root(a));
+}
+
+TEST_CASE("history: a drag of several objects is one step, also when some of them pause")
+{
+    Editing editing{};
+    model::EditorState &state{editing.state};
+    const model::Guid a{editing.root(editing.add("actor::Actor"))};
+    const model::Guid b{editing.root(editing.add("actor::Actor"))};
+    const u32 steps{editing.steps()};
+    const u64 version_before{state.history.version()};
+    const auto drag{[&](const f32 x_a, const f32 x_b)
+                    {
+                        const std::array<model::PartTransform, 2> both{
+                            {{.part = a, .transform = {.position = {.x = x_a}}},
+                             {.part = b, .transform = {.position = {.x = x_b}}}}};
+                        REQUIRE(model::set_transforms(state, both).has_value());
+                    }};
+    drag(1.f, 0.f);
+    drag(1.f, 2.f);
+    drag(3.f, 2.f);
+    model::end_merge(state);
+    CHECK(editing.part(a).transform.position.x == 3.f);
+    CHECK(editing.part(b).transform.position.x == 2.f);
+    CHECK(editing.steps() == steps + 1);
+    REQUIRE(model::undo(state));
+    CHECK(editing.part(a).transform.position.x == 0.f);
+    CHECK(editing.part(b).transform.position.x == 0.f);
+    CHECK(state.history.version() == version_before);
+    REQUIRE(model::redo(state));
+    CHECK(editing.part(a).transform.position.x == 3.f);
+    CHECK(editing.part(b).transform.position.x == 2.f);
+    REQUIRE(model::undo(state));
+
+    // Another object's drag is another step.
+    REQUIRE(model::set_transform(state, a, {.position = {.x = 4.f}}).has_value());
+    REQUIRE(model::set_transform(state, b, {.position = {.x = 4.f}}).has_value());
+    CHECK(editing.steps() == steps + 2);
+    REQUIRE(model::undo(state));
+    REQUIRE(model::undo(state));
+
+    drag(1.f, 5.f);
+    drag(0.f, 0.f);
+    model::end_merge(state);
+    CHECK(state.history.version() == version_before);
+    const std::array<model::PartTransform, 2> bad{{{.part = a, .transform = {.position = {.x = 1.f}}}, {.part = {}}}};
+    check_refused(editing, EditError::not_found, [&] { return model::set_transforms(state, bad); });
+}
+
 TEST_CASE("world transforms: angles come back from a rotation, also straight up and down")
 {
     for (const math::v3 degrees :

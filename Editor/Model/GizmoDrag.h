@@ -7,6 +7,7 @@
 #include "Utilities/MathTypes.h"
 
 #include <optional>
+#include <vector>
 
 // Moving, turning and scaling what is selected with the viewport's gizmo. The gizmo changes a matrix; a drag turns that
 // into a new transform of the part and is one undo step.
@@ -32,13 +33,21 @@ inline constexpr f32 move_step{0.5f}; // while snapping
 inline constexpr f32 rotate_step_degrees{15.f};
 inline constexpr f32 scale_step{0.1f};
 
-struct GizmoDrag
+// A part that a drag changes, as it was at the start.
+struct GizmoTarget
 {
-    u32 view{0}; // the one whose gizmo is dragged
     Guid part;
     Transform start;
     math::m4x4 start_matrix; // as gizmo_matrix() gives it
-    math::m4x4 matrix;       // the gizmo's own, before snapping
+};
+
+struct GizmoDrag
+{
+    u32 view{0}; // the one whose gizmo is dragged
+    Guid part;   // the one with the gizmo. Not a target when it hangs on one.
+    math::m4x4 start_matrix;
+    math::m4x4 matrix; // the gizmo's own, before snapping
+    std::vector<GizmoTarget> targets;
 };
 
 struct GizmoState
@@ -48,13 +57,14 @@ struct GizmoState
     std::optional<GizmoDrag> drag;
 };
 
-// The part that the gizmo changes: the selected one, or the root of the selected actor or of the selected behavior's.
-// None for the other parts of a prefab's instance.
+// The part that has the gizmo: the selected one, or the root of the selected actor or of the selected behavior's. Of
+// several actors the main one's. None for the other parts of a prefab's instance.
 [[nodiscard]] auto gizmo_target(const EditorState &state) -> std::optional<Guid>;
 // Where the part is and how it is turned in the world, without its scale.
 [[nodiscard]] auto gizmo_matrix(const Scene &scene, const Guid &part) -> math::m4x4;
 
-// Nothing happens without a target.
+// Several actors move and turn as one object around the main one, and each is scaled in its place. Nothing happens
+// without a part that has the gizmo.
 auto begin_gizmo_drag(EditorState &state, u32 view = 0) -> void;
 // `matrix` is what the gizmo made of the one it was given.
 auto update_gizmo_drag(EditorState &state, const math::m4x4 &matrix, bool is_snapping) -> void;

@@ -4,6 +4,7 @@
 
 #include "EditorState.h"
 #include "Edits.h"
+#include "Selection.h"
 #include "Utilities/Math.h"
 #include "Utilities/MathSimd.h"
 #include "WorldTransforms.h"
@@ -13,6 +14,7 @@
 #include <bit>
 #include <cmath>
 #include <utility>
+#include <vector>
 
 namespace primal::editor::model
 {
@@ -102,12 +104,32 @@ auto rotation_in(const math::m4x4 &matrix) -> std::optional<math::v4>
     return math::to_v4(rotation);
 }
 
-auto moved(const Scene &scene, const GizmoDrag &drag, const GizmoSpace space, const bool is_snapping) -> Transform
+auto position_in(const math::m4x4 &matrix) -> math::v3
+{
+    return {.x = matrix._41, .y = matrix._42, .z = matrix._43};
+}
+
+// The position in the part's parent that is `world` in the world.
+auto local_position(const Scene &scene, const Guid &part, const math::v3 &world) -> math::v3
+{
+    const math::m4x4 parent{world_matrix(scene, parent_of(scene, part))};
+    math::m4x4 matrix{};
+    math::store(matrix, math::mat_identity());
+    matrix._41 = world.x;
+    matrix._42 = world.y;
+    matrix._43 = world.z;
+    math::m4x4 local{};
+    math::store(local, math::mul(math::load(matrix), math::inverse(math::load(parent))));
+    return position_in(local);
+}
+
+// How far the drag moves everything in the world. Nothing when it doesn't.
+auto movement(const GizmoDrag &drag, const GizmoSpace space, const bool is_snapping) -> std::optional<math::v3>
 {
     const axis_values start{row(drag.start_matrix, 3)};
     const axis_values now{row(drag.matrix, 3)};
     const axis_values delta{now[0] - start[0], now[1] - start[1], now[2] - start[2]};
-    axis_values position{start};
+    axis_values movement{};
     bool is_changed{false};
     for (u32 i{0}; i < 3; ++i)
     {
@@ -131,35 +153,30 @@ auto moved(const Scene &scene, const GizmoDrag &drag, const GizmoSpace space, co
         is_changed = is_changed || distance != 0.f;
         for (u32 j{0}; j < 3; ++j)
         {
-            position[j] += axis[j] * distance;
+            movement[j] += axis[j] * distance;
         }
     }
-    Transform transform{drag.start};
-    if (is_changed)
-    {
-        const math::m4x4 parent{world_matrix(scene, parent_of(scene, drag.part))};
-        math::m4x4 world{};
-        math::store(world, math::mat_identity());
-        world._41 = position[0];
-        world._42 = position[1];
-        world._43 = position[2];
-        math::m4x4 local{};
-        math::store(local, math::mul(math::load(world), math::inverse(math::load(parent))));
-        transform.position = {.x = local._41, .y = local._42, .z = local._43};
-    }
+    return is_changed ? std::optional{to_v3(movement)} : std::nullopt;
+}
+
+auto moved(const Scene &scene, const GizmoTarget &target, const math::v3 &movement) -> Transform
+{
+    Transform transform{target.start};
+    const math::v3 start{position_in(target.start_matrix)};
+    transform.position = local_position(
+        scene, target.part, {.x = start.x + movement.x, .y = start.y + movement.y, .z = start.z + movement.z});
     return transform;
 }
 
-auto turned(const Scene &scene, const GizmoDrag &drag, const math::v3 &previous, const bool is_snapping) -> Transform
+// The drag's turn from its start, about an axis of the world. Nothing when there is none.
+auto turn_of(const GizmoDrag &drag, const bool is_snapping) -> std::optional<math::v4>
 {
-    Transform transform{drag.start};
     const auto start{rotation_in(drag.start_matrix)};
     const auto now{rotation_in(drag.matrix)};
     if (!start || !now)
     {
-        return transform;
+        return std::nullopt;
     }
-    // The turn from the start, about an axis of the world.
     math::v4 turn{math::quat_multiply(inverse_of(*start), *now)};
     if (turn.w < 0.f)
     {
@@ -173,20 +190,44 @@ auto turned(const Scene &scene, const GizmoDrag &drag, const math::v3 &previous,
     }
     if (angle < no_change || sine < no_change / 2.f)
     {
-        return transform;
+        return std::nullopt;
     }
     const f32 scale{std::sin(angle / 2.f) / sine};
-    turn = {.x = turn.x * scale, .y = turn.y * scale, .z = turn.z * scale, .w = std::cos(angle / 2.f)};
+    return math::v4{.x = turn.x * scale, .y = turn.y * scale, .z = turn.z * scale, .w = std::cos(angle / 2.f)};
+}
+
+// Around the part that has the gizmo. `previous` are the angles that the part has now.
+auto turned(
+    const Scene &scene,
+    const GizmoDrag &drag,
+    const GizmoTarget &target,
+    const math::v4 &turn,
+    const math::v3 &previous) -> Transform
+{
+    Transform transform{target.start};
+    const auto start{rotation_in(target.start_matrix)};
+    if (!start)
+    {
+        return transform;
+    }
     const math::v4 world{math::quat_multiply(*start, turn)};
-    const math::v4 parent{world_rotation(scene, parent_of(scene, drag.part))};
+    const math::v4 parent{world_rotation(scene, parent_of(scene, target.part))};
     transform.rotation_degrees =
         closest_degrees(euler_degrees_of(math::quat_multiply(world, inverse_of(parent))), previous);
+    if (target.part != drag.part)
+    {
+        const math::v3 pivot{position_in(drag.start_matrix)};
+        const math::v3 place{position_in(target.start_matrix)};
+        const math::v3 arm{rotate({.x = place.x - pivot.x, .y = place.y - pivot.y, .z = place.z - pivot.z}, turn)};
+        transform.position =
+            local_position(scene, target.part, {.x = pivot.x + arm.x, .y = pivot.y + arm.y, .z = pivot.z + arm.z});
+    }
     return transform;
 }
 
-auto scaled(const GizmoDrag &drag, const bool is_snapping) -> Transform
+auto scaled(const GizmoDrag &drag, const GizmoTarget &target, const bool is_snapping) -> Transform
 {
-    axis_values scale{to_axes(drag.start.scale)};
+    axis_values scale{to_axes(target.start.scale)};
     for (u32 i{0}; i < 3; ++i)
     {
         const f32 factor{length(row(drag.matrix, i))};
@@ -203,9 +244,34 @@ auto scaled(const GizmoDrag &drag, const bool is_snapping) -> Transform
             scale[i] = snapped != 0.f ? snapped : std::copysign(scale_step, start);
         }
     }
-    Transform transform{drag.start};
+    Transform transform{target.start};
     transform.scale = to_v3(scale);
     return transform;
+}
+
+// What the drag changes: the part with the gizmo, or the roots of several actors.
+auto targets_of(const Scene &scene, const Selection &selection, const Guid &part) -> std::vector<GizmoTarget>
+{
+    std::vector<Guid> parts;
+    for (const Guid &actor : topmost_actors(scene, selected_actors(selection)))
+    {
+        if (const Actor *const found{find_actor(scene, actor)})
+        {
+            parts.push_back(found->parts.front().guid);
+        }
+    }
+    if (parts.empty())
+    {
+        parts.push_back(part);
+    }
+    std::vector<GizmoTarget> targets;
+    targets.reserve(parts.size());
+    for (const Guid &guid : parts)
+    {
+        targets.push_back(
+            {.part = guid, .start = find_part(scene, guid)->transform, .start_matrix = gizmo_matrix(scene, guid)});
+    }
+    return targets;
 }
 
 }
@@ -284,9 +350,9 @@ auto begin_gizmo_drag(EditorState &state, const u32 view) -> void
     state.gizmo.drag = GizmoDrag{
         .view = view,
         .part = *target,
-        .start = find_part(*scene, *target)->transform,
         .start_matrix = matrix,
         .matrix = matrix,
+        .targets = targets_of(*scene, state.selection, *target),
     };
 }
 
@@ -298,27 +364,42 @@ auto update_gizmo_drag(EditorState &state, const math::m4x4 &matrix, const bool 
     {
         return;
     }
-    const Part *const part{scene != nullptr ? find_part(*scene, drag->part) : nullptr};
-    if (part == nullptr)
+    if (scene == nullptr || find_part(*scene, drag->part) == nullptr)
     {
         end_gizmo_drag(state);
         return;
     }
     drag->matrix = matrix;
-    Transform transform{drag->start};
-    switch (state.gizmo.operation)
+    const GizmoOperation operation{state.gizmo.operation};
+    const auto way{operation == GizmoOperation::move ? movement(*drag, state.gizmo.space, is_snapping) : std::nullopt};
+    const auto turn{operation == GizmoOperation::rotate ? turn_of(*drag, is_snapping) : std::nullopt};
+    std::vector<PartTransform> transforms;
+    for (const GizmoTarget &target : drag->targets)
     {
-        case GizmoOperation::move: transform = moved(*scene, *drag, state.gizmo.space, is_snapping); break;
-        case GizmoOperation::rotate:
-            transform = turned(*scene, *drag, part->transform.rotation_degrees, is_snapping);
-            break;
-        case GizmoOperation::scale: transform = scaled(*drag, is_snapping); break;
+        const Part *const part{find_part(*scene, target.part)};
+        if (part == nullptr)
+        {
+            end_gizmo_drag(state);
+            return;
+        }
+        const Transform &now{part->transform};
+        Transform transform{target.start};
+        if (way)
+        {
+            transform = moved(*scene, target, *way);
+        }
+        else if (turn)
+        {
+            transform = turned(*scene, *drag, target, *turn, now.rotation_degrees);
+        }
+        else if (operation == GizmoOperation::scale)
+        {
+            transform = scaled(*drag, target, is_snapping);
+        }
+        // Under a parent with a scale of 0 no position is the right one: the part stays where it is.
+        transforms.push_back({.part = target.part, .transform = is_finite(transform) ? transform : now});
     }
-    // Under a parent with a scale of 0 no position is the right one: the part stays where it is.
-    if (is_finite(transform) && transform != part->transform)
-    {
-        report(state, set_transform(state, drag->part, transform));
-    }
+    report(state, set_transforms(state, transforms));
 }
 
 auto end_gizmo_drag(EditorState &state) -> void

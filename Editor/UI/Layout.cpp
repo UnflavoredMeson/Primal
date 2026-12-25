@@ -5,6 +5,7 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include <format>
 #include <string>
 
 namespace primal::editor::ui
@@ -126,7 +127,8 @@ auto menu_item(const char *const label, bool &is_checked) -> bool
 
 auto begin_context_menu(const char *const id) -> bool
 {
-    return ImGui::BeginPopupContextItem(id);
+    // Rows next to each other give the same id: with the item's own, each has a menu of its own.
+    return ImGui::BeginPopupContextItem(std::format("{} {}", id, ImGui::GetItemID()).c_str());
 }
 
 auto begin_empty_space_menu(const char *const id) -> bool

@@ -7,6 +7,7 @@
 
 #include <expected>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -53,22 +54,32 @@ using edit_result = std::expected<void, EditError>;
 [[nodiscard]] auto add_actor(EditorState &state, Actor actor) -> std::expected<Guid, EditError>;
 // Actors that hang on it stay where they are, and references to it become empty.
 [[nodiscard]] auto remove_actor(EditorState &state, const Guid &actor) -> edit_result;
-[[nodiscard]] auto rename_actor(EditorState &state, const Guid &actor, std::string name) -> edit_result;
+// All of them, or none when one can't be removed.
+[[nodiscard]] auto remove_actors(EditorState &state, std::span<const Guid> actors) -> edit_result;
+[[nodiscard]] auto rename_actor(EditorState &state, const Guid &actor, const std::string &name) -> edit_result;
 [[nodiscard]] auto set_actor_enabled(EditorState &state, const Guid &actor, bool is_enabled) -> edit_result;
 // Hangs the actor on a part of another one, or on none. It stays where it is in the world.
 [[nodiscard]] auto attach_actor(EditorState &state, const Guid &actor, const Guid &part) -> edit_result;
+// The same with several. An actor that hangs on another one of them goes with it.
+[[nodiscard]] auto attach_actors(EditorState &state, std::span<const Guid> actors, const Guid &part) -> edit_result;
 
 // Adds a part under `parent`, or under the root, and selects it.
 [[nodiscard]] auto add_part(EditorState &state, const Guid &actor, const Guid &parent, std::string_view class_name)
     -> std::expected<Guid, EditError>;
 // With the parts on it. Those that the actor's class makes can't be removed, renamed or moved to another parent.
 [[nodiscard]] auto remove_part(EditorState &state, const Guid &part) -> edit_result;
-[[nodiscard]] auto rename_part(EditorState &state, const Guid &part, std::string name) -> edit_result;
+[[nodiscard]] auto rename_part(EditorState &state, const Guid &part, const std::string &name) -> edit_result;
 [[nodiscard]] auto set_part_enabled(EditorState &state, const Guid &part, bool is_enabled) -> edit_result;
 // Another part of the same actor. The part stays where it is in the world.
 [[nodiscard]] auto set_part_parent(EditorState &state, const Guid &part, const Guid &parent) -> edit_result;
 // Merges with the ones before it until end_merge().
 [[nodiscard]] auto set_transform(EditorState &state, const Guid &part, const Transform &transform) -> edit_result;
+struct PartTransform
+{
+    Guid part{};
+    Transform transform{};
+};
+[[nodiscard]] auto set_transforms(EditorState &state, std::span<const PartTransform> transforms) -> edit_result;
 
 // Adds a behavior at the end, and selects it.
 [[nodiscard]] auto add_behavior(EditorState &state, const Guid &actor, std::string_view class_name) -> edit_result;

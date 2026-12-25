@@ -373,10 +373,16 @@ auto tree_row(const TreeRow &row) -> TreeRowResult
     const bool is_open{ImGui::TreeNodeEx((row.label + "###" + row.id).c_str(), flags)};
     ImGui::PopStyleColor();
     const bool is_on_label{ImGui::IsItemHovered() && !ImGui::IsItemToggledOpen()};
+    const ImGuiIO &io{ImGui::GetIO()};
     const TreeRowResult result{
         .is_open = is_open,
         .is_clicked = ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen(),
-        .is_double_clicked = is_on_label && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)};
+        .is_released = is_on_label && ImGui::IsItemDeactivated() && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+                       !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left),
+        .is_double_clicked =
+            is_on_label && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !io.KeyCtrl && !io.KeyShift,
+        .is_ctrl_down = io.KeyCtrl,
+        .is_shift_down = io.KeyShift};
     if (!row.detail.empty())
     {
         // Drawn, not an item: menus and drags belong to the row.

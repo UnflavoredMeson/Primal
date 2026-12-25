@@ -42,6 +42,7 @@ struct Drawing
     const model::EditorState &state;
     const model::Scene &scene;     // the active one
     std::set<model::Guid> to_open; // actors and parts with the selection in them, when it is a new one
+    std::vector<model::Guid> actor_rows;
     actions todo;
 };
 
@@ -63,11 +64,54 @@ auto is_renaming(const model::EditorState &state, const model::Selection &target
     return state.outliner.rename && state.outliner.rename->target == target;
 }
 
+// Selects the actors from the one where the range begins to this one.
+auto select_range(model::EditorState &state, const model::Guid &to) -> void
+{
+    const std::vector<model::Guid> &rows{state.outliner.actor_rows};
+    // Another panel may have selected something else since the last click.
+    const model::Guid from{
+        contains(state.selection, model::select_actor(state.outliner.range_start)) ? state.outliner.range_start
+                                                                                   : state.selection.actor};
+    const auto first{std::ranges::find(rows, from)};
+    const auto last{std::ranges::find(rows, to)};
+    if (state.selection.kind != model::SelectionKind::actor || first == rows.end() || last == rows.end())
+    {
+        state.selection = model::select_actor(to);
+        state.outliner.range_start = to;
+        return;
+    }
+    std::vector<model::Guid> range{std::min(first, last), std::max(first, last) + 1};
+    if (last < first)
+    {
+        std::ranges::reverse(range);
+    }
+    state.selection = model::select_actors(range);
+    state.outliner.range_start = from;
+}
+
+auto click_actor(model::EditorState &state, const model::Guid &actor, const ui::TreeRowResult &row) -> void
+{
+    if (row.is_shift_down)
+    {
+        select_range(state, actor);
+        return;
+    }
+    state.selection = row.is_ctrl_down ? model::toggled(state.selection, actor) : model::select_actor(actor);
+    state.outliner.range_start = actor;
+}
+
+// The selected actors when the actor is one of them, else only that one.
+auto with_selected(const model::EditorState &state, const model::Guid &actor) -> std::vector<model::Guid>
+{
+    return contains(state.selection, model::select_actor(actor)) ? model::selected_actors(state.selection)
+                                                                 : std::vector{actor};
+}
+
 // A row that can be selected and renamed.
 auto draw_row(const model::EditorState &state, actions &todo, const model::Selection &self, ui::TreeRow row)
     -> ui::TreeRowResult
 {
-    row.is_selected = state.selection == self;
+    row.is_selected = contains(state.selection, self);
     if (is_renaming(state, self))
     {
         // The field takes the place of the name: only the icon stays.
@@ -75,9 +119,23 @@ auto draw_row(const model::EditorState &state, actions &todo, const model::Selec
         row.detail.clear();
     }
     const ui::TreeRowResult result{ui::tree_row(row)};
-    if (result.is_clicked)
+    // One of several may be the start of a drag of them all: it is selected alone once the button is up.
+    const bool is_one_of_several{
+        !state.selection.others.empty() && row.is_selected && !result.is_ctrl_down && !result.is_shift_down};
+    if (is_one_of_several ? result.is_released : result.is_clicked)
     {
-        todo.emplace_back([self](model::EditorState &s) { s.selection = self; });
+        todo.emplace_back(
+            [self, result](model::EditorState &s)
+            {
+                if (self.kind == model::SelectionKind::actor)
+                {
+                    click_actor(s, self.actor, result);
+                }
+                else
+                {
+                    s.selection = self;
+                }
+            });
     }
     return result;
 }
@@ -152,7 +210,10 @@ auto delete_item(actions &todo, const model::Selection &self, const bool is_enab
         todo.emplace_back(
             [self](model::EditorState &s)
             {
-                s.selection = self;
+                if (!contains(s.selection, self))
+                {
+                    s.selection = self;
+                }
                 report(s, model::remove_selected(s));
             });
     }
@@ -260,13 +321,19 @@ auto hang(model::EditorState &state, const model::edit_result &result) -> void
     state.outliner.shown = {};
 }
 
+// The actor, or all that are selected with it, on the part, or on none.
+auto hang_actors(model::EditorState &state, const std::string_view dropped, const model::Guid &part) -> void
+{
+    const model::Guid actor{model::guid_from_text(dropped).value_or(model::Guid{})};
+    hang(state, model::attach_actors(state, with_selected(state, actor), part));
+}
+
 // An actor or a part that was dropped on the part.
 auto take_drops(actions &todo, const model::Guid &part) -> void
 {
     if (const auto actor{ui::drop_target(actor_payload)})
     {
-        todo.emplace_back([part, guid = model::guid_from_text(*actor).value_or(model::Guid{})](model::EditorState &s)
-                          { hang(s, model::attach_actor(s, guid, part)); });
+        todo.emplace_back([part, dropped = *actor](model::EditorState &s) { hang_actors(s, dropped, part); });
     }
     if (const auto dropped{ui::drop_target(part_payload)})
     {
@@ -398,6 +465,7 @@ auto draw_actor(Drawing &drawing, const model::Actor &actor, const bool is_paren
     const bool is_opened_prefab{drawing.state.prefab_session.has_value()};
     const bool is_enabled{is_parent_enabled && actor.is_enabled};
     const model::Selection self{model::select_actor(actor.guid)};
+    drawing.actor_rows.push_back(actor.guid);
     const ui::TreeRowResult row{draw_row(
         drawing.state,
         drawing.todo,
@@ -417,7 +485,8 @@ auto draw_actor(Drawing &drawing, const model::Actor &actor, const bool is_paren
     {
         drawing.todo.emplace_back(&start_rename);
     }
-    ui::drag_source(actor_payload, to_text(actor.guid), actor.name);
+    const size_t dragged{with_selected(drawing.state, actor.guid).size()};
+    ui::drag_source(actor_payload, to_text(actor.guid), dragged == 1 ? actor.name : std::format("{} actors", dragged));
     take_drops(drawing.todo, actor.parts.front().guid);
     if (ui::begin_context_menu("##actor menu"))
     {
@@ -438,7 +507,7 @@ auto draw_actor(Drawing &drawing, const model::Actor &actor, const bool is_paren
         if (ui::menu_item("Detach", nullptr, actor.attached_to.is_valid()))
         {
             drawing.todo.emplace_back([guid = actor.guid](model::EditorState &s)
-                                      { report(s, model::attach_actor(s, guid, {})); });
+                                      { report(s, model::attach_actors(s, with_selected(s, guid), {})); });
         }
         rename_item(drawing.todo, self, !is_opened_prefab);
         delete_item(drawing.todo, self, !is_opened_prefab);
@@ -485,7 +554,12 @@ auto ancestors_of(const model::Scene &scene, const model::Selection &selection) 
     return ancestors;
 }
 
-auto draw_scene(const model::EditorState &state, const model::Project &project, const u32 index, actions &todo) -> void
+auto draw_scene(
+    const model::EditorState &state,
+    const model::Project &project,
+    const u32 index,
+    actions &todo,
+    std::vector<model::Guid> &actor_rows) -> void
 {
     const model::ProjectScene &entry{project.scenes[index]};
     const bool is_active{index == project.active_scene};
@@ -510,8 +584,7 @@ auto draw_scene(const model::EditorState &state, const model::Project &project, 
     }
     if (const auto actor{is_active ? ui::drop_target(actor_payload) : std::nullopt})
     {
-        todo.emplace_back([guid = model::guid_from_text(*actor).value_or(model::Guid{})](model::EditorState &s)
-                          { report(s, model::attach_actor(s, guid, {})); });
+        todo.emplace_back([dropped = *actor](model::EditorState &s) { hang_actors(s, dropped, {}); });
     }
     if (ui::begin_context_menu("##scene menu"))
     {
@@ -535,10 +608,14 @@ auto draw_scene(const model::EditorState &state, const model::Project &project, 
     }
     if (is_active)
     {
-        Drawing drawing{.state = state, .scene = entry.scene, .to_open = {}, .todo = {}};
+        Drawing drawing{.state = state, .scene = entry.scene, .to_open = {}, .actor_rows = {}, .todo = {}};
         if (state.selection != state.outliner.shown)
         {
             drawing.to_open = ancestors_of(entry.scene, state.selection);
+            for (const model::Guid &actor : state.selection.others)
+            {
+                drawing.to_open.merge(ancestors_of(entry.scene, model::select_actor(actor)));
+            }
         }
         for (const model::Actor &actor : entry.scene.actors)
         {
@@ -548,6 +625,7 @@ auto draw_scene(const model::EditorState &state, const model::Project &project, 
             }
         }
         std::ranges::move(drawing.todo, std::back_inserter(todo));
+        actor_rows = std::move(drawing.actor_rows);
     }
     ui::end_tree_row();
 }
@@ -579,6 +657,7 @@ auto draw_outliner(model::EditorState &state) -> void
         state.outliner.rename.reset();
     }
     actions todo;
+    std::vector<model::Guid> actor_rows;
     const model::Project &project{*state.project};
     draw_toolbar(state, project, todo);
     ui::separator();
@@ -586,7 +665,7 @@ auto draw_outliner(model::EditorState &state) -> void
     {
         for (u32 i{0}; i < project.scenes.size(); ++i)
         {
-            draw_scene(state, project, i, todo);
+            draw_scene(state, project, i, todo, actor_rows);
         }
         if (ui::begin_empty_space_menu("##outliner menu"))
         {
@@ -598,12 +677,12 @@ auto draw_outliner(model::EditorState &state) -> void
         }
         if (const auto actor{ui::free_space_drop_target(actor_payload)})
         {
-            todo.emplace_back([guid = model::guid_from_text(*actor).value_or(model::Guid{})](model::EditorState &s)
-                              { report(s, model::attach_actor(s, guid, {})); });
+            todo.emplace_back([dropped = *actor](model::EditorState &s) { hang_actors(s, dropped, {}); });
         }
     }
     ui::end_region();
     state.outliner.shown = state.selection;
+    state.outliner.actor_rows = std::move(actor_rows);
     // After every panel: a text field in another one still belongs to what was selected.
     std::ranges::move(todo, std::back_inserter(state.after_panels));
 }
@@ -619,7 +698,8 @@ auto can_rename_selected(const model::EditorState &state) -> bool
     {
         case model::SelectionKind::scene:
             return selected.scene != nullptr && !selected.scene->problem && !state.prefab_session;
-        case model::SelectionKind::actor: return selected.actor != nullptr && !state.prefab_session;
+        case model::SelectionKind::actor:
+            return selected.actor != nullptr && state.selection.others.empty() && !state.prefab_session;
         case model::SelectionKind::part:
             return selected.part != nullptr && !selected.actor->prefab.is_valid() &&
                    !model::is_made_by_class(*selected.actor, *selected.part);

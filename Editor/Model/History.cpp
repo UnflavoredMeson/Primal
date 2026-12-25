@@ -79,8 +79,21 @@ auto History::execute(Project &project, Selection &selection, Command command) -
         return;
     }
     Step &step{_undo.back()};
-    assert(!command.scene && command.actors.size() == 1 && step.command.actors.size() == 1);
-    step.command.actors.front().after = std::move(command.actors.front().after);
+    assert(!command.scene);
+    // They change actors where they are, so an index is the same actor in both.
+    for (ActorChange &change : command.actors)
+    {
+        assert(change.before && change.after);
+        const auto known{std::ranges::find(step.command.actors, change.index, &ActorChange::index)};
+        if (known != step.command.actors.end())
+        {
+            known->after = std::move(change.after);
+        }
+        else
+        {
+            step.command.actors.push_back(std::move(change));
+        }
+    }
     step.command.selection_after = std::move(command.selection_after);
     step.version = ++_last_version;
 }

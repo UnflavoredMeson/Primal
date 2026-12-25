@@ -113,6 +113,8 @@ struct Prefab
 [[nodiscard]] auto find_actor(const Scene &scene, const Guid &guid) -> const Actor *;
 // The actor that has the part, or null.
 [[nodiscard]] auto owner_of(const Scene &scene, const Guid &part) -> const Actor *;
+// Those of the actors that don't hang on another one of them, at any depth: what is done to these takes the rest along.
+[[nodiscard]] auto topmost_actors(const Scene &scene, std::span<const Guid> actors) -> std::vector<Guid>;
 
 // What is wrong with how the actors hang together, or nothing: a missing or repeated GUID, a parent or an attachment
 // that isn't there, a loop.

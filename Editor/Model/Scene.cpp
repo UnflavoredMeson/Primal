@@ -128,6 +128,26 @@ auto owner_of(const Scene &scene, const Guid &part) -> const Actor *
     return found == scene.actors.end() ? nullptr : &*found;
 }
 
+auto topmost_actors(const Scene &scene, const std::span<const Guid> actors) -> std::vector<Guid>
+{
+    const auto hangs_on_another{[&](const Guid &guid)
+                                {
+                                    const Actor *actor{find_actor(scene, guid)};
+                                    while (actor != nullptr && actor->attached_to.is_valid())
+                                    {
+                                        actor = owner_of(scene, actor->attached_to);
+                                        if (actor != nullptr && std::ranges::contains(actors, actor->guid))
+                                        {
+                                            return true;
+                                        }
+                                    }
+                                    return false;
+                                }};
+    std::vector<Guid> topmost{actors.begin(), actors.end()};
+    std::erase_if(topmost, hangs_on_another);
+    return topmost;
+}
+
 auto find_problem(const std::span<const Actor> actors) -> std::string
 {
     std::set<Guid> guids;

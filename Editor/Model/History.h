@@ -38,7 +38,8 @@ struct SceneChange
 struct Command
 {
     std::string label; // "Undo <label>" in the Edit menu
-    // Commands in a row with the same key are one step until end_merge(). 0 never merges.
+    // Commands in a row with the same key are one step until end_merge(). 0 never merges. Only for commands that change
+    // actors, and neither add nor remove any.
     u64 merge_key{0};
     std::optional<SceneChange> scene;
     u32 active_scene_before{0};

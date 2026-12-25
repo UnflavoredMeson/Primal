@@ -22,6 +22,7 @@
 #include "Model/ViewLayout.h"
 #include "Model/ViewportState.h"
 #include "Panels/EditorUi.h"
+#include "Panels/Outliner.h"
 #include "Panels/Registry.h"
 #include "Panels/Viewport.h"
 #include "Platform/Platform.h"
@@ -1595,6 +1596,141 @@ TEST_CASE("outliner: an actor dropped on another hangs on it, and dropped on the
         }));
     CHECK_FALSE(model::find_actor(active_scene(editor), light)->attached_to.is_valid());
     CHECK(editor.state.problem.empty());
+}
+
+TEST_CASE("outliner: Ctrl and Shift select several actors, and Delete removes them in one step")
+{
+    Editor editor{};
+    const model::Guid light{open_scene(editor)};
+    std::vector<model::Guid> all{light};
+    for (u32 i{0}; i < 4; ++i)
+    {
+        all.push_back(model::add_actor(editor.state, model::make_actor("actor::Actor")).value_or(model::Guid{}));
+    }
+    const auto click{[&](const char *const name, const u32 index, const ImGuiKeyChord keys)
+                     {
+                         CHECK(editor.run(
+                             name,
+                             [&](ImGuiTestContext *const context)
+                             {
+                                 context->Yield(3);
+                                 context->KeyDown(keys);
+                                 context->ItemClick(tree_row(all[index]).c_str());
+                                 context->KeyUp(keys);
+                                 context->Yield(3);
+                             }));
+                     }};
+    const auto selected{[&](const std::vector<u32> &indices)
+                        {
+                            std::vector<model::Guid> guids;
+                            guids.reserve(indices.size());
+                            for (const u32 index : indices)
+                            {
+                                guids.push_back(all[index]);
+                            }
+                            return editor.state.selection == model::select_actors(guids);
+                        }};
+    click("one", 1, ImGuiMod_None);
+    CHECK(selected({1}));
+    click("and another", 3, ImGuiMod_Ctrl);
+    CHECK(selected({1, 3}));
+    click("without it", 3, ImGuiMod_Ctrl);
+    CHECK(selected({1}));
+    click("from there down", 3, ImGuiMod_Shift);
+    CHECK(selected({1, 2, 3}));
+    // From where the first range began, not from where it ended.
+    click("and up", 0, ImGuiMod_Shift);
+    CHECK(selected({1, 0}));
+    click("one more", 3, ImGuiMod_Ctrl);
+    CHECK(selected({1, 0, 3}));
+    click("from that one", 4, ImGuiMod_Shift);
+    CHECK(selected({3, 4}));
+    click("one", 1, ImGuiMod_None);
+    click("two", 0, ImGuiMod_Ctrl);
+    // A click on one of several leaves only that one.
+    click("one of them", 0, ImGuiMod_None);
+    CHECK(selected({0}));
+    // What another panel selected is where a range begins.
+    editor.state.selection = model::select_actor(all[4]);
+    click("from elsewhere", 3, ImGuiMod_Shift);
+    CHECK(selected({4, 3}));
+
+    click("two", 1, ImGuiMod_None);
+    click("three", 2, ImGuiMod_Ctrl);
+    CHECK(editor.run(
+        "delete",
+        [](ImGuiTestContext *const context)
+        {
+            context->KeyPress(ImGuiKey_Delete);
+            context->Yield(2);
+        }));
+    CHECK(active_scene(editor).actors.size() == 3);
+    CHECK(editor.state.history.undo_label() == "Remove Actors");
+    REQUIRE(model::undo(editor.state));
+    CHECK(active_scene(editor).actors.size() == 5);
+    CHECK(selected({1, 2}));
+    // A name belongs to one.
+    CHECK_FALSE(panels::can_rename_selected(editor.state));
+    // The menu of a selected row is for all of them, and that of another row for that one.
+    const auto delete_in_menu{[&](const u32 index)
+                              {
+                                  CHECK(editor.run(
+                                      "menu",
+                                      [&](ImGuiTestContext *const context)
+                                      {
+                                          context->Yield(3);
+                                          context->ItemClick(tree_row(all[index]).c_str(), ImGuiMouseButton_Right);
+                                          context->Yield(2);
+                                          context->ItemClick("//$FOCUSED/Delete");
+                                          context->Yield(3);
+                                      }));
+                              }};
+    delete_in_menu(3);
+    CHECK(active_scene(editor).actors.size() == 4);
+    CHECK(model::find_actor(active_scene(editor), all[3]) == nullptr);
+    REQUIRE(model::undo(editor.state));
+    editor.state.selection = model::select_actors(std::vector{all[1], all[2]});
+    delete_in_menu(1);
+    CHECK(active_scene(editor).actors.size() == 3);
+}
+
+TEST_CASE("outliner: a drag of a selected actor takes all of them along, and of another only that one")
+{
+    Editor editor{};
+    const model::Guid light{open_scene(editor)};
+    const auto add{
+        [&] { return model::add_actor(editor.state, model::make_actor("actor::Actor")).value_or(model::Guid{}); }};
+    const model::Guid a{add()};
+    const model::Guid b{add()};
+    const model::Guid target{add()};
+    editor.state.selection = model::select_actors(std::vector{a, b});
+    const auto drag{[&](const model::Guid &from, const std::string &to)
+                    {
+                        CHECK(editor.run(
+                            "drag",
+                            [&](ImGuiTestContext *const context)
+                            {
+                                context->Yield(3);
+                                context->ItemDragAndDrop(tree_row(from).c_str(), to.c_str());
+                                context->Yield(3);
+                            }));
+                    }};
+    const auto parent{[&](const model::Guid &guid)
+                      { return model::find_actor(active_scene(editor), guid)->attached_to; }};
+    const model::Guid root{model::find_actor(active_scene(editor), target)->parts[0].guid};
+    drag(a, tree_row(target));
+    CHECK(parent(a) == root);
+    CHECK(parent(b) == root);
+    CHECK(editor.state.selection == model::select_actors(std::vector{a, b}));
+    CHECK(editor.state.history.undo_label() == "Attach Actors");
+    drag(light, tree_row(target));
+    CHECK(parent(light) == root);
+    CHECK(editor.state.selection == model::select_actor(light));
+    editor.state.selection = model::select_actors(std::vector{a, b});
+    drag(b, "//###Outliner/**/###Scenes\\/Main.scene");
+    CHECK_FALSE(parent(a).is_valid());
+    CHECK_FALSE(parent(b).is_valid());
+    CHECK(parent(light) == root);
 }
 
 TEST_CASE("outliner: File/New Scene opens a scene and asks for its name")

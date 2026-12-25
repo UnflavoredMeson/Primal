@@ -157,17 +157,23 @@ auto set_cameras(ViewportState &viewport, const view_cameras &cameras) -> void
 auto frame_selected(EditorState &state) -> void
 {
     const Scene *const scene{active_scene(state)};
-    const Actor *const actor{scene != nullptr ? find_actor(*scene, state.selection.actor) : nullptr};
-    if (actor == nullptr)
+    if (scene == nullptr)
     {
         return;
     }
+    const Selection &selection{state.selection};
     std::vector<Sphere> spheres;
-    for (const Part &part : actor->parts)
+    for (const Actor &actor : scene->actors)
     {
-        if (state.selection.kind != SelectionKind::part || state.selection.part == part.guid)
+        const bool is_whole{
+            contains(selection, select_actor(actor.guid)) ||
+            (selection.kind == SelectionKind::behavior && selection.actor == actor.guid)};
+        for (const Part &part : actor.parts)
         {
-            spheres.push_back(sphere_of(*scene, part.guid));
+            if (is_whole || contains(selection, select_part(actor.guid, part.guid)))
+            {
+                spheres.push_back(sphere_of(*scene, part.guid));
+            }
         }
     }
     if (spheres.empty())
