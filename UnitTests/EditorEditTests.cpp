@@ -11,9 +11,12 @@
 #include "Model/ProjectActions.h"
 #include "Model/Scene.h"
 #include "Model/Selection.h"
+#include "Model/SharedValues.h"
 #include "Model/WorldTransforms.h"
 #include "TestFolder.h"
 #include "Utilities/Math.h"
+#include "Utilities/MathTypes.h"
+#include "Utilities/Vector.h"
 
 #include <doctest.h>
 
@@ -68,6 +71,8 @@ class TallCrane : public Crane
     using Crane::Crane;
     PRIMAL_PROPERTY()
     u64 serial{18446744073709551615ull};
+    PRIMAL_PROPERTY()
+    utl::vector<math::v2> route;
 };
 
 PRIMAL_BEHAVIOR(.name = "EditTestSwing")
@@ -552,6 +557,196 @@ TEST_CASE("fields: checked by their type and limits, and stored only when set")
             return model::set_field(
                 state, {.object = lamp, .behavior = {}, .component = "render::Camera"}, "field_of_view", "0.5");
         });
+}
+
+TEST_CASE("fields: those of several objects are set and reset in one step")
+{
+    Editing editing{};
+    model::EditorState &state{editing.state};
+    const model::Guid a{editing.add(crane_class)};
+    const model::Guid b{editing.add("EditTestTallCrane")};
+    const model::Guid other{editing.add("actor::Actor")};
+    REQUIRE(model::add_behavior(state, other, swing_class).has_value());
+    REQUIRE(model::add_behavior(state, a, swing_class).has_value());
+    REQUIRE(model::add_behavior(state, a, swing_class).has_value());
+    const auto speeds{
+        [&](const char *const speed_a, const char *const speed_b)
+        {
+            return model::set_fields(
+                state,
+                std::vector<model::FieldChange>{
+                    {.owner = {.object = a}, .value = speed_a}, {.owner = {.object = b}, .value = speed_b}},
+                "speed");
+        }};
+    check_step(editing, "Set speed", [&] { return speeds("3.5", "4.5"); });
+    CHECK(value_of(editing.actor(a).fields, "speed") == "3.5");
+    CHECK(value_of(editing.actor(b).fields, "speed") == "4.5");
+    // A drag is one step.
+    model::end_merge(state);
+    const u32 steps{editing.steps()};
+    REQUIRE(speeds("5.0", "5.0").has_value());
+    REQUIRE(speeds("6.0", "6.0").has_value());
+    model::end_merge(state);
+    CHECK(editing.steps() == steps + 1);
+
+    // The same field of other objects is another step, also without a pause between them.
+    REQUIRE(model::set_field(state, {.object = a}, "speed", "7.0").has_value());
+    REQUIRE(speeds("8.0", "8.0").has_value());
+    CHECK(editing.steps() == steps + 3);
+    model::end_merge(state);
+
+    using enum EditError;
+    check_refused(editing, refused_value, [&] { return speeds("1.0", "99.0"); });
+    check_refused(
+        editing,
+        unknown_field,
+        [&]
+        {
+            return model::set_fields(
+                state,
+                std::vector<model::FieldChange>{
+                    {.owner = {.object = a}, .value = "1.0"}, {.owner = {.object = other}, .value = "1.0"}},
+                "speed");
+        });
+    const std::vector<model::FieldOwner> cranes{{.object = a}, {.object = b}};
+    check_step(editing, "Reset speed", [&] { return model::reset_fields(state, cranes, "speed"); });
+    CHECK(value_of(editing.actor(a).fields, "speed") == "none");
+    CHECK(value_of(editing.actor(b).fields, "speed") == "none");
+
+    // Behaviors at different places in their actors.
+    check_step(
+        editing,
+        "Set steps",
+        [&]
+        {
+            return model::set_fields(
+                state,
+                std::vector<model::FieldChange>{
+                    {.owner = {.object = other, .behavior = 0}, .value = "7"},
+                    {.owner = {.object = a, .behavior = 1}, .value = "8"}},
+                "steps");
+        });
+    CHECK(value_of(editing.actor(other).behaviors.at(0).fields, "steps") == "7");
+    CHECK(value_of(editing.actor(a).behaviors.at(0).fields, "steps") == "none");
+    CHECK(value_of(editing.actor(a).behaviors.at(1).fields, "steps") == "8");
+}
+
+TEST_CASE("edits: several actors are disabled in one step")
+{
+    Editing editing{};
+    model::EditorState &state{editing.state};
+    const std::vector<model::Guid> all{editing.add("actor::Actor"), editing.add(crane_class)};
+    REQUIRE(model::set_actor_enabled(state, all[1], false).has_value());
+    check_step(editing, "Disable Actors", [&] { return model::set_actors_enabled(state, all, false); });
+    CHECK_FALSE(editing.actor(all[0]).is_enabled);
+    CHECK_FALSE(editing.actor(all[1]).is_enabled);
+    check_step(editing, "Enable Actors", [&] { return model::set_actors_enabled(state, all, true); });
+    check_refused(
+        editing,
+        EditError::not_found,
+        [&] { return model::set_actors_enabled(state, std::vector{all[0], model::Guid{}}, false); });
+}
+
+TEST_CASE("shared values: what differs is null, by element, and an edit changes only what it set")
+{
+    using model::json_value;
+    using reflect::FieldType;
+    const auto check{[](const reflect::FieldInfo &field,
+                        const std::vector<std::string> &values,
+                        const char *const shared,
+                        const char *const edited,
+                        const std::vector<std::string> &expected)
+                     {
+                         CAPTURE(field.name);
+                         CAPTURE(shared);
+                         std::vector<json_value> parsed;
+                         parsed.reserve(values.size());
+                         for (const std::string &value : values)
+                         {
+                             parsed.push_back(json_value::parse(value));
+                         }
+                         const json_value before = model::shared_value(field, parsed);
+                         CHECK(before.dump() == shared);
+                         const json_value after = json_value::parse(edited);
+                         for (size_t i{0}; i < parsed.size(); ++i)
+                         {
+                             CHECK(model::with_change(parsed[i], before, after).dump() == expected[i]);
+                         }
+                     }};
+    const reflect::FieldInfo number{.name = "speed", .type = FieldType::f32};
+    check(number, {"1.5", "1.5"}, "1.5", "2.0", {"2.0", "2.0"});
+    check(number, {"1.5", "2.5"}, "null", "2.5", {"2.5", "2.5"});
+    check(number, {"1.5", "2.5"}, "null", "null", {"1.5", "2.5"});
+    check(number, {"2", "2.0"}, "2", "2", {"2", "2.0"}); // the same number
+    const reflect::FieldInfo vector{.name = "offset", .type = FieldType::v3};
+    check(vector, {"[1,2,3]", "[1,5,3]"}, "[1,null,3]", "[1,null,4]", {"[1,2,4]", "[1,5,4]"});
+    check(vector, {"[1,2,3]", "[1,5,3]"}, "[1,null,3]", "[1,2,3]", {"[1,2,3]", "[1,2,3]"});
+    // A color is one value.
+    const reflect::FieldInfo color{.name = "color", .type = FieldType::v3};
+    check(color, {"[1,2,3]", "[1,5,3]"}, "null", "[1,2,4]", {"[1,2,4]", "[1,2,4]"});
+    const reflect::FieldInfo list{.name = "points", .type = FieldType::list, .element_type = FieldType::v2};
+    check(
+        list,
+        {"[[1,2],[3,4]]", "[[1,2],[3,5]]"},
+        "[[1,2],[3,null]]",
+        "[[1,2],[9,null]]",
+        {"[[1,2],[9,4]]", "[[1,2],[9,5]]"});
+    check(list, {"[[1,2],[3,4]]", "[[1,2],[3,5]]"}, "[[1,2],[3,null]]", "[[1,2]]", {"[[1,2]]", "[[1,2]]"});
+    check(list, {"[[1,2]]", "[[1,3]]"}, "[[1,null]]", "[[1,null],[0,0]]", {"[[1,2],[0,0]]", "[[1,3],[0,0]]"});
+    check(list, {"[[1,2]]", "[[1,2],[3,4]]"}, "null", "null", {"[[1,2]]", "[[1,2],[3,4]]"});
+    const reflect::FieldInfo matrix{.name = "matrix", .type = FieldType::m4x4};
+    check(
+        matrix,
+        {"[[1,2],[3,4]]", "[[1,0],[3,4]]"},
+        "[[1,null],[3,4]]",
+        "[[1,null],[3,8]]",
+        {"[[1,2],[3,8]]", "[[1,0],[3,8]]"});
+    // An enum's name, a reference, a 64-bit number.
+    const reflect::FieldInfo text{.name = "target", .type = FieldType::string};
+    check(text, {R"("a")", R"("b")"}, "null", R"("c")", {R"("c")", R"("c")"});
+}
+
+TEST_CASE("shared values: the components and behaviors that all of the actors have")
+{
+    Editing editing{};
+    model::EditorState &state{editing.state};
+    const auto light{[&]
+                     {
+                         const auto added{model::add_actor(state, model::make_actor_of_part("actor::PointLightPart"))};
+                         REQUIRE(added.has_value());
+                         return *added;
+                     }};
+    const model::Guid a{light()};
+    const model::Guid b{light()};
+    REQUIRE(model::add_component(state, editing.root(a), mesh_component).has_value());
+    REQUIRE(model::add_component(state, editing.root(b), "render::Camera").has_value());
+    REQUIRE(model::add_component(state, editing.root(b), mesh_component).has_value());
+    for (const model::Guid &actor : {a, a, b})
+    {
+        REQUIRE(model::add_behavior(state, actor, swing_class).has_value());
+    }
+    std::vector<model::Actor> actors{editing.actor(a), editing.actor(b)};
+    CHECK(
+        model::component_types_of(actors[1], actors[1].parts[0]) ==
+        std::vector<std::string>{"render::PointLight", "render::Camera", mesh_component});
+    CHECK(model::shared_components(actors) == std::vector<std::string>{"render::PointLight", mesh_component});
+    // One of the class's is in the scene too once a field of it is set, and is still one.
+    REQUIRE(
+        model::set_field(
+            state, {.object = editing.root(b), .behavior = {}, .component = "render::PointLight"}, "intensity", "2.0")
+            .has_value());
+    CHECK(model::component_types_of(editing.actor(b), editing.actor(b).parts[0]).size() == 3);
+
+    // One that comes before it in the other actor.
+    actors[1].behaviors.insert(actors[1].behaviors.begin(), {.class_name = "Gone"});
+    std::vector<model::SharedBehavior> behaviors{model::shared_behaviors(actors)};
+    REQUIRE(behaviors.size() == 1);
+    CHECK(behaviors[0].class_name == swing_class);
+    CHECK(behaviors[0].indices == std::vector<u32>{0, 1});
+    actors[1].behaviors.push_back({.class_name = swing_class});
+    behaviors = model::shared_behaviors(actors);
+    REQUIRE(behaviors.size() == 2);
+    CHECK(behaviors[1].indices == std::vector<u32>{1, 2});
 }
 
 TEST_CASE("fields: a reference names an object of its class, and goes with it")

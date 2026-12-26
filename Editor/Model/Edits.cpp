@@ -20,6 +20,9 @@
 #include <filesystem>
 #include <format>
 #include <functional>
+#include <iterator>
+#include <map>
+#include <optional>
 #include <set>
 #include <span>
 #include <system_error>
@@ -330,12 +333,62 @@ auto owner_of_field(const EditorState &state, const FieldOwner &owner) -> const 
     return actor != nullptr ? actor : owner_in(state, owner.object);
 }
 
-auto merge_key(const std::string_view what, const FieldOwner &owner, const std::string_view name) -> u64
+auto merge_key(const std::string_view what, const std::span<const FieldOwner> owners, const std::string_view name)
+    -> u64
 {
-    const std::string behavior{owner.behavior ? std::to_string(*owner.behavior) : std::string{}};
-    const u64 hash{reflect::name_hash(
-        std::format("{}|{}|{}|{}|{}", what, to_text(owner.object), behavior, owner.component, name))};
+    std::string text{std::format("{}|{}", what, name)};
+    for (const FieldOwner &owner : owners)
+    {
+        const std::string behavior{owner.behavior ? std::to_string(*owner.behavior) : std::string{}};
+        text += std::format("|{}|{}|{}", to_text(owner.object), behavior, owner.component);
+    }
+    const u64 hash{reflect::name_hash(text)};
     return hash != 0 ? hash : 1;
+}
+
+// One step that is `change(Actor &, const FieldList &, size_t index) -> edit_result` for each of the owners.
+template <class Change>
+auto edit_fields(EditorState &state, const std::span<const FieldOwner> owners, ActorEdit edit, const Change &change)
+    -> edit_result
+{
+    std::vector<const Actor *> actors;
+    std::multimap<Guid, size_t> owners_of; // by their actor
+    for (size_t i{0}; i < owners.size(); ++i)
+    {
+        const Actor *const actor{owner_of_field(state, owners[i])};
+        if (actor == nullptr)
+        {
+            return std::unexpected{EditError::not_found};
+        }
+        if (!owners_of.contains(actor->guid))
+        {
+            actors.push_back(actor);
+        }
+        owners_of.emplace(actor->guid, i);
+        // Of an instance's parts nothing is its own.
+        edit.is_for_instances = edit.is_for_instances && owners[i].object == actor->guid;
+    }
+    return edit_actors(
+        state,
+        actors,
+        std::move(edit),
+        [&](Actor &changed) -> edit_result
+        {
+            const auto [first, last]{owners_of.equal_range(changed.guid)};
+            for (auto it{first}; it != last; ++it)
+            {
+                const std::optional<FieldList> list{fields_of(changed, owners[it->second])};
+                if (!list)
+                {
+                    return std::unexpected{EditError::not_found};
+                }
+                if (const edit_result result{change(changed, *list, it->second)}; !result)
+                {
+                    return result;
+                }
+            }
+            return {};
+        });
 }
 
 // After an undo or redo: a step remembers its actors as they were, and a prefab may have changed since.
@@ -579,14 +632,22 @@ auto rename_actor(EditorState &state, const Guid &actor, const std::string &name
 
 auto set_actor_enabled(EditorState &state, const Guid &actor, const bool is_enabled) -> edit_result
 {
+    return set_actors_enabled(state, std::span{&actor, 1}, is_enabled);
+}
+
+auto set_actors_enabled(EditorState &state, const std::span<const Guid> actors, const bool is_enabled) -> edit_result
+{
     if (state.prefab_session)
     {
         return std::unexpected{EditError::in_prefab};
     }
-    return edit_actor(
+    std::vector<const Actor *> found;
+    std::ranges::transform(
+        actors, std::back_inserter(found), [&](const Guid &actor) { return actor_in(state, actor); });
+    return edit_actors(
         state,
-        actor_in(state, actor),
-        {.label = is_enabled ? "Enable Actor" : "Disable Actor"},
+        found,
+        {.label = std::format("{} Actor{}", is_enabled ? "Enable" : "Disable", actors.size() == 1 ? "" : "s")},
         [&](Actor &changed) -> edit_result
         {
             changed.is_enabled = is_enabled;
@@ -938,20 +999,22 @@ auto remove_component(EditorState &state, const Guid &part, const std::string_vi
 auto set_field(EditorState &state, const FieldOwner &owner, const std::string_view name, std::string value)
     -> edit_result
 {
-    return edit_actor(
+    return set_fields(state, std::array{FieldChange{.owner = owner, .value = std::move(value)}}, name);
+}
+
+auto set_fields(EditorState &state, const std::span<const FieldChange> changes, const std::string_view name)
+    -> edit_result
+{
+    std::vector<FieldOwner> owners;
+    std::ranges::transform(changes, std::back_inserter(owners), &FieldChange::owner);
+    return edit_fields(
         state,
-        owner_of_field(state, owner),
-        {.label = std::format("Set {}", name),
-         .merge_key = merge_key("field", owner, name),
-         .is_for_instances = actor_in(state, owner.object) != nullptr},
-        [&](Actor &changed) -> edit_result
+        owners,
+        {.label = std::format("Set {}", name), .merge_key = merge_key("field", owners, name)},
+        [&](Actor &, const FieldList &list, const size_t index) -> edit_result
         {
-            const std::optional<FieldList> list{fields_of(changed, owner)};
-            if (!list)
-            {
-                return std::unexpected{EditError::not_found};
-            }
-            const reflect::TypeInfo *const type{reflect::find_type(list->class_name)};
+            const std::string &value{changes[index].value};
+            const reflect::TypeInfo *const type{reflect::find_type(list.class_name)};
             const reflect::FieldInfo *const field{type != nullptr ? reflect::find_field(*type, name) : nullptr};
             if (field == nullptr)
             {
@@ -961,14 +1024,14 @@ auto set_field(EditorState &state, const FieldOwner &owner, const std::string_vi
             {
                 return std::unexpected{EditError::refused_value};
             }
-            const auto found{std::ranges::find(*list->fields, name, &Field::name)};
-            if (found != list->fields->end())
+            const auto found{std::ranges::find(*list.fields, name, &Field::name)};
+            if (found != list.fields->end())
             {
-                found->value = std::move(value);
+                found->value = value;
             }
             else
             {
-                list->fields->push_back({.name = std::string{name}, .value = std::move(value)});
+                list.fields->push_back({.name = std::string{name}, .value = value});
             }
             return {};
         });
@@ -976,18 +1039,20 @@ auto set_field(EditorState &state, const FieldOwner &owner, const std::string_vi
 
 auto reset_field(EditorState &state, const FieldOwner &owner, const std::string_view name) -> edit_result
 {
-    return edit_actor(
+    return reset_fields(state, std::span{&owner, 1}, name);
+}
+
+auto reset_fields(EditorState &state, const std::span<const FieldOwner> owners, const std::string_view name)
+    -> edit_result
+{
+    return edit_fields(
         state,
-        owner_of_field(state, owner),
-        {.label = std::format("Reset {}", name), .is_for_instances = actor_in(state, owner.object) != nullptr},
-        [&](Actor &changed) -> edit_result
+        owners,
+        {.label = std::format("Reset {}", name)},
+        [&](Actor &changed, const FieldList &list, const size_t index) -> edit_result
         {
-            const std::optional<FieldList> list{fields_of(changed, owner)};
-            if (!list)
-            {
-                return std::unexpected{EditError::not_found};
-            }
-            std::erase_if(*list->fields, [&](const Field &field) { return field.name == name; });
+            const FieldOwner &owner{owners[index]};
+            std::erase_if(*list.fields, [&](const Field &field) { return field.name == name; });
             if (!owner.component.empty())
             {
                 Part &part{part_in(changed, owner.object)};

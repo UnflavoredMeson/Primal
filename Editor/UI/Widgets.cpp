@@ -37,6 +37,12 @@ auto resize_callback(ImGuiInputTextCallbackData *const data) -> int
     return 0;
 }
 
+// Whether the next widget is between begin_mixed() and end_mixed().
+auto is_mixed() -> bool
+{
+    return (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_MixedValue) != 0;
+}
+
 // ImGui's result for a widget that is held or typed into.
 auto edit_result(const bool changed) -> EditResult
 {
@@ -148,9 +154,21 @@ auto end_disabled() -> void
     ImGui::EndDisabled();
 }
 
+auto begin_mixed(const bool is_mixed) -> void
+{
+    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, is_mixed);
+}
+
+auto end_mixed() -> void
+{
+    ImGui::PopItemFlag();
+}
+
 auto checkbox(const char *const label, bool &value) -> EditResult
 {
-    const bool changed{ImGui::Checkbox(label, &value)};
+    bool is_on{value && !is_mixed()}; // a click on a mixed one turns it on
+    const bool changed{ImGui::Checkbox(label, &is_on)};
+    value = changed ? is_on : value;
     return {.changed = changed, .ended = changed};
 }
 
@@ -184,7 +202,7 @@ auto drag_integer(const char *const label, s64 &value, const s64 min, const s64 
             has_limits ? ImGuiSliderFlags_AlwaysClamp : ImGuiSliderFlags_None));
 }
 
-auto axis_fields(const char *const label, const std::span<f32> values, const f32 speed) -> EditResult
+auto axis_fields(const char *const label, const std::span<f32> values, const f32 speed, const u32 mixed) -> EditResult
 {
     constexpr std::array axes{Color::axis_x, Color::axis_y, Color::axis_z, Color::axis_w};
     const size_t count{(std::min)(values.size(), axes.size())};
@@ -205,8 +223,12 @@ auto axis_fields(const char *const label, const std::span<f32> values, const f32
         }
         ImGui::PushID(static_cast<int>(i));
         ImGui::SetNextItemWidth((std::max)(width, 1.f));
+        const u32 bit{1u << i};
+        begin_mixed((mixed & bit) != 0);
         const EditResult field{drag_number("##axis", values[i], speed)};
+        end_mixed();
         result.changed |= field.changed;
+        result.axes |= field.changed ? bit : 0;
         result.ended |= field.ended;
         // The axis mark: a bar on the field's left edge.
         const ImVec2 min{ImGui::GetItemRectMin()};
@@ -238,7 +260,9 @@ auto edit_text(const char *const label, std::string &value, const ImGuiInputText
     ImGui::InputText(
         label, text.data(), text.capacity() + 1, flags | ImGuiInputTextFlags_CallbackResize, &resize_callback, &text);
     EditResult result{edit_result(false)};
-    if (ImGui::IsItemDeactivatedAfterEdit() && text != value)
+    const ImGuiInputTextState *const state{ImGui::GetInputTextState(ImGui::GetItemID())};
+    const bool is_entered{state != nullptr && state->ValidatedThisFrame};
+    if (ImGui::IsItemDeactivatedAfterEdit() && (text != value || (is_mixed() && is_entered)))
     {
         value = text;
         result.changed = true;
@@ -284,7 +308,8 @@ auto end_dropdown() -> void
 
 auto combo(const char *const label, const std::span<const std::string> items, u32 &selected) -> EditResult
 {
-    const char *const preview{selected < items.size() ? items[selected].c_str() : ""};
+    const bool has_value{selected < items.size() && !is_mixed()};
+    const char *const preview{has_value ? items[selected].c_str() : is_mixed() ? "-" : ""};
     bool changed{false};
     [[maybe_unused]] const ImGuiID id{ImGui::GetID(label)};
     const bool is_open{ImGui::BeginCombo(label, preview)};
@@ -296,7 +321,7 @@ auto combo(const char *const label, const std::span<const std::string> items, u3
     {
         for (u32 i{0}; i < items.size(); ++i)
         {
-            const bool is_selected{i == selected};
+            const bool is_selected{has_value && i == selected};
             ImGui::PushID(static_cast<int>(i)); // two items may have the same name
             if (ImGui::Selectable(items[i].c_str(), is_selected) && !is_selected)
             {

@@ -17,6 +17,8 @@ namespace primal::editor::model
 [[nodiscard]] auto class_fields(std::string_view class_name) -> std::vector<const reflect::FieldInfo *>;
 // Whether the field is an id that content gets while the engine runs. A scene stores assets for those, see AssetField.
 [[nodiscard]] auto is_content_id(std::string_view component, std::string_view field) -> bool;
+// Whether a value of the field is a color, which its name says. `type` is the field's type, or its elements' type.
+[[nodiscard]] auto is_color(const reflect::FieldInfo &field, reflect::FieldType type) -> bool;
 // The value of the field in the list, or null.
 [[nodiscard]] auto find_value(const std::vector<Field> &fields, std::string_view name) -> const std::string *;
 // The value of a new element of an array or a list, as JSON text.

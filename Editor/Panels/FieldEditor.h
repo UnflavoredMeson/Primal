@@ -5,6 +5,7 @@
 #include "Model/Edits.h"
 #include "Model/Scene.h"
 
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -12,12 +13,17 @@
 namespace primal::editor::panels
 {
 
-// `stored` are the values that were set, `defaults` those of the class. Call it in a property grid.
-auto draw_field_rows(
-    model::EditorState &state,
-    const model::FieldOwner &owner,
-    std::string_view class_name,
-    const std::vector<model::Field> &stored,
-    const std::vector<model::Field> *defaults) -> void;
+// One object with fields.
+struct FieldSource
+{
+    model::FieldOwner owner{};
+    std::vector<model::Field> stored;   // the values that were set
+    std::vector<model::Field> defaults; // what the others are
+};
+
+// The fields of one object, or of several of the same class: an edit goes to all of them, and a value that differs is
+// mixed. Editing that starts from the last one's. Call it in a property grid.
+auto draw_field_rows(model::EditorState &state, std::string_view class_name, std::span<const FieldSource> sources)
+    -> void;
 
 }

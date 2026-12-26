@@ -58,6 +58,7 @@ using edit_result = std::expected<void, EditError>;
 [[nodiscard]] auto remove_actors(EditorState &state, std::span<const Guid> actors) -> edit_result;
 [[nodiscard]] auto rename_actor(EditorState &state, const Guid &actor, const std::string &name) -> edit_result;
 [[nodiscard]] auto set_actor_enabled(EditorState &state, const Guid &actor, bool is_enabled) -> edit_result;
+[[nodiscard]] auto set_actors_enabled(EditorState &state, std::span<const Guid> actors, bool is_enabled) -> edit_result;
 // Hangs the actor on a part of another one, or on none. It stays where it is in the world.
 [[nodiscard]] auto attach_actor(EditorState &state, const Guid &actor, const Guid &part) -> edit_result;
 // The same with several. An actor that hangs on another one of them goes with it.
@@ -97,8 +98,18 @@ struct FieldOwner
 // The value is JSON text, see FieldValues.h. Merges like set_transform().
 [[nodiscard]] auto set_field(EditorState &state, const FieldOwner &owner, std::string_view name, std::string value)
     -> edit_result;
+// The field of several objects, each with a value of its own.
+struct FieldChange
+{
+    FieldOwner owner{};
+    std::string value;
+};
+[[nodiscard]] auto set_fields(EditorState &state, std::span<const FieldChange> changes, std::string_view name)
+    -> edit_result;
 // Back to the class's default.
 [[nodiscard]] auto reset_field(EditorState &state, const FieldOwner &owner, std::string_view name) -> edit_result;
+[[nodiscard]] auto reset_fields(EditorState &state, std::span<const FieldOwner> owners, std::string_view name)
+    -> edit_result;
 
 // Whether the actor's class makes the part, or the part's class the component.
 [[nodiscard]] auto is_made_by_class(const Actor &actor, const Part &part) -> bool;

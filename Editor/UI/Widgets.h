@@ -46,18 +46,24 @@ struct EditResult
 {
     bool changed{false};
     bool ended{false};
+    u32 axes{0}; // of axis_fields(): a bit for each number that changed
 };
 
 // Until end_disabled(): the widgets show their values and can't be changed.
 auto begin_disabled(bool is_disabled = true) -> void;
 auto end_disabled() -> void;
+// Until end_mixed(): the value stands for several that aren't the same, and a dash shows in its place. Entering it
+// again as it is changes it too, for all of them. A mixed checkbox turns on.
+auto begin_mixed(bool is_mixed = true) -> void;
+auto end_mixed() -> void;
 
 [[nodiscard]] auto checkbox(const char *label, bool &value) -> EditResult;
 // Numbers to drag, or to type after a double click. min >= max: no limits.
 [[nodiscard]] auto drag_number(const char *label, f32 &value, f32 speed, f32 min = 0.f, f32 max = 0.f) -> EditResult;
 [[nodiscard]] auto drag_integer(const char *label, s64 &value, s64 min = 0, s64 max = 0) -> EditResult;
-// One to four numbers side by side, each marked with its axis color (X red, Y green, Z blue, W gray).
-[[nodiscard]] auto axis_fields(const char *label, std::span<f32> values, f32 speed) -> EditResult;
+// One to four numbers side by side, each marked with its axis color (X red, Y green, Z blue, W gray). `mixed` has a bit
+// for each that is mixed, see begin_mixed().
+[[nodiscard]] auto axis_fields(const char *label, std::span<f32> values, f32 speed, u32 mixed = 0) -> EditResult;
 // Red, green and blue, with a color picker. The values may be above 1.
 [[nodiscard]] auto color_field(const char *label, std::span<f32, 3> rgb) -> EditResult;
 // A text that changes `value` only when the typing is committed (Enter, or the field losing the focus); Escape reverts.

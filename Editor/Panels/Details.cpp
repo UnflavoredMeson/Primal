@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Details.h"
 
+#include "EngineAPI/Reflection.h"
 #include "FieldEditor.h"
 #include "Layout.h"
 #include "Model/ClassProbe.h"
@@ -12,7 +13,9 @@
 #include "Model/PrefabEditing.h"
 #include "Model/PrefabEdits.h"
 #include "Model/PrefabInstances.h"
+#include "Model/Scene.h"
 #include "Model/Selection.h"
+#include "Model/SharedValues.h"
 #include "Theme.h"
 #include "Widgets.h"
 
@@ -21,9 +24,12 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <iterator>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace primal::editor::panels
@@ -101,16 +107,65 @@ auto prefab_of(const model::EditorState &state, const model::Actor &actor) -> co
 
 auto draw_fields(
     model::EditorState &state,
-    const model::FieldOwner &owner,
     const std::string_view class_name,
-    const std::vector<model::Field> &stored,
-    const std::vector<model::Field> &defaults,
-    const std::string_view what) -> void
+    const std::span<const FieldSource> sources,
+    const std::string &id) -> void
 {
-    if (ui::begin_property_grid(grid_id(owner.object, what).c_str()))
+    if (ui::begin_property_grid(id.c_str()))
     {
-        draw_field_rows(state, owner, class_name, stored, &defaults);
+        draw_field_rows(state, class_name, sources);
         ui::end_property_grid();
+    }
+}
+
+struct TransformRow
+{
+    const char *label;
+    math::v3 model::Transform::*member;
+    f32 speed;
+};
+constexpr TransformRow position_row{.label = "Position", .member = &model::Transform::position, .speed = 0.02f};
+constexpr TransformRow rotation_row{.label = "Rotation", .member = &model::Transform::rotation_degrees, .speed = 0.5f};
+constexpr TransformRow scale_row{.label = "Scale", .member = &model::Transform::scale, .speed = 0.01f};
+
+// Of one part or of several: an axis that differs is mixed, and an edit starts from the last one's.
+auto draw_transform_row(
+    model::EditorState &state,
+    const std::span<const model::PartTransform> parts,
+    const TransformRow &row,
+    bool *const must_reset = nullptr) -> void
+{
+    ui::property_label(row.label, nullptr, must_reset);
+    constexpr std::array axes{&math::v3::x, &math::v3::y, &math::v3::z};
+    const math::v3 &start{parts.back().transform.*row.member};
+    std::array values{start.x, start.y, start.z};
+    u32 mixed{0};
+    for (u32 i{0}; i < axes.size(); ++i)
+    {
+        const bool is_same{std::ranges::all_of(
+            parts,
+            [&](const model::PartTransform &part) { return part.transform.*row.member.*axes.at(i) == values.at(i); })};
+        mixed |= is_same ? 0u : 1u << i;
+    }
+    const ui::EditResult result{ui::axis_fields(std::format("##{}", row.label).c_str(), values, row.speed, mixed)};
+    if (result.changed)
+    {
+        std::vector<model::PartTransform> changed{parts.begin(), parts.end()};
+        for (model::PartTransform &part : changed)
+        {
+            for (u32 i{0}; i < axes.size(); ++i)
+            {
+                if ((result.axes & (1u << i)) != 0)
+                {
+                    part.transform.*row.member.*axes.at(i) = values.at(i);
+                }
+            }
+        }
+        report(state, model::set_transforms(state, changed));
+    }
+    if (result.ended)
+    {
+        model::end_merge(state);
     }
 }
 
@@ -128,35 +183,14 @@ auto draw_transform(
     ui::begin_disabled(!can_change);
     if (ui::begin_property_grid(grid_id(part.guid, "transform").c_str()))
     {
-        const auto draw_row{
-            [&](const char *const label,
-                math::v3 model::Transform::*const member,
-                const f32 speed,
-                bool *const must_reset)
-            {
-                ui::property_label(label, nullptr, must_reset);
-                model::Transform transform{part.transform};
-                math::v3 &value{transform.*member};
-                std::array values{value.x, value.y, value.z};
-                const ui::EditResult result{ui::axis_fields(std::format("##{}", label).c_str(), values, speed)};
-                if (result.changed)
-                {
-                    value = {.x = values[0], .y = values[1], .z = values[2]};
-                    report(state, model::set_transform(state, part.guid, transform));
-                }
-                if (result.ended)
-                {
-                    model::end_merge(state);
-                }
-            }};
+        const std::array parts{model::PartTransform{.part = part.guid, .transform = part.transform}};
         const bool is_rotation_marked{instance != nullptr && instance->has_own_rotation};
         const bool is_scale_marked{instance != nullptr && instance->has_own_scale};
         bool must_reset_rotation{false};
         bool must_reset_scale{false};
-        draw_row("Position", &model::Transform::position, 0.02f, nullptr);
-        draw_row(
-            "Rotation", &model::Transform::rotation_degrees, 0.5f, is_rotation_marked ? &must_reset_rotation : nullptr);
-        draw_row("Scale", &model::Transform::scale, 0.01f, is_scale_marked ? &must_reset_scale : nullptr);
+        draw_transform_row(state, parts, position_row);
+        draw_transform_row(state, parts, rotation_row, is_rotation_marked ? &must_reset_rotation : nullptr);
+        draw_transform_row(state, parts, scale_row, is_scale_marked ? &must_reset_scale : nullptr);
         if (must_reset_rotation)
         {
             report(state, model::revert_rotation(state, instance->guid));
@@ -196,13 +230,11 @@ auto draw_component(
     {
         ui::begin_disabled(is_read_only);
         // Nothing of the prefab's is marked as set on this actor.
-        draw_fields(
-            state,
-            {.object = part.guid, .behavior = {}, .component = type},
-            type,
-            is_read_only ? std::vector<model::Field>{} : stored,
-            is_read_only ? with_fields(defaults, stored) : defaults,
-            type);
+        const FieldSource source{
+            .owner = {.object = part.guid, .behavior = {}, .component = type},
+            .stored = is_read_only ? std::vector<model::Field>{} : stored,
+            .defaults = is_read_only ? with_fields(defaults, stored) : defaults};
+        draw_fields(state, type, std::span{&source, 1}, grid_id(part.guid, type));
         ui::end_disabled();
         ui::end_section();
     }
@@ -301,15 +333,13 @@ auto draw_part(model::EditorState &state, const model::Actor &actor, const model
             part.is_enabled,
             !is_instance,
             [&](const bool value) { return model::set_part_enabled(state, part.guid, value); });
-        const std::vector<model::Field> defaults{
-            defaults_of(part.class_name, is_instance ? part.fields : std::vector<model::Field>{})};
+        const std::vector<model::Field> none{};
+        const FieldSource source{
+            .owner = {.object = part.guid},
+            .stored = is_instance ? none : part.fields,
+            .defaults = defaults_of(part.class_name, is_instance ? part.fields : none)};
         ui::begin_disabled(is_instance);
-        draw_field_rows(
-            state,
-            {.object = part.guid},
-            part.class_name,
-            is_instance ? std::vector<model::Field>{} : part.fields,
-            &defaults);
+        draw_field_rows(state, part.class_name, std::span{&source, 1});
         ui::end_disabled();
         ui::end_property_grid();
     }
@@ -327,24 +357,39 @@ auto draw_part(model::EditorState &state, const model::Actor &actor, const model
     }
 }
 
+auto source_of(const model::EditorState &state, const model::Actor &actor) -> FieldSource
+{
+    const model::Prefab *const prefab{prefab_of(state, actor)};
+    return {
+        .owner = {.object = actor.guid},
+        .stored = actor.fields,
+        .defaults = defaults_of(
+            actor.class_name,
+            prefab != nullptr ? model::inherited_fields(*prefab, actor) : std::vector<model::Field>{})};
+}
+
+auto source_of(const model::EditorState &state, const model::Actor &actor, const u32 behavior) -> FieldSource
+{
+    const model::Prefab *const prefab{prefab_of(state, actor)};
+    return {
+        .owner = {.object = actor.guid, .behavior = behavior},
+        .stored = actor.behaviors[behavior].fields,
+        .defaults = defaults_of(
+            actor.behaviors[behavior].class_name,
+            prefab != nullptr ? model::inherited_fields(*prefab, actor, behavior) : std::vector<model::Field>{})};
+}
+
 auto draw_behavior(model::EditorState &state, const model::Actor &actor, const u32 index) -> void
 {
     const model::Behavior &behavior{actor.behaviors[index]};
-    const model::Prefab *const prefab{prefab_of(state, actor)};
     bool must_remove{false};
     if (ui::begin_section(
             std::format("{}##behavior {}", behavior.class_name, index).c_str(),
             actor.prefab.is_valid() ? nullptr : &must_remove))
     {
+        const FieldSource source{source_of(state, actor, index)};
         draw_fields(
-            state,
-            {.object = actor.guid, .behavior = index},
-            behavior.class_name,
-            behavior.fields,
-            defaults_of(
-                behavior.class_name,
-                prefab != nullptr ? model::inherited_fields(*prefab, actor, index) : std::vector<model::Field>{}),
-            std::format("behavior {}", index));
+            state, behavior.class_name, std::span{&source, 1}, grid_id(actor.guid, std::format("behavior {}", index)));
         ui::end_section();
     }
     if (must_remove)
@@ -433,10 +478,8 @@ auto draw_actor(model::EditorState &state, const model::Actor &actor) -> void
             actor.is_enabled,
             !is_opened_prefab,
             [&](const bool value) { return model::set_actor_enabled(state, actor.guid, value); });
-        const std::vector<model::Field> defaults{defaults_of(
-            actor.class_name,
-            prefab != nullptr ? model::inherited_fields(*prefab, actor) : std::vector<model::Field>{})};
-        draw_field_rows(state, {.object = actor.guid}, actor.class_name, actor.fields, &defaults);
+        const FieldSource source{source_of(state, actor)};
+        draw_field_rows(state, actor.class_name, std::span{&source, 1});
         ui::end_property_grid();
     }
     const model::Part &root{actor.parts.front()};
@@ -449,6 +492,135 @@ auto draw_actor(model::EditorState &state, const model::Actor &actor) -> void
     if (!is_instance)
     {
         draw_add_buttons(state, actor);
+    }
+}
+
+// One of the components that every actor's root has.
+auto draw_shared_component(
+    model::EditorState &state,
+    const std::span<const model::Actor> actors,
+    const std::string &type,
+    const std::string &id) -> void
+{
+    if (!ui::begin_section(std::format("{}##{}", model::display_name(type), type).c_str()))
+    {
+        return;
+    }
+    std::vector<FieldSource> sources;
+    sources.reserve(actors.size());
+    for (const model::Actor &actor : actors)
+    {
+        const model::Part &root{actor.parts.front()};
+        const auto found{std::ranges::find(root.components, type, &model::Component::type)};
+        const std::vector<model::Field> *made{model::made_component(actor, root, type)};
+        made = made != nullptr ? made : model::component_defaults(type);
+        FieldSource source{
+            .owner = {.object = root.guid, .behavior = {}, .component = type},
+            .stored = found != root.components.end() ? found->fields : std::vector<model::Field>{},
+            .defaults = made != nullptr ? *made : std::vector<model::Field>{}};
+        if (actor.prefab.is_valid())
+        {
+            source.defaults = with_fields(std::move(source.defaults), std::exchange(source.stored, {}));
+        }
+        sources.push_back(std::move(source));
+    }
+    const bool has_instance{
+        std::ranges::any_of(actors, [](const model::Actor &actor) { return actor.prefab.is_valid(); })};
+    if (has_instance)
+    {
+        ui::wrapped_text(ui::Color::disabled, "The components of an instance belong to its prefab.");
+    }
+    ui::begin_disabled(has_instance);
+    draw_fields(state, type, sources, std::format("{} {}", id, type));
+    ui::end_disabled();
+    ui::end_section();
+}
+
+// What all of the actors have. An edit goes to every one of them. The last one is the main one.
+auto draw_several(model::EditorState &state, const std::span<const model::Actor> actors) -> void
+{
+    ui::text(ui::Color::disabled, std::format("{} actors are selected.", actors.size()));
+    std::string guids;
+    std::vector<model::Guid> all;
+    std::vector<model::PartTransform> roots;
+    for (const model::Actor &actor : actors)
+    {
+        guids += to_text(actor.guid);
+        all.push_back(actor.guid);
+        roots.push_back({.part = actor.parts.front().guid, .transform = actor.parts.front().transform});
+    }
+    // As in grid_id(): another selection has other widgets.
+    const std::string id{std::format("##{:x}", reflect::name_hash(guids))};
+    const model::Actor &main{actors.back()};
+    const auto all_have{[&](const auto member)
+                        {
+                            return std::ranges::all_of(
+                                actors, [&](const model::Actor &actor) { return actor.*member == main.*member; });
+                        }};
+    const bool is_one_class{all_have(&model::Actor::class_name)};
+    if (ui::begin_property_grid((id + " actors").c_str()))
+    {
+        draw_value("Class", is_one_class ? std::string_view{main.class_name} : "-");
+        ui::begin_mixed(!all_have(&model::Actor::is_enabled));
+        draw_enabled(
+            state,
+            main.is_enabled,
+            true,
+            [&](const bool value) { return model::set_actors_enabled(state, all, value); });
+        ui::end_mixed();
+        if (is_one_class)
+        {
+            std::vector<FieldSource> sources;
+            std::ranges::transform(
+                actors,
+                std::back_inserter(sources),
+                [&](const model::Actor &actor) { return source_of(state, actor); });
+            draw_field_rows(state, main.class_name, sources);
+        }
+        ui::end_property_grid();
+    }
+    if (ui::begin_section("Transform"))
+    {
+        if (ui::begin_property_grid((id + " transform").c_str()))
+        {
+            draw_transform_row(state, roots, position_row);
+            draw_transform_row(state, roots, rotation_row);
+            draw_transform_row(state, roots, scale_row);
+            ui::end_property_grid();
+        }
+        ui::end_section();
+    }
+    const std::vector<std::string> components{model::shared_components(actors)};
+    for (const std::string &type : components)
+    {
+        draw_shared_component(state, actors, type, id);
+    }
+    const std::vector<model::SharedBehavior> behaviors{model::shared_behaviors(actors)};
+    for (size_t i{0}; i < behaviors.size(); ++i)
+    {
+        const auto &[class_name, indices]{behaviors[i]};
+        if (ui::begin_section(std::format("{}##behavior {}", class_name, i).c_str()))
+        {
+            std::vector<FieldSource> sources;
+            sources.reserve(actors.size());
+            for (size_t actor{0}; actor < actors.size(); ++actor)
+            {
+                sources.push_back(source_of(state, actors[actor], indices[actor]));
+            }
+            draw_fields(state, class_name, sources, std::format("{} behavior {}", id, i));
+            ui::end_section();
+        }
+    }
+    const bool is_all{std::ranges::all_of(
+        actors,
+        [&](const model::Actor &actor)
+        {
+            return actor.behaviors.size() == behaviors.size() &&
+                   model::component_types_of(actor, actor.parts.front()).size() == components.size();
+        })};
+    if (!is_all)
+    {
+        ui::wrapped_text(ui::Color::disabled, "Components and behaviors that only some of them have aren't shown.");
     }
 }
 
@@ -487,12 +659,20 @@ auto draw_details(model::EditorState &state) -> void
         draw_scene(state, scene, static_cast<u32>(selected.scene - state.project->scenes.data()));
         return;
     }
-    if (const size_t others{state.selection.others.size()}; others != 0)
+    // Drawn from copies: the edits change the scene while the rest of the panel is drawn.
+    if (!state.selection.others.empty())
     {
-        ui::text(ui::Color::disabled, std::format("{} actors are selected.", others + 1));
+        std::vector<model::Actor> actors;
+        for (const model::Guid &guid : model::selected_actors(state.selection))
+        {
+            if (const model::Actor *const actor{model::find_actor(selected.scene->scene, guid)})
+            {
+                actors.push_back(*actor);
+            }
+        }
+        draw_several(state, actors);
         return;
     }
-    // Drawn from a copy: the edits change the scene while the rest of the panel is drawn.
     const model::Actor actor{*selected.actor};
     if (selected.part != nullptr)
     {

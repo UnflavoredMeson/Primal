@@ -2093,6 +2093,305 @@ TEST_CASE("details: a whole number stays in its limits: the field's, or its type
     CHECK(type("-3") == "0");
 }
 
+TEST_CASE("details of several: a value goes to all of them in one step, and the others stay")
+{
+    Editor editor{};
+    open_scene(editor);
+    model::EditorState &state{editor.state};
+    const auto add{
+        [&](const char *const class_name, const model::Transform &transform, const char *const speed)
+        {
+            const model::Guid guid{model::add_actor(state, model::make_actor(class_name)).value_or(model::Guid{})};
+            const model::Guid root{model::find_actor(active_scene(editor), guid)->parts.at(0).guid};
+            REQUIRE(model::set_transform(state, root, transform).has_value());
+            REQUIRE(model::set_field(state, {.object = guid}, "speed", speed).has_value());
+            REQUIRE(model::add_behavior(state, guid, "EditTestSwing").has_value());
+            model::end_merge(state);
+            return guid;
+        }};
+    const model::Guid a{add("EditTestCrane", {.position = {.x = 1.f, .y = 2.f, .z = 3.f}}, "1.0")};
+    const model::Guid b{add("EditTestCrane", {.position = {.x = 5.f, .y = 6.f, .z = 3.f}}, "2.0")};
+    REQUIRE(model::set_actor_enabled(state, a, false).has_value());
+    state.selection = model::select_actors(std::vector{a, b});
+    const auto actor{
+        [&](const model::Guid &guid) -> const model::Actor &
+        { return *model::find_actor(active_scene(editor), guid); }};
+    const auto position{[&](const model::Guid &guid) { return actor(guid).parts.at(0).transform.position; }};
+    const auto speed{
+        [&](const model::Guid &guid) -> std::string
+        {
+            const std::string *const value{model::find_value(actor(guid).fields, "speed")};
+            return value != nullptr ? *value : "none";
+        }};
+    // One step, which it undoes at the end.
+    const auto check_edit{[&](const std::string_view label,
+                              const std::function<void(ImGuiTestContext *)> &edit,
+                              const std::function<void()> &check)
+                          {
+                              CAPTURE(label);
+                              const model::Scene before{active_scene(editor)};
+                              const u64 version_before{state.history.version()};
+                              CHECK(editor.run(
+                                  "edit",
+                                  [&](ImGuiTestContext *const context)
+                                  {
+                                      context->Yield(3);
+                                      edit(context);
+                                      context->Yield(3);
+                                  }));
+                              CHECK(state.history.undo_label() == label);
+                              CHECK(state.problem.empty());
+                              check();
+                              REQUIRE(model::undo(state));
+                              CHECK(state.history.version() == version_before);
+                              CHECK(active_scene(editor) == before);
+                              CHECK(state.selection == model::select_actors(std::vector{a, b}));
+                          }};
+    const auto axis{[](const char *const row, const u32 index)
+                    { return details(std::string{row} + "/$$" + std::to_string(index) + "/##axis"); }};
+
+    // Y differs, X stays as it is in each.
+    check_edit(
+        "Transform",
+        [&](ImGuiTestContext *const context) { context->ItemInputValue(axis("##Position", 1).c_str(), 9.f); },
+        [&]
+        {
+            CHECK(position(a).x == 1.f);
+            CHECK(position(a).y == 9.f);
+            CHECK(position(b).x == 5.f);
+            CHECK(position(b).y == 9.f);
+            CHECK(position(b).z == 3.f);
+        });
+    // The value that the last one has already.
+    check_edit(
+        "Transform",
+        [&](ImGuiTestContext *const context) { context->ItemInputValue(axis("##Position", 0).c_str(), 5.f); },
+        [&]
+        {
+            CHECK(position(a).x == 5.f);
+            CHECK(position(a).y == 2.f);
+        });
+    check_edit(
+        "Transform",
+        [&](ImGuiTestContext *const context)
+        { context->ItemDragWithDelta(axis("##Position", 0).c_str(), {100.f, 0.f}); },
+        [&]
+        {
+            CHECK(position(b).x > 5.f);
+            CHECK(position(a).x == position(b).x);
+            CHECK(position(a).y == 2.f);
+        });
+    check_edit(
+        "Set speed",
+        [](ImGuiTestContext *const context) { context->ItemInputValue(details("##speed").c_str(), 2.f); },
+        [&]
+        {
+            CHECK(speed(a) == "2.0");
+            CHECK(speed(b) == "2.0");
+        });
+    check_edit(
+        "Reset speed",
+        [](ImGuiTestContext *const context) { context->ItemClick(details("Speed/" ICON_LC_UNDO_2 "##reset").c_str()); },
+        [&]
+        {
+            CHECK(speed(a) == "none");
+            CHECK(speed(b) == "none");
+        });
+    check_edit(
+        "Set steps",
+        [](ImGuiTestContext *const context) { context->ItemInputValue(details("##steps").c_str(), 12); },
+        [&]
+        {
+            CHECK(*model::find_value(actor(a).behaviors.at(0).fields, "steps") == "12");
+            CHECK(*model::find_value(actor(b).behaviors.at(0).fields, "steps") == "12");
+        });
+    // One is on, the other off.
+    check_edit(
+        "Enable Actors",
+        [](ImGuiTestContext *const context) { context->ItemClick(details("##enabled").c_str()); },
+        [&]
+        {
+            CHECK(actor(a).is_enabled);
+            CHECK(actor(b).is_enabled);
+        });
+
+    // What is typed goes to those it was typed for.
+    CHECK(editor.run(
+        "select another while typing",
+        [&](ImGuiTestContext *const context)
+        {
+            context->ItemDoubleClick(axis("##Position", 2).c_str());
+            context->KeyCharsReplace("8");
+            context->ItemClick(tree_row(b).c_str());
+            context->Yield(3);
+        }));
+    CHECK(state.selection == model::select_actor(b));
+    CHECK(position(a).z == 8.f);
+    CHECK(position(b).z == 8.f);
+}
+
+TEST_CASE("details of several: lists change by element, and those of different lengths not at all")
+{
+    Editor editor{};
+    open_scene(editor);
+    model::EditorState &state{editor.state};
+    const auto add{[&](const char *const route)
+                   {
+                       const model::Guid guid{
+                           model::add_actor(state, model::make_actor("EditTestTallCrane")).value_or(model::Guid{})};
+                       REQUIRE(model::set_field(state, {.object = guid}, "route", route).has_value());
+                       model::end_merge(state);
+                       return guid;
+                   }};
+    const model::Guid a{add("[[1.0,2.0],[3.0,4.0]]")};
+    const model::Guid b{add("[[1.0,5.0],[3.0,6.0]]")};
+    const model::Guid longer{add("[[1.0,5.0],[3.0,6.0],[7.0,8.0]]")};
+    const auto route{[&](const model::Guid &guid)
+                     { return *model::find_value(model::find_actor(active_scene(editor), guid)->fields, "route"); }};
+    const std::string add_button{details(ICON_LC_PLUS "##add route")};
+    state.selection = model::select_actors(std::vector{a, b});
+    CHECK(editor.run(
+        "edit",
+        [&](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->ItemInputValue(details("##route 0/$$0/##axis").c_str(), 9.f);
+            context->ItemInputValue(details("##route 1/$$1/##axis").c_str(), 6.f); // as the last one has it
+            context->ItemClick(add_button.c_str());
+            context->Yield(2);
+        }));
+    CHECK(route(a) == "[[9.0, 2.0], [3.0, 6.0], [0, 0]]");
+    CHECK(route(b) == "[[9.0, 5.0], [3.0, 6.0], [0, 0]]");
+    CHECK(editor.run(
+        "remove",
+        [&](ImGuiTestContext *const context)
+        {
+            context->ItemClick(details(ICON_LC_MINUS "##remove route").c_str());
+            context->Yield(2);
+        }));
+    CHECK(route(a) == "[[9.0, 2.0], [3.0, 6.0]]");
+    state.selection = model::select_actors(std::vector{a, longer});
+    CHECK(editor.run(
+        "different lengths",
+        [&](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            CHECK_FALSE(context->ItemExists(add_button.c_str()));
+        }));
+}
+
+TEST_CASE("details of several: each one's own defaults and places")
+{
+    Editor editor{};
+    open_scene(editor);
+    model::EditorState &state{editor.state};
+    const auto add{[&](const std::vector<model::Behavior> &behaviors)
+                   {
+                       model::Actor actor{model::make_actor("EditTestCrane")};
+                       actor.behaviors = behaviors;
+                       return model::add_actor(state, std::move(actor)).value_or(model::Guid{});
+                   }};
+    const model::Guid a{add({{.class_name = "EditTestSwing", .fields = {}}})};
+    // Its Swing is the second behavior.
+    const model::Guid b{
+        add({{.class_name = "game::Gone", .fields = {}}, {.class_name = "EditTestSwing", .fields = {}}})};
+    const model::Guid c{add({})};
+    const auto actor{
+        [&](const model::Guid &guid) -> const model::Actor &
+        { return *model::find_actor(active_scene(editor), guid); }};
+    state.selection = model::select_actors(std::vector{b, a});
+    CHECK(editor.run(
+        "a behavior",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->ItemInputValue(details("##steps").c_str(), 12);
+            context->Yield(2);
+        }));
+    CHECK(state.problem.empty());
+    CHECK(actor(a).behaviors.at(0).fields.size() == 1);
+    CHECK(actor(b).behaviors.at(1).fields.size() == 1);
+    CHECK(actor(b).behaviors.at(0).fields.empty());
+
+    // Only one of them has a value of its own, and not the last one.
+    REQUIRE(model::set_field(state, {.object = b}, "speed", "1.0").has_value());
+    model::end_merge(state);
+    CHECK(editor.run(
+        "reset",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(2);
+            context->ItemClick(details("Speed/" ICON_LC_UNDO_2 "##reset").c_str());
+            context->Yield(2);
+        }));
+    CHECK(actor(b).fields.empty());
+
+    // What is typed isn't for one that is added to the selection meanwhile.
+    CHECK(editor.run(
+        "add another while typing",
+        [&](ImGuiTestContext *const context)
+        {
+            context->ItemDoubleClick(details("##Position/$$2/##axis").c_str());
+            context->KeyCharsReplace("8");
+            context->KeyDown(ImGuiMod_Ctrl);
+            context->ItemClick(tree_row(c).c_str());
+            context->KeyUp(ImGuiMod_Ctrl);
+            context->Yield(3);
+        }));
+    CHECK(state.selection == model::select_actors(std::vector{b, a, c}));
+    CHECK(actor(a).parts.at(0).transform.position.z == 8.f);
+    CHECK(actor(b).parts.at(0).transform.position.z == 8.f);
+    CHECK(actor(c).parts.at(0).transform.position.z == 0.f);
+
+    // A component that no class adds has its type's defaults.
+    REQUIRE(model::add_component(state, actor(a).parts.at(0).guid, "render::PointLight").has_value());
+    REQUIRE(model::add_component(state, actor(b).parts.at(0).guid, "render::PointLight").has_value());
+    const std::vector<model::Field> *const defaults{model::component_defaults("render::PointLight")};
+    REQUIRE(defaults != nullptr);
+    const std::string intensity{*model::find_value(*defaults, "intensity")};
+    REQUIRE(intensity != "0.0");
+    state.selection = model::select_actors(std::vector{b, a});
+    const u64 version_before{state.history.version()};
+    CHECK(editor.run(
+        "the default",
+        [&](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->ItemInputValue(details("##intensity").c_str(), intensity.c_str());
+            context->Yield(2);
+        }));
+    CHECK(state.history.version() == version_before);
+}
+
+TEST_CASE("details of several: only what all of them have is there")
+{
+    Editor editor{};
+    const model::Guid sun{open_scene(editor)};
+    model::EditorState &state{editor.state};
+    const model::Guid crane{model::add_actor(state, model::make_actor("EditTestCrane")).value_or(model::Guid{})};
+    const model::Guid lamp{
+        model::add_actor(state, model::make_actor_of_part("actor::DirectionalLightPart")).value_or(model::Guid{})};
+    const auto is_there{[&](const char *const item)
+                        {
+                            bool found{false};
+                            CHECK(editor.run(
+                                "look",
+                                [&](ImGuiTestContext *const context)
+                                {
+                                    context->Yield(3);
+                                    found = context->ItemExists(details(item).c_str());
+                                }));
+                            return found;
+                        }};
+    state.selection = model::select_actors(std::vector{sun, lamp});
+    CHECK(is_there("##intensity"));
+    CHECK_FALSE(is_there("##name")); // a name belongs to one
+    state.selection = model::select_actors(std::vector{sun, lamp, crane});
+    CHECK(is_there("##enabled"));
+    CHECK_FALSE(is_there("##intensity"));
+    CHECK_FALSE(is_there("##speed"));
+}
+
 TEST_CASE("details: every selection and every class is drawn without a change")
 {
     Editor editor{};
@@ -2125,6 +2424,22 @@ TEST_CASE("details: every selection and every class is drawn without a change")
         }
     }
     selections.push_back(model::select_behavior(unknown.guid, 0));
+    std::vector<model::Guid> several;
+    for (const model::Actor &actor : active_scene(editor).actors)
+    {
+        several.push_back(actor.guid);
+        selections.push_back(model::select_actors(several));
+        selections.push_back(model::select_actors(std::vector{unknown.guid, actor.guid}));
+    }
+    // Two of a kind show every field of it.
+    std::vector<model::Guid> copies;
+    for (const std::string &name : model::part_classes())
+    {
+        copies.push_back(model::add_actor(state, model::make_actor_of_part(name)).value_or(model::Guid{}));
+        const std::vector<model::Actor> &actors{active_scene(editor).actors};
+        const auto first{std::ranges::find(actors, name, [](const model::Actor &a) { return a.parts[0].class_name; })};
+        selections.push_back(model::select_actors(std::vector{first->guid, copies.back()}));
+    }
     const u64 version_before{state.history.version()};
     for (const model::Selection &selection : selections)
     {
@@ -2285,6 +2600,111 @@ TEST_CASE("prefabs: a scale that was set on a copy is marked, and its arrow brin
     CHECK(editor.state.history.undo_label() == "Reset Scale");
 }
 
+TEST_CASE("prefabs: Details of several instances starts from what each prefab has")
+{
+    PrefabEditor editor{};
+    editor.save_as_prefab(); // its speed is 4
+    const model::Guid plain{model::add_actor(editor.state, model::make_actor("EditTestCrane")).value_or(model::Guid{})};
+    const model::Guid copy{model::add_instance(editor.state, editor.prefab, {.x = 5.f}).value_or(model::Guid{})};
+    REQUIRE(copy.is_valid());
+    editor.state.selection = model::select_actors(std::vector{plain, copy, editor.crane});
+    // The plain crane has the class's 2.5, so 4 is an edit.
+    CHECK(editor.run(
+        "type",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->ItemInputValue(details("##speed").c_str(), 4.f);
+            context->Yield(2);
+        }));
+    CHECK(editor.speed_of(plain) == "4.0");
+    CHECK(editor.speed_of(copy) == "4.0");
+    editor.click(details("Speed/" ICON_LC_UNDO_2 "##reset"));
+    CHECK(editor.speed_of(plain) == "none");
+    // Now only the instances: they agree on the prefab's value, so it is no edit.
+    editor.state.selection = model::select_actors(std::vector{copy, editor.crane});
+    const u64 version_before{editor.state.history.version()};
+    CHECK(editor.run(
+        "same",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->ItemInputValue(details("##speed").c_str(), 4.f);
+            context->Yield(2);
+        }));
+    CHECK(editor.state.history.version() == version_before);
+}
+
+TEST_CASE("details of several: a component's value, a color as a whole, and an instance's components stay")
+{
+    PrefabEditor editor{};
+    model::EditorState &state{editor.state};
+    const auto light{
+        [&](const char *const intensity, const char *const color)
+        {
+            const model::Guid guid{
+                model::add_actor(state, model::make_actor_of_part("actor::PointLightPart")).value_or(model::Guid{})};
+            const model::FieldOwner owner{
+                .object = model::find_actor(active_scene(editor), guid)->parts.at(0).guid,
+                .behavior = {},
+                .component = "render::PointLight"};
+            REQUIRE(model::set_field(state, owner, "intensity", intensity).has_value());
+            REQUIRE(model::set_field(state, owner, "color", color).has_value());
+            model::end_merge(state);
+            return guid;
+        }};
+    const model::Guid a{light("1.0", "[0.1,0.2,0.3]")};
+    const model::Guid b{light("2.0", "[0.4,0.5,0.6]")};
+    const auto value{
+        [&](const model::Guid &guid, const char *const name) -> std::string
+        {
+            const model::Part &root{model::find_actor(active_scene(editor), guid)->parts.at(0)};
+            return *model::find_value(root.components.at(0).fields, name);
+        }};
+    state.selection = model::select_actors(std::vector{a, b});
+    CHECK(editor.run(
+        "type",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->ItemInputValue(details("##intensity").c_str(), 3.f);
+            context->ItemInputValue(details("##color/##X").c_str(), 0.9f);
+            context->Yield(2);
+        }));
+    CHECK(value(a, "intensity") == "3.0");
+    CHECK(value(b, "intensity") == "3.0");
+    CHECK(value(a, "color") == value(b, "color"));
+    CHECK(value(b, "color") == "[0.9, 0.5, 0.6]");
+    CHECK(state.problem.empty());
+
+    // Of an instance only the prefab can change it.
+    state.selection = model::select_actor(a);
+    const model::Guid prefab{model::save_as_prefab(state, a).value_or(model::Guid{})};
+    REQUIRE(prefab.is_valid());
+    state.selection = model::select_actors(std::vector{a, b});
+    const u64 version_before{state.history.version()};
+    CHECK(editor.run(
+        "disabled",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            const ImGuiTestItemInfo info{context->ItemInfo(details("##intensity").c_str())};
+            CHECK((info.ItemFlags & ImGuiItemFlags_Disabled) != 0);
+        }));
+    CHECK(state.history.version() == version_before);
+    // Nothing of the prefab's is marked as set on them.
+    const model::Guid copy{model::add_instance(state, prefab, {}).value_or(model::Guid{})};
+    state.selection = model::select_actors(std::vector{a, copy});
+    CHECK(editor.run(
+        "not marked",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            CHECK(context->ItemExists(details("##intensity").c_str()));
+            CHECK_FALSE(context->ItemExists(details("Intensity/" ICON_LC_UNDO_2 "##reset").c_str()));
+        }));
+}
+
 TEST_CASE("prefabs: an instance's parts can be seen and not changed")
 {
     PrefabEditor editor{};
@@ -2397,7 +2817,12 @@ TEST_CASE("prefabs: instances, also of a missing prefab, and the prefab itself a
             const std::vector<model::Actor> actors{active_scene(editor).actors};
             for (const model::Actor &actor : actors)
             {
-                std::vector<model::Selection> selections{model::select_actor(actor.guid)};
+                // With the first one too, unless it is that one.
+                std::vector<model::Selection> selections{
+                    model::select_actor(actor.guid),
+                    model::select_actors(
+                        actor.guid == actors[0].guid ? std::vector{actor.guid}
+                                                     : std::vector{actors[0].guid, actor.guid})};
                 for (const model::Part &part : actor.parts)
                 {
                     selections.push_back(model::select_part(actor.guid, part.guid));
