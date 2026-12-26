@@ -8,6 +8,7 @@
 #include "../ECS/Ecs.h"
 #include "../Utilities/MathTypes.h"
 #include "GameEntity.h"
+#include "Messages.h"
 #include "Reflection.h"
 #include "TransformComponent.h"
 
@@ -60,7 +61,8 @@
 //   inside a frame. Called from a constructor or an end_play() between frames, they wait until that has returned. So an
 //   object can always destroy itself, and its code runs to the end.
 //
-// Everything here is for the frame thread, except that destroy() may be called from any thread inside a frame.
+// Everything here is for the frame thread, except send() (Messages.h), and that destroy() may be called from any thread
+// inside a frame.
 namespace primal::actor
 {
 
@@ -76,22 +78,10 @@ class Actor;
 class Part;
 class Behavior;
 struct ActorAccess;
+struct MessageAccess;
 
 namespace detail
 {
-
-// Tells the classes of actors, parts and behaviors apart (games have no RTTI). It is the same in every library of the
-// process. It comes from the class's qualified name, so two classes with one name in the unnamed namespaces of two
-// files can't be told apart.
-template <class T>
-consteval auto class_identity() -> u64
-{
-#if defined(_MSC_VER) && !defined(__clang__)
-    return reflect::name_hash(__FUNCSIG__);
-#else
-    return reflect::name_hash(__PRETTY_FUNCTION__);
-#endif
-}
 
 // log_info("lost {}", target) of an actor or a behavior: the message starts with the object's name.
 template <class Self>
@@ -406,10 +396,21 @@ class Behavior : public detail::LogHelpers<Behavior>
         return _is_playing;
     }
 
+  protected:
+    // As Actor::on_message().
+    template <auto Handler, class Self>
+    auto on_message(this Self &self) -> void
+    {
+        static_cast<Behavior &>(self).add_handler(detail::handler_of<Handler, Behavior, Self>());
+    }
+
   private:
     friend class Actor;
     friend struct ActorAccess;
+    friend struct MessageAccess;
     friend class detail::LogHelpers<Behavior>;
+
+    PRIMAL_API auto add_handler(const detail::MessageHandler &handler) -> void;
 
     PRIMAL_API auto log_message(log::Level level, const std::source_location &location, std::string_view text) const
         -> void;
@@ -418,6 +419,7 @@ class Behavior : public detail::LogHelpers<Behavior>
     u64 _number{0}; // never used again, unlike an address: a queued removal names the behavior with it
     detail::TickFlags _ticks{};
     bool _is_playing{false};
+    std::vector<detail::MessageHandler> _message_handlers;
 };
 
 // A reference that knows when its actor is gone. get() is null then, before a queued spawn is done, and when the actor
@@ -657,8 +659,19 @@ class Actor : public detail::LogHelpers<Actor>
     // See actor::destroy().
     PRIMAL_API auto destroy() const -> void;
 
+  protected:
+    // Has a function of this class called for each message of its type that is sent to the actor, from now on:
+    // on_message<&Car::driver_entered>(). A constructor is the usual place. The actor's handlers are called before
+    // those of its behaviors.
+    template <auto Handler, class Self>
+    auto on_message(this Self &self) -> void
+    {
+        static_cast<Actor &>(self).add_handler(detail::handler_of<Handler, Actor, Self>());
+    }
+
   private:
     friend struct ActorAccess;
+    friend struct MessageAccess;
     friend class Part;
     friend class detail::LogHelpers<Actor>;
 
@@ -673,6 +686,7 @@ class Actor : public detail::LogHelpers<Actor>
     [[nodiscard]] PRIMAL_API auto can_add_behavior() const -> bool;
     PRIMAL_API auto store_behavior(std::unique_ptr<Behavior> behavior, detail::TickFlags ticks) -> void;
     PRIMAL_API auto queue_change(std::move_only_function<void(Actor &)> change) const -> void;
+    PRIMAL_API auto add_handler(const detail::MessageHandler &handler) -> void;
 
     ActorId _id;
     std::string _name;
@@ -683,6 +697,7 @@ class Actor : public detail::LogHelpers<Actor>
     std::vector<Behavior *> _behavior_list;
     detail::TickFlags _ticks{};
     bool _is_playing{false};
+    std::vector<detail::MessageHandler> _message_handlers;
 };
 
 namespace detail
@@ -702,6 +717,8 @@ PRIMAL_API auto spawn(const SpawnInfo &info, actor_creator creator, TickFlags ti
 [[nodiscard]] PRIMAL_API auto find(ActorId id) -> Actor *;
 // In the order they were spawned.
 [[nodiscard]] PRIMAL_API auto all() -> std::vector<Actor *>;
+
+PRIMAL_API auto send(ActorId receiver, const MessageType &type, const void *message) -> void;
 
 }
 
@@ -734,6 +751,25 @@ PRIMAL_API auto destroy(ActorId id) -> void;
 // Every actor, the newest first, between frames. For the end of a game: before its scripts end, and before the library
 // that has the actors' classes is unloaded.
 PRIMAL_API auto destroy_all() -> void;
+
+// Sends a copy of the message to an actor, whose handlers get it at the next sync point (Messages.h). An actor that was
+// spawned in this frame gets it too; for one that is gone by then nothing happens. When neither the actor nor a
+// behavior handles it, that is logged. From any thread.
+template <MessageData M>
+auto send(const ActorId receiver, const M &message) -> void
+{
+    detail::send(receiver, detail::message_type_of<M>, &message);
+}
+template <class T, MessageData M>
+auto send(const ActorRef<T> receiver, const M &message) -> void
+{
+    detail::send(receiver.id(), detail::message_type_of<M>, &message);
+}
+template <MessageData M>
+auto send(const Actor &receiver, const M &message) -> void
+{
+    detail::send(receiver.id(), detail::message_type_of<M>, &message);
+}
 
 // The actor whose part has this entity, or null for a plain one.
 [[nodiscard]] PRIMAL_API auto owner_of(game_entity::EntityId entity) -> Actor *;

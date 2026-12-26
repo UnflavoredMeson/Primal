@@ -26,6 +26,7 @@ add_executable(UnitTests
         ../PrimalImport/Batch.cpp
         ../PrimalImport/Import.cpp
         FreeListTests.cpp
+        ActorMessageTests.cpp
         ActorTests.cpp
         FrameTests.cpp
         JobTests.cpp

@@ -907,6 +907,7 @@ auto destroy_all() -> void
     }
     s.deferred.clear();
     s.begin_pending.clear();
+    system::drop_messages(); // their types belong to the library that may be unloaded next
     s.is_destroying_all = false;
 }
 

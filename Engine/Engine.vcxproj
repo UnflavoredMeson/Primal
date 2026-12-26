@@ -39,6 +39,7 @@
     <ClInclude Include="EngineAPI\Actor.h" />
     <ClInclude Include="EngineAPI\GameEntity.h" />
     <ClInclude Include="EngineAPI\GameScript.h" />
+    <ClInclude Include="EngineAPI\Messages.h" />
     <ClInclude Include="EngineAPI\Input.h" />
     <ClInclude Include="EngineAPI\TransformComponent.h" />
     <ClInclude Include="EngineAPI\Reflection.h" />
@@ -125,6 +126,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Actors\Actor.cpp" />
+    <ClCompile Include="Actors\Messages.cpp" />
     <ClCompile Include="Actors\Prefab.cpp" />
     <ClCompile Include="Actors\References.cpp" />
     <ClCompile Include="Components\Entity.cpp" />

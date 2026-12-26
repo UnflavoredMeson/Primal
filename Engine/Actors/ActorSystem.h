@@ -12,11 +12,17 @@ namespace primal::actor::system
 auto process_queued() -> void;
 // Then begin_play() of what is new, also of what these add.
 auto begin_play_new() -> void;
+// The messages that were sent until now. begin_play_new() comes once more after it, for what the handlers spawned.
+auto deliver_messages() -> void;
+// Forgets them, and which ones were warned about.
+auto drop_messages() -> void;
 auto update(f32 dt) -> void;
 auto late_update(f32 dt) -> void;
 
 // How many entries of the list of actors were looked at so far to remove actors from it, for a test: that must not grow
 // with the number of actors for each one removed.
 [[nodiscard]] PRIMAL_API auto removal_steps() -> u64;
+// The messages that wait for the next sync point, for a test.
+[[nodiscard]] PRIMAL_API auto waiting_messages() -> u32;
 
 }

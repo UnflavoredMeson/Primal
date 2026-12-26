@@ -16,7 +16,8 @@ module;
 //
 // frame::run() runs
 //     2. the sync point: entity commands, the game world's component commands, the actors' commands, then begin_play()
-//        of the game scripts and of the actors and behaviors that are new since the last frame;
+//        of the game scripts and of the actors and behaviors that are new since the last frame, then the messages that
+//        were sent to actors;
 //     3. the game update: update(dt) of the scripts, then of the actors with their behaviors, then the game's systems.
 //        They write transform changes directly to the ECS;
 //     4. the late update: late_update(dt) in the same order, for what follows something else, such as a camera;
