@@ -19,6 +19,7 @@
     </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="AssetImport.h" />
     <ClInclude Include="ContentTools.h" />
     <ClInclude Include="EnginePacking.h" />
     <ClInclude Include="EnvMapProcessing.h" />
@@ -29,6 +30,7 @@
     <ClInclude Include="$(PrimalDirectXTexDir)DirectXTex.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="AssetImport.cpp" />
     <ClCompile Include="EnvMapProcessing.cpp" />
     <ClCompile Include="ImageLoading.cpp" />
     <ClCompile Include="NormalMapIdentification.cpp" />

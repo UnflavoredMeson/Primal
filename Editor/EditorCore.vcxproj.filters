@@ -100,6 +100,15 @@
     <ClInclude Include="Model\SceneFile.h">
       <Filter>Model</Filter>
     </ClInclude>
+    <ClInclude Include="Model\AssetFile.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\AssetLibrary.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\PendingFile.h">
+      <Filter>Model</Filter>
+    </ClInclude>
     <ClInclude Include="Model\JsonFile.h">
       <Filter>Model</Filter>
     </ClInclude>
@@ -233,6 +242,15 @@
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\SceneFile.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\AssetFile.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\AssetLibrary.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\PendingFile.cpp">
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\JsonFile.cpp">

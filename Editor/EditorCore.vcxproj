@@ -102,6 +102,8 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="Model\AssetFile.h" />
+    <ClInclude Include="Model\AssetLibrary.h" />
     <ClInclude Include="Model\ClassFields.h" />
     <ClInclude Include="Model\ClassProbe.h" />
     <ClInclude Include="Model\EditorCamera.h" />
@@ -125,6 +127,7 @@
     <ClInclude Include="Model\PrefabInstances.h" />
     <ClInclude Include="Model\NewProject.h" />
     <ClInclude Include="Model\PathText.h" />
+    <ClInclude Include="Model\PendingFile.h" />
     <ClInclude Include="Model\Project.h" />
     <ClInclude Include="Model\ProjectActions.h" />
     <ClInclude Include="Model\RecentProjects.h" />
@@ -152,6 +155,8 @@
     <ClInclude Include="Panels\Viewport.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Model\AssetFile.cpp" />
+    <ClCompile Include="Model\AssetLibrary.cpp" />
     <ClCompile Include="Model\ClassFields.cpp" />
     <ClCompile Include="Model\ClassProbe.cpp" />
     <ClCompile Include="Model\EditorCamera.cpp" />
@@ -172,6 +177,7 @@
     <ClCompile Include="Model\PrefabInstances.cpp" />
     <ClCompile Include="Model\NewProject.cpp" />
     <ClCompile Include="Model\PathText.cpp" />
+    <ClCompile Include="Model\PendingFile.cpp" />
     <ClCompile Include="Model\Project.cpp" />
     <ClCompile Include="Model\ProjectActions.cpp" />
     <ClCompile Include="Model\RecentProjects.cpp" />

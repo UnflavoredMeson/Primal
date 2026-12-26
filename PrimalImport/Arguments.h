@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 
+#include "AssetImport.h"
 #include "PrimitiveMesh.h"
 
 #include <array>
@@ -25,26 +26,8 @@ enum class InputKind : u32
     list,
 };
 
-enum class TextureFormat : u32
-{
-    automatic,
-    bc1,
-    bc3,
-    bc4,
-    bc5,
-    bc6h,
-    bc7,
-    rgba8,
-    rgba16f,
-    rgba32f,
-};
-
-enum class ColorSpace : u32
-{
-    automatic,
-    srgb,
-    linear,
-};
+using tools::ColorSpace;
+using tools::TextureFormat;
 
 struct Options
 {

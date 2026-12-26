@@ -39,6 +39,7 @@ auto to_message(const FileError error) -> std::string_view
         case FileError::bad_data: return "The file's data is broken. The log says where.";
         case FileError::outside_project: return "The file is outside the project's folder.";
         case FileError::cannot_write: return "The project can't be saved. The log says why.";
+        case FileError::outdated_asset: return "The engine's format changed. Import the asset again.";
     }
     return {};
 }

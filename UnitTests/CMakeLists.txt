@@ -43,6 +43,7 @@ add_executable(UnitTests
         LogTests.cpp
         InputSDLTests.cpp
         DialogTests.cpp
+        EditorAssetTests.cpp
         EditorCopyTests.cpp
         EditorEditTests.cpp
         EditorFileTests.cpp

@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ToolsCommon.h" />
+    <ClInclude Include="AssetImport.h" />
     <ClInclude Include="ContentTools.h" />
     <ClInclude Include="EnginePacking.h" />
     <ClInclude Include="EnvMapProcessing.h" />
@@ -24,6 +25,9 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="AssetImport.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="EnvMapProcessing.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

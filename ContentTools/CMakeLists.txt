@@ -71,6 +71,7 @@ if (WIN32)
 endif ()
 
 add_library(ContentTools STATIC
+        AssetImport.cpp
         ContentTools.cpp
         TexturePacking.cpp
         TextureImporter.cpp
