@@ -105,6 +105,14 @@ auto prefab_of(const model::EditorState &state, const model::Actor &actor) -> co
     return state.project ? model::find_prefab(state.project->prefabs, actor.prefab) : nullptr;
 }
 
+// For lists that are computed: GCC Release takes the owner's text for uninitialized when that is done inside of the
+// object's initializer, where it may throw.
+auto make_source(model::FieldOwner owner, std::vector<model::Field> stored, std::vector<model::Field> defaults)
+    -> FieldSource
+{
+    return {.owner = std::move(owner), .stored = std::move(stored), .defaults = std::move(defaults)};
+}
+
 auto draw_fields(
     model::EditorState &state,
     const std::string_view class_name,
@@ -230,10 +238,10 @@ auto draw_component(
     {
         ui::begin_disabled(is_read_only);
         // Nothing of the prefab's is marked as set on this actor.
-        const FieldSource source{
-            .owner = {.object = part.guid, .behavior = {}, .component = type},
-            .stored = is_read_only ? std::vector<model::Field>{} : stored,
-            .defaults = is_read_only ? with_fields(defaults, stored) : defaults};
+        const FieldSource source{make_source(
+            {.object = part.guid, .behavior = {}, .component = type},
+            is_read_only ? std::vector<model::Field>{} : stored,
+            is_read_only ? with_fields(defaults, stored) : defaults)};
         draw_fields(state, type, std::span{&source, 1}, grid_id(part.guid, type));
         ui::end_disabled();
         ui::end_section();
@@ -334,10 +342,10 @@ auto draw_part(model::EditorState &state, const model::Actor &actor, const model
             !is_instance,
             [&](const bool value) { return model::set_part_enabled(state, part.guid, value); });
         const std::vector<model::Field> none{};
-        const FieldSource source{
-            .owner = {.object = part.guid},
-            .stored = is_instance ? none : part.fields,
-            .defaults = defaults_of(part.class_name, is_instance ? part.fields : none)};
+        const FieldSource source{make_source(
+            {.object = part.guid},
+            is_instance ? none : part.fields,
+            defaults_of(part.class_name, is_instance ? part.fields : none))};
         ui::begin_disabled(is_instance);
         draw_field_rows(state, part.class_name, std::span{&source, 1});
         ui::end_disabled();
@@ -514,10 +522,10 @@ auto draw_shared_component(
         const auto found{std::ranges::find(root.components, type, &model::Component::type)};
         const std::vector<model::Field> *made{model::made_component(actor, root, type)};
         made = made != nullptr ? made : model::component_defaults(type);
-        FieldSource source{
-            .owner = {.object = root.guid, .behavior = {}, .component = type},
-            .stored = found != root.components.end() ? found->fields : std::vector<model::Field>{},
-            .defaults = made != nullptr ? *made : std::vector<model::Field>{}};
+        FieldSource source{make_source(
+            {.object = root.guid, .behavior = {}, .component = type},
+            found != root.components.end() ? found->fields : std::vector<model::Field>{},
+            made != nullptr ? *made : std::vector<model::Field>{})};
         if (actor.prefab.is_valid())
         {
             source.defaults = with_fields(std::move(source.defaults), std::exchange(source.stored, {}));
