@@ -6,6 +6,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <string>
 #include <string_view>
 
 // The editor window's structure: the dock space, its panels, the menu bar and scrolling regions.
@@ -60,6 +61,10 @@ auto end_context_menu() -> void;
 // The keyboard types into a text field, and end_typing() commits that: the field reports it in this frame.
 [[nodiscard]] auto is_typing() -> bool;
 auto end_typing() -> void;
+
+// The system's clipboard, which other programs share. Empty when it has no text.
+auto set_clipboard_text(const std::string &text) -> void;
+[[nodiscard]] auto clipboard_text() -> std::string;
 
 // A window in the middle that blocks the others. Call it in every frame that it shows, and end_modal() only when it
 // returns true. `size` in letters of the font's size; none fits it to its content. With `is_open` it has a close

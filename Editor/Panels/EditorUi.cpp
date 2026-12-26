@@ -160,6 +160,13 @@ auto register_edit_menu() -> void
          .is_enabled = [](const model::EditorState &state) { return state.history.can_redo(); },
          .label = [](const model::EditorState &state) { return std::format("Redo {}", state.history.redo_label()); }});
     register_menu_item(
+        {.path = "Edit/Cut", .run = &cut_selected, .shortcut = "Ctrl+X", .is_enabled = &can_copy_selected});
+    register_menu_item(
+        {.path = "Edit/Copy", .run = &copy_selected, .shortcut = "Ctrl+C", .is_enabled = &can_copy_selected});
+    register_menu_item({.path = "Edit/Paste", .run = &paste, .shortcut = "Ctrl+V", .is_enabled = &can_paste});
+    register_menu_item(
+        {.path = "Edit/Duplicate", .run = &duplicate_selected, .shortcut = "Ctrl+D", .is_enabled = &can_copy_selected});
+    register_menu_item(
         {.path = "Edit/Rename", .run = &start_rename, .shortcut = "F2", .is_enabled = &can_rename_selected});
     register_menu_item(
         {.path = "Edit/Delete",

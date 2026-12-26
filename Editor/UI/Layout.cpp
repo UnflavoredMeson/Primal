@@ -195,6 +195,17 @@ auto end_typing() -> void
     ImGui::ClearActiveID();
 }
 
+auto set_clipboard_text(const std::string &text) -> void
+{
+    ImGui::SetClipboardText(text.c_str());
+}
+
+auto clipboard_text() -> std::string
+{
+    const char *const text{ImGui::GetClipboardText()};
+    return text != nullptr ? text : "";
+}
+
 auto begin_modal(const char *const title, const math::v2 size, bool *const is_open) -> bool
 {
     if (!ImGui::IsPopupOpen(title))

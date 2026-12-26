@@ -203,19 +203,40 @@ auto rename_item(actions &todo, const model::Selection &self, const bool is_enab
     }
 }
 
-auto delete_item(actions &todo, const model::Selection &self, const bool is_enabled = true) -> void
+// Runs the action on what is selected, when the row is a part of that, and else on the row, which is selected first.
+auto selection_item(
+    actions &todo,
+    const model::Selection &self,
+    const char *const label,
+    const char *const shortcut,
+    const bool is_enabled,
+    void (*const run)(model::EditorState &)) -> void
 {
-    if (ui::menu_item("Delete", "Del", is_enabled))
+    if (ui::menu_item(label, shortcut, is_enabled))
     {
         todo.emplace_back(
-            [self](model::EditorState &s)
+            [self, run](model::EditorState &s)
             {
                 if (!contains(s.selection, self))
                 {
                     s.selection = self;
                 }
-                report(s, model::remove_selected(s));
+                run(s);
             });
+    }
+}
+
+auto delete_item(actions &todo, const model::Selection &self, const bool is_enabled = true) -> void
+{
+    selection_item(
+        todo, self, "Delete", "Del", is_enabled, [](model::EditorState &s) { report(s, model::remove_selected(s)); });
+}
+
+auto paste_item(const model::EditorState &state, actions &todo) -> void
+{
+    if (ui::menu_item("Paste", "Ctrl+V", can_paste(state)))
+    {
+        todo.emplace_back(&paste);
     }
 }
 
@@ -509,6 +530,12 @@ auto draw_actor(Drawing &drawing, const model::Actor &actor, const bool is_paren
             drawing.todo.emplace_back([guid = actor.guid](model::EditorState &s)
                                       { report(s, model::attach_actors(s, with_selected(s, guid), {})); });
         }
+        ui::separator();
+        selection_item(drawing.todo, self, "Cut", "Ctrl+X", !is_opened_prefab, &cut_selected);
+        selection_item(drawing.todo, self, "Copy", "Ctrl+C", !is_opened_prefab, &copy_selected);
+        paste_item(drawing.state, drawing.todo);
+        selection_item(drawing.todo, self, "Duplicate", "Ctrl+D", !is_opened_prefab, &duplicate_selected);
+        ui::separator();
         rename_item(drawing.todo, self, !is_opened_prefab);
         delete_item(drawing.todo, self, !is_opened_prefab);
         ui::end_context_menu();
@@ -597,6 +624,10 @@ auto draw_scene(
             draw_add_actor_items(project, todo);
             ui::end_menu();
         }
+        if (is_active)
+        {
+            paste_item(state, todo);
+        }
         rename_item(todo, self, !entry.problem && !state.prefab_session);
         delete_item(todo, self, project.scenes.size() > 1);
         ui::end_context_menu();
@@ -673,6 +704,7 @@ auto draw_outliner(model::EditorState &state) -> void
             {
                 todo.emplace_back(&add_new_scene);
             }
+            paste_item(state, todo);
             ui::end_context_menu();
         }
         if (const auto actor{ui::free_space_drop_target(actor_payload)})
@@ -725,6 +757,47 @@ auto add_new_scene(model::EditorState &state) -> void
     {
         start_rename(state);
     }
+}
+
+auto can_paste(const model::EditorState &state) -> bool
+{
+    if (!state.project || state.prefab_session)
+    {
+        return false;
+    }
+    const model::Project &project{*state.project};
+    return project.active_scene < project.scenes.size() && !project.scenes[project.active_scene].problem;
+}
+
+auto can_copy_selected(const model::EditorState &state) -> bool
+{
+    return can_paste(state) && state.selection.kind == model::SelectionKind::actor;
+}
+
+auto duplicate_selected(model::EditorState &state) -> void
+{
+    report(state, model::duplicate_actors(state, model::selected_actors(state.selection)));
+}
+
+auto copy_selected(model::EditorState &state) -> void
+{
+    report(
+        state,
+        model::copy_actors(state, model::selected_actors(state.selection))
+            .transform([](const std::string &text) { ui::set_clipboard_text(text); }));
+}
+
+auto cut_selected(model::EditorState &state) -> void
+{
+    report(
+        state,
+        model::cut_actors(state, model::selected_actors(state.selection))
+            .transform([](const std::string &text) { ui::set_clipboard_text(text); }));
+}
+
+auto paste(model::EditorState &state) -> void
+{
+    report(state, model::paste_actors(state, ui::clipboard_text()));
 }
 
 }

@@ -219,13 +219,13 @@ template <class Edit>
 auto check_refused(Editing &editing, const EditError error, const Edit &edit) -> void
 {
     const std::vector<model::ProjectScene> before{editing.project().scenes};
-    const u64 version{editing.state.history.version()};
+    const u64 version_before{editing.state.history.version()};
     const auto result{edit()};
     REQUIRE_FALSE(result.has_value());
     CHECK(result.error() == error);
     CHECK_FALSE(model::to_message(result.error()).empty());
     CHECK(editing.project().scenes == before);
-    CHECK(editing.state.history.version() == version);
+    CHECK(editing.state.history.version() == version_before);
 }
 
 }
@@ -322,9 +322,9 @@ TEST_CASE("copy and paste: the clipboard's text gives the same as duplicate, as 
     const model::Guid b{editing.add(crane_class)};
     editing.attach(b, editing.part_of(a, "Arm"));
     editing.set({.object = a}, "partner", quoted(b));
-    const u64 version{editing.state.history.version()};
+    const u64 version_before{editing.state.history.version()};
     const std::string text{editing.copy({b, a})};
-    CHECK(editing.state.history.version() == version);
+    CHECK(editing.state.history.version() == version_before);
 
     check_step(editing, "Paste Actors", [&] { return model::paste_actors(editing.state, text); });
     const std::vector<model::Guid> first{editing.added_since(2)};
