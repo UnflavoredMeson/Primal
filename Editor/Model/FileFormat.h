@@ -22,6 +22,9 @@ struct FileFormat
 // Reads a file and checks its format and version. The failure is logged.
 [[nodiscard]] auto read_format(const std::filesystem::path &file, const FileFormat &format)
     -> std::expected<json_value, FileError>;
+// The same for JSON that was read already. `source` is for the log.
+[[nodiscard]] auto check_format(const json_value &json, std::string_view source, const FileFormat &format)
+    -> std::expected<void, FileError>;
 // The object to fill and write.
 [[nodiscard]] auto begin_format(const FileFormat &format) -> json_value;
 

@@ -82,6 +82,9 @@
     <ClInclude Include="Model\SharedValues.h">
       <Filter>Model</Filter>
     </ClInclude>
+    <ClInclude Include="Model\ActorCopies.h">
+      <Filter>Model</Filter>
+    </ClInclude>
     <ClInclude Include="Model\SceneView.h">
       <Filter>Model</Filter>
     </ClInclude>
@@ -212,6 +215,9 @@
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\SharedValues.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\ActorCopies.cpp">
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\SceneView.cpp">

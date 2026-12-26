@@ -40,6 +40,7 @@ add_library(EditorCore STATIC
     Model/SceneFile.cpp
     Model/SceneMarkers.cpp
     Model/SharedValues.cpp
+    Model/ActorCopies.cpp
     Model/SceneView.cpp
     Model/Selection.cpp
     Model/ViewMath.cpp
