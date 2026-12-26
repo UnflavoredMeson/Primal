@@ -3,6 +3,7 @@
 #include "../EngineAPI/Messages.h"
 
 #include "../EngineAPI/Actor.h"
+#include "../EngineAPI/Event.h"
 #include "ActorSystem.h"
 
 #include <algorithm>
@@ -25,7 +26,7 @@ static_assert(
 
 struct Envelope
 {
-    ActorId receiver{id::invalid_id};
+    detail::Subscriber receiver{};
     u32 offset{0}; // of the message in the batch's bytes
     // In the library that sent it. Only read when the receiver is still there: then no library was unloaded.
     const detail::MessageType *type{nullptr};
@@ -56,6 +57,15 @@ auto state() -> State &
 {
     static State instance{};
     return instance;
+}
+
+// The offset of the copy. Under the lock.
+auto store(std::vector<std::byte> &bytes, const detail::MessageType &type, const void *const message) -> u32
+{
+    const size_t offset{(bytes.size() + max_message_alignment - 1) / max_message_alignment * max_message_alignment};
+    bytes.resize(offset + type.size);
+    std::memcpy(bytes.data() + offset, message, type.size);
+    return static_cast<u32>(offset);
 }
 
 // "auto f() [T = game::DriverEntered]", as the compilers write it, is "game::DriverEntered".
@@ -91,6 +101,16 @@ auto add(std::vector<detail::MessageHandler> &handlers, const detail::MessageHan
 
 struct MessageAccess
 {
+    static auto subscriber_of(const Actor &actor) -> detail::Subscriber
+    {
+        return {.actor = actor._id};
+    }
+
+    static auto subscriber_of(const Behavior &behavior) -> detail::Subscriber
+    {
+        return {.actor = behavior._owner->_id, .behavior = behavior._number};
+    }
+
     // Whether one of them takes the message. A handler may add others, which don't get this message.
     template <class Receiver>
     static auto call_handlers(Receiver &receiver, const u64 message, const void *const data) -> bool
@@ -121,12 +141,36 @@ struct MessageAccess
         {
             is_handled = call_handlers(*actor._behavior_list[i], type.identity, data) || is_handled;
         }
-        if (!is_handled && state().unhandled.emplace(type.identity, reflect::name_hash(actor.class_name())).second)
+        if (!is_handled)
         {
-            actor.log_warning(
+            warn(actor, type);
+        }
+    }
+
+    static auto deliver(Actor &actor, const u64 behavior, const detail::MessageType &type, const void *const data)
+        -> void
+    {
+        const auto found{std::ranges::find(actor._behavior_list, behavior, &Behavior::_number)};
+        if (found == actor._behavior_list.end())
+        {
+            return;
+        }
+        Behavior &receiver{**found}; // the list may move while it runs, the behavior doesn't
+        if (!call_handlers(receiver, type.identity, data))
+        {
+            warn(receiver, type);
+        }
+    }
+
+    template <class Receiver>
+    static auto warn(const Receiver &receiver, const detail::MessageType &type) -> void
+    {
+        if (state().unhandled.emplace(type.identity, reflect::name_hash(receiver.class_name())).second)
+        {
+            receiver.log_warning(
                 "nothing in it handles the message {}; it isn't reported again for a {}",
                 class_name_in(type.text),
-                actor.class_name());
+                receiver.class_name());
         }
     }
 };
@@ -148,11 +192,61 @@ auto send(const ActorId receiver, const MessageType &type, const void *const mes
 {
     State &s{state()};
     const std::scoped_lock lock{s.mutex};
-    std::vector<std::byte> &bytes{s.waiting.bytes};
-    const size_t offset{(bytes.size() + max_message_alignment - 1) / max_message_alignment * max_message_alignment};
-    bytes.resize(offset + type.size);
-    std::memcpy(bytes.data() + offset, message, type.size);
-    s.waiting.envelopes.push_back({.receiver = receiver, .offset = static_cast<u32>(offset), .type = &type});
+    const u32 offset{store(s.waiting.bytes, type, message)};
+    s.waiting.envelopes.push_back({.receiver = {.actor = receiver}, .offset = offset, .type = &type});
+}
+
+auto subscriber_of(const Actor &actor) -> Subscriber
+{
+    return MessageAccess::subscriber_of(actor);
+}
+
+auto subscriber_of(const Behavior &behavior) -> Subscriber
+{
+    return MessageAccess::subscriber_of(behavior);
+}
+
+auto subscribe(std::vector<Subscriber> &subscribers, const Subscriber &subscriber) -> void
+{
+    const std::scoped_lock lock{state().mutex};
+    if (std::ranges::contains(subscribers, subscriber))
+    {
+        return;
+    }
+    if (subscribers.size() == subscribers.capacity())
+    {
+        // Before it grows. It gets room for as many as stay, so that this isn't done again for each one that comes.
+        std::erase_if(subscribers, [](const Subscriber &s) { return !system::is_there(s.actor, s.behavior); });
+        subscribers.reserve(std::max(size_t{8}, subscribers.size() * 2));
+    }
+    subscribers.push_back(subscriber);
+}
+
+auto unsubscribe(std::vector<Subscriber> &subscribers, const Subscriber &subscriber) -> void
+{
+    const std::scoped_lock lock{state().mutex};
+    std::erase(subscribers, subscriber);
+}
+
+auto send(const std::vector<Subscriber> &subscribers, const MessageType &type, const void *const message) -> void
+{
+    State &s{state()};
+    const std::scoped_lock lock{s.mutex};
+    if (subscribers.empty())
+    {
+        return;
+    }
+    const u32 offset{store(s.waiting.bytes, type, message)};
+    for (const Subscriber &subscriber : subscribers)
+    {
+        s.waiting.envelopes.push_back({.receiver = subscriber, .offset = offset, .type = &type});
+    }
+}
+
+auto subscriber_count(const std::vector<Subscriber> &subscribers) -> u32
+{
+    const std::scoped_lock lock{state().mutex};
+    return static_cast<u32>(subscribers.size());
 }
 
 }
@@ -169,9 +263,19 @@ auto deliver_messages() -> void
     }
     for (const auto &[receiver, offset, type] : s.delivered.envelopes)
     {
-        if (Actor *const actor{detail::find(receiver)})
+        Actor *const actor{detail::find(receiver.actor)};
+        if (actor == nullptr)
         {
-            MessageAccess::deliver(*actor, *type, s.delivered.bytes.data() + offset);
+            continue;
+        }
+        const void *const message{s.delivered.bytes.data() + offset};
+        if (receiver.behavior == 0)
+        {
+            MessageAccess::deliver(*actor, *type, message);
+        }
+        else
+        {
+            MessageAccess::deliver(*actor, receiver.behavior, *type, message);
         }
     }
     s.delivered.clear();

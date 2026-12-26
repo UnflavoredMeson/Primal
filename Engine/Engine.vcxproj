@@ -37,6 +37,7 @@
     <ClInclude Include="Content\ContentToEngine.h" />
     <ClInclude Include="Content\EngineShaderBlob.h" />
     <ClInclude Include="EngineAPI\Actor.h" />
+    <ClInclude Include="EngineAPI\Event.h" />
     <ClInclude Include="EngineAPI\GameEntity.h" />
     <ClInclude Include="EngineAPI\GameScript.h" />
     <ClInclude Include="EngineAPI\Messages.h" />

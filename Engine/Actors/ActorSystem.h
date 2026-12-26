@@ -3,6 +3,7 @@
 #pragma once
 #include "../Common/CommonDefinitions.h"
 #include "../Common/PrimitiveTypes.h"
+#include "../EngineAPI/Actor.h"
 
 // What the frame calls for the actors. Game code uses EngineAPI/Actor.h.
 namespace primal::actor::system
@@ -18,6 +19,9 @@ auto deliver_messages() -> void;
 auto drop_messages() -> void;
 auto update(f32 dt) -> void;
 auto late_update(f32 dt) -> void;
+
+// Whether the actor, or its behavior of that number (0: the actor), is there or being made.
+[[nodiscard]] auto is_there(ActorId id, u64 behavior) -> bool;
 
 // How many entries of the list of actors were looked at so far to remove actors from it, for a test: that must not grow
 // with the number of actors for each one removed.

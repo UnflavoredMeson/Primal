@@ -17,6 +17,7 @@
     <ClInclude Include="Components\Transform.h" />
     <ClInclude Include="Utilities\Utilities.h" />
     <ClInclude Include="EngineAPI\Actor.h" />
+    <ClInclude Include="EngineAPI\Event.h" />
     <ClInclude Include="EngineAPI\GameEntity.h" />
     <ClInclude Include="EngineAPI\GameScript.h" />
     <ClInclude Include="EngineAPI\Messages.h" />

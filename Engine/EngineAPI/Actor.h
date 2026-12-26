@@ -416,7 +416,7 @@ class Behavior : public detail::LogHelpers<Behavior>
         -> void;
 
     Actor *_owner;
-    u64 _number{0}; // never used again, unlike an address: a queued removal names the behavior with it
+    u64 _number; // never used again, unlike an address: a queued removal names the behavior with it
     detail::TickFlags _ticks{};
     bool _is_playing{false};
     std::vector<detail::MessageHandler> _message_handlers;
