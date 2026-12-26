@@ -11,6 +11,8 @@
 #include "Graphics/Lights.h"
 #include "Graphics/Shaders/SharedTypes.h"
 
+#include <array>
+#include <bit>
 #include <cstring>
 
 namespace primal::graphics::d3d12::delight
@@ -157,6 +159,9 @@ auto resize_buffers(CullingParameters &culler) -> void
     {
         info.size = light_grid_and_index_list_buffer_size;
         culler.light_grid_and_index_list = D3D12Buffer{info, false};
+        // The culling shader clears it. Without lights to cull it wouldn't run, and the pixel shaders would read lights
+        // from anywhere.
+        culler.has_lights = true;
 
         const D3D12_GPU_VIRTUAL_ADDRESS light_grid_opaque_buffer{culler.light_grid_and_index_list.gpu_address()};
         culler.light_index_list_opaque_buffer = light_grid_opaque_buffer + light_grid_buffer_size;
@@ -300,7 +305,8 @@ auto prepare(const D3D12FrameInfo &d3d12_info) -> void
     }
     math::m4x4 projection{};
     math::store(projection, d3d12_info.camera->projection());
-    if (std::memcmp(&projection, &culler.projection, sizeof(projection)) != 0)
+    using values = std::array<f32, 16>;
+    if (std::bit_cast<values>(projection) != std::bit_cast<values>(culler.projection))
     {
         culler.projection = projection;
         culler.frustums_changed = true;

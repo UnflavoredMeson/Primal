@@ -132,6 +132,8 @@ struct PerObjectData
     float4x4 World;
     float4x4 InvWorld;
     float4x4 WorldViewProjection;
+    uint     EntityId;
+    uint3    Padding;
 };
 
 // One vertex of the UI pass (graphics::UiVertex), read from a structured buffer.
@@ -150,6 +152,15 @@ struct UiPassConstants
     uint   TextureIndex; // in ResourceDescriptorHeap
     uint   VertexOffset; // the command's first vertex in the vertex buffer
     uint   IndexOffset;  // the command's first index in the index buffer
+    uint   Padding;
+};
+
+// The outline pass's constants (Outline.hlsl).
+struct OutlineConstants
+{
+    float4 Color;          // linear
+    uint2  SurfaceSize;    // in pixels
+    uint   IdTextureIndex; // in ResourceDescriptorHeap
     uint   Padding;
 };
 

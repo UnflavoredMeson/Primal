@@ -28,6 +28,7 @@ struct GizmoView
     math::m4x4 view;
     math::m4x4 projection; // near is 0 and far is 1
     bool is_orthographic{false};
+    bool takes_mouse{true}; // false: the mouse is the canvas's, wherever the handles are
 };
 
 struct GizmoResult

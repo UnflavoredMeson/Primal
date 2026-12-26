@@ -20,6 +20,9 @@ struct EngineShader
         light_culling_cs,
         ui_pass_vs,
         ui_pass_ps,
+        entity_id_vs,
+        entity_id_ps,
+        outline_ps,
 
         count
     };
@@ -52,6 +55,15 @@ inline constexpr EngineShaderInfo engine_shader_table[] = {
      .type = ShaderType::compute},
     {.id = EngineShader::ui_pass_vs, .file_name = "UiPass.hlsl", .function = "UiPassVS", .type = ShaderType::vertex},
     {.id = EngineShader::ui_pass_ps, .file_name = "UiPass.hlsl", .function = "UiPassPS", .type = ShaderType::pixel},
+    {.id = EngineShader::entity_id_vs,
+     .file_name = "EntityId.hlsl",
+     .function = "EntityIdVS",
+     .type = ShaderType::vertex},
+    {.id = EngineShader::entity_id_ps,
+     .file_name = "EntityId.hlsl",
+     .function = "EntityIdPS",
+     .type = ShaderType::pixel},
+    {.id = EngineShader::outline_ps, .file_name = "Outline.hlsl", .function = "OutlinePS", .type = ShaderType::pixel},
 };
 
 static_assert(std::size(engine_shader_table) == EngineShader::count);

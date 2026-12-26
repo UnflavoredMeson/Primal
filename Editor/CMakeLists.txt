@@ -42,6 +42,7 @@ add_library(EditorCore STATIC
     Model/SceneView.cpp
     Model/Selection.cpp
     Model/ViewMath.cpp
+    Model/ViewportPicking.cpp
     Model/WorldTransforms.cpp
     Panels/Details.cpp
     Panels/EditorUi.cpp

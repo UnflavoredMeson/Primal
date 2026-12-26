@@ -38,6 +38,7 @@ auto unit(const f32 x, const f32 y, const f32 z) -> math::v3
 struct Pen
 {
     std::vector<MarkerLine> &lines;
+    Guid part{};
     math::v3 position{};
     math::v3 right{};
     math::v3 up{};
@@ -50,7 +51,7 @@ struct Pen
     }
     auto line(const math::v3 &a, const math::v3 &b) const -> void
     {
-        lines.push_back({.a = a, .b = b, .is_selected = is_selected});
+        lines.push_back({.part = part, .a = a, .b = b, .is_selected = is_selected});
     }
     // Around the center, through both directions' ends.
     auto circle(const math::v3 &center, const math::v3 &u, const math::v3 &v, const f32 radius) const -> void
@@ -179,6 +180,7 @@ auto scene_markers(const Scene &scene, const Selection &selection, const EditorC
             const bool is_root{!part.parent.is_valid()};
             const Pen pen{
                 .lines = lines,
+                .part = part.guid,
                 .position = position,
                 .right = unit(world._11, world._12, world._13),
                 .up = unit(world._21, world._22, world._23),

@@ -21,6 +21,7 @@
 #include "Model/ProjectActions.h"
 #include "Model/SceneView.h"
 #include "Model/ViewLayout.h"
+#include "Model/ViewportPicking.h"
 #include "Model/ViewportState.h"
 #include "Panels/EditorUi.h"
 #include "Panels/Registry.h"
@@ -39,6 +40,7 @@
 #include <string>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 import primal.jobs;
 
@@ -322,6 +324,27 @@ auto update_camera_entity(const game_entity::Entity entity, const model::ViewSta
     }
 }
 
+// Asks the renderer what was clicked. The answer comes some frames later.
+auto request_pick(App &app) -> void
+{
+    const std::optional<model::ViewPick> pick{std::exchange(app.state.viewport.pick, std::nullopt)};
+    if (!pick)
+    {
+        return;
+    }
+    const graphics::Surface surface{app.state.viewport.views.at(pick->view).surface};
+    if (surface.is_valid())
+    {
+        // The renderer drops its picks before the app is gone. It has the surface, so there is an answer.
+        static_cast<void>(graphics::request_pick(
+            surface.get_id(),
+            static_cast<u32>(pick->position.x),
+            static_cast<u32>(pick->position.y),
+            [&app, clicked = *pick](const id::id_type entity)
+            { model::answer_pick(app.state, app.scene_view, clicked, entity); }));
+    }
+}
+
 auto run_frame(App &app, const f32 seconds) -> void
 {
     // The window may have moved to a display with another scale.
@@ -344,11 +367,16 @@ auto run_frame(App &app, const f32 seconds) -> void
     // The views before the window, whose UI shows their pictures.
     std::array<graphics::SurfaceFrame, model::view_count + 1> frames{};
     size_t count{0};
+    std::vector<id::id_type> outlined;
     model::ViewportState &viewport{app.state.viewport};
     if (model::is_any_view_visible(viewport))
     {
         model::Scene storage;
         app.scene_view.update(model::scene_to_show(app.state, storage), app.content.placeholder());
+        if (const model::Scene *const scene{model::active_scene(app.state)})
+        {
+            outlined = app.scene_view.entities_of(model::selected_parts(*scene, app.state.selection));
+        }
         for (u32 i{0}; i < model::view_count; ++i)
         {
             model::ViewState &view{viewport.views[i]};
@@ -360,9 +388,13 @@ auto run_frame(App &app, const f32 seconds) -> void
             update_camera_entity(app.cameras[i], view);
             if (view.surface.is_valid())
             {
-                frames[count++] = {.surface = view.surface, .info = {.camera_entity = app.cameras[i].get_id()}};
+                frames[count++] = {
+                    .surface = view.surface,
+                    .info = {.camera_entity = app.cameras[i].get_id()},
+                    .outline = {.entities = outlined, .color = ui::linear_color(ui::Color::accent)}};
             }
         }
+        request_pick(app);
         transform::update_matrices();
         graphics::scene::prepare();
     }

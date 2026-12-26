@@ -5,6 +5,7 @@
 #include "D3D12Core.h"
 
 #include "D3D12Content.h"
+#include "D3D12EntityPass.h"
 #include "D3D12GPass.h"
 #include "D3D12Helpers.h"
 #include "D3D12Light.h"
@@ -759,6 +760,12 @@ auto initialize() -> bool
         return failed_init();
     }
     ++initialized_module_count;
+    if (!entity_pass::initialize())
+    {
+        entity_pass::shutdown();
+        return failed_init();
+    }
+    ++initialized_module_count;
 
     d3dx::set_name(main_device, L"Main D3D12 Device");
     d3dx::set_name(rtv_desc_heap.heap(), L"RTV Descriptor Heap");
@@ -784,6 +791,10 @@ auto shutdown() -> void
     }
 
     // Shutdown only modules that completed initialization.
+    if (initialized_module_count >= 8)
+    {
+        entity_pass::shutdown();
+    }
     if (initialized_module_count >= 7)
     {
         ui_pass::shutdown();
@@ -1213,11 +1224,22 @@ auto request_readback(const SurfaceId id, readback_callback callback) -> bool
     return true;
 }
 
+auto request_pick(const SurfaceId id, const u32 x, const u32 y, pick_callback callback) -> bool
+{
+    if (!surfaces.contains(id))
+    {
+        return false;
+    }
+    entity_pass::request_pick(id, x, y, std::move(callback));
+    return true;
+}
+
 auto remove_surface(const SurfaceId id) -> void
 {
     gfx_command.flush();
     drop_readbacks(id);
     std::erase(new_offscreen_surfaces, static_cast<id::id_type>(id));
+    entity_pass::remove_surface(id);
     gpass::remove_surface(id);
     surfaces.remove(id);
 }
@@ -1370,6 +1392,7 @@ struct SurfaceRecording
     const D3D12Surface *surface{nullptr};
     D3D12FrameInfo info{};
     const UiDrawData *ui{nullptr};
+    Outline outline{};
     // The surface's jobs in the frame's job list.
     u32 first_job{0};
     u32 job_count{0};
@@ -1424,6 +1447,9 @@ auto record_surface(const SurfaceRecording &recording) -> void
     gpass::set_render_targets_for_gpass(cmd_list, d3d12_info);
     gpass::render(cmd_list, d3d12_info);
     cmd_list = gfx_command.command_list();
+    entity_pass::record_picks(cmd_list, d3d12_info);
+    cmd_list->RSSetViewports(1, &current_viewport);
+    cmd_list->RSSetScissorRects(1, &current_scissor_rect);
 
     // Post-process
     gpass::add_transitions_for_post_process(barriers, d3d12_info);
@@ -1435,6 +1461,7 @@ auto record_surface(const SurfaceRecording &recording) -> void
         const d3dx::ScopedMarker marker{cmd_list, L"Post-process"};
         fx::post_process(cmd_list, d3d12_info, surface.rtv());
     }
+    entity_pass::record_outline(cmd_list, d3d12_info, recording.outline, surface.rtv());
     if (recording.ui)
     {
         const d3dx::ScopedMarker marker{cmd_list, L"UI"};
@@ -1484,6 +1511,7 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
     {
         collect_finished_readbacks(frame_idx);
     }
+    entity_pass::collect_finished_picks(frame_idx);
 
     // The frame's batch command lists aren't in use anymore.
     reset_thread_command_lists(frame_idx);
@@ -1534,6 +1562,7 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
         SurfaceRecording &recording{recordings[i]};
         recording.surface = &surface;
         recording.ui = frames[i].ui;
+        recording.outline = frames[i].outline;
 
         camera::RenderCamera frame_camera{
             render::Camera{},
@@ -1548,6 +1577,7 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
         recording.info = get_d3d12_frame_info(frames[i].info, frame_camera, cbuffer, surface, surface_id, frame_idx);
 
         gpass::set_size(recording.info);
+        entity_pass::prepare(recording.info, recording.outline);
         gpass::prepare_render_frame(recording.info);
         render_items += gpass::item_count(recording.info);
         light::update_light_buffers(recording.info);
@@ -1610,6 +1640,7 @@ auto render_frame(const std::span<const SurfaceFrame> frames) -> void
     {
         call_finished_readbacks();
     }
+    entity_pass::call_finished_picks();
     graphics::report_frame_timings(collect_ms, jobs_ms, record_ms, ms_since(submit_start), render_items);
 }
 }

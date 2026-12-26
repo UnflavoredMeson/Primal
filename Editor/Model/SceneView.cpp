@@ -109,6 +109,32 @@ auto SceneView::entity_of(const Guid &part) const -> game_entity::Entity
     return node != _nodes.end() ? _entities[static_cast<size_t>(node - _nodes.begin())] : game_entity::Entity{};
 }
 
+auto SceneView::entities_of(std::vector<Guid> parts) const -> std::vector<id::id_type>
+{
+    std::vector<id::id_type> entities;
+    if (parts.empty())
+    {
+        return entities;
+    }
+    std::ranges::sort(parts);
+    entities.reserve(parts.size());
+    for (size_t i{0}; i < _nodes.size(); ++i)
+    {
+        if (std::ranges::binary_search(parts, _nodes[i].part))
+        {
+            entities.push_back(_entities[i].get_id());
+        }
+    }
+    return entities;
+}
+
+auto SceneView::part_of(const id::id_type entity) const -> std::optional<Guid>
+{
+    const auto found{std::ranges::find(_entities, entity, [](const game_entity::Entity &e) { return e.get_id(); })};
+    return found != _entities.end() ? std::optional{_nodes[static_cast<size_t>(found - _entities.begin())].part}
+                                    : std::nullopt;
+}
+
 auto SceneView::nodes_of(const Scene &scene) -> std::vector<Node>
 {
     std::vector<Node> nodes;

@@ -8,6 +8,7 @@
 #include "ViewLayout.h"
 
 #include <array>
+#include <optional>
 
 // The viewport panel's views: a camera and a picture each.
 namespace primal::editor::model
@@ -15,12 +16,22 @@ namespace primal::editor::model
 
 struct EditorState;
 
+// A click that selects what is under the mouse.
+struct ViewPick
+{
+    u32 view{0};
+    math::v2 position{};   // in pixels, from the view's top-left corner
+    bool is_toggle{false}; // adds the actor to the selection, or takes it out
+    bool is_part{false};   // the part and not its actor
+};
+
 struct ViewState
 {
     EditorCamera camera{};
     graphics::Surface surface; // made and resized by the app
     math::u32v2 wanted_size{}; // in pixels; (0, 0) until it was drawn once
     bool is_visible{false};    // drawn in this frame: nothing is rendered for the others
+    bool was_picked_in{false}; // the last click selected something, so a second one there is a double click
 };
 
 using view_cameras = std::array<EditorCamera, view_count>;
@@ -32,6 +43,7 @@ struct ViewportState
     std::array<ViewState, view_count> views;
     ViewLayout layout{}; // its kinds are the ones that were chosen: a view that was turned to User keeps its old one
     u32 last_active{3};  // the view that had the mouse last
+    std::optional<ViewPick> pick; // for the app, which asks the renderer, see click_view()
 };
 
 // The view that keys and new actors go to: the one that had the mouse last, or the maximized one.

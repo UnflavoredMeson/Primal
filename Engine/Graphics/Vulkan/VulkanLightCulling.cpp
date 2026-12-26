@@ -15,6 +15,8 @@
 #include "VulkanResources.h"
 #include "VulkanShaders.h"
 
+#include <array>
+#include <bit>
 #include <cstring>
 #include <iterator>
 
@@ -149,6 +151,9 @@ auto resize_buffers(CullingParameters &culler) -> void
     {
         info.size = light_grid_and_index_list_buffer_size;
         culler.light_grid_and_index_list = VulkanBuffer{info, false};
+        // The culling shader clears it. Without lights to cull it wouldn't run, and the pixel shaders would read lights
+        // from anywhere.
+        culler.has_lights = true;
         vkx::set_name(
             culler.light_grid_and_index_list.buffer(),
             "Light Grid and Index List Buffer",
@@ -322,7 +327,8 @@ auto prepare(const VulkanFrameInfo &vulkan_info) -> void
     }
     math::m4x4 projection{};
     math::store(projection, vulkan_info.camera->projection());
-    if (std::memcmp(&projection, &culler->projection, sizeof(projection)) != 0)
+    using values = std::array<f32, 16>;
+    if (std::bit_cast<values>(projection) != std::bit_cast<values>(culler->projection))
     {
         culler->projection = projection;
         culler->frustums_changed = true;

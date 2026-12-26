@@ -67,10 +67,10 @@ auto canvas(
     const ImVec2 max{min.x + size.x, min.y + size.y};
     // An item that takes the mouse: a drag on the bare picture would move the panel.
     ImGui::SetNextItemAllowOverlap();
-    ImGui::InvisibleButton(
+    const bool is_released{ImGui::InvisibleButton(
         id,
         {size.x, size.y},
-        ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
+        ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle)};
     CanvasInput input{.is_hovered = ImGui::IsItemHovered(), .is_dragging = ImGui::IsItemActive()};
 
     ImDrawList &draw_list{*ImGui::GetWindowDrawList()};
@@ -96,6 +96,14 @@ auto canvas(
     {
         input.wheel = io.MouseWheel;
     }
+    if (is_released && !io.KeyAlt && ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+    {
+        const f32 threshold{io.MouseDragThreshold};
+        input.is_clicked = io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] < threshold * threshold;
+        const ImVec2 &pressed{io.MouseClickedPos[ImGuiMouseButton_Left]};
+        input.click = {.x = pressed.x - min.x, .y = pressed.y - min.y};
+    }
+    input.is_second_press = (is_released || input.is_dragging) && io.MouseClickedLastCount[ImGuiMouseButton_Left] > 1;
     if (input.is_dragging)
     {
         input.left = ImGui::IsMouseDown(ImGuiMouseButton_Left);

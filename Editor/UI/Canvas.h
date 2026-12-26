@@ -47,6 +47,11 @@ struct CanvasInput
     math::v2 mouse_delta{}; // while dragging
     f32 wheel{0.f};         // while hovered or dragging; positive away from the user
     math::v3 move{};        // while dragging: D/A, E/Q and W/S, each -1, 0 or 1
+    // The left button went up where it went down, without a drag and without Alt, which is the camera's.
+    bool is_clicked{false};
+    math::v2 click{}; // where, in pixels from the top-left corner
+    // The left button is down or goes up for the second time of a double click.
+    bool is_second_press{false};
 };
 
 // Draws the surface's picture (nothing for an invalid surface) with the lines over it, clipped to it.

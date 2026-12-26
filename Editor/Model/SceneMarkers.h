@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "EditorCamera.h"
+#include "Guid.h"
 #include "Scene.h"
 #include "Selection.h"
 #include "Utilities/MathTypes.h"
@@ -14,6 +15,7 @@ namespace primal::editor::model
 
 struct MarkerLine
 {
+    Guid part; // the light or the camera
     math::v3 a;
     math::v3 b;
     bool is_selected{false};

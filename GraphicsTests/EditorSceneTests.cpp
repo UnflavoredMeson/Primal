@@ -15,10 +15,12 @@
 #include "Model/PrefabEdits.h"
 #include "Model/ProjectActions.h"
 #include "Model/SceneView.h"
+#include "Model/ViewportPicking.h"
 #include "TestSession.h"
 
 #include <doctest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <utility>
 #include <vector>
@@ -41,6 +43,19 @@ struct Viewport
     model::SceneView view;
     graphics::Surface surface;
     game_entity::EntityId camera;
+    bool is_outline_shown{false};
+
+    // Selects as the app does: the answer comes while the frames of the next picture are rendered.
+    auto click(const u32 x, const u32 y) -> void
+    {
+        REQUIRE(
+            graphics::request_pick(
+                surface.get_id(),
+                x,
+                y,
+                [this](const id::id_type entity) { model::answer_pick(state, view, {}, entity); }));
+        static_cast<void>(take_picture());
+    }
 
     auto take_picture() -> std::vector<u8>
     {
@@ -55,7 +70,15 @@ struct Viewport
             model::Scene storage;
             view.update(model::scene_to_show(state, storage), content.placeholder());
             graphics::scene::prepare();
-            const graphics::SurfaceFrame frame{.surface = surface, .info = {.camera_entity = id::id_type{camera}}};
+            std::vector<id::id_type> outlined;
+            if (is_outline_shown)
+            {
+                outlined = view.entities_of(model::selected_parts(*model::active_scene(state), state.selection));
+            }
+            const graphics::SurfaceFrame frame{
+                .surface = surface,
+                .info = {.camera_entity = id::id_type{camera}},
+                .outline = {.entities = outlined, .color = {.x = 1.f, .y = 0.f, .z = 0.f, .w = 1.f}}};
             graphics::render_frame({&frame, 1});
         }
         REQUIRE(picture.size() == size_t{width} * height * 4);
@@ -88,6 +111,22 @@ auto run(Viewport &viewport) -> void
     CHECK(cube[middle] == cube[middle + 1]);
     CHECK(cube[middle] == cube[middle + 2]);
     CHECK(red_at(cube, 4, 4) == red_at(empty, 4, 4));
+
+    // A click on it and beside it, and what the outline changes.
+    const model::Guid actor{model::active_scene(state)->actors.back().guid};
+    state.selection = {};
+    viewport.click(width / 2, height / 2);
+    CHECK(state.selection == model::select_actor(actor));
+    viewport.is_outline_shown = true;
+    const std::vector<u8> outlined{viewport.take_picture()};
+    CHECK(outlined != cube);
+    CHECK(outlined[middle] == cube[middle]);
+    CHECK(std::ranges::contains(outlined, u8{0})); // red has no blue, and the scene has some everywhere
+    viewport.click(4, 4);
+    CHECK(state.selection == model::Selection{});
+    CHECK(viewport.take_picture() == cube);
+    viewport.is_outline_shown = false;
+    state.selection = model::select_actor(actor);
 
     // A drag of the gizmo to the side.
     const model::Guid target{model::gizmo_target(state).value_or(model::Guid{})};

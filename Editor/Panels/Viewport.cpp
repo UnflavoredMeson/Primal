@@ -10,6 +10,7 @@
 #include "Model/SceneMarkers.h"
 #include "Model/ViewLayout.h"
 #include "Model/ViewMath.h"
+#include "Model/ViewportPicking.h"
 #include "Model/ViewportState.h"
 #include "Theme.h"
 #include "Widgets.h"
@@ -63,14 +64,20 @@ auto to_ui(const model::GizmoOperation operation) -> ui::GizmoOperation
     return ui::GizmoOperation::move;
 }
 
-auto draw_gizmo(model::EditorState &state, const u32 index, const Area &area, const bool is_snapping) -> void
+// True while the mouse drags a handle, and in the frame that ends it: a click on a handle is a short drag.
+[[nodiscard]] auto draw_gizmo(
+    model::EditorState &state,
+    const u32 index,
+    const Area &area,
+    const bool is_snapping,
+    const bool takes_mouse) -> bool
 {
     const model::Scene *const scene{model::active_scene(state)};
     const std::optional<model::Guid> target{model::gizmo_target(state)};
     if (scene == nullptr || !target)
     {
         model::end_gizmo_drag(state);
-        return;
+        return false;
     }
     model::GizmoState &gizmo{state.gizmo};
     const bool is_drag_here{gizmo.drag && gizmo.drag->view == index};
@@ -84,7 +91,8 @@ auto draw_gizmo(model::EditorState &state, const u32 index, const Area &area, co
         .size = area.size,
         .view = camera.view(),
         .projection = camera.gizmo_projection(area.size.x / area.size.y),
-        .is_orthographic = model::is_orthographic(camera.kind)};
+        .is_orthographic = model::is_orthographic(camera.kind),
+        .takes_mouse = takes_mouse};
     const ui::GizmoResult result{ui::gizmo(
         canvas_ids.at(index),
         view,
@@ -97,13 +105,33 @@ auto draw_gizmo(model::EditorState &state, const u32 index, const Area &area, co
         {
             model::end_gizmo_drag(state);
         }
-        return;
+        return is_drag_here;
     }
     if (!is_drag_here)
     {
         model::begin_gizmo_drag(state, index);
     }
     model::update_gizmo_drag(state, matrix, is_snapping);
+    return true;
+}
+
+// `has_gizmo`: it was a click on a handle.
+auto apply_click(model::EditorState &state, const u32 index, const ui::CanvasInput &input, const bool has_gizmo) -> void
+{
+    if (!input.is_clicked)
+    {
+        return;
+    }
+    state.viewport.views.at(index).was_picked_in = !has_gizmo;
+    if (!has_gizmo)
+    {
+        model::click_view(
+            state,
+            {.view = index,
+             .position = input.click,
+             .is_toggle = input.ctrl,
+             .is_part = input.is_second_press && !input.ctrl});
+    }
 }
 
 // The bar of the prefab that is edited.
@@ -307,7 +335,9 @@ auto draw_view_cube(model::EditorState &state, const u32 index, const Area &area
     const ui::CanvasInput input{
         ui::canvas(canvas_ids.at(index), view.surface, area.size, viewport_lines(state, view.camera, area.size))};
     // Where the camera was when the picture and the lines were made.
-    draw_gizmo(state, index, area, input.ctrl);
+    // The first click of a double click may have brought the gizmo under the mouse: the second isn't for it.
+    const bool is_double_click{input.is_second_press && view.was_picked_in};
+    apply_click(state, index, input, draw_gizmo(state, index, area, input.ctrl, !is_double_click));
     if (input.is_hovered || input.is_dragging)
     {
         viewport.last_active = index;
@@ -374,7 +404,7 @@ auto viewport_lines(const model::EditorState &state, const model::EditorCamera &
     }
     if (const model::Scene *const scene{model::active_scene(state)})
     {
-        for (const auto &[a, b, is_selected] : model::scene_markers(*scene, state.selection, camera))
+        for (const auto &[part, a, b, is_selected] : model::scene_markers(*scene, state.selection, camera))
         {
             add(a, b, is_selected ? ui::Color::accent : ui::Color::text);
         }

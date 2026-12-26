@@ -177,4 +177,20 @@ TEST_CASE("theme: the axis colors differ from each other and from text")
     CHECK((ui::color(ui::Color::axis_x) & 0xffU) == 0xd9U); // red comes first
 }
 
+TEST_CASE("theme: the renderer's colors are the same ones, linear")
+{
+    const math::v4 linear{ui::linear_color(ui::Color::accent)};
+    const u32 packed{ui::color(ui::Color::accent)};
+    const auto encoded{
+        [](const f32 value)
+        {
+            const f32 srgb{value <= 0.0031308f ? value * 12.92f : 1.055f * std::pow(value, 1.f / 2.4f) - 0.055f};
+            return static_cast<u32>(std::lround(srgb * 255.f));
+        }};
+    CHECK(encoded(linear.x) == (packed & 0xffu));
+    CHECK(encoded(linear.y) == (packed >> 8u & 0xffu));
+    CHECK(encoded(linear.z) == (packed >> 16u & 0xffu));
+    CHECK(linear.w == 1.f);
+}
+
 TEST_SUITE_END();

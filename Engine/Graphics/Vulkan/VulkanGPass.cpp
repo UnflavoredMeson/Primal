@@ -598,6 +598,7 @@ auto fill_objects(const VulkanFrameInfo &vulkan_info, const GpassCache &cache, c
         math::store(data.InvWorld, math::load(inverse_world_matrix));
         const math::mat world{math::load(data.World)};
         math::store(data.WorldViewProjection, math::mul(world, view_projection));
+        data.EntityId = cache.object_entity_ids[i];
 
         std::memcpy(cache.objects + static_cast<size_t>(i) * per_object_stride, &data, sizeof(hlsl::PerObjectData));
     }
@@ -735,6 +736,18 @@ auto run_job(const VulkanFrameInfo &vulkan_info, u32 job) -> void
 auto item_count(const VulkanFrameInfo &vulkan_info) -> u32
 {
     return surface_cache(vulkan_info).size();
+}
+
+auto draw_items(const VulkanFrameInfo &vulkan_info) -> DrawItems
+{
+    const GpassCache &cache{surface_cache(vulkan_info)};
+    const u32 count{cache.size()};
+    return {
+        .entity_ids = {cache.entity_ids, count},
+        .position_buffers = {cache.position_buffers, count},
+        .index_buffers = {cache.index_buffers, count},
+        .primitive_topologies = {cache.primitive_topologies, count},
+        .per_object_data = {cache.per_object_data, count}};
 }
 
 auto plan_jobs(const VulkanFrameInfo &vulkan_info) -> u32

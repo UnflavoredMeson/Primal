@@ -45,6 +45,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -85,7 +87,22 @@ struct Editor
 
     [[nodiscard]] auto run(const std::string_view name, std::function<void(ImGuiTestContext *)> test) -> bool
     {
-        return session.run(name, std::move(test), [this] { panels::draw_editor_ui(state); });
+        return session.run(
+            name,
+            std::move(test),
+            [this]
+            {
+                panels::draw_editor_ui(state);
+                // As the app does, but with an answer that needs no renderer.
+                if (const std::optional<model::ViewPick> pick{std::exchange(state.viewport.pick, std::nullopt)})
+                {
+                    picks.push_back(*pick);
+                    if (on_pick)
+                    {
+                        on_pick(*pick);
+                    }
+                }
+            });
     }
 
     [[nodiscard]] auto open_name() const -> std::string
@@ -95,6 +112,8 @@ struct Editor
 
     ui_test::Session session;
     model::EditorState state{};
+    std::vector<model::ViewPick> picks; // the clicks that the renderer would be asked about
+    std::function<void(const model::ViewPick &)> on_pick;
 };
 
 // A folder of its own for one test.
@@ -571,6 +590,172 @@ struct BoxEditor : Editor
 
     model::Guid box;
 };
+
+// From the center of a view.
+auto click_in_view(
+    ImGuiTestContext *const context,
+    const u32 view,
+    const ImVec2 from,
+    const int count = 1,
+    const ImVec2 jitter = {}) -> void
+{
+    context->Yield(2);
+    // Not a double click with the one before.
+    context->SleepNoSkip(1.f, 0.1f);
+    const ImVec2 center{view_center(context, view)};
+    const ImVec2 place{center.x + from.x, center.y + from.y};
+    context->MouseMoveToPos(place);
+    for (int i{0}; i < count; ++i)
+    {
+        context->Yield();
+        context->Inputs->MouseButtonsValue = 1;
+        context->Yield();
+        context->Inputs->MousePosValue = {place.x + jitter.x, place.y + jitter.y};
+        context->Yield();
+        context->Inputs->MouseButtonsValue = 0;
+        context->Yield();
+        context->Inputs->MousePosValue = place;
+    }
+    context->Yield(2);
+}
+
+TEST_CASE("picking: a click in a view asks for what is there, and nothing else does")
+{
+    BoxEditor editor{};
+    editor.state.selection = {};
+    CHECK(editor.run(
+        "click", [](ImGuiTestContext *const context) { click_in_view(context, 1, {30.f, -20.f}, 1, {2.f, 1.f}); }));
+    REQUIRE(editor.picks.size() == 1);
+    const math::u32v2 size{editor.state.viewport.views[1].wanted_size};
+    CHECK(editor.picks[0].view == 1);
+    // Where the button went down.
+    CHECK(std::abs(editor.picks[0].position.x - static_cast<f32>(size.x) * 0.5f - 30.f) <= 1.f);
+    CHECK(std::abs(editor.picks[0].position.y - static_cast<f32>(size.y) * 0.5f + 20.f) <= 1.f);
+    CHECK_FALSE(editor.picks[0].is_toggle);
+    CHECK_FALSE(editor.picks[0].is_part);
+
+    editor.picks.clear();
+    CHECK(editor.run(
+        "not a click",
+        [](ImGuiTestContext *const context)
+        {
+            drag_in_view(context, 3, {80.f, 60.f}, {}, ImGuiMouseButton_Right);
+            drag_in_view(context, 3, {80.f, 60.f}, {}, ImGuiMouseButton_Middle);
+            drag_in_view(context, 3, {80.f, 60.f}, {50.f, 0.f}, ImGuiMouseButton_Right);
+            drag_in_view(context, 3, {80.f, 60.f}, {50.f, 0.f});
+            context->KeyDown(ImGuiMod_Alt);
+            click_in_view(context, 3, {80.f, 60.f});
+            context->KeyUp(ImGuiMod_Alt);
+            context->ItemClick("//###Viewport/view 3/" ICON_LC_ROTATE_3D "##rotate");
+            context->ItemClick("//###Viewport/view 3/##cube");
+            context->Yield(2);
+        }));
+    CHECK(editor.picks.empty());
+    // A drag that comes back is one all the same.
+    CHECK(editor.run(
+        "back",
+        [](ImGuiTestContext *const context)
+        {
+            const ImVec2 center{view_center(context, 3)};
+            context->MouseMoveToPos({center.x + 80.f, center.y + 60.f});
+            context->MouseDown();
+            context->MouseMoveToPos({center.x + 140.f, center.y + 60.f});
+            context->MouseMoveToPos({center.x + 80.f, center.y + 60.f});
+            context->MouseUp();
+            context->Yield(2);
+        }));
+    CHECK(editor.picks.empty());
+}
+
+TEST_CASE("picking: a double click asks for the part, and with Ctrl it is two clicks")
+{
+    BoxEditor editor{};
+    editor.state.selection = {};
+    CHECK(editor.run("double", [](ImGuiTestContext *const context) { click_in_view(context, 3, {100.f, 60.f}, 2); }));
+    REQUIRE(editor.picks.size() == 2);
+    CHECK_FALSE(editor.picks[0].is_part);
+    CHECK(editor.picks[1].is_part);
+    editor.picks.clear();
+    CHECK(editor.run(
+        "Ctrl",
+        [](ImGuiTestContext *const context)
+        {
+            context->KeyDown(ImGuiMod_Ctrl);
+            click_in_view(context, 3, {100.f, 60.f}, 2);
+            context->KeyUp(ImGuiMod_Ctrl);
+        }));
+    REQUIRE(editor.picks.size() == 2);
+    for (const model::ViewPick &pick : editor.picks)
+    {
+        CHECK(pick.is_toggle);
+        CHECK_FALSE(pick.is_part);
+    }
+}
+
+TEST_CASE("picking: a click on the gizmo selects nothing, also when the gizmo has just come")
+{
+    BoxEditor editor{};
+    for (const model::GizmoOperation operation :
+         {model::GizmoOperation::move, model::GizmoOperation::rotate, model::GizmoOperation::scale})
+    {
+        CAPTURE(static_cast<u32>(operation));
+        editor.state.gizmo.operation = operation;
+        editor.state.selection = model::select_actor(editor.box);
+        editor.picks.clear();
+        // The X handle; the outer ring for turning is around the center, a little larger than the handles are long.
+        CHECK(editor.run(
+            "handle",
+            [&](ImGuiTestContext *const context)
+            {
+                const bool is_ring{operation == model::GizmoOperation::rotate};
+                for (int x{40}; x < 100; x += is_ring ? 4 : 100)
+                {
+                    click_in_view(context, 3, {static_cast<f32>(-x), 0.f});
+                }
+            }));
+        if (operation == model::GizmoOperation::rotate)
+        {
+            CHECK(editor.picks.size() < 15); // the clicks beside the ring's line
+        }
+        else
+        {
+            CHECK(editor.picks.empty());
+        }
+        CHECK(editor.state.selection == model::select_actor(editor.box));
+        CHECK(editor.transform() == model::Transform{});
+        // Beside it.
+        editor.picks.clear();
+        CHECK(editor.run("beside", [](ImGuiTestContext *const context) { click_in_view(context, 3, {130.f, 90.f}); }));
+        CHECK(editor.picks.size() == 1);
+    }
+
+    // The first click selects the box, and its gizmo is under the second one, which moves a little.
+    editor.state.gizmo.operation = model::GizmoOperation::move;
+    editor.state.selection = {};
+    editor.picks.clear();
+    editor.on_pick = [&](const model::ViewPick &) { editor.state.selection = model::select_actor(editor.box); };
+    CHECK(editor.run(
+        "double click", [](ImGuiTestContext *const context) { click_in_view(context, 3, {}, 2, {3.f, 0.f}); }));
+    REQUIRE(editor.picks.size() == 2);
+    CHECK(editor.picks[1].is_part);
+    CHECK(editor.transform() == model::Transform{});
+    // Two clicks on the gizmo are not a double click on the box.
+    editor.picks.clear();
+    CHECK(editor.run("on the gizmo", [](ImGuiTestContext *const context) { click_in_view(context, 3, {}, 2); }));
+    CHECK(editor.picks.empty());
+}
+
+TEST_CASE("picking: a click on a light selects it at once")
+{
+    Editor editor{};
+    open_scene(editor);
+    const model::Guid lamp{
+        model::add_actor(editor.state, model::make_actor_of_part("actor::PointLightPart")).value_or(model::Guid{})};
+    editor.state.selection = {};
+    CHECK(editor.run("light", [](ImGuiTestContext *const context) { click_in_view(context, 0, {}); }));
+    CHECK(editor.state.selection == model::select_actor(lamp));
+    CHECK(editor.picks.empty());
+}
 
 TEST_CASE("viewport: each view's grid lies in the plane that it faces")
 {

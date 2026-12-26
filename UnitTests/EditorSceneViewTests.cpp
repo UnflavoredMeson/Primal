@@ -10,8 +10,12 @@
 #include "Model/GizmoDrag.h"
 #include "Model/NewActor.h"
 #include "Model/PartComponents.h"
+#include "Model/PrefabEdits.h"
+#include "Model/PrefabInstances.h"
 #include "Model/SceneMarkers.h"
 #include "Model/SceneView.h"
+#include "Model/ViewMath.h"
+#include "Model/ViewportPicking.h"
 #include "Model/WorldTransforms.h"
 #include "Utilities/Math.h"
 #include "Utilities/MathSimd.h"
@@ -492,7 +496,8 @@ TEST_CASE("markers: lights and cameras have lines, and the selected one shows it
     const auto reach{[&](const model::Selection &selection)
                      {
                          f32 farthest{0.f};
-                         for (const auto &[a, b, is_selected] : model::scene_markers(s.scene(), selection, camera))
+                         for (const auto &[part, a, b, is_selected] :
+                              model::scene_markers(s.scene(), selection, camera))
                          {
                              farthest = std::max(farthest, std::hypot(a.x, a.y, a.z));
                          }
@@ -522,6 +527,216 @@ TEST_CASE("markers: lights and cameras have lines, and the selected one shows it
         const auto selected{model::scene_markers(s.scene(), model::select_actor(s.actor_of(part).guid), camera)};
         CHECK(std::ranges::any_of(selected, &model::MarkerLine::is_selected));
     }
+}
+
+TEST_CASE("picking: lights and cameras are found by their lines, a few pixels beside them too")
+{
+    Scene s{};
+    s.add("actor::MeshPart");
+    const model::Guid lamp{s.add("actor::PointLightPart", {.position = {.x = 2.f, .y = 0.f, .z = 0.f}})};
+    const model::Guid eye{s.add("actor::CameraPart", {.position = {.x = -2.f, .y = 1.f, .z = 0.f}})};
+    constexpr math::v2 size{.x = 800.f, .y = 600.f};
+    for (const model::ViewKind kind : {model::ViewKind::perspective, model::ViewKind::front})
+    {
+        CAPTURE(model::view_kind_name(kind));
+        model::EditorCamera camera{.orientation = {.x = 0.f, .y = 0.f, .z = 0.f, .w = 1.f}, .distance = 10.f};
+        camera.set_kind(kind, size.x / size.y);
+        const auto pixel_of{
+            [&](const math::v3 &point)
+            {
+                return model::project_point(camera.view_projection(size.x / size.y), point, size).value_or(math::v2{});
+            }};
+        const auto at{[&](const math::v2 pixel, const f32 beside)
+                      { return model::marker_at(s.scene(), camera, {.x = pixel.x, .y = pixel.y + beside}, size); }};
+        const math::v2 lamp_pixel{pixel_of({.x = 2.f, .y = 0.f, .z = 0.f})};
+        CHECK(at(lamp_pixel, 0.f) == lamp);
+        CHECK(at(pixel_of({.x = -2.f, .y = 1.f, .z = 0.f}), 0.f) == eye);
+        CHECK_FALSE(at(pixel_of({}), 0.f).has_value()); // a mesh is the renderer's
+        // From above: the first line that the point comes near is the circle's top.
+        f32 reach{0.f};
+        for (u32 above{60}; above > 0 && reach == 0.f; --above)
+        {
+            reach = at(lamp_pixel, -static_cast<f32>(above)) ? static_cast<f32>(above) : 0.f;
+        }
+        f32 top{0.f};
+        for (const model::MarkerLine &line : model::scene_markers(s.scene(), {}, camera))
+        {
+            top = line.part == lamp ? std::max(top, lamp_pixel.y - pixel_of(line.a).y) : top;
+        }
+        CHECK(top > 5.f);
+        CHECK(reach > top + 3.f);
+        CHECK(reach < top + 9.f);
+    }
+    // Of two that are close together the nearer one, whatever their order.
+    const model::Guid beside{s.add("actor::PointLightPart", {.position = {.x = 2.97f, .y = 0.f, .z = 0.f}})};
+    model::EditorCamera camera{.orientation = {.x = 0.f, .y = 0.f, .z = 0.f, .w = 1.f}, .distance = 10.f};
+    camera.set_kind(model::ViewKind::front, size.x / size.y);
+    camera.view_width = 20.f; // 40 pixels for a meter, and circles of 0.4 meters
+    for (const auto &[part, x] : {std::pair{lamp, 2.45f}, std::pair{beside, 2.52f}})
+    {
+        const auto pixel{
+            model::project_point(camera.view_projection(size.x / size.y), {.x = x, .y = 0.f, .z = 0.f}, size)};
+        REQUIRE(pixel.has_value());
+        CHECK(model::marker_at(s.scene(), camera, pixel.value_or(math::v2{}), size) == part);
+    }
+    // Behind the camera is nothing.
+    const model::EditorCamera turned{
+        .focus = {.x = 0.f, .y = 0.f, .z = 30.f},
+        .orientation = {.x = 0.f, .y = 0.f, .z = 0.f, .w = 1.f},
+        .distance = 5.f};
+    for (u32 x{0}; x < 800; x += 20)
+    {
+        CHECK_FALSE(model::marker_at(s.scene(), turned, {.x = static_cast<f32>(x), .y = 300.f}, size).has_value());
+    }
+}
+
+TEST_CASE("picking: a click selects the actor, one with Ctrl adds it, and one on nothing clears")
+{
+    Several s{};
+    model::SceneView view;
+    view.update(&s.scene(), cube);
+    const auto answer{[&](const model::Guid &part, const bool is_toggle = false)
+                      { model::answer_pick(s.state, view, {.is_toggle = is_toggle}, view.entity_of(part).get_id()); }};
+    const model::Guid child{s.actor_of(s.child).guid};
+    const model::Guid other{s.actor_of(s.other).guid};
+    s.state.selection = {};
+    const u64 version_before{s.state.history.version()};
+    answer(s.child);
+    CHECK(s.state.selection == model::select_actor(child));
+    answer(s.other);
+    CHECK(s.state.selection == model::select_actor(other));
+    answer(s.child, true);
+    CHECK(s.state.selection == model::select_actors(std::vector{other, child}));
+    answer(s.child, true);
+    CHECK(s.state.selection == model::select_actor(other));
+    // One that misses while a selection is collected doesn't throw it away.
+    model::answer_pick(s.state, view, {.is_toggle = true}, id::invalid_id);
+    CHECK(s.state.selection == model::select_actor(other));
+    model::answer_pick(s.state, view, {}, id::invalid_id);
+    CHECK(s.state.selection == model::Selection{});
+    CHECK(s.state.history.version() == version_before); // not an edit
+}
+
+TEST_CASE("picking: an answer for something that is gone changes nothing")
+{
+    Several s{};
+    model::SceneView view;
+    view.update(&s.scene(), cube);
+    const id::id_type entity{view.entity_of(s.child).get_id()};
+    s.select({s.other});
+    const model::Selection before{s.state.selection};
+    REQUIRE(model::remove_actors(s.state, std::vector{s.actor_of(s.child).guid}).has_value());
+    // The view may not have seen the change yet, or it has.
+    model::answer_pick(s.state, view, {}, entity);
+    CHECK(s.state.selection == before);
+    view.update(&s.scene(), cube);
+    model::answer_pick(s.state, view, {}, entity);
+    CHECK(s.state.selection == before);
+    model::answer_pick(s.state, view, {.is_toggle = true}, entity);
+    CHECK(s.state.selection == before);
+}
+
+TEST_CASE("picking: a double click selects the part, but an instance is always whole")
+{
+    Several s{};
+    const model::Guid owner{s.actor_of(s.other).guid};
+    const model::Guid part{model::add_part(s.state, owner, s.other, "actor::MeshPart").value_or(model::Guid{})};
+    REQUIRE(part.is_valid());
+    model::SceneView view;
+    const auto answer{
+        [&](const bool is_part, const bool is_toggle = false)
+        {
+            view.update(&s.scene(), cube);
+            model::answer_pick(
+                s.state, view, {.is_toggle = is_toggle, .is_part = is_part}, view.entity_of(part).get_id());
+        }};
+    answer(true);
+    CHECK(s.state.selection == model::select_part(owner, part));
+    answer(false);
+    CHECK(s.state.selection == model::select_actor(owner));
+    s.state.selection = {};
+    answer(true, true); // only actors are added
+    CHECK(s.state.selection == model::select_actor(owner));
+    // As the instance of a prefab that isn't there: its parts are its own copies all the same.
+    REQUIRE(s.state.project.has_value());
+    model::Scene &scene{s.state.project->scenes.at(0).scene}; // NOLINT(bugprone-unchecked-optional-access)
+    std::ranges::find(scene.actors, owner, &model::Actor::guid)->prefab = model::new_guid();
+    s.state.selection = {};
+    answer(true);
+    CHECK(s.state.selection == model::select_actor(owner));
+}
+
+TEST_CASE("picking: in Edit Prefab a click selects the part")
+{
+    Several s{};
+    const model::Guid owner{s.actor_of(s.other).guid};
+    model::SceneView view;
+    view.update(&s.scene(), cube);
+    s.state.prefab_session.emplace();
+    for (const bool is_toggle : {false, true})
+    {
+        s.state.selection = {};
+        model::answer_pick(s.state, view, {.is_toggle = is_toggle}, view.entity_of(s.other).get_id());
+        CHECK(s.state.selection == model::select_part(owner, s.other));
+    }
+}
+
+TEST_CASE("picking: a light wins over the mesh behind it, and the rest waits for the renderer")
+{
+    Scene s{};
+    const model::Guid lamp{s.add("actor::PointLightPart")};
+    s.add("actor::MeshPart", {.position = {.x = 0.f, .y = 0.f, .z = 3.f}});
+    s.state.selection = {};
+    model::ViewState &view{s.state.viewport.views.at(1)};
+    view.wanted_size = {.x = 400, .y = 300};
+    model::click_view(s.state, {.view = 1, .position = {.x = 200.f, .y = 150.f}});
+    CHECK(s.state.selection == model::select_actor(s.actor_of(lamp).guid));
+    CHECK_FALSE(s.state.viewport.pick.has_value());
+    model::click_view(s.state, {.view = 1, .position = {.x = 200.f, .y = 150.f}, .is_part = true});
+    CHECK(s.state.selection == model::select_part(s.actor_of(lamp).guid, lamp));
+    model::click_view(s.state, {.view = 1, .position = {.x = 200.f, .y = 150.f}, .is_toggle = true});
+    CHECK(s.state.selection == model::select_actor(s.actor_of(lamp).guid));
+
+    model::click_view(s.state, {.view = 1, .position = {.x = 20.f, .y = 30.f}, .is_toggle = true});
+    CHECK(s.state.selection == model::select_actor(s.actor_of(lamp).guid)); // until the answer
+    REQUIRE(s.state.viewport.pick.has_value());
+    const model::ViewPick pick{s.state.viewport.pick.value_or(model::ViewPick{})};
+    CHECK(pick.view == 1);
+    CHECK(pick.position.x == 20.f);
+    CHECK(pick.position.y == 30.f);
+    CHECK(pick.is_toggle);
+}
+
+TEST_CASE("picking: the outline goes around the selected actors' parts, not around what hangs on them")
+{
+    Several s{};
+    const model::Guid owner{s.actor_of(s.other).guid};
+    const model::Guid part{model::add_part(s.state, owner, s.other, "actor::MeshPart").value_or(model::Guid{})};
+    const auto sorted{[](std::vector<model::Guid> parts)
+                      {
+                          std::ranges::sort(parts);
+                          return parts;
+                      }};
+    const auto parts_of{[&](const model::Selection &selection)
+                        { return sorted(model::selected_parts(s.scene(), selection)); }};
+    CHECK(parts_of({}).empty());
+    CHECK(parts_of(model::select_scene("Scenes/Main.scene")).empty());
+    CHECK(parts_of(model::select_actor(s.actor_of(s.base).guid)) == std::vector{s.base});
+    CHECK(parts_of(model::select_actor(owner)) == sorted({s.other, part}));
+    CHECK(parts_of(model::select_behavior(owner, 0)) == sorted({s.other, part}));
+    CHECK(parts_of(model::select_part(owner, part)) == std::vector{part});
+    s.select({s.other, s.child});
+    CHECK(parts_of(s.state.selection) == sorted({s.other, part, s.child}));
+
+    model::SceneView view;
+    view.update(&s.scene(), cube);
+    std::vector<id::id_type> entities{view.entities_of({s.child, model::new_guid(), s.other})};
+    std::vector<id::id_type> expected{view.entity_of(s.child).get_id(), view.entity_of(s.other).get_id()};
+    std::ranges::sort(entities);
+    std::ranges::sort(expected);
+    CHECK(entities == expected);
+    CHECK(view.part_of(expected[0]).has_value());
+    CHECK_FALSE(view.part_of(id::invalid_id).has_value());
 }
 
 TEST_SUITE_END();

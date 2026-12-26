@@ -138,6 +138,7 @@
     <ClInclude Include="Model\SceneView.h" />
     <ClInclude Include="Model\Selection.h" />
     <ClInclude Include="Model\ViewMath.h" />
+    <ClInclude Include="Model\ViewportPicking.h" />
     <ClInclude Include="Model\WorldTransforms.h" />
     <ClInclude Include="Panels\Details.h" />
     <ClInclude Include="Panels\EditorUi.h" />
@@ -182,6 +183,7 @@
     <ClCompile Include="Model\SceneView.cpp" />
     <ClCompile Include="Model\Selection.cpp" />
     <ClCompile Include="Model\ViewMath.cpp" />
+    <ClCompile Include="Model\ViewportPicking.cpp" />
     <ClCompile Include="Model\WorldTransforms.cpp" />
     <ClCompile Include="Panels\Details.cpp" />
     <ClCompile Include="Panels\EditorUi.cpp" />

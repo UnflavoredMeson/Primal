@@ -249,7 +249,8 @@ auto gizmo(
     ImGuizmo::BeginFrame();
     ImGuizmo::PushID(canvas_id);
     const ImGuiContext &g{*ImGui::GetCurrentContext()};
-    const MouseWindow mouse_window{g.HoveredId == canvas || g.ActiveId == canvas || ImGuizmo::IsUsing()};
+    const MouseWindow mouse_window{
+        view.takes_mouse && (g.HoveredId == canvas || g.ActiveId == canvas || ImGuizmo::IsUsing())};
     const HiddenCanvas hidden{canvas};
     set_colors();
     ImGuizmo::SetDrawlist();

@@ -118,6 +118,9 @@
     <ClInclude Include="Model\ViewMath.h">
       <Filter>Model</Filter>
     </ClInclude>
+    <ClInclude Include="Model\ViewportPicking.h">
+      <Filter>Model</Filter>
+    </ClInclude>
     <ClInclude Include="Panels\Details.h">
       <Filter>Panels</Filter>
     </ClInclude>
@@ -242,6 +245,9 @@
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\ViewMath.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\ViewportPicking.cpp">
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Panels\Details.cpp">

@@ -553,6 +553,7 @@ auto fill_objects(const D3D12FrameInfo &d3d12_info, const GPassCache &cache, con
         math::store(data.InvWorld, math::load(inverse_world_matrix));
         const math::mat world{math::load(data.World)};
         math::store(data.WorldViewProjection, math::mul(world, view_projection));
+        data.EntityId = cache.object_entity_ids[i];
 
         std::memcpy(cache.objects + static_cast<size_t>(i) * per_object_stride, &data, sizeof(hlsl::PerObjectData));
     }
@@ -694,6 +695,18 @@ auto run_job(const D3D12FrameInfo &d3d12_info, u32 job) -> void
 auto item_count(const D3D12FrameInfo &d3d12_info) -> u32
 {
     return surface_gpass(d3d12_info).cache.size();
+}
+
+auto draw_items(const D3D12FrameInfo &d3d12_info) -> DrawItems
+{
+    const GPassCache &cache{surface_gpass(d3d12_info).cache};
+    const u32 count{cache.size()};
+    return {
+        .entity_ids = {cache.entity_ids, count},
+        .position_buffers = {cache.position_buffers, count},
+        .index_buffer_views = {cache.index_buffer_views, count},
+        .primitive_topologies = {cache.primitive_topologies, count},
+        .per_object_data = {cache.per_object_data, count}};
 }
 
 auto plan_jobs(const D3D12FrameInfo &d3d12_info) -> u32

@@ -5,6 +5,7 @@
 #include "EngineAPI/GameEntity.h"
 #include "Scene.h"
 
+#include <optional>
 #include <vector>
 
 namespace primal::editor::model
@@ -41,6 +42,10 @@ class SceneView
     }
     // Invalid when the part isn't shown.
     [[nodiscard]] auto entity_of(const Guid &part) const -> game_entity::Entity;
+    // Those of the parts that are shown, in no particular order.
+    [[nodiscard]] auto entities_of(std::vector<Guid> parts) const -> std::vector<id::id_type>;
+    // Nothing for an entity that isn't one of the parts now, also when it was before.
+    [[nodiscard]] auto part_of(id::id_type entity) const -> std::optional<Guid>;
 
   private:
     // What can't change without making the entities again.

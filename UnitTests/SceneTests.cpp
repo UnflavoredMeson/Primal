@@ -4,6 +4,7 @@
 #include "ECS/Ecs.h"
 #include "EngineAPI/RenderComponents.h"
 #include "Graphics/GraphicsPlatformInterface.h"
+#include "Graphics/Picking.h"
 #include "Graphics/Renderer.h"
 #include "Graphics/Scene.h"
 
@@ -327,6 +328,23 @@ TEST_CASE("each surface of a frame keeps its own LOD thresholds")
     graphics::scene::fill_frame_info(first_frame_again, 0);
     REQUIRE(first_frame_again.thresholds != nullptr);
     CHECK(std::abs(first_frame_again.thresholds[0] - first_distance) <= 1e-3f);
+}
+
+TEST_CASE("the outline's render items are found by their entity")
+{
+    // An entity's items are next to each other.
+    const std::vector<id::id_type> items{7, 7, 3, 9, 9, 9, 4};
+    utl::vector<u32> found;
+    found.push_back(99); // from the frame before
+    const auto find{[&](const std::vector<id::id_type> &outlined)
+                    {
+                        graphics::find_outlined_items(items, outlined, found);
+                        return std::vector<u32>(found.begin(), found.end());
+                    }};
+    CHECK(find({9, 7}) == std::vector<u32>{0, 1, 3, 4, 5});
+    CHECK(find({4}) == std::vector<u32>{6});
+    CHECK(find({5, id::invalid_id}).empty());
+    CHECK(find({}).empty());
 }
 
 TEST_CASE("graphics::scene::release removes every render item")
