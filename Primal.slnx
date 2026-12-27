@@ -109,6 +109,7 @@
   	<Build Solution="ReleaseEditor|*" Project="false" />
   </Project>
   <Project Path="GraphicsTests/GraphicsTests.vcxproj" Id="47bbfe24-6d6b-4696-a134-a8f15bedf9d8">
+    <BuildDependency Project="ContentTools/ContentTools.vcxproj" />
     <BuildDependency Project="ContentTools/ContentToolsGeometry.vcxproj" />
     <BuildDependency Project="Editor/EditorCore.vcxproj" />
     <BuildDependency Project="Editor/UI/EditorUI.vcxproj" />
