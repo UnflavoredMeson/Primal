@@ -58,6 +58,8 @@ auto run_update_phases(f32 dt) -> void
     actor::system::process_queued();
     script::begin_play_new_scripts();
     actor::system::begin_play_new();
+    actor::system::deliver_messages();
+    actor::system::begin_play_new(); // what the handlers spawned
 
     enter(Phase::game_update);
     script::update_scripts(dt);

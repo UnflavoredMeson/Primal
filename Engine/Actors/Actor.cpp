@@ -73,7 +73,8 @@ struct State
     std::vector<ActorId> ticking; // those of `order` with something to update
     bool is_ticking_current{true};
     std::vector<ActorId> begin_pending;
-    u64 next_behavior_number{0};
+    u64 next_behavior_number{1};                // 0 is none
+    std::vector<u64> behaviors_in_construction; // not in their actor's list yet
 
     std::mutex queue_mutex;
     std::vector<Command> queue; // for the next sync point
@@ -246,6 +247,11 @@ struct ActorAccess
                    actor._behavior_list,
                    [](const Behavior *const behavior)
                    { return behavior->_ticks.update || behavior->_ticks.late_update; });
+    }
+
+    static auto has_behavior(const Actor &actor, const u64 number) -> bool
+    {
+        return std::ranges::contains(actor._behavior_list, number, &Behavior::_number);
     }
 
     static auto set_ticks(Actor &actor, const detail::TickFlags ticks) -> void
@@ -528,8 +534,10 @@ auto Part::attach_to(Part &new_parent, const transform::KeepWorld keep) -> bool
 
 Behavior::Behavior(const BehaviorInit &init)
     : _owner{init.owner}
+    , _number{state().next_behavior_number++}
 {
     assert(_owner != nullptr);
+    state().behaviors_in_construction.push_back(_number);
 }
 
 auto Behavior::log_message(const log::Level level, const std::source_location &location, const std::string_view text)
@@ -673,7 +681,7 @@ auto Actor::store_behavior(std::unique_ptr<Behavior> behavior, const detail::Tic
 {
     State &s{state()};
     behavior->_ticks = ticks;
-    behavior->_number = s.next_behavior_number++;
+    std::erase(s.behaviors_in_construction, behavior->_number);
     _behavior_list.push_back(behavior.get());
     _behaviors.push_back(std::move(behavior));
     s.is_ticking_current = false;
@@ -907,6 +915,7 @@ auto destroy_all() -> void
     }
     s.deferred.clear();
     s.begin_pending.clear();
+    system::drop_messages(); // their types belong to the library that may be unloaded next
     s.is_destroying_all = false;
 }
 
@@ -972,6 +981,17 @@ auto late_update(const f32 dt) -> void
             ActorAccess::late_update(*actor, dt);
         }
     }
+}
+
+auto is_there(const ActorId id, const u64 behavior) -> bool
+{
+    const Slot *const slot{slot_of(id)};
+    if (slot == nullptr)
+    {
+        return false;
+    }
+    return behavior == 0 || slot->actor == nullptr || ActorAccess::has_behavior(*slot->actor, behavior) ||
+           std::ranges::contains(state().behaviors_in_construction, behavior);
 }
 
 auto removal_steps() -> u64
