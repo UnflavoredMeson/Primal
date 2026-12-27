@@ -32,6 +32,11 @@ template <ecs::ComponentData T>
     return type != nullptr && read_component(actor, part, *type, &value) ? std::optional{value} : std::nullopt;
 }
 
+// The asset that the scene has for a content id, see AssetField. Invalid when it has none.
+[[nodiscard]] auto asset_of(const Part &part, std::string_view component, std::string_view field) -> Guid;
+// The same for the geometry of its render::MeshRenderer.
+[[nodiscard]] auto mesh_of(const Part &part) -> Guid;
+
 // Whether the part and everything it hangs on are enabled.
 [[nodiscard]] auto is_enabled_in_scene(const Scene &scene, const Actor &actor, const Part &part) -> bool;
 

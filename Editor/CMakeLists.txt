@@ -48,6 +48,7 @@ add_library(EditorCore STATIC
     Model/Scene.cpp
     Model/SceneFile.cpp
     Model/SceneMarkers.cpp
+    Model/SceneMeshes.cpp
     Model/SharedValues.cpp
     Model/ActorCopies.cpp
     Model/SceneView.cpp

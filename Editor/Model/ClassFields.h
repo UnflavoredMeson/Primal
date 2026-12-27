@@ -1,10 +1,12 @@
 // Copyright (c) 2026 Charles Smith
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
+#include "AssetFile.h"
 #include "EngineAPI/Reflection.h"
 #include "Guid.h"
 #include "Scene.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -17,6 +19,8 @@ namespace primal::editor::model
 [[nodiscard]] auto class_fields(std::string_view class_name) -> std::vector<const reflect::FieldInfo *>;
 // Whether the field is an id that content gets while the engine runs. A scene stores assets for those, see AssetField.
 [[nodiscard]] auto is_content_id(std::string_view component, std::string_view field) -> bool;
+// What kind of asset the user can choose for a content id. Nothing for the others.
+[[nodiscard]] auto asset_kind_of(std::string_view component, std::string_view field) -> std::optional<AssetKind>;
 // Whether a value of the field is a color, which its name says. `type` is the field's type, or its elements' type.
 [[nodiscard]] auto is_color(const reflect::FieldInfo &field, reflect::FieldType type) -> bool;
 // The value of the field in the list, or null.

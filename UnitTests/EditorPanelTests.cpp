@@ -6,6 +6,7 @@
 #include "Gizmo.h"
 #include "ImGuiBackend.h"
 #include "Layout.h"
+#include "Model/AssetFile.h"
 #include "Model/ClassFields.h"
 #include "Model/ClassProbe.h"
 #include "Model/EditorCamera.h"
@@ -15,6 +16,7 @@
 #include "Model/Guid.h"
 #include "Model/Import.h"
 #include "Model/NewActor.h"
+#include "Model/PartComponents.h"
 #include "Model/PathText.h"
 #include "Model/PrefabEditing.h"
 #include "Model/PrefabEdits.h"
@@ -3371,6 +3373,100 @@ TEST_CASE("assets panel: an asset is imported again with its settings")
         }));
     REQUIRE(editor.state.import.window.rows.size() == 1);
     CHECK(editor.state.import.window.rows[0].texture.mip_levels == 0);
+}
+
+TEST_CASE("details: the mesh of several parts is chosen from a list, and taken away")
+{
+    ImportingEditor importing;
+    Editor &editor{importing.editor};
+    model::EditorState &state{editor.state};
+    // The list reads only what the files say about themselves.
+    const auto write{
+        [&](const char *const name, const model::AssetKind kind)
+        {
+            const model::Guid guid{model::new_guid()};
+            const std::vector<u8> data(8, 0);
+            REQUIRE(
+                model::write_asset(importing.folder.path() / "Content" / name, {.guid = guid, .kind = kind}, data)
+                    .has_value());
+            return guid;
+        }};
+    const model::Guid hull{write("Hull.asset", model::AssetKind::mesh)};
+    const model::Guid door{write("Door.asset", model::AssetKind::mesh)};
+    write("Door wood.asset", model::AssetKind::texture);
+    REQUIRE(state.project.has_value());
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): required above
+    state.project->scenes = {{.path = "Scenes/Main.scene", .scene = {.name = "Main"}}};
+    model::finish_asset_scan(state);
+    std::vector<model::Guid> actors;
+    for (u32 i{0}; i < 2; ++i)
+    {
+        actors.push_back(model::add_actor(state, model::make_actor_of_part("actor::MeshPart")).value_or(model::Guid{}));
+    }
+    const auto mesh{[&](const size_t index)
+                    { return model::mesh_of(model::find_actor(active_scene(editor), actors.at(index))->parts.at(0)); }};
+    const auto choose{[&](const char *const filter, const char *const row)
+                      {
+                          return editor.run(
+                              "choose",
+                              [=](ImGuiTestContext *const context)
+                              {
+                                  context->Yield(3);
+                                  context->ItemClick(details("##geometry").c_str());
+                                  context->Yield(2);
+                                  if (*filter != 0)
+                                  {
+                                      context->ItemInputValue("//$FOCUSED/##filter", filter);
+                                  }
+                                  CHECK_FALSE(context->ItemExists("//$FOCUSED/Door wood.asset/##row"));
+                                  CHECK(context->ItemExists("//$FOCUSED/Hull.asset/##row") == (*filter == 0));
+                                  context->ItemClick(row);
+                                  context->Yield(2);
+                              });
+                      }};
+    state.selection = model::select_actor(actors[0]);
+    CHECK(choose("DOO", "//$FOCUSED/Door.asset/##row"));
+    CHECK(mesh(0) == door);
+    CHECK_FALSE(mesh(1).is_valid());
+    CHECK(ImGui::GetCurrentContext()->OpenPopupStack.empty());
+
+    // Another list starts without the old filter, and the choice goes to both.
+    state.selection = model::select_actors(actors);
+    CHECK(choose("", "//$FOCUSED/Hull.asset/##row"));
+    CHECK(mesh(0) == hull);
+    CHECK(mesh(1) == hull);
+    REQUIRE(model::undo(state));
+    CHECK(mesh(0) == door);
+    CHECK_FALSE(mesh(1).is_valid());
+    REQUIRE(model::redo(state));
+    CHECK(choose("", "//$FOCUSED/none/##row"));
+    CHECK_FALSE(mesh(0).is_valid());
+    CHECK_FALSE(mesh(1).is_valid());
+    REQUIRE(model::undo(state));
+    CHECK(editor.run(
+        "reset",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->ItemClick(details("Geometry/" ICON_LC_UNDO_2 "##reset").c_str());
+            context->Yield(2);
+        }));
+    CHECK_FALSE(mesh(0).is_valid());
+    CHECK_FALSE(mesh(1).is_valid());
+    CHECK(state.problem.empty());
+
+    // Of an instance only the prefab can change it.
+    REQUIRE(model::undo(state));
+    REQUIRE(model::save_as_prefab(state, actors[0]).has_value());
+    state.selection = model::select_actor(actors[0]);
+    CHECK(editor.run(
+        "instance",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            CHECK((context->ItemInfo(details("##geometry").c_str()).ItemFlags & ImGuiItemFlags_Disabled) != 0);
+            CHECK_FALSE(context->ItemExists(details("Geometry/" ICON_LC_UNDO_2 "##reset").c_str()));
+        }));
 }
 
 TEST_CASE("assets panel: imports show how far they are")

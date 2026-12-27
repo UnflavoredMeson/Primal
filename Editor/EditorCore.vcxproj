@@ -142,6 +142,8 @@
     <ClInclude Include="Model\GizmoDrag.h" />
     <ClInclude Include="Model\PartComponents.h" />
     <ClInclude Include="Model\SceneMarkers.h" />
+    <ClInclude Include="Model\SceneMeshes.h" />
+    <ClInclude Include="Model\ShownMesh.h" />
     <ClInclude Include="Model\SharedValues.h" />
     <ClInclude Include="Model\ActorCopies.h" />
     <ClInclude Include="Model\SceneView.h" />
@@ -200,6 +202,7 @@
     <ClCompile Include="Model\GizmoDrag.cpp" />
     <ClCompile Include="Model\PartComponents.cpp" />
     <ClCompile Include="Model\SceneMarkers.cpp" />
+    <ClCompile Include="Model\SceneMeshes.cpp" />
     <ClCompile Include="Model\SharedValues.cpp" />
     <ClCompile Include="Model\ActorCopies.cpp" />
     <ClCompile Include="Model\SceneView.cpp" />

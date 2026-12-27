@@ -123,6 +123,32 @@ auto draw_camera(const Pen &pen, const render::Camera &camera, const f32 size) -
     pen.frustum(half_at(camera.near_z), camera.near_z, half_at(camera.far_z), camera.far_z);
 }
 
+// With the part's scale and shear, as its mesh would have them.
+auto draw_box(const Pen &pen, const math::m4x4 &world) -> void
+{
+    const auto corner{
+        [&](const u32 index) -> math::v3
+        {
+            const f32 x{(index & 1u) != 0 ? 0.5f : -0.5f};
+            const f32 y{(index & 2u) != 0 ? 0.5f : -0.5f};
+            const f32 z{(index & 4u) != 0 ? 0.5f : -0.5f};
+            return {
+                .x = x * world._11 + y * world._21 + z * world._31 + world._41,
+                .y = x * world._12 + y * world._22 + z * world._32 + world._42,
+                .z = x * world._13 + y * world._23 + z * world._33 + world._43};
+        }};
+    for (u32 from{0}; from < 8; ++from)
+    {
+        for (const u32 axis : {1u, 2u, 4u})
+        {
+            if ((from & axis) == 0)
+            {
+                pen.line(corner(from), corner(from | axis));
+            }
+        }
+    }
+}
+
 auto draw_part(const Pen &pen, const Actor &actor, const Part &part, const f32 size) -> void
 {
     if (component_of<render::DirectionalLight>(actor, part))
@@ -162,8 +188,11 @@ auto draw_part(const Pen &pen, const Actor &actor, const Part &part, const f32 s
 
 }
 
-auto scene_markers(const Scene &scene, const Selection &selection, const EditorCamera &camera)
-    -> std::vector<MarkerLine>
+auto scene_markers(
+    const Scene &scene,
+    const Selection &selection,
+    const EditorCamera &camera,
+    const shown_meshes &meshes) -> std::vector<MarkerLine>
 {
     std::vector<MarkerLine> lines;
     const math::v3 eye{camera.position()};
@@ -190,6 +219,11 @@ auto scene_markers(const Scene &scene, const Selection &selection, const EditorC
                     (is_root && (contains(selection, select_actor(actor.guid)) ||
                                  (selection.kind == SelectionKind::behavior && selection.actor == actor.guid)))};
             draw_part(pen, actor, part, size);
+            const auto mesh{component_of<render::MeshRenderer>(actor, part)};
+            if (mesh && mesh->visible && !meshes.contains(mesh_of(part)) && is_enabled_in_scene(scene, actor, part))
+            {
+                draw_box(pen, world);
+            }
         }
     }
     return lines;

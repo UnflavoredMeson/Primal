@@ -4,20 +4,19 @@
 #include "Common/Id.h"
 #include "Content/ContentToEngine.h"
 #include "Graphics/Renderer.h"
-#include "SceneView.h"
 
 #include <expected>
 #include <filesystem>
 #include <vector>
 
-// The editor's own meshes and materials. They aren't part of any project and are never saved.
+// The editor's own materials. They aren't part of any project and are never saved.
 namespace primal::editor::model
 {
 
 enum class EditorContentError : u8
 {
     no_shaders, // the shader pack is missing or can't be read
-    refused,    // the renderer didn't take the material or the mesh
+    refused,    // the renderer didn't take the material
 };
 
 class EditorContent
@@ -36,15 +35,15 @@ class EditorContent
     // Before the renderer stops, and after a graphics::scene::prepare() without the entities that use it.
     auto unload() -> void;
 
-    // A gray cube, a meter wide.
-    [[nodiscard]] auto placeholder() const -> const PlaceholderMesh &
+    // Gray, for every mesh until materials are assets.
+    [[nodiscard]] auto default_material() const -> id::id_type
     {
-        return _placeholder;
+        return _default_material;
     }
 
   private:
     std::vector<content::ShaderPackGroup> _shaders;
-    PlaceholderMesh _placeholder{};
+    id::id_type _default_material{id::invalid_id};
 };
 
 }

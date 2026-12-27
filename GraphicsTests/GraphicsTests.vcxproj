@@ -80,14 +80,14 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
-      <PreprocessorDefinitions>IMGUI_USER_CONFIG="ImGuiConfig.h";_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG="ImGuiConfig.h";PRIMAL_TEST_DATA_DIR="$(SolutionDir.Replace('\','/'))UnitTests/Data/";_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
-      <PreprocessorDefinitions>IMGUI_USER_CONFIG="ImGuiConfig.h";NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG="ImGuiConfig.h";PRIMAL_TEST_DATA_DIR="$(SolutionDir.Replace('\','/'))UnitTests/Data/";NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
@@ -114,6 +114,7 @@
   <ItemGroup>
     <ClInclude Include="TestSession.h" />
     <ClInclude Include="TestContent.h" />
+    <ClInclude Include="TestMeshes.h" />
     <ClInclude Include="..\ShaderCompiler\ShaderCompilation.h" />
     <ClInclude Include="..\ShaderCompiler\ShaderManifest.h" />
     <ClInclude Include="..\ShaderCompiler\ShaderHotReload.h" />

@@ -20,6 +20,7 @@
 #include "Model/PathText.h"
 #include "Model/PrefabEditing.h"
 #include "Model/ProjectActions.h"
+#include "Model/SceneMeshes.h"
 #include "Model/SceneView.h"
 #include "Model/ViewLayout.h"
 #include "Model/ViewportPicking.h"
@@ -57,6 +58,7 @@ struct App
     std::array<game_entity::Entity, model::view_count> cameras; // the renderer's, one for each view
     model::EditorState state;
     model::EditorContent content;
+    model::SceneMeshes meshes;
     model::SceneView scene_view;
     std::filesystem::path settings_file;
     std::string caption;  // the window's
@@ -216,7 +218,7 @@ auto start(App &app) -> bool
         game_entity::world().add(ecs::entity_id{camera.get_id()}, render::Camera{});
     }
 
-    // Without it the editor still works, and mesh parts aren't drawn. It is logged.
+    // Without it the editor still works, and meshes aren't drawn. It is logged.
     static_cast<void>(
         app.content.load(platform::executable_directory() / "shaders/EditorDefault.shaderpack", *backend).has_value());
 
@@ -265,7 +267,9 @@ auto stop(App &app) -> void
     app.scene_view.clear();
     if (app.is_renderer_started)
     {
+        app.meshes.clear(app.state);
         graphics::scene::prepare(); // lets go of the content
+        app.meshes.destroy_unused();
         app.content.unload();
     }
     for (const game_entity::Entity camera : app.cameras)
@@ -378,7 +382,9 @@ auto run_frame(App &app, const f32 seconds) -> void
     if (model::is_any_view_visible(viewport))
     {
         model::Scene storage;
-        app.scene_view.update(model::scene_to_show(app.state, storage), app.content.placeholder());
+        const model::Scene *const shown{model::scene_to_show(app.state, storage)};
+        app.meshes.update(app.state, shown);
+        app.scene_view.update(shown, app.state.meshes, app.content.default_material());
         if (const model::Scene *const scene{model::active_scene(app.state)})
         {
             outlined = app.scene_view.entities_of(model::selected_parts(*scene, app.state.selection));
@@ -403,6 +409,7 @@ auto run_frame(App &app, const f32 seconds) -> void
         request_pick(app);
         transform::update_matrices();
         graphics::scene::prepare();
+        app.meshes.destroy_unused();
     }
     const graphics::UiDrawData &ui_data{ui::imgui_backend::render()};
     frames[count++] = {.surface = app.surface, .ui = &ui_data};

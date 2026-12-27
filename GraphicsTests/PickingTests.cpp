@@ -9,6 +9,7 @@
 #include "Graphics/Renderer.h"
 #include "Graphics/Scene.h"
 #include "Model/EditorContent.h"
+#include "TestMeshes.h"
 #include "TestSession.h"
 #include "Utilities/Math.h"
 #include "Utilities/MathSimd.h"
@@ -53,7 +54,8 @@ struct Stage
     explicit Stage(const render::Projection projection, const math::u32v2 size)
         : is_orthographic{projection == render::Projection::orthographic}
     {
-        REQUIRE(content.load("shaders/EditorDefault.shaderpack", graphics_test::platform()).has_value());
+        REQUIRE(editor_content.load("shaders/EditorDefault.shaderpack", graphics_test::platform()).has_value());
+        cube = graphics_test::create_cube();
         surface = graphics::create_offscreen_surface(size.x, size.y);
         REQUIRE(surface.is_valid());
         camera = graphics_test::create_entity({.x = 0.f, .y = 0.f, .z = -camera_distance}).get_id();
@@ -76,7 +78,8 @@ struct Stage
         game_entity::remove(light);
         game_entity::remove(camera);
         graphics::scene::prepare();
-        content.unload();
+        content::destroy_resource(cube, content::AssetType::mesh);
+        editor_content.unload();
         graphics::remove_surface(surface.get_id());
     }
 
@@ -91,8 +94,8 @@ struct Stage
     auto add_box(const math::v3 position) -> game_entity::EntityId
     {
         const game_entity::EntityId box{graphics_test::create_entity(position).get_id()};
-        render::MeshRenderer mesh{.geometry = content.placeholder().geometry};
-        mesh.materials.front() = content.placeholder().material;
+        render::MeshRenderer mesh{.geometry = cube};
+        mesh.materials.front() = editor_content.default_material();
         mesh.material_count = 1;
         game_entity::world().add(box, mesh);
         boxes.push_back(box);
@@ -162,7 +165,8 @@ struct Stage
         return picture;
     }
 
-    model::EditorContent content;
+    model::EditorContent editor_content;
+    id::id_type cube{id::invalid_id};
     graphics::Surface surface;
     game_entity::EntityId camera;
     game_entity::EntityId light;

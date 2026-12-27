@@ -78,7 +78,10 @@ auto end_mixed() -> void;
 // the font's size: 0 takes the rest of the line, a negative one leaves that much of it.
 auto live_text_field(const char *label, std::string &value, const char *hint, f32 width) -> bool;
 // A button that opens a list of whatever is drawn until end_dropdown(), which is called only when it returns true.
-[[nodiscard]] auto begin_dropdown(const char *label, const char *title, f32 width) -> bool;
+// A click on a list_row() closes it.
+// `width` in letters of the font's size; 0 in a property grid, where it fills the column. `was_opened` is set in the
+// first frame of the list.
+[[nodiscard]] auto begin_dropdown(const char *label, const char *title, f32 width, bool *was_opened = nullptr) -> bool;
 auto end_dropdown() -> void;
 [[nodiscard]] auto combo(const char *label, std::span<const std::string> items, u32 &selected) -> EditResult;
 

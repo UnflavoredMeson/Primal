@@ -15,6 +15,7 @@
 #include "RecentProjects.h"
 #include "Scene.h"
 #include "Selection.h"
+#include "ShownMesh.h"
 #include "ViewportState.h"
 
 #include <algorithm>
@@ -111,6 +112,8 @@ struct EditorState
     std::optional<PrefabSession> prefab_session; // see PrefabEditing.h
     ProjectAssets assets;
     ImportState import;
+    shown_meshes meshes;      // those of the shown scene, see SceneMeshes.h
+    std::string asset_filter; // what is typed in the open list of assets
     BrowserState browser;
     std::optional<ProjectAction> prompt; // waits for the user's answer about the unsaved changes
     std::string problem;                 // what went wrong last, shown in the browser, the prompt or the menu bar

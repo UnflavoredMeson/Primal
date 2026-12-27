@@ -79,6 +79,12 @@
     <ClInclude Include="Model\SceneMarkers.h">
       <Filter>Model</Filter>
     </ClInclude>
+    <ClInclude Include="Model\SceneMeshes.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\ShownMesh.h">
+      <Filter>Model</Filter>
+    </ClInclude>
     <ClInclude Include="Model\SharedValues.h">
       <Filter>Model</Filter>
     </ClInclude>
@@ -242,6 +248,9 @@
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\SceneMarkers.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\SceneMeshes.cpp">
       <Filter>Model</Filter>
     </ClCompile>
     <ClCompile Include="Model\SharedValues.cpp">

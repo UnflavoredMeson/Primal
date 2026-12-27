@@ -49,6 +49,7 @@ add_executable(UnitTests
         EditorEditTests.cpp
         EditorFileTests.cpp
         EditorImportTests.cpp
+        EditorMeshTests.cpp
         EditorModelTests.cpp
         EditorViewTests.cpp
         EditorPanelTests.cpp

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <bit>
 #include <cassert>
+#include <cstring>
 #include <limits>
 #include <span>
 #include <vector>
@@ -145,6 +146,32 @@ auto pack_geometry_for_engine(const LodGroup &lod_group) -> std::vector<u8>
     }
 
     return buffer;
+}
+
+auto packed_submesh_count(const std::span<const u8> geometry) -> u32
+{
+    const auto read{
+        [&](const u64 index) -> u64
+        {
+            u32 value{0};
+            std::memcpy(&value, geometry.data() + index * sizeof(u32), sizeof(u32));
+            return value;
+        }};
+    // The number of LODs, a threshold for each, a number of submeshes for each, and the size of the submeshes.
+    const u64 word_count{geometry.size() / sizeof(u32)};
+    const u64 lod_count{word_count != 0 ? read(0) : 0};
+    if (lod_count == 0 || 2 + 2 * lod_count > word_count)
+    {
+        return 0;
+    }
+    u64 submesh_count{0};
+    for (u64 lod{0}; lod < lod_count; ++lod)
+    {
+        submesh_count += read(1 + lod_count + lod);
+    }
+    // After them, five numbers about each.
+    const u64 size{(2 + 2 * lod_count) * sizeof(u32) + read(1 + 2 * lod_count) + submesh_count * 5 * sizeof(u32)};
+    return size == geometry.size() ? static_cast<u32>(submesh_count) : 0;
 }
 
 }

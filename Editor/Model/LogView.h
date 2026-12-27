@@ -14,6 +14,9 @@
 namespace primal::editor::model
 {
 
+// Only of the letters A to Z. True for an empty part.
+[[nodiscard]] auto contains_ignoring_case(std::string_view text, std::string_view part) -> bool;
+
 struct LogFilter
 {
     std::array<bool, 4> levels{true, true, true, true}; // indexed by log::Level

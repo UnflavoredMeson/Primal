@@ -3,6 +3,8 @@
 #include "Edits.h"
 
 #include "ActorCopies.h"
+#include "AssetFile.h"
+#include "AssetLibrary.h"
 #include "ClassFields.h"
 #include "ClassProbe.h"
 #include "EditorState.h"
@@ -346,6 +348,23 @@ auto merge_key(const std::string_view what, const std::span<const FieldOwner> ow
     }
     const u64 hash{reflect::name_hash(text)};
     return hash != 0 ? hash : 1;
+}
+
+// A component of the part's class that has nothing of its own is as if it weren't in the scene.
+auto drop_empty_component(Actor &actor, const FieldOwner &owner) -> void
+{
+    if (owner.component.empty())
+    {
+        return;
+    }
+    Part &part{part_in(actor, owner.object)};
+    std::erase_if(
+        part.components,
+        [&](const Component &component)
+        {
+            return component.type == owner.component && component.fields.empty() && component.assets.empty() &&
+                   is_made_by_class(part, component.type);
+        });
 }
 
 // One step that is `change(Actor &, const FieldList &, size_t index) -> edit_result` for each of the owners.
@@ -1181,17 +1200,43 @@ auto reset_fields(EditorState &state, const std::span<const FieldOwner> owners, 
         {
             const FieldOwner &owner{owners[index]};
             std::erase_if(*list.fields, [&](const Field &field) { return field.name == name; });
-            if (!owner.component.empty())
+            drop_empty_component(changed, owner);
+            return {};
+        });
+}
+
+auto set_assets(
+    EditorState &state,
+    const std::span<const FieldOwner> owners,
+    const std::string_view name,
+    const Guid &asset) -> edit_result
+{
+    const LibraryAsset *const known{state.assets.library.find(asset)};
+    return edit_fields(
+        state,
+        owners,
+        {.label = std::format("Set {}", name)},
+        [&](Actor &changed, const FieldList &, const size_t index) -> edit_result
+        {
+            const FieldOwner &owner{owners[index]};
+            const std::optional<AssetKind> kind{asset_kind_of(owner.component, name)};
+            if (!kind)
             {
-                Part &part{part_in(changed, owner.object)};
-                std::erase_if(
-                    part.components,
-                    [&](const Component &component)
-                    {
-                        return component.type == owner.component && component.fields.empty() &&
-                               component.assets.empty() && is_made_by_class(part, component.type);
-                    });
+                return std::unexpected{EditError::unknown_field};
             }
+            // One that the library doesn't know may just have been imported.
+            if (known != nullptr && known->info.kind != *kind)
+            {
+                return std::unexpected{EditError::refused_value};
+            }
+            Part &part{part_in(changed, owner.object)};
+            Component &component{*std::ranges::find(part.components, owner.component, &Component::type)};
+            std::erase_if(component.assets, [&](const AssetField &field) { return field.name == name; });
+            if (asset.is_valid())
+            {
+                component.assets.push_back({.name = std::string{name}, .assets = {asset}});
+            }
+            drop_empty_component(changed, owner);
             return {};
         });
 }

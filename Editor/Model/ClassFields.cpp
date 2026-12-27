@@ -63,6 +63,11 @@ auto is_content_id(const std::string_view component, const std::string_view fiel
     return std::ranges::contains(ids, std::pair{component, field});
 }
 
+auto asset_kind_of(const std::string_view component, const std::string_view field) -> std::optional<AssetKind>
+{
+    return component == "render::MeshRenderer" && field == "geometry" ? std::optional{AssetKind::mesh} : std::nullopt;
+}
+
 auto is_color(const reflect::FieldInfo &field, const reflect::FieldType type) -> bool
 {
     return type == reflect::FieldType::v3 && std::string_view{field.name}.ends_with("color");

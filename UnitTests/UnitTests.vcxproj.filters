@@ -50,6 +50,9 @@
     <ClCompile Include="EditorImportTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="EditorMeshTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="EditorAssetTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
