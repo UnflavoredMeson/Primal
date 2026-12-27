@@ -10,6 +10,7 @@
     </ClInclude>
     <ClInclude Include="Common\Id.h" />
     <ClInclude Include="Actors\ActorSystem.h" />
+    <ClInclude Include="Actors\Prefab.h" />
     <ClInclude Include="Actors\References.h" />
     <ClInclude Include="Components\Entity.h" />
     <ClInclude Include="Components\ComponentsCommon.h" />
@@ -35,6 +36,7 @@
     <ClInclude Include="Platform\PlatformTypes.h" />
     <ClInclude Include="Platform\Process.h" />
     <ClInclude Include="Graphics\Renderer.h" />
+    <ClInclude Include="Graphics\Picking.h" />
     <ClInclude Include="Graphics\Readback.h" />
     <ClInclude Include="Graphics\UiDrawData.h" />
     <ClInclude Include="Utilities\Math.h" />
@@ -45,6 +47,7 @@
     <ClInclude Include="Graphics\Direct3D12\D3D12CommonHeaders.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12Resources.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12Surface.h" />
+    <ClInclude Include="Graphics\Direct3D12\D3D12EntityPass.h" />
     <ClInclude Include="Graphics\Direct3D12\D3D12UiPass.h" />
     <ClInclude Include="Utilities\FreeList.h" />
     <ClInclude Include="Utilities\Vector.h" />
@@ -86,6 +89,7 @@
     <ClInclude Include="Graphics\Vulkan\VulkanResources.h" />
     <ClInclude Include="Graphics\Vulkan\VulkanShaders.h" />
     <ClInclude Include="Graphics\Vulkan\VulkanSurface.h" />
+    <ClInclude Include="Graphics\Vulkan\VulkanEntityPass.h" />
     <ClInclude Include="Graphics\Vulkan\VulkanUiPass.h" />
     <ClInclude Include="Graphics\Vulkan\VulkanUpload.h" />
     <ClInclude Include="EngineAPI\Input.h" />
@@ -127,12 +131,19 @@
     <None Include="Graphics\Shaders\PostProcess.hlsl">
       <Filter>Graphics\Shaders</Filter>
     </None>
+    <None Include="Graphics\Shaders\EntityId.hlsl">
+      <Filter>Graphics\Shaders</Filter>
+    </None>
+    <None Include="Graphics\Shaders\Outline.hlsl">
+      <Filter>Graphics\Shaders</Filter>
+    </None>
     <None Include="Graphics\Shaders\UiPass.hlsl">
       <Filter>Graphics\Shaders</Filter>
     </None>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Actors\Actor.cpp" />
+    <ClCompile Include="Actors\Prefab.cpp" />
     <ClCompile Include="Actors\References.cpp" />
     <ClCompile Include="Components\Entity.cpp" />
     <ClCompile Include="ECS\World.cpp">
@@ -157,11 +168,13 @@
     <ClCompile Include="Platform\PlatformWin32.cpp" />
     <ClCompile Include="Platform\Process.cpp" />
     <ClCompile Include="Graphics\Renderer.cpp" />
+    <ClCompile Include="Graphics\Picking.cpp" />
     <ClCompile Include="Graphics\Readback.cpp" />
     <ClCompile Include="Graphics\Direct3D12\D3D12Interface.cpp" />
     <ClCompile Include="Graphics\Direct3D12\D3D12Core.cpp" />
     <ClCompile Include="Graphics\Direct3D12\D3D12Resources.cpp" />
     <ClCompile Include="Graphics\Direct3D12\D3D12Surface.cpp" />
+    <ClCompile Include="Graphics\Direct3D12\D3D12EntityPass.cpp" />
     <ClCompile Include="Graphics\Direct3D12\D3D12UiPass.cpp" />
     <ClCompile Include="Graphics\Direct3D12\D3D12Helpers.cpp" />
     <ClCompile Include="Graphics\Direct3D12\D3D12Shaders.cpp" />
@@ -190,6 +203,7 @@
     <ClCompile Include="Graphics\Vulkan\VulkanResources.cpp" />
     <ClCompile Include="Graphics\Vulkan\VulkanShaders.cpp" />
     <ClCompile Include="Graphics\Vulkan\VulkanSurface.cpp" />
+    <ClCompile Include="Graphics\Vulkan\VulkanEntityPass.cpp" />
     <ClCompile Include="Graphics\Vulkan\VulkanUiPass.cpp" />
     <ClCompile Include="Graphics\Vulkan\VulkanUpload.cpp" />
   </ItemGroup>

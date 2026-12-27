@@ -49,6 +49,14 @@
     <PrimalImGuiDir>$(PrimalDepsDir)imgui-$(PrimalImGuiVersion)\</PrimalImGuiDir>
     <PrimalImGuiStamp>$(PrimalImGuiDir).primal-sha256-$(PrimalImGuiSha256)</PrimalImGuiStamp>
 
+    <!-- ImGuizmo, the viewport's gizmo behind Editor/UI/Gizmo.h. It has no current release: pinned to a commit. -->
+    <PrimalImGuizmoCommit>5b473bc30438dc128520b90b688745bca85c4a91</PrimalImGuizmoCommit>
+    <PrimalImGuizmoSha256>2b0f0d390ea508e306d43a002e218030b542eaa11050e30db9e6b433333a671e</PrimalImGuizmoSha256>
+    <PrimalImGuizmoArchive>$(PrimalDepsDir)ImGuizmo-$(PrimalImGuizmoCommit).zip</PrimalImGuizmoArchive>
+    <PrimalImGuizmoPackageDir>$(PrimalDepsDir)ImGuizmo-$(PrimalImGuizmoCommit)\</PrimalImGuizmoPackageDir>
+    <PrimalImGuizmoDir>$(PrimalImGuizmoPackageDir)src\</PrimalImGuizmoDir>
+    <PrimalImGuizmoStamp>$(PrimalImGuizmoPackageDir).primal-sha256-$(PrimalImGuizmoSha256)</PrimalImGuizmoStamp>
+
     <!-- The editor's fonts, which Editor/UI/FreeType.vcxproj downloads for the projects that depend on it: FreeType's
          sources (Linux uses the system package), Inter, Lucide's icon font and the header with the icons' code
          points. -->
@@ -187,6 +195,17 @@
     <RemoveDir Directories="$(PrimalImGuiDir)" />
     <Unzip SourceFiles="$(PrimalImGuiArchive)" DestinationFolder="$(PrimalDepsDir)" />
     <Touch Files="$(PrimalImGuiStamp)" AlwaysCreate="true" />
+  </Target>
+  <Target Name="PrimalFetchImGuizmo" BeforeTargets="PrepareForBuild" Condition="!Exists('$(PrimalImGuizmoStamp)')">
+    <MakeDir Directories="$(PrimalDepsDir)" />
+    <DownloadFile SourceUrl="https://github.com/CedricGuillemet/ImGuizmo/archive/$(PrimalImGuizmoCommit).zip" DestinationFolder="$(PrimalDepsDir)" DestinationFileName="ImGuizmo-$(PrimalImGuizmoCommit).zip" />
+    <GetFileHash Files="$(PrimalImGuizmoArchive)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PrimalImGuizmoHash" />
+    </GetFileHash>
+    <Error Condition="'$(_PrimalImGuizmoHash)' != '$(PrimalImGuizmoSha256)'" Text="ImGuizmo $(PrimalImGuizmoCommit): SHA-256 is $(_PrimalImGuizmoHash), expected $(PrimalImGuizmoSha256)." />
+    <RemoveDir Directories="$(PrimalImGuizmoPackageDir)" />
+    <Unzip SourceFiles="$(PrimalImGuizmoArchive)" DestinationFolder="$(PrimalDepsDir)" />
+    <Touch Files="$(PrimalImGuizmoStamp)" AlwaysCreate="true" />
   </Target>
 
   <Target Name="PrimalFetchFreeType" BeforeTargets="PrepareForBuild" Condition="'$(PrimalFetchEditorFonts)' == 'true' And !Exists('$(PrimalFreeTypeStamp)')">

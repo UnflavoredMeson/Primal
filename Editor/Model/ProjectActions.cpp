@@ -5,6 +5,7 @@
 #include "Core/Log.h"
 #include "PathText.h"
 #include "Platform/FileActions.h"
+#include "PrefabEditing.h"
 
 #include <optional>
 #include <system_error>
@@ -24,11 +25,12 @@ auto open_project(EditorState &state, const std::filesystem::path &file) -> void
         state.problem = to_message(project.error());
         return;
     }
-    const f32 fly_speed{state.camera.fly_speed}; // a setting of the user, not of the project
-    state.camera = {};
-    state.camera.set_fly_speed(fly_speed);
+    reset_cameras(state.viewport);
     state.project = std::move(*project);
-    state.is_project_modified = false;
+    state.prefab_session.reset();
+    state.history = {};
+    state.saved_version = state.history.version();
+    state.selection = {};
     state.browser.is_shown = false;
     state.browser.are_lists_current = false;
     state.problem.clear();
@@ -57,12 +59,31 @@ auto create_and_open(EditorState &state) -> void
     open_project(state, project->file);
 }
 
+// What the action would lose.
+auto save_for(EditorState &state, const ProjectAction &action) -> bool
+{
+    if (state.prefab_session)
+    {
+        if (is_prefab_modified(state) && !save_opened_prefab(state))
+        {
+            return false;
+        }
+        if (action.type == ProjectAction::Type::close_prefab)
+        {
+            return true;
+        }
+        close_prefab(state);
+    }
+    return save_open_project(state);
+}
+
 auto run(EditorState &state, const ProjectAction &action) -> void
 {
     switch (action.type)
     {
         case ProjectAction::Type::open: open_project(state, action.file); break;
         case ProjectAction::Type::create: create_and_open(state); break;
+        case ProjectAction::Type::close_prefab: close_prefab(state); break;
         case ProjectAction::Type::exit: state.is_exit_wanted = true; break;
     }
 }
@@ -71,7 +92,8 @@ auto run(EditorState &state, const ProjectAction &action) -> void
 
 auto request(EditorState &state, const ProjectAction &action) -> void
 {
-    if (!state.project || !state.is_project_modified)
+    // The project's own changes can wait when only the prefab is closed.
+    if (action.type == ProjectAction::Type::close_prefab ? !is_prefab_modified(state) : !is_modified(state))
     {
         run(state, action);
     }
@@ -82,20 +104,42 @@ auto request(EditorState &state, const ProjectAction &action) -> void
     }
 }
 
+auto is_modified(const EditorState &state) -> bool
+{
+    const auto &session{state.prefab_session};
+    return state.project.has_value() && (state.history.version() != state.saved_version ||
+                                         (session.has_value() && session->history.version() != session->saved_version));
+}
+
+auto save_open_project(EditorState &state) -> bool
+{
+    if (!state.project)
+    {
+        return false;
+    }
+    if (state.prefab_session)
+    {
+        return save_opened_prefab(state);
+    }
+    if (const auto saved{save_project(*state.project)}; !saved)
+    {
+        state.problem = to_message(saved.error());
+        return false;
+    }
+    state.saved_version = state.history.version();
+    state.problem.clear();
+    return true;
+}
+
 auto resolve_prompt(EditorState &state, const PromptChoice choice) -> void
 {
     if (!state.prompt)
     {
         return;
     }
-    if (choice == PromptChoice::save && state.project)
+    if (choice == PromptChoice::save && !save_for(state, *state.prompt))
     {
-        if (const auto saved{save_project(*state.project)}; !saved)
-        {
-            state.problem = to_message(saved.error());
-            return;
-        }
-        state.is_project_modified = false;
+        return;
     }
     const ProjectAction action{*state.prompt};
     state.prompt.reset();
@@ -124,7 +168,11 @@ auto window_caption(const EditorState &state) -> std::string
     {
         return "Primal Editor";
     }
-    return state.project->name + (state.is_project_modified ? "* - Primal Editor" : " - Primal Editor");
+    if (const Prefab *const prefab{opened_prefab(state)})
+    {
+        return prefab->name + (is_prefab_modified(state) ? "* - " : " - ") + state.project->name + " - Primal Editor";
+    }
+    return state.project->name + (is_modified(state) ? "* - Primal Editor" : " - Primal Editor");
 }
 
 auto show_browser(EditorState &state, const BrowserTab tab) -> void

@@ -7,6 +7,8 @@
       <w>DirectXMath</w>
       <w>FBX</w>
       <w>HLSL</w>
+      <w>ImGui</w>
+      <w>ImGuizmo</w>
       <w>MikkTSpace</w>
       <w>Primal</w>
       <w>VMA</w>

@@ -26,13 +26,22 @@ RWStructuredBuffer<uint>                        LightIndexCounter       : regist
 RWStructuredBuffer<uint2>                       LightGrid_Opaque        : register(u1, space0);
 RWStructuredBuffer<uint>                        LightIndexList_Opaque   : register(u3, space0);
 
-bool Intersects(Frustum frustum, Sphere sphere, float minDepth, float maxDepth)
+bool Intersects(Frustum frustum, Sphere sphere, float minDepth, float maxDepth, bool isOrthographic)
 {
     if ((sphere.Center.z - sphere.Radius > minDepth) || (sphere.Center.z + sphere.Radius < maxDepth)) return false;
 
+    if (isOrthographic)
+    {
+        const float2 offset = sphere.Center.xy - frustum.ConeDirection.xy;
+        const float reach = frustum.UnitRadius + sphere.Radius;
+        return dot(offset, offset) <= reach * reach;
+    }
+
     const float3 lightRejection = sphere.Center - dot(sphere.Center, frustum.ConeDirection) * frustum.ConeDirection;
     const float distSq = dot(lightRejection, lightRejection);
-    const float radius = sphere.Center.z * frustum.UnitRadius + sphere.Radius;
+    // The cone's radius where the sphere ends, behind its center: the lit surface can be there. Depth is negative in
+    // view-space.
+    const float radius = (sphere.Radius - sphere.Center.z) * frustum.UnitRadius + sphere.Radius;
     const float radiusSq = radius * radius;
 
     return distSq <= radiusSq;
@@ -60,9 +69,14 @@ void CullLightsCS(ComputeShaderInput csIn)
     // 
     // v_viewSpace = -D / (depth + C);
     //
+    // An orthographic projection's last row is (0, 0, 0, 1), so w is 1 and:
+    //
+    // v_viewSpace = (depth - D) / C;
+    //
     const float depth = Texture2D(ResourceDescriptorHeap[ShaderParams.DepthBufferSrvIndex])[csIn.DispatchThreadID.xy].r;
     const float C = GlobalData.Projection._m22;
     const float D = GlobalData.Projection._m23;
+    const bool isOrthographic = IsOrthographic(GlobalData.Projection);
     const uint gridIndex = csIn.GroupID.x + (csIn.GroupID.y * ShaderParams.NumThreadGroups.x);
     const Frustum frustum = Frustums[gridIndex];
 
@@ -94,8 +108,8 @@ void CullLightsCS(ComputeShaderInput csIn)
         {
             // Negate depth because of right-handed coorinates (negative z-axis)
             // This make the comparisons easier to understand.
-            const uint zMin = asuint(D / (depthMin + C)); // -minDepthVS as uint
-            const uint zMax = asuint(D / (depthMax + C)); // -maxDepthVS as uint
+            const uint zMin = asuint(isOrthographic ? (D - depthMin) / C : D / (depthMin + C)); // -minDepthVS as uint
+            const uint zMax = asuint(isOrthographic ? (D - depthMax) / C : D / (depthMax + C)); // -maxDepthVS as uint
             InterlockedMin(_minDepthVS, zMin);
             InterlockedMax(_maxDepthVS, zMax);
         }
@@ -113,7 +127,7 @@ void CullLightsCS(ComputeShaderInput csIn)
         Sphere sphere = BoundingSpheres[i];
         sphere.Center = mul(GlobalData.View, float4(sphere.Center, 1.f)).xyz;
 
-        if (Intersects(frustum, sphere, minDepthVS, maxDepthVS))
+        if (Intersects(frustum, sphere, minDepthVS, maxDepthVS, isOrthographic))
         {
             InterlockedAdd(_lightCount, 1, index);
             if (index < MaxLightsPerGroup) _lightIndexList[index] = i;

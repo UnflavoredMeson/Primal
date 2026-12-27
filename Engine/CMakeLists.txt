@@ -9,6 +9,7 @@ target_sources(Engine PRIVATE
         ECS/World.cpp
         Reflection/Reflection.cpp
         Actors/Actor.cpp
+        Actors/Prefab.cpp
         Actors/References.cpp
         Components/Entity.cpp
         Components/Script.cpp
@@ -21,6 +22,7 @@ target_sources(Engine PRIVATE
         Core/Jobs.cpp
         Graphics/Camera.cpp
         Graphics/Lights.cpp
+        Graphics/Picking.cpp
         Graphics/Readback.cpp
         Graphics/Renderer.cpp
         Graphics/Scene.cpp
@@ -53,6 +55,7 @@ target_include_directories(Engine PUBLIC
 target_sources(Engine PRIVATE
         Graphics/Vulkan/VulkanContent.cpp
         Graphics/Vulkan/VulkanCore.cpp
+        Graphics/Vulkan/VulkanEntityPass.cpp
         Graphics/Vulkan/VulkanGPass.cpp
         Graphics/Vulkan/VulkanLight.cpp
         Graphics/Vulkan/VulkanLightCulling.cpp

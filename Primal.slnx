@@ -63,12 +63,14 @@
   <Project Path="Editor/EditorCore.vcxproj" Id="3d8f5b16-7c2a-4e09-a1d4-95be0c6f2e71">
     <BuildDependency Project="Editor/UI/FreeType.vcxproj" />
     <BuildDependency Project="Engine/Engine.vcxproj" />
+    <BuildDependency Project="ReflectionTool/ReflectionTool.vcxproj" />
     <BuildType Solution="Debug|*" Project="Debug" />
     <BuildType Solution="Release|*" Project="Release" />
     <BuildType Solution="DebugEditor|*" Project="DebugEditor" />
     <BuildType Solution="ReleaseEditor|*" Project="ReleaseEditor" />
   </Project>
   <Project Path="Editor/PrimalEditor.vcxproj" Id="b47e09c3-52d8-4f6b-8e1a-6c03d9f5a728">
+    <BuildDependency Project="ContentTools/ContentToolsGeometry.vcxproj" />
     <BuildDependency Project="Editor/EditorCore.vcxproj" />
     <BuildDependency Project="Editor/UI/EditorUI.vcxproj" />
     <BuildDependency Project="Engine/Engine.vcxproj" />
@@ -106,6 +108,8 @@
   	<Build Solution="ReleaseEditor|*" Project="false" />
   </Project>
   <Project Path="GraphicsTests/GraphicsTests.vcxproj" Id="47bbfe24-6d6b-4696-a134-a8f15bedf9d8">
+    <BuildDependency Project="ContentTools/ContentToolsGeometry.vcxproj" />
+    <BuildDependency Project="Editor/EditorCore.vcxproj" />
     <BuildDependency Project="Editor/UI/EditorUI.vcxproj" />
     <BuildDependency Project="Engine/Engine.vcxproj" />
     <BuildDependency Project="ReflectionTool/ReflectionTool.vcxproj" />

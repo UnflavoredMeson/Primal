@@ -27,7 +27,7 @@ INCLUDE_PATTERN = re.compile(r'^\s*#\s*include\s*([<"])([^">\n]+)[">]', re.MULTI
 
 # Dear ImGui stays in the editor's UI layer (and the programs that test it): the engine and the rest of the editor
 # never include it.
-IMGUI_INCLUDE_PATTERN = re.compile(r'^\s*#\s*include\s*[<"](?:imgui\w*\.h|misc/[^">\n]*imgui[^">\n]*)[">]', re.MULTILINE)
+IMGUI_INCLUDE_PATTERN = re.compile(r'^\s*#\s*include\s*[<"](?:imgui\w*\.h|ImGuizmo\.h|misc/[^">\n]*imgui[^">\n]*)[">]', re.MULTILINE)
 IMGUI_ALLOWED_ROOTS = ("Editor/UI/", "EngineTest/", "GraphicsTests/", "UnitTests/")
 # Dear ImGui Test Engine isn't MIT: only the unit tests use it, and only they link EditorUITest, the UI layer built with
 # it.
@@ -58,6 +58,7 @@ ALLOWED_DEPENDENCIES = {
     "Actors": {
         "Common": "Actors use the engine's shared definitions, IDs, and primitive types.",
         "Components": "Every part owns a game entity with a transform.",
+        "ECS": "Prefabs read and write the components of a part by their reflected types.",
         "EngineAPI": "The actor runtime implements the game-facing EngineAPI/Actor.h.",
     },
     "Components": {

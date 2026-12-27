@@ -131,6 +131,16 @@ FetchContent_Declare(imgui
 )
 FetchContent_MakeAvailable(imgui)
 
+# ImGuizmo (the viewport's gizmo, behind Editor/UI/Gizmo.h). It has no current release, so pin the commit. Keep this pin
+# in sync with msbuild/PrimalDependencies.targets.
+FetchContent_Declare(imguizmo
+        URL      https://github.com/CedricGuillemet/ImGuizmo/archive/5b473bc30438dc128520b90b688745bca85c4a91.zip
+        URL_HASH SHA256=2b0f0d390ea508e306d43a002e218030b542eaa11050e30db9e6b433333a671e
+        SOURCE_SUBDIR not-built
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_MakeAvailable(imguizmo)
+
 # FreeType renders the editor's fonts (Dear ImGui's misc/freetype loader). Linux uses the system package; on Windows
 # Editor/UI/FreeType.vcxproj builds the sources that msbuild/PrimalDependencies.targets downloads.
 find_package(Freetype REQUIRED)

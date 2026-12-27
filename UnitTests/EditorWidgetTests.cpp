@@ -296,6 +296,120 @@ TEST_CASE("widgets: a text field that went away while typing comes back with the
     CHECK(name == "Tanker");
 }
 
+TEST_CASE("widgets: a mixed value is a dash, and Enter sets it also when it is the same")
+{
+    ui_test::Session session{};
+    std::string name{"Ship"};
+    f32 number{5.f};
+    s64 integer{5};
+    std::array vector{1.f, 2.f, 3.f};
+    Edits edits{};
+    u32 axes{0};
+    const std::function<void()> gui{in_window(
+        [&]
+        {
+            ui::begin_mixed();
+            edits.add(ui::text_field("##name", name));
+            edits.add(ui::drag_number("##number", number, 0.1f));
+            edits.add(ui::drag_integer("##integer", integer));
+            ui::end_mixed();
+            const ui::EditResult result{ui::axis_fields("##vector", vector, 0.1f, 0b010)};
+            axes |= result.axes;
+            edits.add(result);
+            static_cast<void>(ui::button("Other"));
+        })};
+    const auto type{[&](const char *const item, const char *const text, const ImGuiKey key)
+                    {
+                        CAPTURE(item);
+                        edits = {};
+                        axes = 0;
+                        CHECK(session.run(
+                            "type",
+                            [&](ImGuiTestContext *const context)
+                            {
+                                context->SetRef("Widgets");
+                                context->ItemInput(item);
+                                if (text != nullptr)
+                                {
+                                    context->KeyCharsReplace(text);
+                                }
+                                if (key != ImGuiKey_None)
+                                {
+                                    context->KeyPress(key);
+                                }
+                                else
+                                {
+                                    context->ItemClick("Other");
+                                }
+                                context->Yield(2);
+                            },
+                            gui));
+                    }};
+    for (const char *const item : {"##name", "##number", "##integer", "##vector/$$1/##axis"})
+    {
+        CAPTURE(item);
+        type(item, nullptr, ImGuiKey_Enter);
+        CHECK(edits.changed == 1);
+        CHECK(edits.ended == 1);
+        // Neither looking at it nor taking it back is an edit.
+        type(item, nullptr, ImGuiKey_None);
+        CHECK(edits.changed == 0);
+        type(item, "7", ImGuiKey_Escape);
+        CHECK(edits.changed == 0);
+        type(item, "7", ImGuiKey_None);
+        CHECK(edits.changed == 1);
+    }
+    CHECK(axes == 0b010);
+    CHECK(name == "7");
+    CHECK(number == 7.f);
+    CHECK(integer == 7);
+    CHECK(vector == std::array{1.f, 7.f, 3.f});
+    // One that isn't mixed is set only to another value.
+    type("##vector/$$0/##axis", nullptr, ImGuiKey_Enter);
+    CHECK(edits.changed == 0);
+    type("##vector/$$2/##axis", "4", ImGuiKey_Enter);
+    CHECK(axes == 0b100);
+}
+
+TEST_CASE("widgets: a mixed checkbox turns on, and a mixed combo takes any item")
+{
+    ui_test::Session session{};
+    const std::vector<std::string> items{"one", "two"};
+    for (const bool was_on : {false, true})
+    {
+        bool flag{was_on};
+        u32 selected{1};
+        Edits edits{};
+        const std::function<void()> gui{in_window(
+            [&]
+            {
+                ui::begin_mixed();
+                edits.add(ui::checkbox("##flag", flag));
+                edits.add(ui::combo("##combo", items, selected));
+                ui::end_mixed();
+            })};
+        CHECK(session.run("look", [](ImGuiTestContext *const context) { context->Yield(2); }, gui));
+        CHECK(flag == was_on);
+        CHECK(selected == 1);
+        CHECK(edits.changed == 0);
+        CHECK(session.run(
+            "click",
+            [](ImGuiTestContext *const context)
+            {
+                context->SetRef("Widgets");
+                context->ItemClick("##flag");
+                context->ItemClick("##combo");
+                context->Yield(2);
+                context->ItemClick("//$FOCUSED/$$1/two");
+            },
+            gui));
+        CHECK(flag);
+        CHECK(selected == 1);
+        CHECK(edits.changed == 2);
+        CHECK(edits.ended == 2);
+    }
+}
+
 TEST_CASE("widgets: a combo picks an item, also one of two with the same name")
 {
     ui_test::Session session{};

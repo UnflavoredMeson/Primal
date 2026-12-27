@@ -69,7 +69,7 @@
       <SDLCheck>true</SDLCheck>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
-      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)UI\;$(PrimalImGuiDir);$(PrimalIconsLucideDir);$(PrimalJsonDir);$(SolutionDir)Engine\;$(SolutionDir)Engine\Common\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)UI\;$(PrimalImGuiDir);$(PrimalIconsLucideDir);$(PrimalJsonDir);$(SolutionDir)ContentTools\;$(SolutionDir)Engine\;$(SolutionDir)Engine\Common\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <!-- ImGui's user configuration, for ImGui's sources and every file that includes imgui.h. -->
       <PreprocessorDefinitions>IMGUI_USER_CONFIG="ImGuiConfig.h";_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
@@ -102,16 +102,27 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="Model\ClassFields.h" />
+    <ClInclude Include="Model\ClassProbe.h" />
     <ClInclude Include="Model\EditorCamera.h" />
+    <ClInclude Include="Model\ViewLayout.h" />
+    <ClInclude Include="Model\ViewportState.h" />
     <ClInclude Include="Model\EditorSettings.h" />
     <ClInclude Include="Model\EditorState.h" />
+    <ClInclude Include="Model\Edits.h" />
     <ClInclude Include="Model\FieldValues.h" />
     <ClInclude Include="Model\FileError.h" />
     <ClInclude Include="Model\FileFormat.h" />
+    <ClInclude Include="Model\FileNames.h" />
     <ClInclude Include="Model\Guid.h" />
+    <ClInclude Include="Model\History.h" />
     <ClInclude Include="Model\JsonError.h" />
     <ClInclude Include="Model\JsonFile.h" />
     <ClInclude Include="Model\LogView.h" />
+    <ClInclude Include="Model\NewActor.h" />
+    <ClInclude Include="Model\PrefabEditing.h" />
+    <ClInclude Include="Model\PrefabEdits.h" />
+    <ClInclude Include="Model\PrefabInstances.h" />
     <ClInclude Include="Model\NewProject.h" />
     <ClInclude Include="Model\PathText.h" />
     <ClInclude Include="Model\Project.h" />
@@ -119,21 +130,45 @@
     <ClInclude Include="Model\RecentProjects.h" />
     <ClInclude Include="Model\Scene.h" />
     <ClInclude Include="Model\SceneFile.h" />
+    <ClInclude Include="Model\EditorContent.h" />
+    <ClInclude Include="Model\FrameStats.h" />
+    <ClInclude Include="Model\GizmoDrag.h" />
+    <ClInclude Include="Model\PartComponents.h" />
+    <ClInclude Include="Model\SceneMarkers.h" />
+    <ClInclude Include="Model\SharedValues.h" />
+    <ClInclude Include="Model\SceneView.h" />
+    <ClInclude Include="Model\Selection.h" />
     <ClInclude Include="Model\ViewMath.h" />
+    <ClInclude Include="Model\ViewportPicking.h" />
+    <ClInclude Include="Model\WorldTransforms.h" />
+    <ClInclude Include="Panels\Details.h" />
     <ClInclude Include="Panels\EditorUi.h" />
     <ClInclude Include="Panels\LogPanel.h" />
+    <ClInclude Include="Panels\FieldEditor.h" />
+    <ClInclude Include="Panels\Outliner.h" />
     <ClInclude Include="Panels\ProjectBrowser.h" />
     <ClInclude Include="Panels\Registry.h" />
     <ClInclude Include="Panels\Viewport.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Model\ClassFields.cpp" />
+    <ClCompile Include="Model\ClassProbe.cpp" />
     <ClCompile Include="Model\EditorCamera.cpp" />
+    <ClCompile Include="Model\ViewLayout.cpp" />
+    <ClCompile Include="Model\ViewportState.cpp" />
     <ClCompile Include="Model\EditorSettings.cpp" />
+    <ClCompile Include="Model\Edits.cpp" />
     <ClCompile Include="Model\FieldValues.cpp" />
     <ClCompile Include="Model\FileFormat.cpp" />
+    <ClCompile Include="Model\FileNames.cpp" />
     <ClCompile Include="Model\Guid.cpp" />
+    <ClCompile Include="Model\History.cpp" />
     <ClCompile Include="Model\JsonFile.cpp" />
     <ClCompile Include="Model\LogView.cpp" />
+    <ClCompile Include="Model\NewActor.cpp" />
+    <ClCompile Include="Model\PrefabEditing.cpp" />
+    <ClCompile Include="Model\PrefabEdits.cpp" />
+    <ClCompile Include="Model\PrefabInstances.cpp" />
     <ClCompile Include="Model\NewProject.cpp" />
     <ClCompile Include="Model\PathText.cpp" />
     <ClCompile Include="Model\Project.cpp" />
@@ -141,9 +176,22 @@
     <ClCompile Include="Model\RecentProjects.cpp" />
     <ClCompile Include="Model\Scene.cpp" />
     <ClCompile Include="Model\SceneFile.cpp" />
+    <ClCompile Include="Model\EditorContent.cpp" />
+    <ClCompile Include="Model\FrameStats.cpp" />
+    <ClCompile Include="Model\GizmoDrag.cpp" />
+    <ClCompile Include="Model\PartComponents.cpp" />
+    <ClCompile Include="Model\SceneMarkers.cpp" />
+    <ClCompile Include="Model\SharedValues.cpp" />
+    <ClCompile Include="Model\SceneView.cpp" />
+    <ClCompile Include="Model\Selection.cpp" />
     <ClCompile Include="Model\ViewMath.cpp" />
+    <ClCompile Include="Model\ViewportPicking.cpp" />
+    <ClCompile Include="Model\WorldTransforms.cpp" />
+    <ClCompile Include="Panels\Details.cpp" />
     <ClCompile Include="Panels\EditorUi.cpp" />
     <ClCompile Include="Panels\LogPanel.cpp" />
+    <ClCompile Include="Panels\FieldEditor.cpp" />
+    <ClCompile Include="Panels\Outliner.cpp" />
     <ClCompile Include="Panels\ProjectBrowser.cpp" />
     <ClCompile Include="Panels\Registry.cpp" />
     <ClCompile Include="Panels\Viewport.cpp" />
@@ -151,6 +199,8 @@
   <ItemGroup>
     <ProjectTemplateFile Include="ProjectTemplates\**\*" />
   </ItemGroup>
+  <!-- The engine's generated reflection headers. -->
+  <Import Project="$(SolutionDir)Engine\Reflection.targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <!-- Next to the programs, where the editor and the unit tests look for them. -->
   <Target Name="CopyProjectTemplates" AfterTargets="Build">

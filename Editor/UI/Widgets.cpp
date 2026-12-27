@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <cfloat>
+#include <utility>
 
 namespace primal::editor::ui
 {
@@ -22,6 +23,7 @@ namespace
 // value in steps.
 constexpr const char *number_format{"%.6g"};
 constexpr f32 axis_mark_width{3.f};
+constexpr f32 splitter_grab{3.f}; // pixels beside the line
 
 // std::string as ImGui's text buffer: it grows as the text does.
 auto resize_callback(ImGuiInputTextCallbackData *const data) -> int
@@ -33,6 +35,12 @@ auto resize_callback(ImGuiInputTextCallbackData *const data) -> int
         data->Buf = value->data();
     }
     return 0;
+}
+
+// Whether the next widget is between begin_mixed() and end_mixed().
+auto is_mixed() -> bool
+{
+    return (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_MixedValue) != 0;
 }
 
 // ImGui's result for a widget that is held or typed into.
@@ -136,9 +144,31 @@ auto frame_time() -> f32
     return ImGui::GetIO().DeltaTime;
 }
 
+auto begin_disabled(const bool is_disabled) -> void
+{
+    ImGui::BeginDisabled(is_disabled);
+}
+
+auto end_disabled() -> void
+{
+    ImGui::EndDisabled();
+}
+
+auto begin_mixed(const bool is_mixed) -> void
+{
+    ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, is_mixed);
+}
+
+auto end_mixed() -> void
+{
+    ImGui::PopItemFlag();
+}
+
 auto checkbox(const char *const label, bool &value) -> EditResult
 {
-    const bool changed{ImGui::Checkbox(label, &value)};
+    bool is_on{value && !is_mixed()}; // a click on a mixed one turns it on
+    const bool changed{ImGui::Checkbox(label, &is_on)};
+    value = changed ? is_on : value;
     return {.changed = changed, .ended = changed};
 }
 
@@ -172,7 +202,7 @@ auto drag_integer(const char *const label, s64 &value, const s64 min, const s64 
             has_limits ? ImGuiSliderFlags_AlwaysClamp : ImGuiSliderFlags_None));
 }
 
-auto axis_fields(const char *const label, const std::span<f32> values, const f32 speed) -> EditResult
+auto axis_fields(const char *const label, const std::span<f32> values, const f32 speed, const u32 mixed) -> EditResult
 {
     constexpr std::array axes{Color::axis_x, Color::axis_y, Color::axis_z, Color::axis_w};
     const size_t count{(std::min)(values.size(), axes.size())};
@@ -193,8 +223,12 @@ auto axis_fields(const char *const label, const std::span<f32> values, const f32
         }
         ImGui::PushID(static_cast<int>(i));
         ImGui::SetNextItemWidth((std::max)(width, 1.f));
+        const u32 bit{1u << i};
+        begin_mixed((mixed & bit) != 0);
         const EditResult field{drag_number("##axis", values[i], speed)};
+        end_mixed();
         result.changed |= field.changed;
+        result.axes |= field.changed ? bit : 0;
         result.ended |= field.ended;
         // The axis mark: a bar on the field's left edge.
         const ImVec2 min{ImGui::GetItemRectMin()};
@@ -211,19 +245,46 @@ auto axis_fields(const char *const label, const std::span<f32> values, const f32
     return result;
 }
 
-auto text_field(const char *const label, std::string &value) -> EditResult
+auto color_field(const char *const label, const std::span<f32, 3> rgb) -> EditResult
+{
+    return edit_result(ImGui::ColorEdit3(label, rgb.data(), ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR));
+}
+
+namespace
+{
+
+auto edit_text(const char *const label, std::string &value, const ImGuiInputTextFlags flags) -> EditResult
 {
     // ImGui keeps the text being typed, and gives it to this copy in every frame, also in the one that ends the typing.
     std::string text{value};
     ImGui::InputText(
-        label, text.data(), text.capacity() + 1, ImGuiInputTextFlags_CallbackResize, &resize_callback, &text);
+        label, text.data(), text.capacity() + 1, flags | ImGuiInputTextFlags_CallbackResize, &resize_callback, &text);
     EditResult result{edit_result(false)};
-    if (ImGui::IsItemDeactivatedAfterEdit() && text != value)
+    const ImGuiInputTextState *const state{ImGui::GetInputTextState(ImGui::GetItemID())};
+    const bool is_entered{state != nullptr && state->ValidatedThisFrame};
+    if (ImGui::IsItemDeactivatedAfterEdit() && (text != value || (is_mixed() && is_entered)))
     {
         value = text;
         result.changed = true;
     }
     return result;
+}
+
+}
+
+auto text_field(const char *const label, std::string &value) -> EditResult
+{
+    return edit_text(label, value, ImGuiInputTextFlags_None);
+}
+
+auto rename_field(const char *const label, std::string &value, const bool is_new) -> EditResult
+{
+    if (is_new)
+    {
+        ImGui::SetKeyboardFocusHere();
+    }
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    return edit_text(label, value, ImGuiInputTextFlags_AutoSelectAll);
 }
 
 auto live_text_field(const char *const label, std::string &value, const char *const hint, const f32 width) -> bool
@@ -247,13 +308,20 @@ auto end_dropdown() -> void
 
 auto combo(const char *const label, const std::span<const std::string> items, u32 &selected) -> EditResult
 {
-    const char *const preview{selected < items.size() ? items[selected].c_str() : ""};
+    const bool has_value{selected < items.size() && !is_mixed()};
+    const char *const preview{has_value ? items[selected].c_str() : is_mixed() ? "-" : ""};
     bool changed{false};
-    if (ImGui::BeginCombo(label, preview))
+    [[maybe_unused]] const ImGuiID id{ImGui::GetID(label)};
+    const bool is_open{ImGui::BeginCombo(label, preview)};
+    // ImGui doesn't tell the test engine a combo's label, and tests look for it.
+    // NOLINTNEXTLINE(misc-const-correctness): the test engine's hook takes the context as non-const
+    [[maybe_unused]] ImGuiContext &g{*ImGui::GetCurrentContext()};
+    IMGUI_TEST_ENGINE_ITEM_INFO(id, label, ImGuiItemStatusFlags_Openable | (is_open ? ImGuiItemStatusFlags_Opened : 0));
+    if (is_open)
     {
         for (u32 i{0}; i < items.size(); ++i)
         {
-            const bool is_selected{i == selected};
+            const bool is_selected{has_value && i == selected};
             ImGui::PushID(static_cast<int>(i)); // two items may have the same name
             if (ImGui::Selectable(items[i].c_str(), is_selected) && !is_selected)
             {
@@ -315,6 +383,88 @@ auto list_row(const ListRow &row) -> RowResult
     return result;
 }
 
+auto tree_row(const TreeRow &row) -> TreeRowResult
+{
+    ImGuiTreeNodeFlags flags{ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_OpenOnArrow};
+    flags |= row.is_selected ? ImGuiTreeNodeFlags_Selected : ImGuiTreeNodeFlags_None;
+    flags |= row.has_children ? ImGuiTreeNodeFlags_None : ImGuiTreeNodeFlags_Leaf;
+    flags |= row.is_open_by_default ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None;
+    if (row.must_open)
+    {
+        ImGui::SetNextItemOpen(true);
+    }
+    const Color text_color{row.is_dimmed ? Color::disabled : row.is_accented ? Color::accent : Color::text};
+    ImGui::PushStyleColor(ImGuiCol_Text, color(text_color));
+    const bool is_open{ImGui::TreeNodeEx((row.label + "###" + row.id).c_str(), flags)};
+    ImGui::PopStyleColor();
+    const bool is_on_label{ImGui::IsItemHovered() && !ImGui::IsItemToggledOpen()};
+    const ImGuiIO &io{ImGui::GetIO()};
+    const TreeRowResult result{
+        .is_open = is_open,
+        .is_clicked = ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen(),
+        .is_released = is_on_label && ImGui::IsItemDeactivated() && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+                       !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left),
+        .is_double_clicked =
+            is_on_label && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !io.KeyCtrl && !io.KeyShift,
+        .is_ctrl_down = io.KeyCtrl,
+        .is_shift_down = io.KeyShift};
+    if (!row.detail.empty())
+    {
+        // Drawn, not an item: menus and drags belong to the row.
+        const ImVec2 min{ImGui::GetItemRectMin()};
+        const ImVec2 max{ImGui::GetItemRectMax()};
+        const f32 x{
+            min.x + ImGui::GetTreeNodeToLabelSpacing() + ImGui::CalcTextSize(row.label.c_str()).x +
+            ImGui::GetStyle().ItemSpacing.x};
+        ImDrawList &draw_list{*ImGui::GetWindowDrawList()};
+        draw_list.PushClipRect(min, max, true);
+        const f32 y{(min.y + max.y - ImGui::GetTextLineHeight()) * 0.5f};
+        draw_list.AddText({x, y}, color(Color::disabled), row.detail.c_str());
+        draw_list.PopClipRect();
+    }
+    return result;
+}
+
+auto end_tree_row() -> void
+{
+    ImGui::TreePop();
+}
+
+auto drag_source(const char *const type, const std::string_view payload, const std::string_view label) -> void
+{
+    if (ImGui::BeginDragDropSource())
+    {
+        ImGui::SetDragDropPayload(type, payload.data(), payload.size());
+        text(Color::text, label);
+        ImGui::EndDragDropSource();
+    }
+}
+
+auto drop_target(const char *const type) -> std::optional<std::string>
+{
+    std::optional<std::string> dropped;
+    if (ImGui::BeginDragDropTarget())
+    {
+        if (const ImGuiPayload *const payload{ImGui::AcceptDragDropPayload(type)})
+        {
+            dropped.emplace(static_cast<const char *>(payload->Data), static_cast<size_t>(payload->DataSize));
+        }
+        ImGui::EndDragDropTarget();
+    }
+    return dropped;
+}
+
+auto free_space_drop_target(const char *const type) -> std::optional<std::string>
+{
+    const ImVec2 size{ImGui::GetContentRegionAvail()};
+    if (size.x < 1.f || size.y < 1.f)
+    {
+        return std::nullopt;
+    }
+    ImGui::Dummy(size);
+    return drop_target(type);
+}
+
 auto begin_property_grid(const char *const id) -> bool
 {
     if (!ImGui::BeginTable(id, 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX))
@@ -326,7 +476,7 @@ auto begin_property_grid(const char *const id) -> bool
     return true;
 }
 
-auto property_label(const std::string_view label, const char *const tooltip) -> void
+auto property_label(const std::string_view label, const char *const tooltip, bool *const reset) -> void
 {
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
@@ -336,6 +486,20 @@ auto property_label(const std::string_view label, const char *const tooltip) -> 
     if (tooltip != nullptr)
     {
         ImGui::SetItemTooltip("%s", tooltip);
+    }
+    if (reset != nullptr)
+    {
+        ImGui::PushID(label.data(), label.data() + label.size());
+        const f32 size{ImGui::GetFrameHeight()};
+        ImGui::SameLine();
+        // At the column's right edge.
+        const f32 rest{ImGui::GetContentRegionAvail().x - size};
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + rest);
+        ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32_BLACK_TRANS);
+        *reset = ImGui::Button(ICON_LC_UNDO_2 "##reset", {size, size});
+        ImGui::PopStyleColor();
+        ImGui::SetItemTooltip("Back to the default");
+        ImGui::PopID();
     }
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN); // the whole column
@@ -371,6 +535,39 @@ auto begin_section(const char *const label, bool *const remove) -> bool
         ImGui::PopID();
     }
     return is_open;
+}
+
+auto splitter(const char *const id, const math::v2 min, const math::v2 size, const SplitterAxis axis) -> SplitterResult
+{
+    const math::v2 grab{
+        .x = axis != SplitterAxis::rows ? splitter_grab : 0.f,
+        .y = axis != SplitterAxis::columns ? splitter_grab : 0.f};
+    ImGui::SetCursorScreenPos({min.x - grab.x, min.y - grab.y});
+    ImGui::InvisibleButton(id, {size.x + 2.f * grab.x, size.y + 2.f * grab.y});
+    const bool is_held{ImGui::IsItemActive()};
+    const bool is_lit{is_held || ImGui::IsItemHovered()};
+    if (is_lit)
+    {
+        constexpr std::array cursors{ImGuiMouseCursor_ResizeEW, ImGuiMouseCursor_ResizeNS, ImGuiMouseCursor_ResizeAll};
+        ImGui::SetMouseCursor(cursors.at(std::to_underlying(axis)));
+    }
+    if (axis != SplitterAxis::both)
+    {
+        ImGui::GetWindowDrawList()->AddRectFilled(
+            {min.x, min.y},
+            {min.x + size.x, min.y + size.y},
+            is_lit ? color(Color::accent) : ImGui::GetColorU32(ImGuiCol_Border));
+    }
+    // By the place where it was grabbed, not by the mouse's steps: past a limit those would add up to a wrong place.
+    // The press that ends a double click moves nothing, or it would undo the reset.
+    const ImGuiContext &g{*ImGui::GetCurrentContext()};
+    const bool is_double{g.IO.MouseClickedLastCount[ImGuiMouseButton_Left] > 1};
+    return {
+        .is_dragged = is_held && !is_double,
+        .is_reset = is_held && is_double && ImGui::IsItemActivated(),
+        .position = {
+            .x = g.IO.MousePos.x - g.ActiveIdClickOffset.x + grab.x,
+            .y = g.IO.MousePos.y - g.ActiveIdClickOffset.y + grab.y}};
 }
 
 auto end_section() -> void

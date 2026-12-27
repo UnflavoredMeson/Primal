@@ -4,6 +4,7 @@
 
 #include "Layout.h"
 #include "Model/PathText.h"
+#include "Model/PrefabEditing.h"
 #include "Model/ProjectActions.h"
 #include "Platform/Dialogs.h"
 #include "Platform/FileActions.h"
@@ -161,7 +162,10 @@ auto draw_unsaved_prompt(model::EditorState &state) -> void
     {
         return;
     }
-    ui::text(ui::Color::text, std::format("Save the changes to {}?", state.project->name));
+    const model::Prefab *const prefab{model::opened_prefab(state)};
+    const bool is_for_prefab{prefab != nullptr && state.prompt->type == model::ProjectAction::Type::close_prefab};
+    ui::text(
+        ui::Color::text, std::format("Save the changes to {}?", is_for_prefab ? prefab->name : state.project->name));
     if (!state.problem.empty())
     {
         ui::text(ui::Color::error, state.problem);

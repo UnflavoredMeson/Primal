@@ -86,6 +86,8 @@ constexpr MemberLayout per_object_data_members[]{
     PRIMAL_MEMBER(PerObjectData, World),
     PRIMAL_MEMBER(PerObjectData, InvWorld),
     PRIMAL_MEMBER(PerObjectData, WorldViewProjection),
+    PRIMAL_MEMBER(PerObjectData, EntityId),
+    PRIMAL_MEMBER(PerObjectData, Padding),
 };
 constexpr MemberLayout ui_vertex_members[]{
     PRIMAL_MEMBER(UiVertex, Position),
@@ -99,6 +101,12 @@ constexpr MemberLayout ui_pass_constants_members[]{
     PRIMAL_MEMBER(UiPassConstants, VertexOffset),
     PRIMAL_MEMBER(UiPassConstants, IndexOffset),
     PRIMAL_MEMBER(UiPassConstants, Padding),
+};
+constexpr MemberLayout outline_constants_members[]{
+    PRIMAL_MEMBER(OutlineConstants, Color),
+    PRIMAL_MEMBER(OutlineConstants, SurfaceSize),
+    PRIMAL_MEMBER(OutlineConstants, IdTextureIndex),
+    PRIMAL_MEMBER(OutlineConstants, Padding),
 };
 
 // Plane, Cone, and ComputeShaderInput are shader-only types with no C++ storage contract.
@@ -147,6 +155,10 @@ constexpr StructLayout shared_layouts[]{
      .usage = Usage::constant_buffer,
      .size = static_cast<u32>(sizeof(graphics::hlsl::UiPassConstants)),
      .members = ui_pass_constants_members},
+    {.name = "OutlineConstants",
+     .usage = Usage::constant_buffer,
+     .size = static_cast<u32>(sizeof(graphics::hlsl::OutlineConstants)),
+     .members = outline_constants_members},
 };
 
 #undef PRIMAL_MEMBER

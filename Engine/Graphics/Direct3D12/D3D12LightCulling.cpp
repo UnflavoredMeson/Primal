@@ -11,6 +11,10 @@
 #include "Graphics/Lights.h"
 #include "Graphics/Shaders/SharedTypes.h"
 
+#include <array>
+#include <bit>
+#include <cstring>
+
 namespace primal::graphics::d3d12::delight
 {
 namespace
@@ -43,8 +47,9 @@ struct CullingParameters
     u32 frustum_count{0};
     u32 view_width{0};
     u32 view_height{0};
-    f32 camera_fov{0.f};
-    // Set by prepare() after a resize: cull_lights() computes the grid frustums again first.
+    math::m4x4 projection{}; // that the grid frustums were computed for
+    // Set by prepare() after a resize or a change of the projection: cull_lights() computes the grid frustums again
+    // first.
     bool frustums_changed{false};
     D3D12_GPU_VIRTUAL_ADDRESS light_index_list_opaque_buffer{0};
     // NOTE: initialize has_lights with 'true' so that the culling shader
@@ -154,6 +159,9 @@ auto resize_buffers(CullingParameters &culler) -> void
     {
         info.size = light_grid_and_index_list_buffer_size;
         culler.light_grid_and_index_list = D3D12Buffer{info, false};
+        // The culling shader clears it. Without lights to cull it wouldn't run, and the pixel shaders would read lights
+        // from anywhere.
+        culler.has_lights = true;
 
         const D3D12_GPU_VIRTUAL_ADDRESS light_grid_opaque_buffer{culler.light_grid_and_index_list.gpu_address()};
         culler.light_index_list_opaque_buffer = light_grid_opaque_buffer + light_grid_buffer_size;
@@ -288,13 +296,19 @@ auto prepare(const D3D12FrameInfo &d3d12_info) -> void
     assert(id::is_valid(id) && d3d12_info.camera);
     CullingParameters &culler{light_cullers[id].cullers[d3d12_info.frame_index]};
 
-    if (d3d12_info.surface_width != culler.view_width || d3d12_info.surface_height != culler.view_height ||
-        !math::is_equal(d3d12_info.camera->field_of_view(), culler.camera_fov))
+    if (d3d12_info.surface_width != culler.view_width || d3d12_info.surface_height != culler.view_height)
     {
-        culler.camera_fov = d3d12_info.camera->field_of_view();
         culler.view_width = d3d12_info.surface_width;
         culler.view_height = d3d12_info.surface_height;
         resize(culler);
+        culler.frustums_changed = true;
+    }
+    math::m4x4 projection{};
+    math::store(projection, d3d12_info.camera->projection());
+    using values = std::array<f32, 16>;
+    if (std::bit_cast<values>(projection) != std::bit_cast<values>(culler.projection))
+    {
+        culler.projection = projection;
         culler.frustums_changed = true;
     }
 }

@@ -34,6 +34,8 @@ struct PlatformInterface
     // The offscreen surface's picture, copied back after the UI pass and handed to the callback at the end of a later
     // render_frame().
     auto (*request_readback)(SurfaceId, readback_callback) -> bool;
+    // The entity of the mesh under a pixel, with the same timing.
+    auto (*request_pick)(SurfaceId, u32, u32, pick_callback) -> bool;
 
     struct
     {

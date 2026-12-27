@@ -135,6 +135,22 @@ class LogHelpers
     }
 };
 
+// Around the constructor of a part or a behavior and the code that stores the object: when the constructor destroys its
+// actor, that waits until the end of this.
+class ConstructionScope
+{
+  public:
+    PRIMAL_API ConstructionScope();
+    PRIMAL_API ~ConstructionScope();
+    DISABLE_COPY_AND_MOVE(ConstructionScope);
+
+    // Whether the actor is still there after what waited was done.
+    [[nodiscard]] PRIMAL_API auto end(ActorId actor) -> bool;
+
+  private:
+    bool _is_open{true};
+};
+
 // &T::update has the type of the class that declares it last, so only a class that overrides it is called every frame.
 template <class T, class Base>
 constexpr bool overrides_update{!std::is_same_v<decltype(&T::update), decltype(&Base::update)>};
@@ -255,6 +271,11 @@ class Part
     {
         return _parent == nullptr;
     }
+    // Whether the constructor of the actor's class made it.
+    [[nodiscard]] auto is_default() const -> bool
+    {
+        return _is_default;
+    }
 
     // Moves this part to another parent in the same actor. False, and logged, for the root, for a part of another actor
     // and for a part that hangs on this one. In update() and late_update() it waits for the next sync point.
@@ -336,6 +357,7 @@ class Part
     std::string _name;
     Part *_parent{nullptr};
     std::vector<Part *> _children;
+    bool _is_default{false};
 };
 
 // Logic of an actor. Only a class that overrides update() or late_update() has it called.
@@ -465,6 +487,35 @@ class PartRef
     game_entity::EntityId _entity{id::invalid_id};
 };
 
+// Names a prefab: an actor that was set up in the editor. Unlike the other references it says nothing about whether the
+// prefab is there.
+class PrefabRef
+{
+  public:
+    constexpr PrefabRef() = default;
+    constexpr explicit PrefabRef(const std::string_view name)
+        : _name_hash{name.empty() ? 0 : reflect::name_hash(name)}
+    {
+    }
+    constexpr explicit PrefabRef(const u64 name_hash)
+        : _name_hash{name_hash}
+    {
+    }
+
+    [[nodiscard]] constexpr auto name_hash() const -> u64
+    {
+        return _name_hash;
+    }
+    [[nodiscard]] constexpr auto is_set() const -> bool
+    {
+        return _name_hash != 0;
+    }
+    [[nodiscard]] constexpr auto operator==(const PrefabRef &) const -> bool = default;
+
+  private:
+    u64 _name_hash{0};
+};
+
 // Use it as it is, or derive a class for the actor's logic. Actors are updated in the order they were spawned, each one
 // followed by its behaviors.
 class Actor : public detail::LogHelpers<Actor>
@@ -531,8 +582,8 @@ class Actor : public detail::LogHelpers<Actor>
     [[nodiscard]] PRIMAL_API auto part_of(game_entity::EntityId entity) const -> Part *;
 
     // Adds a part to the root, or to `parent`. The first part becomes the root and gets the actor's transform instead
-    // of `local`. Null, and logged, when the name is empty or taken. The arguments go to T's constructor after its
-    // PartInit.
+    // of `local`. Null, and logged, when the name is empty or taken. Null too when T's constructor destroyed the actor.
+    // The arguments go to that constructor after its PartInit.
     template <class T = Part, class... Args>
     auto add_part(std::string_view name, const Transform &local = {}, Part *parent = nullptr, Args &&...args) -> T *;
     // At the next sync point. Nothing is added when the parent is gone by then.
@@ -560,7 +611,7 @@ class Actor : public detail::LogHelpers<Actor>
     // The first one that is a T, or null.
     template <class T>
     [[nodiscard]] auto behavior() const -> T *;
-    // The arguments go to T's constructor after its BehaviorInit.
+    // The arguments go to T's constructor after its BehaviorInit. Null when that destroyed the actor.
     template <class T, class... Args>
     auto add_behavior(Args &&...args) -> T *;
     template <class T>
@@ -639,7 +690,15 @@ namespace detail
 
 using actor_creator = std::move_only_function<std::unique_ptr<Actor>(const ActorInit &init)>;
 
-PRIMAL_API auto spawn(const SpawnInfo &info, actor_creator creator, TickFlags ticks) -> ActorId;
+// Finishes an actor that was just constructed, before it gets a default root or begins play.
+struct BuildStep
+{
+    std::move_only_function<void(Actor &actor)> run;
+};
+
+// The step is moved from.
+PRIMAL_API auto spawn(const SpawnInfo &info, actor_creator creator, TickFlags ticks, BuildStep *step = nullptr)
+    -> ActorId;
 [[nodiscard]] PRIMAL_API auto find(ActorId id) -> Actor *;
 // In the order they were spawned.
 [[nodiscard]] PRIMAL_API auto all() -> std::vector<Actor *>;
@@ -664,6 +723,10 @@ auto spawn(const SpawnInfo &info = {}, Args &&...args) -> ActorRef<T>
 // unknown, isn't an actor class, needs more than an ActorInit, or its library was unloaded.
 PRIMAL_API auto spawn_by_type(const reflect::TypeInfo &type, const SpawnInfo &info = {}) -> ActorRef<Actor>;
 PRIMAL_API auto spawn_by_name(std::string_view class_name, const SpawnInfo &info = {}) -> ActorRef<Actor>;
+
+// Spawns a copy of a prefab, like spawn(). Without a name in `info` it gets the prefab's. The reference is empty, and
+// it is logged, when no prefab of that name is loaded.
+PRIMAL_API auto spawn_prefab(PrefabRef prefab, const SpawnInfo &info = {}) -> ActorRef<Actor>;
 
 // Ends the actor's play and removes it with its entities. Plain entities on them go too; other actors on them stay
 // where they are in the world. Nothing happens when it is gone already.
@@ -747,11 +810,12 @@ auto Actor::add_part(const std::string_view name, const Transform &local, Part *
     {
         return nullptr;
     }
+    detail::ConstructionScope scope{};
     auto part{
         std::make_unique<T>(PartInit{.owner = this, .entity = entity, .name = name}, std::forward<Args>(args)...)};
     T *const added{part.get()};
     store_part(std::move(part), parent);
-    return added;
+    return scope.end(_id) ? added : nullptr;
 }
 
 template <class T>
@@ -791,10 +855,11 @@ auto Actor::add_behavior(Args &&...args) -> T *
     {
         return nullptr;
     }
+    detail::ConstructionScope scope{};
     auto behavior{std::make_unique<T>(BehaviorInit{.owner = this}, std::forward<Args>(args)...)};
     T *const added{behavior.get()};
     store_behavior(std::move(behavior), detail::tick_flags_of<T, Behavior>);
-    return added;
+    return scope.end(_id) ? added : nullptr;
 }
 
 template <class T>
@@ -811,7 +876,14 @@ constexpr auto spawner_of() -> reflect::actor_spawner
 {
     if constexpr (std::is_constructible_v<Self, const ActorInit &>)
     {
-        return [](const SpawnInfo &info) -> u32 { return actor::spawn<Self>(info).id(); };
+        return [](const SpawnInfo &info, BuildStep *const step) -> u32
+        {
+            return detail::spawn( // not the template of the same name
+                info,
+                [](const ActorInit &init) -> std::unique_ptr<Actor> { return std::make_unique<Self>(init); },
+                tick_flags_of<Self, Actor>,
+                step);
+        };
     }
     else
     {

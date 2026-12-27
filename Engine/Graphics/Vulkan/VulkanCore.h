@@ -46,6 +46,8 @@ auto create_offscreen_surface(u32 width, u32 height) -> Surface;
 // Copies an offscreen surface's picture back after the UI pass and hands it to the callback at the end of a later
 // render_frame(). False for a window's surface.
 auto request_readback(SurfaceId id, readback_callback callback) -> bool;
+// Finds the entity whose mesh is under the pixel, with the same timing. False: there is no such surface.
+auto request_pick(SurfaceId id, u32 x, u32 y, pick_callback callback) -> bool;
 auto remove_surface(SurfaceId id) -> void;
 auto resize_surface(SurfaceId id, u32 width, u32 height) -> void;
 [[nodiscard]] auto surface_width(SurfaceId id) -> u32;

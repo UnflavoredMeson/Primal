@@ -6,6 +6,8 @@
 #include "D3D12Helpers.h"
 #include "D3D12Resources.h"
 
+#include <span>
+
 namespace primal::graphics::d3d12
 {
 struct D3D12FrameInfo;
@@ -57,6 +59,16 @@ auto collect_render_items(const FrameInfo &info, SurfaceId surface_id) -> u64;
 auto prepare_render_frame(const D3D12FrameInfo &d3d12_info) -> void;
 // The number of render items the surface's frame gathered (the scene's items, after the LOD expansion).
 [[nodiscard]] auto item_count(const D3D12FrameInfo &d3d12_info) -> u32;
+// What a pass of its own draws the surface's items with, after prepare_render_frame(): the same index is the same item.
+struct DrawItems
+{
+    std::span<const id::id_type> entity_ids;
+    std::span<const D3D12_GPU_VIRTUAL_ADDRESS> position_buffers;
+    std::span<const D3D12_INDEX_BUFFER_VIEW> index_buffer_views;
+    std::span<const D3D_PRIMITIVE_TOPOLOGY> primitive_topologies;
+    std::span<const D3D12_GPU_VIRTUAL_ADDRESS> per_object_data;
+};
+[[nodiscard]] auto draw_items(const D3D12FrameInfo &d3d12_info) -> DrawItems;
 // The number of jobs the surface's frame takes: the data's jobs (the objects' data and the materials' data) and the
 // recording's batches. The plan is made after the preparation, because the batches depend on the item count.
 auto plan_jobs(const D3D12FrameInfo &d3d12_info) -> u32;

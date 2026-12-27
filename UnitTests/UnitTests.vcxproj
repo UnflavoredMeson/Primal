@@ -130,9 +130,13 @@
      <ClCompile Include="FrameTests.cpp" />
      <ClCompile Include="JobTests.cpp" />
      <ClCompile Include="IdTests.cpp" />
+     <ClCompile Include="EditorEditTests.cpp" />
+     <ClCompile Include="EditorPrefabTests.cpp" />
      <ClCompile Include="EditorFileTests.cpp" />
      <ClCompile Include="EditorModelTests.cpp" />
+     <ClCompile Include="EditorViewTests.cpp" />
      <ClCompile Include="EditorPanelTests.cpp" />
+    <ClCompile Include="EditorSceneViewTests.cpp" />
      <ClCompile Include="EditorThemeTests.cpp" />
      <ClCompile Include="EditorUiTests.cpp" />
      <ClCompile Include="EditorWidgetTests.cpp" />
@@ -161,6 +165,7 @@
      <ClCompile Include="RenderComponentTests.cpp" />
      <ClCompile Include="RenderPartTests.cpp" />
      <ClCompile Include="ActorReflectionTests.cpp" />
+     <ClCompile Include="PrefabTests.cpp" />
      <ClCompile Include="CameraTests.cpp" />
      <ClCompile Include="LightSetTests.cpp" />
      <ClCompile Include="SceneTests.cpp" />

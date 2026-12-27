@@ -9,30 +9,55 @@ add_subdirectory(UI)
 # EditorCore: the model and the panels, a static library. It uses only the UI layer's headers: the program that links
 # it links EditorUI too, and the unit tests EditorUITest.
 add_library(EditorCore STATIC
+    Model/ClassFields.cpp
+    Model/ClassProbe.cpp
     Model/EditorCamera.cpp
+    Model/ViewLayout.cpp
+    Model/ViewportState.cpp
+    Model/EditorContent.cpp
     Model/EditorSettings.cpp
+    Model/Edits.cpp
     Model/FieldValues.cpp
     Model/FileFormat.cpp
+    Model/FileNames.cpp
+    Model/FrameStats.cpp
+    Model/GizmoDrag.cpp
     Model/Guid.cpp
+    Model/History.cpp
     Model/JsonFile.cpp
     Model/LogView.cpp
+    Model/NewActor.cpp
+    Model/PrefabEditing.cpp
+    Model/PrefabEdits.cpp
+    Model/PrefabInstances.cpp
     Model/NewProject.cpp
+    Model/PartComponents.cpp
     Model/PathText.cpp
     Model/Project.cpp
     Model/ProjectActions.cpp
     Model/RecentProjects.cpp
     Model/Scene.cpp
     Model/SceneFile.cpp
+    Model/SceneMarkers.cpp
+    Model/SharedValues.cpp
+    Model/SceneView.cpp
+    Model/Selection.cpp
     Model/ViewMath.cpp
+    Model/ViewportPicking.cpp
+    Model/WorldTransforms.cpp
+    Panels/Details.cpp
     Panels/EditorUi.cpp
+    Panels/FieldEditor.cpp
     Panels/LogPanel.cpp
+    Panels/Outliner.cpp
     Panels/ProjectBrowser.cpp
     Panels/Registry.cpp
     Panels/Viewport.cpp
 )
 target_include_directories(EditorCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(EditorCore SYSTEM PUBLIC "${nlohmann_json_SOURCE_DIR}")
-target_link_libraries(EditorCore PUBLIC EditorUIHeaders)
+# ContentToolsGeometry makes the placeholder mesh.
+target_link_libraries(EditorCore PUBLIC EditorUIHeaders PRIVATE ContentToolsGeometry)
 set_target_properties(EditorCore PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_SCAN_FOR_MODULES OFF)
 
 # The project templates next to the programs (x64/<Config>/ProjectTemplates/).

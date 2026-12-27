@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "FieldValues.h"
 
+#include "EngineAPI/Actor.h"
 #include "Guid.h"
 #include "JsonFile.h"
 
@@ -10,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <format>
 #include <system_error>
 #include <utility>
 
@@ -160,6 +162,22 @@ auto set_f32s(const FieldInfo &field, const json_value &json, const u32 count, s
     return {};
 }
 
+// A prefab by its name, or by "#" and the name's hash: an object of the game has only that.
+auto prefab_of(const std::string_view text) -> actor::PrefabRef
+{
+    u64 hash{0};
+    const char *const end{text.data() + text.size()};
+    if (text.starts_with('#'))
+    {
+        if (const auto [read_to, error]{std::from_chars(text.data() + 1, end, hash)};
+            error == std::errc{} && read_to == end)
+        {
+            return actor::PrefabRef{hash};
+        }
+    }
+    return actor::PrefabRef{text};
+}
+
 // Checks one value, and stores it when there is somewhere to store it.
 auto set_single(const FieldInfo &field, const FieldType type, const json_value &json, std::byte *const to)
     -> check_result
@@ -211,6 +229,16 @@ auto set_single(const FieldInfo &field, const FieldType type, const json_value &
                                      guid_from_text(json.get_ref<const std::string &>()).has_value())};
             return is_guid ? check_result{} : std::unexpected{FieldError::wrong_type};
         }
+        case FieldType::prefab_ref:
+            if (!json.is_string())
+            {
+                return std::unexpected{FieldError::wrong_type};
+            }
+            if (to != nullptr)
+            {
+                store(prefab_of(json.get_ref<const std::string &>()), to);
+            }
+            return {};
         case FieldType::enumeration:
         {
             const auto value{entry_of(field, json)};
@@ -293,14 +321,14 @@ auto single_of(const FieldInfo &field, const FieldType type, const std::byte *co
         case FieldType::entity:
         case FieldType::actor_ref:
         case FieldType::part_ref: return std::unexpected{FieldError::is_reference};
+        case FieldType::prefab_ref:
+        {
+            const actor::PrefabRef prefab{load<actor::PrefabRef>(from)};
+            return prefab.is_set() ? std::format("#{}", prefab.name_hash()) : std::string{};
+        }
         case FieldType::enumeration: return entry_name(field, from);
         default: return std::unexpected{FieldError::wrong_type};
     }
-}
-
-auto address_of(const FieldInfo &field, void *const object) -> void *
-{
-    return field.offset != u32_invalid_id ? static_cast<std::byte *>(object) + field.offset : field.address(object);
 }
 
 auto parse(const std::string_view text) -> json_value
@@ -346,7 +374,8 @@ auto check_field(const FieldInfo &field, const std::string_view text) -> check_r
 auto field_text(const FieldInfo &field, const void *const object) -> std::expected<std::string, FieldError>
 {
     // The registry's functions take a mutable object; nothing is written here.
-    void *const value{address_of(field, const_cast<void *>(object))}; // NOLINT(cppcoreguidelines-pro-type-const-cast)
+    void *const value{
+        reflect::value_address(field, const_cast<void *>(object))}; // NOLINT(cppcoreguidelines-pro-type-const-cast)
     if (field.type == FieldType::string)
     {
         return to_compact_text(*static_cast<const std::string *>(value));
@@ -382,7 +411,7 @@ auto set_field(const FieldInfo &field, const std::string_view text, void *const 
     {
         return std::unexpected{FieldError::is_reference};
     }
-    void *const value{address_of(field, object)};
+    void *const value{reflect::value_address(field, object)};
     if (field.type == FieldType::string)
     {
         *static_cast<std::string *>(value) = json.get<std::string>();

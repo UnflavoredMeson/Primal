@@ -2,8 +2,11 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "VulkanCommonHeaders.h"
+#include "VulkanContent.h"
 #include "VulkanHelpers.h"
 #include "VulkanResources.h"
+
+#include <span>
 
 namespace primal::graphics::vulkan
 {
@@ -40,6 +43,16 @@ auto collect_render_items(const FrameInfo &info, SurfaceId surface_id) -> u64;
 auto prepare_render_frame(const VulkanFrameInfo &vulkan_info) -> void;
 // The number of render items the surface's frame gathered (the scene's items, after the LOD expansion).
 [[nodiscard]] auto item_count(const VulkanFrameInfo &vulkan_info) -> u32;
+// What a pass of its own draws the surface's items with, after prepare_render_frame(): the same index is the same item.
+struct DrawItems
+{
+    std::span<const id::id_type> entity_ids;
+    std::span<const vkx::BufferRange> position_buffers;
+    std::span<const content::submesh::IndexBufferView> index_buffers;
+    std::span<const VkPrimitiveTopology> primitive_topologies;
+    std::span<const vkx::BufferRange> per_object_data;
+};
+[[nodiscard]] auto draw_items(const VulkanFrameInfo &vulkan_info) -> DrawItems;
 // The number of jobs the surface's frame takes: the data's jobs (the objects' data and the materials' data) and the
 // recording's batches. The plan is made after the preparation, because the batches depend on the item count.
 auto plan_jobs(const VulkanFrameInfo &vulkan_info) -> u32;

@@ -3,6 +3,7 @@
 #include "Registry.h"
 
 #include "Core/Log.h"
+#include "Layout.h"
 
 #include <algorithm>
 
@@ -94,6 +95,19 @@ auto menu_items_of(const std::string_view menu) -> std::vector<MenuItem>
     std::ranges::copy_if(
         registry().items, std::back_inserter(result), [&](const MenuItem &i) { return menu_of(i) == menu; });
     return result;
+}
+
+auto pressed_menu_item(const model::EditorState &state) -> std::optional<MenuItem>
+{
+    for (const MenuItem &item : registry().items)
+    {
+        if (item.shortcut != nullptr && (item.works_while_typing || !ui::is_typing()) &&
+            ui::is_shortcut_pressed(item.shortcut) && (item.is_enabled == nullptr || item.is_enabled(state)))
+        {
+            return item;
+        }
+    }
+    return std::nullopt;
 }
 
 auto item_name(const MenuItem &item) -> std::string_view

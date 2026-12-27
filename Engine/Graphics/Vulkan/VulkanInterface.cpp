@@ -6,6 +6,7 @@
 #include "Graphics/GraphicsPlatformInterface.h"
 #include "VulkanContent.h"
 #include "VulkanCore.h"
+#include "VulkanEntityPass.h"
 #include "VulkanLightCulling.h"
 #include "VulkanPostProcess.h"
 #include "VulkanShaders.h"
@@ -75,7 +76,11 @@ auto reload_shaders() -> bool
     {
         return false;
     }
-    return ui_pass::reload();
+    if (!ui_pass::reload())
+    {
+        return false;
+    }
+    return entity_pass::reload();
 }
 
 }
@@ -97,6 +102,7 @@ auto get_platform_interface(PlatformInterface &pi) -> void
     pi.surface.width = core::surface_width;
     pi.surface.height = core::surface_height;
     pi.request_readback = core::request_readback;
+    pi.request_pick = core::request_pick;
 
     pi.resources.add_mesh = add_mesh;
     pi.resources.remove_mesh = remove_mesh;

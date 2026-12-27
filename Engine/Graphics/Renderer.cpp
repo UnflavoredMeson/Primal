@@ -285,6 +285,15 @@ auto request_readback(const SurfaceId id, readback_callback callback) -> bool
     return gfx.request_readback(id, std::move(callback));
 }
 
+auto request_pick(const SurfaceId id, const u32 x, const u32 y, pick_callback callback) -> bool
+{
+    if (!gfx.request_pick)
+    {
+        return false; // no backend yet
+    }
+    return gfx.request_pick(id, x, y, std::move(callback));
+}
+
 auto remove_surface(const SurfaceId id) -> void
 {
     assert(id::is_valid(id));

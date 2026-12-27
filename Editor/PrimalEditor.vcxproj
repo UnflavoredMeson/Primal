@@ -128,6 +128,11 @@
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <LinkLibraryDependencies>true</LinkLibraryDependencies>
     </ProjectReference>
+    <ProjectReference Include="..\ContentTools\ContentToolsGeometry.vcxproj">
+      <Project>{6d1a4e2b-8f3c-4a91-b6d2-3f7c9e5a1b24}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
     <ProjectReference Include="UI\EditorUI.vcxproj">
       <Project>{f36a1cf2-f0f0-42ab-b3f4-2060056d99ee}</Project>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>

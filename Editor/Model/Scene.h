@@ -81,6 +81,9 @@ struct Actor
     Guid prefab{}; // none when it isn't an instance of one
     bool is_enabled{true};
     Guid attached_to{}; // the part of another actor that the root follows, or none
+    // Of an instance: whether these of its root were set on it, or follow the prefab. The position is always its own.
+    bool has_own_rotation{false};
+    bool has_own_scale{false};
     std::vector<Field> fields;
     std::vector<Part> parts; // the first is the root
     std::vector<Behavior> behaviors;
@@ -105,6 +108,13 @@ struct Prefab
 
     [[nodiscard]] auto operator==(const Prefab &) const -> bool = default;
 };
+
+// Null when it isn't in the scene.
+[[nodiscard]] auto find_actor(const Scene &scene, const Guid &guid) -> const Actor *;
+// The actor that has the part, or null.
+[[nodiscard]] auto owner_of(const Scene &scene, const Guid &part) -> const Actor *;
+// Those of the actors that don't hang on another one of them, at any depth: what is done to these takes the rest along.
+[[nodiscard]] auto topmost_actors(const Scene &scene, std::span<const Guid> actors) -> std::vector<Guid>;
 
 // What is wrong with how the actors hang together, or nothing: a missing or repeated GUID, a parent or an attachment
 // that isn't there, a loop.

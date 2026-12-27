@@ -5,6 +5,7 @@
 #include "CommonHeaders.h"
 #include "D3D12Content.h"
 #include "D3D12Core.h"
+#include "D3D12EntityPass.h"
 #include "D3D12LightCulling.h"
 #include "D3D12PostProcess.h"
 #include "D3D12Shaders.h"
@@ -24,8 +25,9 @@ auto reload_shaders() -> bool
     const bool light_culling_rebuilt{delight::recreate_pipelines()};
     const bool post_process_rebuilt{fx::recreate_pipelines()};
     const bool ui_pass_rebuilt{ui_pass::recreate_pipelines()};
+    const bool entity_pass_rebuilt{entity_pass::recreate_pipelines()};
     const u32 rebuilt_count{content::rebuild_pipelines()};
-    if (!light_culling_rebuilt || !post_process_rebuilt || !ui_pass_rebuilt)
+    if (!light_culling_rebuilt || !post_process_rebuilt || !ui_pass_rebuilt || !entity_pass_rebuilt)
     {
         log::error(log::Category::graphics, "Shader reload succeeded, but one or more pipeline rebuilds failed");
         return false;
@@ -52,6 +54,7 @@ auto get_platform_interface(PlatformInterface &pi) -> void
     pi.surface.height = core::surface_height;
 
     pi.request_readback = core::request_readback;
+    pi.request_pick = core::request_pick;
 
     pi.resources.add_mesh = content::submesh::add;
     pi.resources.remove_mesh = content::submesh::remove;

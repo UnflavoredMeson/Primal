@@ -91,6 +91,7 @@ auto release_thread_command_lists() -> void;
 [[nodiscard]] auto is_offscreen_surface(SurfaceId id) -> bool;
 [[nodiscard]] auto offscreen_surface_srv(SurfaceId id) -> u32;
 auto request_readback(SurfaceId id, readback_callback callback) -> bool;
+auto request_pick(SurfaceId id, u32 x, u32 y, pick_callback callback) -> bool;
 auto remove_surface(SurfaceId id) -> void;
 auto resize_surface(SurfaceId id, u32 width, u32 height) -> void;
 [[nodiscard]] auto surface_width(SurfaceId id) -> u32;

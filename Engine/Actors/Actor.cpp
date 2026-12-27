@@ -58,6 +58,7 @@ struct Command
     Transform transform{};
     detail::actor_creator creator;
     detail::TickFlags ticks{};
+    detail::BuildStep step;
 };
 
 struct State
@@ -252,6 +253,14 @@ struct ActorAccess
         actor._ticks = ticks;
     }
 
+    static auto mark_default_parts(const Actor &actor) -> void
+    {
+        for (Part *const part : actor._part_list)
+        {
+            part->_is_default = true;
+        }
+    }
+
     static auto begin_play(Actor &actor) -> void
     {
         // By index: a begin_play() may add behaviors, which begin here too.
@@ -383,18 +392,24 @@ auto build(Command &command) -> void
     {
         return; // destroyed while it waited
     }
-    std::unique_ptr<Actor> actor{
+    std::unique_ptr<Actor> created{
         command.creator(ActorInit{.id = command.id, .name = command.name, .transform = command.transform})};
-    if (actor->root() == nullptr)
-    {
-        actor->add_part("Root");
-    }
-    ActorAccess::set_ticks(*actor, command.ticks);
+    Actor &actor{*created};
+    ActorAccess::mark_default_parts(actor);
+    ActorAccess::set_ticks(actor, command.ticks);
 
     Slot *const slot{slot_of(command.id)}; // again: the constructor may have spawned others
     assert(slot != nullptr);
-    slot->actor = std::move(actor);
+    slot->actor = std::move(created);
     add_to_order(*slot);
+    if (command.step.run)
+    {
+        command.step.run(actor); // after it is in its slot, so that references to it work
+    }
+    if (actor.root() == nullptr)
+    {
+        actor.add_part("Root");
+    }
     State &s{state()};
     s.begin_pending.push_back(command.id);
     s.is_ticking_current = false;
@@ -764,7 +779,31 @@ auto Actor::queue_change(std::move_only_function<void(Actor &)> change) const ->
 namespace detail
 {
 
-auto spawn(const SpawnInfo &info, actor_creator creator, const TickFlags ticks) -> ActorId
+ConstructionScope::ConstructionScope()
+{
+    ++state().running_callbacks;
+}
+
+ConstructionScope::~ConstructionScope()
+{
+    if (_is_open) // the constructor threw
+    {
+        --state().running_callbacks;
+    }
+}
+
+auto ConstructionScope::end(const ActorId actor) -> bool
+{
+    _is_open = false;
+    if (--state().running_callbacks != 0)
+    {
+        return true; // nothing was removed yet; in its own constructor the actor can't even be found
+    }
+    run_deferred();
+    return find(actor) != nullptr;
+}
+
+auto spawn(const SpawnInfo &info, actor_creator creator, const TickFlags ticks, BuildStep *const step) -> ActorId
 {
     if (state().is_destroying_all)
     {
@@ -778,7 +817,8 @@ auto spawn(const SpawnInfo &info, actor_creator creator, const TickFlags ticks) 
         .name = std::string{info.name},
         .transform = info.transform,
         .creator = std::move(creator),
-        .ticks = ticks};
+        .ticks = ticks,
+        .step = step != nullptr ? std::move(*step) : BuildStep{}};
     if (!frame::structural_changes_allowed())
     {
         queue(std::move(command));
@@ -817,7 +857,7 @@ auto spawn_by_type(const reflect::TypeInfo &type, const SpawnInfo &info) -> Acto
         log::error(log::Category::script, "{} can't be spawned by its name", type.name);
         return {};
     }
-    return ActorRef<Actor>{ActorId{type.spawn_actor(info)}};
+    return ActorRef<Actor>{ActorId{type.spawn_actor(info, nullptr)}};
 }
 
 auto spawn_by_name(const std::string_view class_name, const SpawnInfo &info) -> ActorRef<Actor>

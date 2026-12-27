@@ -7,7 +7,9 @@
 #include "FieldValues.h"
 #include "FileFormat.h"
 #include "PathText.h"
+#include "PrefabInstances.h"
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <optional>
@@ -23,15 +25,16 @@ namespace primal::editor::model
 namespace
 {
 
-constexpr FileFormat scene_format{.name = "primal-scene", .version = 1};
+constexpr FileFormat scene_format{.name = "primal-scene", .version = 3};
 constexpr FileFormat prefab_format{.name = "primal-prefab", .version = 1};
 
 // Reads the parts of a file. After the first failure the rest of what it returns means nothing.
 class Reader
 {
   public:
-    explicit Reader(const std::filesystem::path &file)
+    explicit Reader(const std::filesystem::path &file, const std::span<const Prefab> prefabs = {})
         : _file{to_utf8(file)}
+        , _prefabs{prefabs}
     {
     }
 
@@ -70,21 +73,30 @@ class Reader
         return guid.value_or(Guid{});
     }
 
-    auto read_actors(const json_value &json) -> std::vector<Actor>
+    auto read_scene(const json_value &json) -> Scene
     {
-        std::vector<Actor> actors;
+        _version = json.at("version").get<s64>(); // read_format() checked it
+        Scene scene{.name = read_text(json, "name")};
         for (const json_value &actor : list(json, "actors"))
         {
-            actors.push_back(read_actor(actor));
+            scene.actors.push_back(read_actor(actor));
         }
-        finish(actors);
-        return actors;
+        if (!_has_failed)
+        {
+            update_instances(scene, _prefabs, _file);
+        }
+        finish(scene.actors);
+        return scene;
     }
 
     auto read_only_actor(const json_value &json) -> Actor
     {
         const json_value *const value{find(json, "actor")};
         Actor actor{read_actor(value != nullptr ? *value : json_value{})};
+        if (actor.prefab.is_valid())
+        {
+            fail("it is made of another prefab, which this editor can't do");
+        }
         finish({&actor, 1});
         return actor;
     }
@@ -158,7 +170,7 @@ class Reader
             return {};
         }
         const reflect::TypeInfo *const type{reflect::find_type(class_name)};
-        if (type == nullptr && !_has_failed && _unknown.insert(class_name).second)
+        if (type == nullptr && !class_name.empty() && !_has_failed && _unknown.insert(class_name).second)
         {
             log::warning(
                 log::Category::editor, "{}: the class {} isn't known. Its values are kept.", _file, class_name);
@@ -230,6 +242,15 @@ class Reader
         return name;
     }
 
+    auto read_transform(const json_value &json) -> Transform
+    {
+        constexpr math::v3 one{.x = 1.f, .y = 1.f, .z = 1.f};
+        return {
+            .position = read_v3(json, "position", {}),
+            .rotation_degrees = read_v3(json, "rotation_degrees", {}),
+            .scale = read_v3(json, "scale", one)};
+    }
+
     auto read_part(const json_value &json) -> Part
     {
         Part part{
@@ -238,11 +259,7 @@ class Reader
             .class_name = read_class(json, "class"),
             .parent = optional_guid(json, "parent"),
             .is_enabled = read_enabled(json)};
-        const math::v3 one{.x = 1.f, .y = 1.f, .z = 1.f};
-        part.transform = {
-            .position = read_v3(json, "position", {}),
-            .rotation_degrees = read_v3(json, "rotation_degrees", {}),
-            .scale = read_v3(json, "scale", one)};
+        part.transform = read_transform(json);
         part.fields = read_fields(json, part.class_name);
         for (const json_value &component : list(json, "components"))
         {
@@ -251,13 +268,78 @@ class Reader
         return part;
     }
 
-    auto read_actor(const json_value &json) -> Actor
+    auto read_behaviors(const json_value &json) -> std::vector<Behavior>
+    {
+        std::vector<Behavior> behaviors;
+        for (const json_value &value : list(json, "behaviors"))
+        {
+            Behavior behavior{.class_name = read_class(value, "class")};
+            behavior.fields = read_fields(value, behavior.class_name);
+            behaviors.push_back(std::move(behavior));
+        }
+        return behaviors;
+    }
+
+    // As it is without its prefab: update_instances() does the rest.
+    auto read_instance(const json_value &json) -> Actor
     {
         Actor actor{
             .guid = read_guid(json, "guid"),
             .name = read_text(json, "name"),
+            .prefab = read_guid(json, "prefab"),
+            .is_enabled = read_enabled(json),
+            .attached_to = optional_guid(json, "attached_to")};
+        const Prefab *const prefab{find_prefab(_prefabs, actor.prefab)};
+        if (prefab == nullptr && !_has_failed)
+        {
+            log::error(
+                log::Category::editor,
+                "{}: the prefab {} of \"{}\" isn't there. The actor is kept as it is.",
+                _file,
+                to_text(actor.prefab),
+                actor.name);
+        }
+        actor.fields = read_fields(json, prefab != nullptr ? prefab->actor.class_name : std::string{});
+        actor.parts = {
+            {.guid = instance_part_guid(actor.guid, {}),
+             .name = "Root",
+             .class_name = "actor::Part",
+             .transform = read_transform(json)}};
+        actor.has_own_rotation = find(json, "rotation_degrees") != nullptr;
+        actor.has_own_scale = find(json, "scale") != nullptr;
+        if (_version < 3)
+        {
+            // All of the transform was there, and nobody can tell what was set. What a new actor has, or the prefab,
+            // wasn't.
+            const Transform prefab_root{prefab != nullptr ? prefab->actor.parts.front().transform : Transform{}};
+            const Transform &own{actor.parts.front().transform};
+            const auto is_set{[&](math::v3 Transform::*const member)
+                              {
+                                  const auto differs{[&](const Transform &from)
+                                                     {
+                                                         Transform same{from};
+                                                         same.*member = own.*member;
+                                                         return same != from;
+                                                     }};
+                                  return differs({}) && differs(prefab_root);
+                              }};
+            actor.has_own_rotation = is_set(&Transform::rotation_degrees);
+            actor.has_own_scale = is_set(&Transform::scale);
+        }
+        actor.behaviors = read_behaviors(json);
+        return actor;
+    }
+
+    auto read_actor(const json_value &json) -> Actor
+    {
+        if (find(json, "prefab") != nullptr)
+        {
+            return read_instance(json);
+        }
+        Actor actor{
+            .guid = read_guid(json, "guid"),
+            .name = read_text(json, "name"),
             .class_name = read_class(json, "class"),
-            .prefab = optional_guid(json, "prefab"),
             .is_enabled = read_enabled(json),
             .attached_to = optional_guid(json, "attached_to")};
         actor.fields = read_fields(json, actor.class_name);
@@ -265,12 +347,7 @@ class Reader
         {
             actor.parts.push_back(read_part(part));
         }
-        for (const json_value &value : list(json, "behaviors"))
-        {
-            Behavior behavior{.class_name = read_class(value, "class")};
-            behavior.fields = read_fields(value, behavior.class_name);
-            actor.behaviors.push_back(std::move(behavior));
-        }
+        actor.behaviors = read_behaviors(json);
         return actor;
     }
 
@@ -289,6 +366,8 @@ class Reader
     }
 
     std::string _file;
+    std::span<const Prefab> _prefabs;
+    s64 _version{scene_format.version};
     std::set<std::string> _unknown; // warned about once
     bool _has_failed{false};
 };
@@ -304,8 +383,11 @@ class Writer
 
     auto write_actor(const Actor &actor) -> json_value
     {
+        if (actor.prefab.is_valid())
+        {
+            return write_instance(actor);
+        }
         json_value json{{"guid", to_text(actor.guid)}, {"name", actor.name}, {"class", write_class(actor.class_name)}};
-        write_guid(json, "prefab", actor.prefab);
         json["enabled"] = actor.is_enabled;
         write_guid(json, "attached_to", actor.attached_to);
         write_fields(json, actor.fields);
@@ -315,14 +397,59 @@ class Writer
         }
         for (const Behavior &behavior : actor.behaviors)
         {
-            json_value value{{"class", write_class(behavior.class_name)}};
-            write_fields(value, behavior.fields);
-            json["behaviors"].push_back(std::move(value));
+            json["behaviors"].push_back(write_behavior(behavior));
         }
         return json;
     }
 
   private:
+    auto write_behavior(const Behavior &behavior) -> json_value
+    {
+        json_value json{{"class", write_class(behavior.class_name)}};
+        write_fields(json, behavior.fields);
+        return json;
+    }
+
+    // Only what it has of its own.
+    auto write_instance(const Actor &actor) -> json_value
+    {
+        json_value json{{"guid", to_text(actor.guid)}, {"name", actor.name}, {"prefab", to_text(actor.prefab)}};
+        json["enabled"] = actor.is_enabled;
+        write_guid(json, "attached_to", actor.attached_to);
+        const Transform &root{actor.parts.front().transform};
+        json["position"] = write_v3(root.position);
+        if (actor.has_own_rotation)
+        {
+            json["rotation_degrees"] = write_v3(root.rotation_degrees);
+        }
+        if (actor.has_own_scale)
+        {
+            json["scale"] = write_v3(root.scale);
+        }
+        write_fields(json, actor.fields);
+        // They are found again by their class and order, so one without values is written when a later one of its class
+        // has some.
+        for (auto behavior{actor.behaviors.begin()}; behavior != actor.behaviors.end(); ++behavior)
+        {
+            if (std::any_of(
+                    behavior,
+                    actor.behaviors.end(),
+                    [&](const Behavior &later)
+                    { return later.class_name == behavior->class_name && !later.fields.empty(); }))
+            {
+                json["behaviors"].push_back(write_behavior(*behavior));
+            }
+        }
+        return json;
+    }
+
+    auto write_transform(json_value &json, const Transform &transform) -> void
+    {
+        json["position"] = write_v3(transform.position);
+        json["rotation_degrees"] = write_v3(transform.rotation_degrees);
+        json["scale"] = write_v3(transform.scale);
+    }
+
     auto write_class(const std::string &name) -> std::string
     {
         if (name.empty())
@@ -373,9 +500,7 @@ class Writer
         json_value json{{"guid", to_text(part.guid)}, {"name", part.name}, {"class", write_class(part.class_name)}};
         write_guid(json, "parent", part.parent);
         json["enabled"] = part.is_enabled;
-        json["position"] = write_v3(part.transform.position);
-        json["rotation_degrees"] = write_v3(part.transform.rotation_degrees);
-        json["scale"] = write_v3(part.transform.scale);
+        write_transform(json, part.transform);
         write_fields(json, part.fields);
         for (const Component &component : part.components)
         {
@@ -442,15 +567,16 @@ auto write(const std::filesystem::path &file, const std::optional<json_value> &j
 
 }
 
-auto load_scene(const std::filesystem::path &file) -> std::expected<Scene, FileError>
+auto load_scene(const std::filesystem::path &file, const std::span<const Prefab> prefabs)
+    -> std::expected<Scene, FileError>
 {
     const auto json{read_format(file, scene_format)};
     if (!json)
     {
         return std::unexpected{json.error()};
     }
-    Reader reader{file};
-    Scene scene{.name = reader.read_text(*json, "name"), .actors = reader.read_actors(*json)};
+    Reader reader{file, prefabs};
+    Scene scene{reader.read_scene(*json)};
     if (reader.has_failed())
     {
         return std::unexpected{FileError::bad_data};
@@ -491,6 +617,11 @@ auto save_prefab(const std::filesystem::path &file, const Prefab &prefab) -> std
     if (!prefab.guid.is_valid())
     {
         log::error(log::Category::editor, "{} can't be saved: the prefab has no GUID.", to_utf8(file));
+        return std::unexpected{FileError::bad_data};
+    }
+    if (prefab.actor.prefab.is_valid())
+    {
+        log::error(log::Category::editor, "{} can't be saved: it is made of another prefab.", to_utf8(file));
         return std::unexpected{FileError::bad_data};
     }
     Writer writer{};

@@ -667,6 +667,47 @@ TEST_CASE_FIXTURE(NoActors, "an actor may destroy itself in its constructor")
     CHECK(actor::actor_count() == 1);
 }
 
+TEST_CASE_FIXTURE(NoActors, "a part or a behavior may destroy its actor in its constructor")
+{
+    class LastStraw : public actor::Behavior
+    {
+        PRIMAL_ACTOR_CLASS(LastStraw, Behavior)
+      public:
+        explicit LastStraw(const actor::BehaviorInit &init)
+            : Behavior{init}
+        {
+            owner().destroy();
+            was_there = owner().root() != nullptr && actor::actor_count() == 1;
+        }
+        bool was_there{false};
+    };
+    class Fuse : public actor::Part
+    {
+        PRIMAL_ACTOR_CLASS(Fuse, Part)
+      public:
+        explicit Fuse(const actor::PartInit &init)
+            : Part{init}
+        {
+            owner().destroy();
+        }
+    };
+
+    const auto with_behavior{actor::spawn({.name = "Behavior"})};
+    REQUIRE(with_behavior.get() != nullptr);
+    CHECK(with_behavior.get()->add_behavior<LastStraw>() == nullptr);
+    CHECK(with_behavior.get() == nullptr);
+
+    const auto with_part{actor::spawn({.name = "Part"})};
+    REQUIRE(with_part.get() != nullptr);
+    CHECK(with_part.get()->add_part<Fuse>("Fuse") == nullptr);
+    CHECK(with_part.get() == nullptr);
+    CHECK(actor::actor_count() == 0);
+
+    // The usual case still gives the object, also in a constructor that spawns.
+    const auto usual{actor::spawn({.name = "Usual"})};
+    CHECK(usual.get()->add_part("Extra") != nullptr);
+}
+
 TEST_CASE_FIXTURE(NoActors, "actors that end can spawn and destroy others")
 {
     actor::Actor *const first{actor::spawn({.name = "First"}).get()};

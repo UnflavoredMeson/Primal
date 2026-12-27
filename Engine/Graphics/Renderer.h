@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "CommonHeaders.h"
+#include "Graphics/Picking.h"
 #include "Graphics/Readback.h"
 #include "Graphics/UiDrawData.h"
 #include "Platform/Window.h"
@@ -80,6 +81,8 @@ struct SurfaceFrame
     // The UI drawn over the surface after the post-processing (null: no UI). The data must stay valid until
     // render_frame() returns, which copies it.
     const UiDrawData *ui{nullptr};
+    // Drawn after the post-processing, below the UI.
+    Outline outline{};
 };
 
 struct RenderSurface
@@ -233,6 +236,10 @@ PRIMAL_API auto remove_surface(SurfaceId id) -> void;
 // and remove or resize surfaces). Removing the surface first drops the request without calling it. False: `id` isn't
 // an offscreen surface.
 [[nodiscard]] PRIMAL_API auto request_readback(SurfaceId id, readback_callback callback) -> bool;
+// Finds the mesh under a pixel of the surface (from the top left). The next render_frame() that renders the surface
+// draws its meshes once more into that pixel, and `callback` gets the answer as request_readback()'s does. Removing the
+// surface first drops the request without calling it. False: there is no such surface.
+[[nodiscard]] PRIMAL_API auto request_pick(SurfaceId id, u32 x, u32 y, pick_callback callback) -> bool;
 // Renders one frame on every surface of `frames`: one wait for the GPU, one submission and one present for all of
 // them. The frame info of each surface is filled in from the scene (the render items and their LOD thresholds) when
 // the caller leaves its render items null. Call graphics::scene::prepare() before it, on the same thread.

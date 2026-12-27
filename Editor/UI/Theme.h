@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #pragma once
 #include "Common/PrimitiveTypes.h"
+#include "Utilities/MathTypes.h"
 
 #include <filesystem>
 
@@ -30,6 +31,8 @@ enum class Color : u8
 };
 // Packed as ImGui packs colors (0xAABBGGRR).
 [[nodiscard]] auto color(Color c) -> u32;
+// The same for the renderer, whose colors are linear.
+[[nodiscard]] auto linear_color(Color c) -> math::v4;
 
 struct Fonts
 {

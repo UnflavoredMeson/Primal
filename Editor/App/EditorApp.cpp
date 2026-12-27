@@ -13,10 +13,16 @@
 #include "Graphics/Scene.h"
 #include "ImGuiBackend.h"
 #include "Layout.h"
+#include "Model/EditorContent.h"
 #include "Model/EditorSettings.h"
 #include "Model/EditorState.h"
 #include "Model/PathText.h"
+#include "Model/PrefabEditing.h"
 #include "Model/ProjectActions.h"
+#include "Model/SceneView.h"
+#include "Model/ViewLayout.h"
+#include "Model/ViewportPicking.h"
+#include "Model/ViewportState.h"
 #include "Panels/EditorUi.h"
 #include "Panels/Registry.h"
 #include "Platform/Platform.h"
@@ -34,6 +40,7 @@
 #include <string>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 import primal.jobs;
 
@@ -46,8 +53,10 @@ struct App
 {
     platform::Window window;
     graphics::Surface surface;
-    game_entity::Entity camera_entity;
+    std::array<game_entity::Entity, model::view_count> cameras; // the renderer's, one for each view
     model::EditorState state;
+    model::EditorContent content;
+    model::SceneView scene_view;
     std::filesystem::path settings_file;
     std::string caption;  // the window's
     f32 theme_scale{0.f}; // the display scale the theme was applied for
@@ -150,7 +159,8 @@ auto load_user_settings(App &app) -> void
     }
     app.settings_file = folder / "settings.json";
     const model::EditorSettings settings{model::load_settings(app.settings_file)};
-    app.state.camera.set_fly_speed(settings.fly_speed);
+    model::restore_layout(app.state.viewport, settings.layout);
+    model::set_fly_speed(app.state.viewport, settings.fly_speed);
     if (!app.state.is_layout_reset_wanted)
     {
         panels::close_panels(settings.closed_panels);
@@ -194,13 +204,20 @@ auto start(App &app) -> bool
     {
         return false;
     }
-    transform::InitInfo transform_info{};
-    app.camera_entity = game_entity::create({.transform = &transform_info});
-    if (!app.camera_entity.is_valid())
+    for (game_entity::Entity &camera : app.cameras)
     {
-        return false;
+        transform::InitInfo transform_info{};
+        camera = game_entity::create({.transform = &transform_info});
+        if (!camera.is_valid())
+        {
+            return false;
+        }
+        game_entity::world().add(ecs::entity_id{camera.get_id()}, render::Camera{});
     }
-    game_entity::world().add(ecs::entity_id{app.camera_entity.get_id()}, render::Camera{});
+
+    // Without it the editor still works, and mesh parts aren't drawn. It is logged.
+    static_cast<void>(
+        app.content.load(platform::executable_directory() / "shaders/EditorDefault.shaderpack", *backend).has_value());
 
     app.is_ui_started = ui::imgui_backend::initialize({.window = app.window});
     if (!app.is_ui_started)
@@ -228,7 +245,10 @@ auto stop(App &app) -> void
     if (app.are_panels_registered)
     {
         model::save_settings(
-            app.settings_file, {.closed_panels = panels::closed_panels(), .fly_speed = app.state.camera.fly_speed});
+            app.settings_file,
+            {.closed_panels = panels::closed_panels(),
+             .fly_speed = model::active_camera(app.state.viewport).fly_speed,
+             .layout = app.state.viewport.layout});
         panels::clear_registry();
     }
     if (app.is_ui_started)
@@ -236,17 +256,31 @@ auto stop(App &app) -> void
         app.is_ui_started = false; // removing the window still sends events
         ui::imgui_backend::shutdown();
     }
-    if (app.camera_entity.is_valid())
+    app.scene_view.clear();
+    if (app.is_renderer_started)
     {
-        game_entity::remove(app.camera_entity.get_id());
+        graphics::scene::prepare(); // lets go of the content
+        app.content.unload();
     }
-    for (const graphics::Surface surface : {app.state.viewport.surface, app.surface})
+    for (const game_entity::Entity camera : app.cameras)
     {
-        if (surface.is_valid())
+        if (camera.is_valid())
         {
-            graphics::remove_surface(surface.get_id());
+            game_entity::remove(camera.get_id());
         }
     }
+    const auto remove_surface{[](const graphics::Surface surface)
+                              {
+                                  if (surface.is_valid())
+                                  {
+                                      graphics::remove_surface(surface.get_id());
+                                  }
+                              }};
+    for (const model::ViewState &view : app.state.viewport.views)
+    {
+        remove_surface(view.surface);
+    }
+    remove_surface(app.surface);
     if (app.window.is_valid())
     {
         platform::remove_window(app.window.get_id());
@@ -257,36 +291,58 @@ auto stop(App &app) -> void
     }
 }
 
-// The viewport's surface at the size of its panel.
-auto update_viewport_surface(model::ViewportState &viewport) -> void
+// The view's surface at the size of its part of the panel.
+auto update_view_surface(model::ViewState &view) -> void
 {
-    const math::u32v2 size{viewport.wanted_size};
-    if (!viewport.surface.is_valid())
+    const math::u32v2 size{view.wanted_size};
+    if (!view.surface.is_valid())
     {
-        viewport.surface = graphics::create_offscreen_surface(size.x, size.y);
+        view.surface = graphics::create_offscreen_surface(size.x, size.y);
     }
-    else if (viewport.surface.width() != size.x || viewport.surface.height() != size.y)
+    else if (view.surface.width() != size.x || view.surface.height() != size.y)
     {
-        viewport.surface.resize(size.x, size.y);
+        view.surface.resize(size.x, size.y);
     }
 }
 
-// The renderer's camera follows the editor's.
-auto update_camera_entity(const App &app) -> void
+// The renderer's camera follows the view's.
+auto update_camera_entity(const game_entity::Entity entity, const model::ViewState &view) -> void
 {
-    const model::EditorCamera &camera{app.state.camera};
-    const game_entity::Entity entity{app.camera_entity};
+    const model::EditorCamera &camera{view.camera};
     entity.set_position(camera.position());
-    entity.set_rotation(camera.rotation());
+    entity.set_rotation(camera.orientation);
     if (render::Camera *const component{game_entity::world().write<render::Camera>(ecs::entity_id{entity.get_id()})})
     {
-        const math::u32v2 size{app.state.viewport.wanted_size};
-        component->aspect_ratio = static_cast<f32>(size.x) / static_cast<f32>(size.y);
+        component->aspect_ratio = model::aspect_ratio_of(view);
+        component->projection =
+            model::is_orthographic(camera.kind) ? render::Projection::orthographic : render::Projection::perspective;
+        component->view_width = camera.view_width;
+        component->view_height = camera.view_width / component->aspect_ratio;
         component->field_of_view = camera.field_of_view;
         component->near_z = camera.near_z;
         component->far_z = camera.far_z;
     }
-    transform::update_matrices();
+}
+
+// Asks the renderer what was clicked. The answer comes some frames later.
+auto request_pick(App &app) -> void
+{
+    const std::optional<model::ViewPick> pick{std::exchange(app.state.viewport.pick, std::nullopt)};
+    if (!pick)
+    {
+        return;
+    }
+    const graphics::Surface surface{app.state.viewport.views.at(pick->view).surface};
+    if (surface.is_valid())
+    {
+        // The renderer drops its picks before the app is gone. It has the surface, so there is an answer.
+        static_cast<void>(graphics::request_pick(
+            surface.get_id(),
+            static_cast<u32>(pick->position.x),
+            static_cast<u32>(pick->position.y),
+            [&app, clicked = *pick](const id::id_type entity)
+            { model::answer_pick(app.state, app.scene_view, clicked, entity); }));
+    }
 }
 
 auto run_frame(App &app, const f32 seconds) -> void
@@ -308,19 +364,39 @@ auto run_frame(App &app, const f32 seconds) -> void
         app.caption = std::move(caption);
     }
 
-    std::array<graphics::SurfaceFrame, 2> frames{};
+    // The views before the window, whose UI shows their pictures.
+    std::array<graphics::SurfaceFrame, model::view_count + 1> frames{};
     size_t count{0};
+    std::vector<id::id_type> outlined;
     model::ViewportState &viewport{app.state.viewport};
-    if (viewport.is_visible)
+    if (model::is_any_view_visible(viewport))
     {
-        update_viewport_surface(viewport);
-        update_camera_entity(app);
-        graphics::scene::prepare();
-        if (viewport.surface.is_valid())
+        model::Scene storage;
+        app.scene_view.update(model::scene_to_show(app.state, storage), app.content.placeholder());
+        if (const model::Scene *const scene{model::active_scene(app.state)})
         {
-            // Before the window, whose UI shows its picture.
-            frames[count++] = {.surface = viewport.surface, .info = {.camera_entity = app.camera_entity.get_id()}};
+            outlined = app.scene_view.entities_of(model::selected_parts(*scene, app.state.selection));
         }
+        for (u32 i{0}; i < model::view_count; ++i)
+        {
+            model::ViewState &view{viewport.views[i]};
+            if (!view.is_visible)
+            {
+                continue;
+            }
+            update_view_surface(view);
+            update_camera_entity(app.cameras[i], view);
+            if (view.surface.is_valid())
+            {
+                frames[count++] = {
+                    .surface = view.surface,
+                    .info = {.camera_entity = app.cameras[i].get_id()},
+                    .outline = {.entities = outlined, .color = ui::linear_color(ui::Color::accent)}};
+            }
+        }
+        request_pick(app);
+        transform::update_matrices();
+        graphics::scene::prepare();
     }
     const graphics::UiDrawData &ui_data{ui::imgui_backend::render()};
     frames[count++] = {.surface = app.surface, .ui = &ui_data};
@@ -337,6 +413,7 @@ auto run_frames(App &app) -> void
         const auto now{std::chrono::steady_clock::now()};
         const f32 seconds{std::chrono::duration<f32>{now - last_frame}.count()};
         last_frame = now;
+        app.state.frame_stats.add(seconds);
         run_frame(app, model::frame_seconds(seconds));
         ++count;
         if (app.state.is_exit_wanted || (limit != 0 && count >= limit))

@@ -6,6 +6,7 @@
 #include "Graphics/Lights.h"
 #include "Graphics/Shaders/SharedTypes.h"
 #include "Graphics/Vulkan/VulkanContent.h"
+#include "Graphics/Vulkan/VulkanEntityPass.h"
 #include "Graphics/Vulkan/VulkanGPass.h"
 #include "Graphics/Vulkan/VulkanLight.h"
 #include "Graphics/Vulkan/VulkanLightCulling.h"
@@ -1239,6 +1240,12 @@ auto call_finished_readbacks() -> void
     finished_readbacks.clear();
 }
 
+auto call_finished_requests() -> void
+{
+    call_finished_readbacks();
+    entity_pass::call_finished_picks();
+}
+
 }
 
 auto initialize() -> bool
@@ -1303,6 +1310,11 @@ auto initialize() -> bool
     {
         return failed_init();
     }
+    // The picks and the outline.
+    if (!entity_pass::initialize())
+    {
+        return failed_init();
+    }
     // The tiled light culling: the compute pipelines that cull the lights against the screen tiles.
     if (!delight::initialize())
     {
@@ -1343,6 +1355,7 @@ auto shutdown() -> void
 
     // The gpass: the render targets that are left (they take slots in the bindless heap).
     gpass::shutdown();
+    entity_pass::shutdown();
 
     // The heap: the slots that were freed are given back (the device is idle), and its set and its pool go with
     // the deferred release, before the device does.
@@ -1477,6 +1490,16 @@ auto request_readback(const SurfaceId id, readback_callback callback) -> bool
     return true;
 }
 
+auto request_pick(const SurfaceId id, const u32 x, const u32 y, pick_callback callback) -> bool
+{
+    if (!surfaces.contains(id))
+    {
+        return false;
+    }
+    entity_pass::request_pick(id, x, y, std::move(callback));
+    return true;
+}
+
 auto remove_surface(const SurfaceId id) -> void
 {
     if (!surfaces.contains(id))
@@ -1485,6 +1508,7 @@ auto remove_surface(const SurfaceId id) -> void
     }
     flush();
     drop_readbacks(id);
+    entity_pass::remove_surface(id);
     gpass::remove_surface(id);
     surfaces.remove(id);
 }
@@ -1530,6 +1554,7 @@ struct SurfaceRecording
     // The shared frame info (the scene's render items and their LOD thresholds): the collection reads it.
     FrameInfo shared_info{};
     const UiDrawData *ui{nullptr};
+    Outline outline{};
     SurfaceId surface_id{id::invalid_id};
     u32 image_index{0};
     // The surface's jobs in the frame's job list.
@@ -1612,6 +1637,7 @@ auto record_surface(VkCommandBuffer cmd, const SurfaceRecording &recording) -> v
         const vkx::ScopedMarker marker{cmd, "GPass"};
         gpass::render(cmd, vulkan_info);
     }
+    entity_pass::record_picks(cmd, vulkan_info);
 
     // Post-process: the main buffer into the surface's target. The target's old contents are dropped: the pass writes
     // every pixel.
@@ -1633,6 +1659,7 @@ auto record_surface(VkCommandBuffer cmd, const SurfaceRecording &recording) -> v
         const vkx::ScopedMarker marker{cmd, "Post-process"};
         post_process::record(cmd, vulkan_info, target_view, surface.format());
     }
+    entity_pass::record_outline(cmd, vulkan_info, recording.outline, target_view, surface.format());
     if (recording.ui)
     {
         const vkx::ScopedMarker marker{cmd, "UI"};
@@ -1711,6 +1738,7 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
     {
         collect_finished_readbacks(frame_idx);
     }
+    entity_pass::collect_finished_picks(frame_idx);
 
     // The frame's secondary command buffers aren't in use anymore.
     reset_thread_command_pools(frame_idx);
@@ -1741,6 +1769,7 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
         recording.surface = &surface;
         recording.image_index = image_index;
         recording.ui = surface_frame.ui;
+        recording.outline = surface_frame.outline;
         recording.surface_id = surface_frame.surface.get_id();
         recording.shared_info = surface_frame.info;
         recordings.push_back(recording);
@@ -1749,7 +1778,7 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
     if (recordings.empty())
     {
         // A frame with no surface to draw: the phases are reported, so the averages are not diluted.
-        call_finished_readbacks();
+        call_finished_requests();
         graphics::report_frame_timings(0.f, 0.f, 0.f, 0.f, 0);
         return;
     }
@@ -1811,6 +1840,7 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
         recordings[i].info = get_vulkan_frame_info(frame_info, frame_camera, cbuffer, surface, surface_id, frame_idx);
 
         gpass::set_size(recordings[i].info);
+        entity_pass::prepare(recordings[i].info, recordings[i].outline);
         gpass::prepare_render_frame(recordings[i].info);
         render_items += gpass::item_count(recordings[i].info);
         // The culling's buffers are resized before the frame is recorded.
@@ -1858,7 +1888,7 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
     if (!VK_CALL(::vkBeginCommandBuffer(frame.buffer, &begin_info)))
     {
         log::error(log::Category::vulkan, "The frame's command buffer could not be started.");
-        call_finished_readbacks();
+        call_finished_requests();
         graphics::report_frame_timings(collect_ms, 0.f, 0.f, 0.f, 0);
         return;
     }
@@ -1874,7 +1904,7 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
     if (!VK_CALL(::vkEndCommandBuffer(frame.buffer)))
     {
         log::error(log::Category::vulkan, "The frame's command buffer could not be finished.");
-        call_finished_readbacks();
+        call_finished_requests();
         graphics::report_frame_timings(collect_ms, jobs_ms, record_ms, 0.f, render_items);
         return;
     }
@@ -1938,7 +1968,7 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
             }
             recording.surface->reset_present_semaphore(recording.image_index);
         }
-        call_finished_readbacks();
+        call_finished_requests();
         graphics::report_frame_timings(collect_ms, jobs_ms, record_ms, 0.f, render_items);
         return;
     }
@@ -1962,7 +1992,7 @@ auto render_frame(const std::span<const SurfaceFrame> surface_frames) -> void
         surface.present_result(::vkQueuePresentKHR(queue, &present_info));
     }
 
-    call_finished_readbacks();
+    call_finished_requests();
     graphics::report_frame_timings(collect_ms, jobs_ms, record_ms, ms_since(submit_start), render_items);
 
     // One atomic step: a load and a store would lose an advance if two frames were recorded at once.

@@ -7,6 +7,7 @@
 #include "Model/FileError.h"
 #include "Model/Guid.h"
 #include "Model/JsonFile.h"
+#include "Model/PrefabInstances.h"
 #include "Model/Project.h"
 #include "Model/Scene.h"
 #include "Model/SceneFile.h"
@@ -17,6 +18,7 @@
 #include <algorithm>
 #include <array>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <functional>
 #include <initializer_list>
@@ -71,6 +73,7 @@ struct Everything
     game_entity::Entity target;
     actor::ActorRef<actor::Actor> leader;
     actor::PartRef<actor::Part> seat;
+    actor::PrefabRef bullet{"Bullet"};
     Mood mood{Mood::calm};
     std::array<u64, 2> seeds{};
     std::vector<f32> list;
@@ -93,6 +96,7 @@ struct Everything
             reflect::make_field<Everything, &Everything::target>("target"),
             reflect::make_field<Everything, &Everything::leader>("leader"),
             reflect::make_field<Everything, &Everything::seat>("seat"),
+            reflect::make_field<Everything, &Everything::bullet>("bullet"),
             reflect::make_field<Everything, &Everything::mood>("mood"),
             reflect::make_field<Everything, &Everything::seeds>("seeds"),
             reflect::make_field<Everything, &Everything::list>("list"),
@@ -207,10 +211,19 @@ auto full_scene() -> model::Scene
             {.guid = guid(4),
              .name = "Flag",
              .class_name = "actor::Actor",
-             .prefab = guid(80),
              .is_enabled = false,
              .attached_to = guid(3),
-             .parts = {{.guid = guid(5), .name = "Pole", .class_name = "actor::Part"}}}}};
+             .parts = {{.guid = guid(5), .name = "Pole", .class_name = "actor::Part"}}},
+            // An instance as it is when its prefab isn't there.
+            {.guid = guid(6),
+             .name = "Crate",
+             .prefab = guid(80),
+             .fields = {{.name = "weight", .value = "3.0"}},
+             .parts = {
+                 {.guid = model::instance_part_guid(guid(6), {}),
+                  .name = "Root",
+                  .class_name = "actor::Part",
+                  .transform = {.position = {.x = 1.f, .y = 2.f, .z = 3.f}}}}}}};
 }
 
 auto with_text(std::string text, const std::string_view from, const std::string_view to) -> std::string
@@ -293,6 +306,29 @@ TEST_CASE("field values: every type comes back exactly")
     CHECK(model::field_text(field_named("mood"), &object) == R"("angry")");
 }
 
+TEST_CASE("field values: a prefab is named, and one read from an object is its name's hash")
+{
+    const reflect::FieldInfo &bullet{field_named("bullet")};
+    CHECK_FALSE(model::is_reference(bullet));
+    Everything object{};
+    const std::string hash{std::format("\"#{}\"", reflect::name_hash("Bullet"))};
+    CHECK(model::field_text(bullet, &object) == hash);
+
+    REQUIRE(model::set_field(bullet, R"("Tower")", &object).has_value());
+    CHECK(object.bullet == actor::PrefabRef{"Tower"});
+    REQUIRE(model::set_field(bullet, hash, &object).has_value());
+    CHECK(object.bullet == actor::PrefabRef{"Bullet"});
+    REQUIRE(model::set_field(bullet, R"("")", &object).has_value());
+    CHECK_FALSE(object.bullet.is_set());
+    CHECK(model::field_text(bullet, &object) == R"("")");
+
+    // Not a whole number after the '#': a name like any other.
+    REQUIRE(model::set_field(bullet, R"("#12 mm")", &object).has_value());
+    CHECK(object.bullet == actor::PrefabRef{"#12 mm"});
+    CHECK(model::set_field(bullet, "12", &object).error() == model::FieldError::wrong_type);
+    CHECK(object.bullet == actor::PrefabRef{"#12 mm"});
+}
+
 TEST_CASE("field values: what a field can't hold is refused and changes nothing")
 {
     using enum model::FieldError;
@@ -356,9 +392,22 @@ TEST_CASE("scene file: everything comes back, and saving it again gives the same
     REQUIRE(model::save_scene(file, *loaded).has_value());
     CHECK(read_text(file) == text);
     CHECK(text.starts_with(
-        "{\n    \"format\": \"primal-scene\",\n    \"version\": 1,\n    \"name\": \"H\xc3\xb6hle\",\n"));
+        "{\n    \"format\": \"primal-scene\",\n    \"version\": 3,\n    \"name\": \"H\xc3\xb6hle\",\n"));
     CHECK(text.contains(R"("seed": "9007199254740993")"));
     CHECK(text.contains(R"("position": [0.1, 2.0, 0.0])"));
+}
+
+TEST_CASE("scene file: one of the first version opens")
+{
+    const TestFolder folder{};
+    const std::filesystem::path file{folder.path() / "a.scene"};
+    model::Scene scene{full_scene()};
+    scene.actors.pop_back(); // there were no instances
+    REQUIRE(model::save_scene(file, scene).has_value());
+    write_text(file, with_text(read_text(file), R"("version": 3)", R"("version": 1)"));
+    const auto loaded{model::load_scene(file)};
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == scene);
 }
 
 TEST_CASE("scene file: a change of one field changes one line")
@@ -435,7 +484,7 @@ TEST_CASE("scene file: broken ones are refused")
         {text.substr(0, text.size() / 2), wrong_format},
         {"\xef\xbb\xbf <?xml version=\"1.0\"?>", old_project},
         {with_text(text, "primal-scene", "primal-prefab"), wrong_format},
-        {with_text(text, R"("version": 1)", R"("version": 2)"), newer_version},
+        {with_text(text, R"("version": 3)", R"("version": 4)"), newer_version},
         {with_text(text, R"("actors": [)", R"("actors": 1, "x": [)"), bad_data},
         {with_text(text, R"("actors": [)", R"("actors": [3, )"), bad_data},
         {with_text(text, R"("name": "Tank")", R"("name": 3)"), bad_data},

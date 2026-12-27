@@ -8,6 +8,7 @@
 #include <imgui.h>
 #include <misc/freetype/imgui_freetype.h>
 
+#include <cmath>
 #include <span>
 #include <string>
 #include <string_view>
@@ -232,6 +233,14 @@ auto color(const Color c) -> u32
         case Color::grid_major: return packed(grid, grid_major_alpha);
     }
     return packed(text);
+}
+
+auto linear_color(const Color c) -> math::v4
+{
+    const ImVec4 srgb{ImGui::ColorConvertU32ToFloat4(color(c))};
+    const auto linear{[](const f32 value)
+                      { return value <= 0.04045f ? value / 12.92f : std::pow((value + 0.055f) / 1.055f, 2.4f); }};
+    return {.x = linear(srgb.x), .y = linear(srgb.y), .z = linear(srgb.z), .w = srgb.w};
 }
 
 auto apply_theme(const f32 scale) -> void
