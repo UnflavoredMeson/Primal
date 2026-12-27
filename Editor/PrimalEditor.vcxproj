@@ -67,7 +67,7 @@
     <ClCompile>
       <SDLCheck>true</SDLCheck>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)UI\;$(PrimalImGuiDir);$(PrimalIconsLucideDir);$(SolutionDir)ShaderCompiler\;$(SolutionDir)Engine\;$(SolutionDir)Engine\Common\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)UI\;$(PrimalImGuiDir);$(PrimalIconsLucideDir);$(PrimalJsonDir);$(SolutionDir)ContentTools\;$(SolutionDir)ShaderCompiler\;$(SolutionDir)Engine\;$(SolutionDir)Engine\Common\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <!-- ImGui's user configuration, for ImGui's sources and every file that includes imgui.h. -->
       <PreprocessorDefinitions>IMGUI_USER_CONFIG="ImGuiConfig.h";%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
@@ -80,6 +80,7 @@
       <!-- Not PrimalEditor.pdb: the frozen WPF editor's builds leave a .NET one here, which the linker can't replace. -->
       <ProgramDatabaseFile>$(OutDir)PrimalEditor.native.pdb</ProgramDatabaseFile>
       <AdditionalLibraryDirectories>$(OutDir)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>windowscodecs.lib;ole32.lib;uuid.lib;shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <Manifest>
       <EnableSegmentHeap>true</EnableSegmentHeap>
@@ -125,6 +126,11 @@
   <ItemGroup>
     <ProjectReference Include="EditorCore.vcxproj">
       <Project>{3d8f5b16-7c2a-4e09-a1d4-95be0c6f2e71}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="..\ContentTools\ContentTools.vcxproj">
+      <Project>{ad87587b-3b3b-4c1f-9439-95da956f5bf3}</Project>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <LinkLibraryDependencies>true</LinkLibraryDependencies>
     </ProjectReference>

@@ -46,7 +46,10 @@ namespace
 
 [[nodiscard]] auto to_import_error(const tools::AssetImportError error) -> ImportError
 {
-    return error == tools::AssetImportError::input ? ImportError::input : ImportError::processing;
+    const bool is_processing{
+        error == tools::AssetImportError::processing || error == tools::AssetImportError::no_gpu ||
+        error == tools::AssetImportError::too_large};
+    return is_processing ? ImportError::processing : ImportError::input;
 }
 
 [[nodiscard]] auto import_lod_group(const Command &command) -> std::expected<std::vector<u8>, tools::AssetImportError>
@@ -67,7 +70,7 @@ namespace
         {
             log::error(log::Category::content, "  {}", group.name);
         }
-        return std::unexpected{tools::AssetImportError::input};
+        return std::unexpected{tools::AssetImportError::bad_source};
     }
     return tools::pack_mesh(*selected);
 }
@@ -96,20 +99,20 @@ namespace
         case InputKind::primitive: return tools::import_primitive(primitive_info(command), options.smoothing_angle);
         case InputKind::image:
             return tools::import_image(
-                {.source = command.input,
+                {.sources = {command.input},
                  .format = options.format,
                  .color_space = options.color_space,
                  .normal_map = options.normal_map,
                  .mip_levels = options.mip_levels,
                  .alpha_threshold = options.alpha_threshold});
         case InputKind::ibl_diffuse:
-            return tools::import_ibl_map(command.input, tools::IblMap::diffuse, options.mirror);
+            return tools::import_ibl_map({&command.input, 1}, tools::IblMap::diffuse, options.mirror);
         case InputKind::ibl_specular:
-            return tools::import_ibl_map(command.input, tools::IblMap::specular, options.mirror);
+            return tools::import_ibl_map({&command.input, 1}, tools::IblMap::specular, options.mirror);
         case InputKind::brdf_lut: return tools::make_brdf_lut();
         case InputKind::list: break;
     }
-    return std::unexpected{tools::AssetImportError::input};
+    return std::unexpected{tools::AssetImportError::bad_source};
 }
 
 [[nodiscard]] auto list_fbx_groups(const Command &command) -> std::expected<void, ImportError>

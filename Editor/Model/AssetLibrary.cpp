@@ -16,7 +16,7 @@ namespace primal::editor::model
 namespace
 {
 
-auto find_path(const std::span<const LibraryAsset> assets, const std::string_view path) -> const LibraryAsset *
+auto find_exact_path(const std::span<const LibraryAsset> assets, const std::string_view path) -> const LibraryAsset *
 {
     const auto found{std::ranges::lower_bound(assets, path, {}, &LibraryAsset::path)};
     return found != assets.end() && found->path == path ? &*found : nullptr;
@@ -63,7 +63,7 @@ auto AssetLibrary::scan(const std::filesystem::path &folder, const AssetLibrary 
         {
             continue;
         }
-        const LibraryAsset *const known{find_path(previous._assets, asset.path)};
+        const LibraryAsset *const known{find_exact_path(previous._assets, asset.path)};
         const bool is_unchanged{known != nullptr && known->time == asset.time && known->size == asset.size};
         library._assets.push_back(is_unchanged ? *known : read_library_asset(entry.path(), asset));
     }
@@ -76,6 +76,7 @@ auto AssetLibrary::scan(const std::filesystem::path &folder, const AssetLibrary 
     for (u32 index{0}; index < library._assets.size(); ++index)
     {
         const LibraryAsset &asset{library._assets[index]};
+        library._by_path.emplace(file_name_key(asset.path), index);
         if (!asset.info.guid.is_valid())
         {
             continue;
@@ -101,7 +102,7 @@ auto AssetLibrary::scan(const std::filesystem::path &folder, const AssetLibrary 
     {
         const LibraryAsset *const found{library.find(asset.info.guid)};
         const std::string hidden_by{found != nullptr && found != &asset ? found->path : std::string{}};
-        const LibraryAsset *const known{find_path(previous._assets, asset.path)};
+        const LibraryAsset *const known{find_exact_path(previous._assets, asset.path)};
         if (!hidden_by.empty() && (known == nullptr || known->hidden_by != hidden_by))
         {
             log::warning(
@@ -119,6 +120,16 @@ auto AssetLibrary::find(const Guid &guid) const -> const LibraryAsset *
 {
     const auto found{_by_guid.find(guid)};
     return found != _by_guid.end() ? &_assets[found->second] : nullptr;
+}
+
+auto AssetLibrary::find_path(const std::string_view path) const -> const LibraryAsset *
+{
+    if (const LibraryAsset *const exact{find_exact_path(_assets, path)})
+    {
+        return exact;
+    }
+    const auto found{_by_path.find(file_name_key(path))};
+    return found != _by_path.end() ? &_assets[found->second] : nullptr;
 }
 
 }

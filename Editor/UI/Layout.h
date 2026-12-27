@@ -23,6 +23,7 @@ struct DefaultLayout
 {
     std::string_view center;
     std::string_view bottom;
+    std::string_view bottom_behind; // a tab beside it
     std::string_view right_top;
     std::string_view right_bottom;
 };

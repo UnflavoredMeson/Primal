@@ -134,6 +134,13 @@ auto separator() -> void
     ImGui::Separator();
 }
 
+auto progress_bar(const std::optional<f32> fraction, const std::string &text, const f32 width) -> void
+{
+    // ImGui moves the bar back and forth for a negative one.
+    const f32 value{fraction ? *fraction : -static_cast<f32>(ImGui::GetTime())};
+    ImGui::ProgressBar(value, {width > 0.f ? width * ImGui::GetFontSize() : -FLT_MIN, 0.f}, text.c_str());
+}
+
 auto same_line() -> void
 {
     ImGui::SameLine();
@@ -354,7 +361,8 @@ auto list_row(const ListRow &row) -> RowResult
     ImGui::PopID();
     const RowResult result{
         .is_clicked = is_clicked,
-        .is_double_clicked = is_clicked && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)};
+        .is_double_clicked = is_clicked && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left),
+        .is_ctrl_down = ImGui::GetIO().KeyCtrl};
 
     ImDrawList &draw_list{*ImGui::GetWindowDrawList()};
     f32 x{min.x + style.FramePadding.x};
@@ -378,7 +386,7 @@ auto list_row(const ListRow &row) -> RowResult
     draw_list.AddText({x, title_y}, title_color, row.title.c_str());
     draw_list.PopClipRect();
     draw_list.PushClipRect(min, {right, min.y + height}, true);
-    draw_list.AddText({x, top + line}, color(Color::disabled), row.detail.c_str());
+    draw_list.AddText({x, top + line}, color(row.has_problem ? Color::warning : Color::disabled), row.detail.c_str());
     draw_list.PopClipRect();
     return result;
 }

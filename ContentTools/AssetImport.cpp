@@ -9,6 +9,7 @@
 #include "FbxImporter.h"
 #include "ImageLoading.h"
 #include "TextureImporter.h"
+#include "ToolsCommon.h"
 
 #include <DirectXTex.h>
 
@@ -27,12 +28,6 @@ namespace primal::tools
 {
 namespace
 {
-
-[[nodiscard]] auto path_utf8(const std::filesystem::path &path) -> std::string
-{
-    const std::u8string text{path.u8string()};
-    return {reinterpret_cast<const char *>(text.data()), text.size()};
-}
 
 auto write_u32(std::vector<u8> &bytes, const u32 value) -> void
 {
@@ -62,16 +57,18 @@ auto write_u32(std::vector<u8> &bytes, const u32 value) -> void
     DirectX::TexMetadata metadata{};
     metadata.width = info.width;
     metadata.height = info.height;
-    metadata.depth = 1;
-    metadata.arraySize = info.array_size;
+    const bool is_volume{(info.flags & content::TextureFlags::is_volume_map) != 0};
+    metadata.depth = is_volume ? info.array_size : 1;
+    metadata.arraySize = is_volume ? 1 : info.array_size;
     metadata.mipLevels = info.mip_levels;
     metadata.format = static_cast<DXGI_FORMAT>(info.format);
-    metadata.dimension = DirectX::TEX_DIMENSION_TEXTURE2D;
+    metadata.dimension = is_volume ? DirectX::TEX_DIMENSION_TEXTURE3D : DirectX::TEX_DIMENSION_TEXTURE2D;
     metadata.miscFlags =
         (info.flags & content::TextureFlags::is_cube_map) != 0 ? std::to_underlying(DirectX::TEX_MISC_TEXTURECUBE) : 0u;
 
     DirectX::ScratchImage source;
-    if (FAILED(source.Initialize(metadata)) || source.GetImageCount() != info.array_size * info.mip_levels)
+    // The loop below checks that the data has as many images.
+    if (FAILED(source.Initialize(metadata)))
     {
         log::error(log::Category::content, "Could not prepare texture data for format conversion.");
         return false;
@@ -206,11 +203,37 @@ auto write_u32(std::vector<u8> &bytes, const u32 value) -> void
     if (settings.color_space == ColorSpace::automatic && settings.format != TextureFormat::automatic &&
         (settings.format == TextureFormat::bc1 || settings.format == TextureFormat::bc3 ||
          settings.format == TextureFormat::bc7 || settings.format == TextureFormat::rgba8) &&
-        is_srgb_source(settings.source))
+        is_srgb_source(settings.sources.front()))
     {
         return DirectX::MakeSRGB(format);
     }
     return format;
+}
+
+[[nodiscard]] auto to_asset_import_error(const u32 error) -> AssetImportError
+{
+    switch (error)
+    {
+        case ImportError::file_not_found: return AssetImportError::missing_source;
+        case ImportError::load: return AssetImportError::bad_source;
+        case ImportError::size_mismatch: return AssetImportError::different_sizes;
+        case ImportError::format_mismatch: return AssetImportError::different_formats;
+        case ImportError::need_six_images: return AssetImportError::needs_six_images;
+        case ImportError::max_size_exceeded: return AssetImportError::too_large;
+        case ImportError::no_device: return AssetImportError::no_gpu;
+        default: return AssetImportError::processing;
+    }
+}
+
+[[nodiscard]] auto to_dimension(const TextureShape shape) -> u32
+{
+    switch (shape)
+    {
+        case TextureShape::flat: return TextureDimension::texture_2d;
+        case TextureShape::volume: return TextureDimension::texture_3d;
+        case TextureShape::cube: return TextureDimension::texture_cube;
+    }
+    return TextureDimension::texture_2d;
 }
 
 // Reads the sources of the data's settings.
@@ -224,7 +247,7 @@ auto write_u32(std::vector<u8> &bytes, const u32 value) -> void
             "Could not import texture '{}': error {}.",
             path_utf8(data.import_settings.sources.front()),
             data.info.import_error);
-        return std::unexpected{AssetImportError::input};
+        return std::unexpected{to_asset_import_error(data.info.import_error)};
     }
     return {};
 }
@@ -236,7 +259,7 @@ auto write_u32(std::vector<u8> &bytes, const u32 value) -> void
     if (data.info.import_error != ImportError::succeeded)
     {
         log::error(log::Category::content, "Texture processing failed for '{}'.", name);
-        return std::unexpected{AssetImportError::processing};
+        return std::unexpected{to_asset_import_error(data.info.import_error)};
     }
     std::vector<u8> bytes{pack_texture_for_engine(data)};
     if (bytes.empty())
@@ -247,12 +270,44 @@ auto write_u32(std::vector<u8> &bytes, const u32 value) -> void
     return bytes;
 }
 
+[[nodiscard]] auto load_scene(
+    const std::filesystem::path &source,
+    const GeometryImportSettings &settings,
+    Progression *const progress) -> std::expected<Scene, AssetImportError>
+{
+    auto scene{load_fbx(source, settings, progress)};
+    if (scene)
+    {
+        return *std::move(scene);
+    }
+    log::error(
+        log::Category::content,
+        "Could not load FBX '{}': error {}.",
+        path_utf8(source),
+        std::to_underlying(scene.error()));
+    switch (scene.error())
+    {
+        case FbxImportError::file_not_found: return std::unexpected{AssetImportError::missing_source};
+        case FbxImportError::no_meshes: return std::unexpected{AssetImportError::no_meshes};
+        case FbxImportError::bad_file: break;
+    }
+    return std::unexpected{AssetImportError::bad_source};
+}
+
 }
 
 auto import_image(const ImageSettings &settings) -> std::expected<std::vector<u8>, AssetImportError>
 {
+    if (settings.sources.empty())
+    {
+        log::error(log::Category::content, "A texture import has no source.");
+        return std::unexpected{AssetImportError::missing_source};
+    }
     TextureData data{};
-    data.import_settings.sources.emplace_back(settings.source);
+    data.import_settings.sources = settings.sources;
+    data.import_settings.dimension = to_dimension(settings.shape);
+    data.import_settings.cubemap_size = settings.cubemap_size;
+    data.import_settings.mirror_cubemap = static_cast<u32>(settings.mirror_cubemap);
     data.import_settings.mip_levels = settings.mip_levels;
     data.import_settings.alpha_threshold = settings.alpha_threshold;
 
@@ -277,14 +332,19 @@ auto import_image(const ImageSettings &settings) -> std::expected<std::vector<u8
     {
         return std::unexpected{AssetImportError::processing};
     }
-    return pack_texture(data, path_utf8(settings.source));
+    return pack_texture(data, path_utf8(settings.sources.front()));
 }
 
-auto import_ibl_map(const std::filesystem::path &source, const IblMap map, const bool mirror)
+auto import_ibl_map(const std::span<const std::filesystem::path> sources, const IblMap map, const bool mirror)
     -> std::expected<std::vector<u8>, AssetImportError>
 {
+    if (sources.empty())
+    {
+        log::error(log::Category::content, "An environment map has no source.");
+        return std::unexpected{AssetImportError::missing_source};
+    }
     TextureData data{};
-    data.import_settings.sources.emplace_back(source);
+    data.import_settings.sources.assign(sources.begin(), sources.end());
     data.import_settings.dimension = TextureDimension::texture_cube;
     data.import_settings.cubemap_size = map == IblMap::diffuse ? ibl::diffuse_cubemap_size : ibl::specular_cubemap_size;
     data.import_settings.mirror_cubemap = static_cast<u32>(mirror);
@@ -301,7 +361,7 @@ auto import_ibl_map(const std::filesystem::path &source, const IblMap map, const
     {
         prefilter_specular_ibl(data);
     }
-    return pack_texture(data, path_utf8(source));
+    return pack_texture(data, path_utf8(sources.front()));
 }
 
 auto make_brdf_lut() -> std::expected<std::vector<u8>, AssetImportError>
@@ -316,18 +376,29 @@ auto import_fbx(
     const GeometryImportSettings &settings,
     Progression *const progress) -> std::expected<Scene, AssetImportError>
 {
-    auto scene{load_fbx(source, settings, progress)};
+    auto scene{load_scene(source, settings, progress)};
+    if (scene)
+    {
+        process_scene(*scene, settings, progress);
+    }
+    return scene;
+}
+
+auto list_lod_groups(const std::filesystem::path &source, const GeometryImportSettings &settings)
+    -> std::expected<std::vector<std::string>, AssetImportError>
+{
+    const auto scene{load_scene(source, settings, nullptr)};
     if (!scene)
     {
-        log::error(
-            log::Category::content,
-            "Could not load FBX '{}': error {}.",
-            path_utf8(source),
-            std::to_underlying(scene.error()));
-        return std::unexpected{AssetImportError::input};
+        return std::unexpected{scene.error()};
     }
-    process_scene(*scene, settings, progress);
-    return *std::move(scene);
+    std::vector<std::string> names;
+    names.reserve(scene->lod_groups.size());
+    for (const LodGroup &group : scene->lod_groups)
+    {
+        names.push_back(group.name);
+    }
+    return names;
 }
 
 auto import_primitive(const PrimitiveInitInfo &info, const f32 smoothing_angle)

@@ -103,6 +103,21 @@
     <ClInclude Include="Model\AssetFile.h">
       <Filter>Model</Filter>
     </ClInclude>
+    <ClInclude Include="Model\BackgroundJob.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\Import.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\ImportJobs.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\ImportSettings.h">
+      <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Model\ProjectAssets.h">
+      <Filter>Model</Filter>
+    </ClInclude>
     <ClInclude Include="Model\AssetLibrary.h">
       <Filter>Model</Filter>
     </ClInclude>
@@ -135,6 +150,12 @@
     </ClInclude>
     <ClInclude Include="Model\ViewportPicking.h">
       <Filter>Model</Filter>
+    </ClInclude>
+    <ClInclude Include="Panels\AssetsPanel.h">
+      <Filter>Panels</Filter>
+    </ClInclude>
+    <ClInclude Include="Panels\ImportWindow.h">
+      <Filter>Panels</Filter>
     </ClInclude>
     <ClInclude Include="Panels\Details.h">
       <Filter>Panels</Filter>
@@ -247,6 +268,24 @@
     <ClCompile Include="Model\AssetFile.cpp">
       <Filter>Model</Filter>
     </ClCompile>
+    <ClCompile Include="Model\BackgroundJob.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\Import.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\ImportJobs.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\ImportRows.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\ImportSettings.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Model\ProjectAssets.cpp">
+      <Filter>Model</Filter>
+    </ClCompile>
     <ClCompile Include="Model\AssetLibrary.cpp">
       <Filter>Model</Filter>
     </ClCompile>
@@ -279,6 +318,12 @@
     </ClCompile>
     <ClCompile Include="Model\ViewportPicking.cpp">
       <Filter>Model</Filter>
+    </ClCompile>
+    <ClCompile Include="Panels\AssetsPanel.cpp">
+      <Filter>Panels</Filter>
+    </ClCompile>
+    <ClCompile Include="Panels\ImportWindow.cpp">
+      <Filter>Panels</Filter>
     </ClCompile>
     <ClCompile Include="Panels\Details.cpp">
       <Filter>Panels</Filter>

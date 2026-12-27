@@ -16,6 +16,7 @@
 #include "Model/EditorContent.h"
 #include "Model/EditorSettings.h"
 #include "Model/EditorState.h"
+#include "Model/Import.h"
 #include "Model/PathText.h"
 #include "Model/PrefabEditing.h"
 #include "Model/ProjectActions.h"
@@ -242,6 +243,11 @@ auto start(App &app) -> bool
 auto stop(App &app) -> void
 {
     shader_hot_reload::stop();
+    if (!app.state.import.jobs.empty())
+    {
+        log::info(log::Category::editor, "Waiting for the end of the running imports.");
+    }
+    model::shutdown_import(app.state);
     if (app.are_panels_registered)
     {
         model::save_settings(

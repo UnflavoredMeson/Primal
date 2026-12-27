@@ -8,6 +8,7 @@
 #include "Graphics/Renderer.h"
 #include "Graphics/Vulkan/VulkanLoader.h"
 #include "Platform/Platform.h"
+#include "ToolsCommon.h"
 
 #include <DirectXTex.h>
 
@@ -270,21 +271,21 @@ auto destroy_context(Context &current) -> void
     std::ifstream file{path, std::ios::binary | std::ios::ate};
     if (!file)
     {
-        log::error(log::Category::tools, "IBL Vulkan shader pack does not exist: {}", path.string());
+        log::error(log::Category::tools, "IBL Vulkan shader pack does not exist: {}", path_utf8(path));
         return std::unexpected{GpuError::no_shaders};
     }
     const std::streampos end{file.tellg()};
     if (end <= 0 || static_cast<u64>(end) > std::numeric_limits<size_t>::max() ||
         static_cast<u64>(end) > static_cast<u64>(std::numeric_limits<std::streamsize>::max()))
     {
-        log::error(log::Category::tools, "IBL Vulkan shader pack is empty or too large: {}", path.string());
+        log::error(log::Category::tools, "IBL Vulkan shader pack is empty or too large: {}", path_utf8(path));
         return std::unexpected{GpuError::no_shaders};
     }
     bytes.resize(static_cast<size_t>(end));
     file.seekg(0);
     if (!file.read(reinterpret_cast<char *>(bytes.data()), static_cast<std::streamsize>(bytes.size())))
     {
-        log::error(log::Category::tools, "Failed to read IBL Vulkan shader pack: {}", path.string());
+        log::error(log::Category::tools, "Failed to read IBL Vulkan shader pack: {}", path_utf8(path));
         return std::unexpected{GpuError::no_shaders};
     }
     return {};

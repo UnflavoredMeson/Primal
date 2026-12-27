@@ -70,6 +70,7 @@
     <BuildType Solution="ReleaseEditor|*" Project="ReleaseEditor" />
   </Project>
   <Project Path="Editor/PrimalEditor.vcxproj" Id="b47e09c3-52d8-4f6b-8e1a-6c03d9f5a728">
+    <BuildDependency Project="ContentTools/ContentTools.vcxproj" />
     <BuildDependency Project="ContentTools/ContentToolsGeometry.vcxproj" />
     <BuildDependency Project="Editor/EditorCore.vcxproj" />
     <BuildDependency Project="Editor/UI/EditorUI.vcxproj" />

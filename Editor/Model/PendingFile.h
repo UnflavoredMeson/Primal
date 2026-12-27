@@ -30,6 +30,9 @@ class PendingFile
     // Puts the new file in the place of the old one. The old one is untouched when that fails, which is logged.
     [[nodiscard]] auto commit() -> bool;
 
+    // All of them, or none: when one fails, the old files are put back.
+    [[nodiscard]] static auto commit_all(std::span<PendingFile> files) -> bool;
+
   private:
     PendingFile(std::filesystem::path file, std::filesystem::path temporary);
 

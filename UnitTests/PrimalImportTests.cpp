@@ -113,12 +113,6 @@ class BatchRuntime
     return parse_arguments(std::span<const std::string_view>{args.begin(), args.size()});
 }
 
-[[nodiscard]] auto path_utf8(const std::filesystem::path &path) -> std::string
-{
-    const std::u8string value{path.u8string()};
-    return {reinterpret_cast<const char *>(value.data()), value.size()};
-}
-
 [[nodiscard]] auto quote(const std::string &value) -> std::string
 {
 #if PRIMAL_PLATFORM_WINDOWS
@@ -557,8 +551,8 @@ TEST_SUITE("PrimalImport")
              {std::pair{tools::IblMap::diffuse, 32u}, std::pair{tools::IblMap::specular, 256u}})
         {
             CAPTURE(size);
-            const auto plain{tools::import_ibl_map(source, map, false)};
-            const auto mirrored{tools::import_ibl_map(source, map, true)};
+            const auto plain{tools::import_ibl_map({&source, 1}, map, false)};
+            const auto mirrored{tools::import_ibl_map({&source, 1}, map, true)};
             REQUIRE(plain);
             REQUIRE(mirrored);
             const auto texture{require_value(test::engine_format::read_texture(*plain))};

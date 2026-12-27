@@ -64,4 +64,11 @@ auto is_same_file_name(const std::string_view a, const std::string_view b) -> bo
     return std::ranges::equal(a, b, {}, to_upper, to_upper);
 }
 
+auto file_name_key(const std::string_view name) -> std::string
+{
+    std::string key{name};
+    std::ranges::transform(key, key.begin(), to_upper);
+    return key;
+}
+
 }

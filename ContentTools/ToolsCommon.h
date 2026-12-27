@@ -15,16 +15,18 @@
 #endif
 
 #include <filesystem>
+#include <functional>
 #include <string>
+#include <utility>
 
 class Progression
 {
   public:
-    using progress_callback = void (*)(s32, s32);
+    using progress_callback = std::function<void(u32 value, u32 max_value)>;
 
     Progression() = default;
-    explicit Progression(const progress_callback callback)
-        : _callback{callback}
+    explicit Progression(progress_callback callback)
+        : _callback{std::move(callback)}
     {
     }
 
@@ -36,7 +38,7 @@ class Progression
         _max_value = max_value;
         if (_callback)
         {
-            _callback(static_cast<s32>(value), static_cast<s32>(max_value));
+            _callback(value, max_value);
         }
     }
 
@@ -50,7 +52,7 @@ class Progression
     }
 
   private:
-    progress_callback _callback{nullptr};
+    progress_callback _callback;
     u32 _value{0};
     u32 _max_value{0};
 };
@@ -65,6 +67,13 @@ inline auto to_wstring(const char *const cstr) -> std::wstring
 {
     std::string s{cstr};
     return {s.begin(), s.end()};
+}
+
+// For the log. Not path.string(): on Windows that throws for a name that the system's code page can't hold.
+[[nodiscard]] inline auto path_utf8(const std::filesystem::path &path) -> std::string
+{
+    const std::u8string text{path.u8string()};
+    return {text.begin(), text.end()};
 }
 
 // COM on the calling thread (WIC needs it): the editor's threads have it already, a test's or a tool's may not. Once

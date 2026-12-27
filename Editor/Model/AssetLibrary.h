@@ -7,10 +7,12 @@
 #include "Guid.h"
 
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace primal::editor::model
@@ -47,10 +49,13 @@ class AssetLibrary
     }
     // Null when no asset has it. One with a problem is found too.
     [[nodiscard]] auto find(const Guid &guid) const -> const LibraryAsset *;
+    // By path. One that differs only in the case of its letters is found too, since Windows takes it for the same file.
+    [[nodiscard]] auto find_path(std::string_view path) const -> const LibraryAsset *;
 
   private:
     std::vector<LibraryAsset> _assets;
     std::map<Guid, u32> _by_guid;
+    std::map<std::string, u32, std::less<>> _by_path; // file_name_key() of the paths
 };
 
 }

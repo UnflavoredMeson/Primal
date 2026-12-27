@@ -65,7 +65,7 @@
       <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ShaderCompiler\;$(SolutionDir)ShaderCompilerTool\;$(SolutionDir)UnitTests\;$(SolutionDir)Editor\;$(SolutionDir)Editor\UI\;$(PrimalImGuiDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Engine\Common\;$(SolutionDir)Engine\;$(SolutionDir)ShaderCompiler\;$(SolutionDir)ShaderCompilerTool\;$(SolutionDir)UnitTests\;$(SolutionDir)Editor\;$(SolutionDir)Editor\UI\;$(PrimalImGuiDir);$(PrimalJsonDir);$(SolutionDir)ContentTools\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp23</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <FloatingPointModel>Fast</FloatingPointModel>

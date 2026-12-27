@@ -15,6 +15,7 @@
     <ClInclude Include="ToolsCommon.h" />
     <ClInclude Include="AssetImport.h" />
     <ClInclude Include="ContentTools.h" />
+    <ClInclude Include="ImportTypes.h" />
     <ClInclude Include="EnginePacking.h" />
     <ClInclude Include="EnvMapProcessing.h" />
     <ClInclude Include="ImageLoading.h" />

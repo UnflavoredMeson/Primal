@@ -1,0 +1,5 @@
+# Copyright (c) 2026 Charles Smith
+# Distributed under the MIT license. See the LICENSE file in the project root for more information.
+# DirectXTex allocates its triangle filter with new[] and frees it with delete. The filter has no destructor. Mip levels
+# of volumes whose size isn't a power of two use it.
+alloc_dealloc_mismatch:Generate3DMipsTriangleFilter

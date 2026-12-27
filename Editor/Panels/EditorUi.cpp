@@ -2,12 +2,16 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "EditorUi.h"
 
+#include "AssetsPanel.h"
 #include "Details.h"
+#include "ImportWindow.h"
 #include "Layout.h"
 #include "LogPanel.h"
 #include "Model/Edits.h"
 #include "Model/GizmoDrag.h"
+#include "Model/Import.h"
 #include "Model/ProjectActions.h"
+#include "Model/ProjectAssets.h"
 #include "Outliner.h"
 #include "ProjectBrowser.h"
 #include "Registry.h"
@@ -31,6 +35,7 @@ namespace
 
 constexpr const char *viewport_title{"Viewport"};
 constexpr const char *log_title{"Log"};
+constexpr const char *assets_title{"Assets"};
 constexpr const char *outliner_title{"Outliner"};
 constexpr const char *details_title{"Details"};
 constexpr std::string_view view_menu{"View"}; // also lists the panels
@@ -86,6 +91,7 @@ auto draw_menu_bar(model::EditorState &state) -> void
     {
         ui::text(ui::Color::warning, ICON_LC_TRIANGLE_ALERT " " + state.problem);
     }
+    draw_import_summary(state);
     ui::end_menu_bar();
 }
 
@@ -195,6 +201,7 @@ auto register_editor_panels() -> void
 {
     register_panel({.title = viewport_title, .icon = ICON_LC_CAMERA, .draw = &draw_viewport_panel, .is_flush = true});
     register_panel({.title = log_title, .icon = ICON_LC_SCROLL_TEXT, .draw = &draw_log_panel});
+    register_panel({.title = assets_title, .icon = ICON_LC_PACKAGE, .draw = &draw_assets_panel});
     register_panel({.title = outliner_title, .icon = ICON_LC_LIST_TREE, .draw = &draw_outliner});
     register_panel({.title = details_title, .icon = ICON_LC_SLIDERS_HORIZONTAL, .draw = &draw_details});
     register_menu_item(
@@ -212,6 +219,7 @@ auto register_editor_panels() -> void
          .is_enabled = &has_project,
          .label = [](const model::EditorState &state)
          { return std::string{state.prefab_session ? "Save Prefab" : "Save"}; }});
+    register_menu_item({.path = "File/Import...", .run = &choose_files_to_import, .is_enabled = &has_project});
     register_menu_item(
         {.path = "File/Close Prefab",
          .run = [](model::EditorState &state)
@@ -240,6 +248,8 @@ auto draw_editor_ui(model::EditorState &state) -> void
 {
     state.log.update();
     model::handle_dialog_results(state);
+    model::update_assets(state);
+    model::update_import(state, ui::frame_time());
     // It runs after the panels: a text that is being typed is committed first.
     const std::optional<MenuItem> pressed{pressed_menu_item(state)};
     if (pressed && ui::is_typing())
@@ -264,6 +274,7 @@ auto draw_editor_ui(model::EditorState &state) -> void
             dock,
             {.center = viewport_title,
              .bottom = log_title,
+             .bottom_behind = assets_title,
              .right_top = outliner_title,
              .right_bottom = details_title});
         for (u32 i{0}; i < registered_panels().size(); ++i)
@@ -291,6 +302,7 @@ auto draw_editor_ui(model::EditorState &state) -> void
     {
         pressed->run(state);
     }
+    draw_import_window(state);
     draw_project_browser(state);
 }
 
