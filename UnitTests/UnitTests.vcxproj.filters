@@ -44,6 +44,9 @@
     <ClCompile Include="ProcessTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="EditorCopyTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="EditorEditTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

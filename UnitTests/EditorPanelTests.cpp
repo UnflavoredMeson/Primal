@@ -1879,6 +1879,225 @@ TEST_CASE("outliner: Ctrl and Shift select several actors, and Delete removes th
     CHECK(active_scene(editor).actors.size() == 3);
 }
 
+TEST_CASE("copies: the keys duplicate, copy, cut and paste what is selected")
+{
+    Editor editor{};
+    const model::Guid light{open_scene(editor)};
+    const model::Guid other{model::add_actor(editor.state, model::make_actor("actor::Actor")).value_or(model::Guid{})};
+    const std::vector both{light, other};
+    // What was copied is on the clipboard of one run only.
+    const auto press{[&](const std::vector<ImGuiKeyChord> &keys, const char *const clipboard = nullptr)
+                     {
+                         CHECK(editor.run(
+                             "keys",
+                             [&](ImGuiTestContext *const context)
+                             {
+                                 if (clipboard != nullptr)
+                                 {
+                                     ImGui::SetClipboardText(clipboard);
+                                 }
+                                 context->Yield(3);
+                                 for (const ImGuiKeyChord key : keys)
+                                 {
+                                     context->KeyPress(ImGuiMod_Ctrl | key);
+                                     context->Yield(3);
+                                 }
+                             }));
+                     }};
+    const auto count{[&] { return active_scene(editor).actors.size(); }};
+    const auto label{[&] { return editor.state.history.undo_label(); }};
+
+    editor.state.selection = model::select_actors(both);
+    press({ImGuiKey_D});
+    CHECK(count() == 4);
+    CHECK(label() == "Duplicate Actors");
+    CHECK(
+        model::selected_actors(editor.state.selection) ==
+        std::vector{active_scene(editor).actors.at(2).guid, active_scene(editor).actors.at(3).guid});
+    REQUIRE(model::undo(editor.state));
+
+    press({ImGuiKey_C});
+    CHECK(count() == 2);
+    press({ImGuiKey_C, ImGuiKey_V, ImGuiKey_V});
+    CHECK(count() == 6);
+    CHECK(label() == "Paste Actors");
+    REQUIRE(model::undo(editor.state));
+    REQUIRE(model::undo(editor.state));
+
+    // Duplicate leaves the clipboard alone.
+    editor.state.selection = model::select_actor(light);
+    press({ImGuiKey_C, ImGuiKey_D, ImGuiKey_D, ImGuiKey_V});
+    CHECK(count() == 5);
+    CHECK(
+        active_scene(editor).actors.back().parts.at(0).class_name ==
+        model::find_actor(active_scene(editor), light)->parts.at(0).class_name);
+    for (u32 i{0}; i < 3; ++i)
+    {
+        REQUIRE(model::undo(editor.state));
+    }
+
+    editor.state.selection = model::select_actor(other);
+    press({ImGuiKey_X});
+    CHECK(count() == 1);
+    CHECK(label() == "Cut Actor");
+    REQUIRE(model::undo(editor.state));
+    press({ImGuiKey_X, ImGuiKey_V});
+    CHECK(count() == 2);
+    CHECK(label() == "Paste Actor");
+    CHECK(editor.state.problem.empty());
+
+    // Text of another program.
+    const u64 version_before{editor.state.history.version()};
+    press({ImGuiKey_V}, "Hello");
+    CHECK(count() == 2);
+    CHECK(editor.state.history.version() == version_before);
+    CHECK_FALSE(editor.state.problem.empty());
+}
+
+TEST_CASE("copies: while a name is typed the keys belong to the text")
+{
+    Editor editor{};
+    const model::Guid light{open_scene(editor)};
+    editor.state.selection = model::select_actor(light);
+    const u64 version_before{editor.state.history.version()};
+    std::string copied;
+    CHECK(editor.run(
+        "typing",
+        [&](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->KeyPress(ImGuiKey_F2);
+            context->Yield(3);
+            context->KeyPress(ImGuiMod_Ctrl | ImGuiKey_A);
+            context->KeyCharsReplace("Sun");
+            context->KeyPress(ImGuiMod_Ctrl | ImGuiKey_D);
+            context->KeyPress(ImGuiMod_Ctrl | ImGuiKey_A);
+            context->KeyPress(ImGuiMod_Ctrl | ImGuiKey_C);
+            context->Yield(2);
+            copied = ImGui::GetClipboardText();
+            context->KeyPress(ImGuiMod_Ctrl | ImGuiKey_X);
+            context->KeyPress(ImGuiMod_Ctrl | ImGuiKey_V);
+            context->KeyPress(ImGuiMod_Ctrl | ImGuiKey_V);
+            context->Yield(2);
+            context->KeyPress(ImGuiKey_Enter);
+            context->Yield(3);
+        }));
+    CHECK(copied == "Sun");
+    REQUIRE(active_scene(editor).actors.size() == 1);
+    CHECK(active_scene(editor).actors[0].name == "SunSun");
+    CHECK(editor.state.history.version() != version_before);
+    CHECK(editor.state.history.undo_label() == "Rename Actor");
+}
+
+TEST_CASE("copies: the menus do the same, and the outliner's is for the actor under the mouse")
+{
+    Editor editor{};
+    const model::Guid light{open_scene(editor)};
+    const model::Guid a{model::add_actor(editor.state, model::make_actor("actor::Actor")).value_or(model::Guid{})};
+    const model::Guid b{model::add_actor(editor.state, model::make_actor("actor::Actor")).value_or(model::Guid{})};
+    const auto choose{[](ImGuiTestContext *const context, const std::string &row, const char *const item)
+                      {
+                          context->Yield(3);
+                          context->ItemClick(row.c_str(), ImGuiMouseButton_Right);
+                          context->Yield(2);
+                          context->ItemClick((std::string{"//$FOCUSED/"} + item).c_str());
+                          context->Yield(3);
+                      }};
+    const auto count{[&] { return active_scene(editor).actors.size(); }};
+    const std::string scene_row{"//###Outliner/**/###Scenes\\/Main.scene"};
+
+    CHECK(editor.run(
+        "main menu",
+        [&](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            editor.state.selection = model::select_actors(std::vector{a, b});
+            context->MenuClick("//##MainMenuBar/Edit/###Duplicate");
+            context->Yield(3);
+            CHECK(count() == 5);
+            context->MenuClick("//##MainMenuBar/Edit/###Cut");
+            context->Yield(3);
+            CHECK(count() == 3);
+            context->MenuClick("//##MainMenuBar/Edit/###Paste");
+            context->Yield(3);
+            CHECK(count() == 5);
+            context->MenuClick("//##MainMenuBar/Edit/###Copy");
+            context->Yield(3);
+            CHECK(count() == 5);
+        }));
+    REQUIRE(model::undo(editor.state));
+    REQUIRE(model::undo(editor.state));
+    REQUIRE(model::undo(editor.state));
+    REQUIRE(count() == 3);
+
+    CHECK(editor.run(
+        "outliner",
+        [&](ImGuiTestContext *const context)
+        {
+            editor.state.selection = model::select_actors(std::vector{a, b});
+            choose(context, tree_row(light), "Duplicate"); // another one than those that are selected
+            CHECK(count() == 4);
+            editor.state.selection = model::select_actors(std::vector{a, b});
+            choose(context, tree_row(a), "Duplicate"); // one of them
+            CHECK(count() == 6);
+            choose(context, tree_row(light), "Copy");
+            CHECK(editor.state.selection == model::select_actor(light));
+            choose(context, scene_row, "Paste");
+            CHECK(count() == 7);
+            editor.state.selection = model::select_actors(std::vector{a, b});
+            choose(context, tree_row(b), "Cut");
+            CHECK(count() == 5);
+            choose(context, tree_row(light), "Paste");
+            CHECK(count() == 7);
+        }));
+    CHECK(editor.state.problem.empty());
+}
+
+TEST_CASE("copies: only for actors, in a scene that is open, and not while a prefab is edited")
+{
+    Editor editor{};
+    const auto is_enabled{[&](const std::string_view name)
+                          {
+                              for (const panels::MenuItem &item : panels::menu_items_of("Edit"))
+                              {
+                                  if (panels::item_name(item) == name)
+                                  {
+                                      return item.is_enabled == nullptr || item.is_enabled(editor.state);
+                                  }
+                              }
+                              FAIL("no such item");
+                              return false;
+                          }};
+    const auto check{[&](const bool can_copy, const bool can_paste)
+                     {
+                         CHECK(is_enabled("Cut") == can_copy);
+                         CHECK(is_enabled("Copy") == can_copy);
+                         CHECK(is_enabled("Duplicate") == can_copy);
+                         CHECK(is_enabled("Paste") == can_paste);
+                     }};
+    check(false, false);
+    const ProjectFolder folder{};
+    const model::Guid light{open_scene(editor, folder.path() / "Ship.primal")};
+    check(false, true);
+    editor.state.selection = model::select_actor(light);
+    check(true, true);
+    editor.state.selection = model::select_part(light, active_scene(editor).actors[0].parts[0].guid);
+    check(false, true);
+    editor.state.selection = model::select_scene("Scenes/Main.scene");
+    check(false, true);
+    const auto prefab{model::save_as_prefab(editor.state, light)};
+    REQUIRE(prefab.has_value());
+    REQUIRE(model::open_prefab(editor.state, *prefab).has_value());
+    editor.state.selection = model::select_actor(active_scene(editor).actors.at(0).guid);
+    check(false, false);
+    model::close_prefab(editor.state);
+    REQUIRE(editor.state.project.has_value());
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): required above
+    editor.state.project->scenes[0].problem = model::FileError::bad_data;
+    editor.state.selection = model::select_actor(light);
+    check(false, false);
+}
+
 TEST_CASE("outliner: a drag of a selected actor takes all of them along, and of another only that one")
 {
     Editor editor{};

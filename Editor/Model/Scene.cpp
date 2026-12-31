@@ -44,6 +44,10 @@ auto has_loop(const std::map<Guid, Guid> &next) -> bool
 
 auto find_part_problem(const Actor &actor) -> std::string
 {
+    if (actor.parts.empty())
+    {
+        return std::format(R"("{}" has no parts)", actor.name);
+    }
     std::map<Guid, Guid> parents;
     for (const Part &part : actor.parts)
     {

@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Edits.h"
 
+#include "ActorCopies.h"
 #include "ClassFields.h"
 #include "ClassProbe.h"
 #include "EditorState.h"
@@ -13,6 +14,7 @@
 #include "NewActor.h"
 #include "PathText.h"
 #include "PrefabInstances.h"
+#include "SceneFile.h"
 #include "WorldTransforms.h"
 
 #include <algorithm>
@@ -418,6 +420,107 @@ auto new_scene_path(const Project &project, const std::string_view name) -> std:
         }));
 }
 
+auto label_of(const std::string_view verb, const size_t actor_count) -> std::string
+{
+    return std::format("{} Actor{}", verb, actor_count == 1 ? "" : "s");
+}
+
+auto remove_actors(EditorState &state, const std::span<const Guid> actors, const std::string_view verb) -> edit_result
+{
+    if (state.prefab_session)
+    {
+        return std::unexpected{EditError::in_prefab};
+    }
+    const auto scene{active_scene_of(state)};
+    if (!scene)
+    {
+        return std::unexpected{scene.error()};
+    }
+    std::set<u32, std::greater<>> indices;
+    std::set<Guid> removed;
+    for (const Guid &actor : actors)
+    {
+        const Actor *const found{find_actor(**scene, actor)};
+        if (found == nullptr)
+        {
+            return std::unexpected{EditError::not_found};
+        }
+        indices.insert(static_cast<u32>(found - (*scene)->actors.data()));
+        removed.merge(missing_parts(**scene, *found));
+        removed.insert(actor);
+        for (const Part &part : found->parts)
+        {
+            removed.insert(part.guid);
+        }
+    }
+    if (indices.empty())
+    {
+        return std::unexpected{EditError::not_found};
+    }
+    Command command{make_command(state, label_of(verb, indices.size()))};
+    command.actors = forget_everywhere(**scene, removed);
+    // From the last one: the others keep their places.
+    for (const u32 index : indices)
+    {
+        command.actors.push_back({.index = index, .before = (*scene)->actors[index], .after = {}});
+    }
+    run(state, std::move(command));
+    return {};
+}
+
+// The scene, when all of the actors are in it.
+auto scene_of(const EditorState &state, const std::span<const Guid> actors) -> std::expected<const Scene *, EditError>
+{
+    if (state.prefab_session)
+    {
+        return std::unexpected{EditError::in_prefab};
+    }
+    const auto scene{active_scene_of(state)};
+    if (scene &&
+        (actors.empty() ||
+         !std::ranges::all_of(actors, [&](const Guid &actor) { return find_actor(**scene, actor) != nullptr; })))
+    {
+        return std::unexpected{EditError::not_found};
+    }
+    return scene;
+}
+
+// One step that adds copies for the scene at its end, and selects them. The copies of `chosen` in that order.
+auto add_copies(
+    EditorState &state,
+    const std::string_view verb,
+    const std::span<const CopiedActor> copied,
+    const std::span<const Guid> chosen) -> void
+{
+    const Scene *const scene{active_scene(state)};
+    if (scene == nullptr || !state.project)
+    {
+        return;
+    }
+    std::vector<Actor> copies{make_copies(copied, *scene, state.project->prefabs)};
+    std::map<Guid, Guid> new_guids;
+    for (size_t i{0}; i < copies.size(); ++i)
+    {
+        new_guids.emplace(copied[i].actor.guid, copies[i].guid);
+    }
+    std::vector<Guid> selected;
+    for (const Guid &guid : chosen)
+    {
+        if (const Guid copy{new_guids.at(guid)}; !std::ranges::contains(selected, copy))
+        {
+            selected.push_back(copy);
+        }
+    }
+    Command command{make_command(state, label_of(verb, copies.size()))};
+    command.selection_after = select_actors(selected);
+    u32 index{static_cast<u32>(scene->actors.size())};
+    for (Actor &copy : copies)
+    {
+        command.actors.push_back({.index = index++, .before = {}, .after = std::move(copy)});
+    }
+    run(state, std::move(command));
+}
+
 }
 
 auto to_message(const EditError error) -> std::string_view
@@ -439,6 +542,7 @@ auto to_message(const EditError error) -> std::string_view
         case EditError::is_instance: return "It is an instance of a prefab. Unpack it first.";
         case EditError::prefab_missing: return "Its prefab isn't there.";
         case EditError::cannot_write: return "The prefab can't be written. The log says why.";
+        case EditError::nothing_to_paste: return "There are no copied actors on the clipboard.";
         case EditError::in_prefab: return "Close the prefab first. It is one actor, and has its file's name.";
     }
     return {};
@@ -568,44 +672,68 @@ auto remove_actor(EditorState &state, const Guid &actor) -> edit_result
 
 auto remove_actors(EditorState &state, const std::span<const Guid> actors) -> edit_result
 {
-    if (state.prefab_session)
-    {
-        return std::unexpected{EditError::in_prefab};
-    }
-    const auto scene{active_scene_of(state)};
+    return remove_actors(state, actors, "Remove");
+}
+
+auto duplicate_actors(EditorState &state, const std::span<const Guid> actors) -> edit_result
+{
+    const auto scene{scene_of(state, actors)};
     if (!scene)
     {
         return std::unexpected{scene.error()};
     }
-    std::set<u32, std::greater<>> indices;
-    std::set<Guid> removed;
-    for (const Guid &actor : actors)
+    add_copies(state, "Duplicate", take_actors(**scene, actors), actors);
+    return {};
+}
+
+auto copy_actors(const EditorState &state, const std::span<const Guid> actors) -> std::expected<std::string, EditError>
+{
+    const auto scene{scene_of(state, actors)};
+    if (!scene)
     {
-        const Actor *const found{find_actor(**scene, actor)};
-        if (found == nullptr)
+        return std::unexpected{scene.error()};
+    }
+    std::optional<std::string> text{write_copied(take_actors(**scene, actors))};
+    if (!text)
+    {
+        return std::unexpected{EditError::refused_value};
+    }
+    return *std::move(text);
+}
+
+auto cut_actors(EditorState &state, const std::span<const Guid> actors) -> std::expected<std::string, EditError>
+{
+    std::expected<std::string, EditError> text{copy_actors(state, actors)};
+    if (text)
+    {
+        if (const edit_result removed{remove_actors(state, actors, "Cut")}; !removed)
         {
-            return std::unexpected{EditError::not_found};
-        }
-        indices.insert(static_cast<u32>(found - (*scene)->actors.data()));
-        removed.merge(missing_parts(**scene, *found));
-        removed.insert(actor);
-        for (const Part &part : found->parts)
-        {
-            removed.insert(part.guid);
+            return std::unexpected{removed.error()};
         }
     }
-    if (indices.empty())
+    return text;
+}
+
+auto paste_actors(EditorState &state, const std::string_view text) -> edit_result
+{
+    if (state.prefab_session)
     {
-        return std::unexpected{EditError::not_found};
+        return std::unexpected{EditError::in_prefab};
     }
-    Command command{make_command(state, indices.size() == 1 ? "Remove Actor" : "Remove Actors")};
-    command.actors = forget_everywhere(**scene, removed);
-    // From the last one: the others keep their places.
-    for (const u32 index : indices)
+    if (const auto scene{active_scene_of(state)}; !scene)
     {
-        command.actors.push_back({.index = index, .before = (*scene)->actors[index], .after = {}});
+        return std::unexpected{scene.error()};
     }
-    run(state, std::move(command));
+    const std::span<const Prefab> prefabs{
+        state.project ? std::span<const Prefab>{state.project->prefabs} : std::span<const Prefab>{}};
+    const auto copied{read_copied(text, prefabs)};
+    if (!copied)
+    {
+        return std::unexpected{EditError::nothing_to_paste};
+    }
+    std::vector<Guid> chosen;
+    std::ranges::transform(*copied, std::back_inserter(chosen), [](const CopiedActor &one) { return one.actor.guid; });
+    add_copies(state, "Paste", *copied, chosen);
     return {};
 }
 

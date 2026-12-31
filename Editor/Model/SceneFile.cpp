@@ -27,6 +27,9 @@ namespace
 
 constexpr FileFormat scene_format{.name = "primal-scene", .version = 3};
 constexpr FileFormat prefab_format{.name = "primal-prefab", .version = 1};
+// Its actors are those of the newest scene format: a new version of that is one of this too.
+constexpr FileFormat copied_format{.name = "primal-actors", .version = 1};
+constexpr const char *clipboard_name{"The clipboard"};
 
 // Reads the parts of a file. After the first failure the rest of what it returns means nothing.
 class Reader
@@ -87,6 +90,51 @@ class Reader
         }
         finish(scene.actors);
         return scene;
+    }
+
+    auto read_copied_actors(const json_value &json) -> std::vector<CopiedActor>
+    {
+        std::vector<CopiedActor> copied;
+        for (const json_value &value : list(json, "actors"))
+        {
+            CopiedActor one{.actor = read_actor(value)};
+            if (const json_value *const world{find(value, "world")})
+            {
+                one.world = read_transform(*world);
+            }
+            copied.push_back(std::move(one));
+        }
+        if (copied.empty())
+        {
+            fail("it has no actors");
+        }
+        if (_has_failed)
+        {
+            return {};
+        }
+        std::vector<Actor> actors;
+        std::set<Guid> parts;
+        for (CopiedActor &one : copied)
+        {
+            if (const Prefab *const prefab{find_prefab(_prefabs, one.actor.prefab)})
+            {
+                fill_instance(*prefab, one.actor);
+            }
+            actors.push_back(one.actor);
+            for (const Part &part : one.actor.parts)
+            {
+                parts.insert(part.guid);
+            }
+        }
+        for (Actor &actor : actors) // what they hang on may be somewhere else
+        {
+            actor.attached_to = parts.contains(actor.attached_to) ? actor.attached_to : Guid{};
+        }
+        if (const std::string problem{find_problem(actors)}; !problem.empty())
+        {
+            fail(problem);
+        }
+        return copied;
     }
 
     auto read_only_actor(const json_value &json) -> Actor
@@ -402,6 +450,16 @@ class Writer
         return json;
     }
 
+    auto write_copied(const CopiedActor &copied) -> json_value
+    {
+        json_value json = write_actor(copied.actor);
+        if (copied.world)
+        {
+            write_transform(json["world"], *copied.world);
+        }
+        return json;
+    }
+
   private:
     auto write_behavior(const Behavior &behavior) -> json_value
     {
@@ -635,6 +693,39 @@ auto save_prefab(const std::filesystem::path &file, const Prefab &prefab) -> std
 auto can_save(const std::filesystem::path &file, const Scene &scene) -> bool
 {
     return make_json(file, scene).has_value();
+}
+
+auto write_copied(const std::span<const CopiedActor> actors) -> std::optional<std::string>
+{
+    Writer writer{};
+    json_value json = begin_format(copied_format);
+    for (const CopiedActor &actor : actors)
+    {
+        json["actors"].push_back(writer.write_copied(actor));
+    }
+    if (!writer.problem().empty())
+    {
+        log::error(log::Category::editor, "The actors can't be copied: {}.", writer.problem());
+        return std::nullopt;
+    }
+    return to_file_text(json);
+}
+
+auto read_copied(const std::string_view text, const std::span<const Prefab> prefabs)
+    -> std::expected<std::vector<CopiedActor>, FileError>
+{
+    const json_value json = json_value::parse(text, nullptr, false);
+    if (const auto checked{check_format(json, clipboard_name, copied_format)}; !checked)
+    {
+        return std::unexpected{checked.error()};
+    }
+    Reader reader{clipboard_name, prefabs};
+    std::vector<CopiedActor> copied{reader.read_copied_actors(json)};
+    if (reader.has_failed())
+    {
+        return std::unexpected{FileError::bad_data};
+    }
+    return copied;
 }
 
 }

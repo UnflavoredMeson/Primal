@@ -36,7 +36,8 @@ enum class EditError : u8
     is_instance,    // of a prefab already
     prefab_missing, // its file couldn't be opened, or it isn't an instance
     cannot_write,
-    in_prefab, // it belongs to the project's scenes, and a prefab is edited now
+    nothing_to_paste, // the text isn't of copied actors, or can't be read
+    in_prefab,        // it belongs to the project's scenes, and a prefab is edited now
 };
 [[nodiscard]] auto to_message(EditError error) -> std::string_view;
 
@@ -56,6 +57,17 @@ using edit_result = std::expected<void, EditError>;
 [[nodiscard]] auto remove_actor(EditorState &state, const Guid &actor) -> edit_result;
 // All of them, or none when one can't be removed.
 [[nodiscard]] auto remove_actors(EditorState &state, std::span<const Guid> actors) -> edit_result;
+// Copies of the actors at the end of the scene, which are selected then. What hangs on one isn't copied with it. See
+// ActorCopies.h for where references and attachments go.
+[[nodiscard]] auto duplicate_actors(EditorState &state, std::span<const Guid> actors) -> edit_result;
+// The actors as text for the clipboard. Changes nothing.
+[[nodiscard]] auto copy_actors(const EditorState &state, std::span<const Guid> actors)
+    -> std::expected<std::string, EditError>;
+// Removes them too.
+[[nodiscard]] auto cut_actors(EditorState &state, std::span<const Guid> actors)
+    -> std::expected<std::string, EditError>;
+// Adds the actors in the text, as duplicate_actors() does.
+[[nodiscard]] auto paste_actors(EditorState &state, std::string_view text) -> edit_result;
 [[nodiscard]] auto rename_actor(EditorState &state, const Guid &actor, const std::string &name) -> edit_result;
 [[nodiscard]] auto set_actor_enabled(EditorState &state, const Guid &actor, bool is_enabled) -> edit_result;
 [[nodiscard]] auto set_actors_enabled(EditorState &state, std::span<const Guid> actors, bool is_enabled) -> edit_result;

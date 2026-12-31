@@ -116,8 +116,8 @@ struct Prefab
 // Those of the actors that don't hang on another one of them, at any depth: what is done to these takes the rest along.
 [[nodiscard]] auto topmost_actors(const Scene &scene, std::span<const Guid> actors) -> std::vector<Guid>;
 
-// What is wrong with how the actors hang together, or nothing: a missing or repeated GUID, a parent or an attachment
-// that isn't there, a loop.
+// What is wrong with how the actors hang together, or nothing: no parts, a missing or repeated GUID, a parent or an
+// attachment that isn't there, a loop.
 [[nodiscard]] auto find_problem(std::span<const Actor> actors) -> std::string;
 // Removes the values of reference fields that name nothing in the scene, with a warning for each.
 auto drop_dead_references(std::span<Actor> actors, std::string_view file) -> void;
