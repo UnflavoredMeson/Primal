@@ -68,6 +68,22 @@ auto read_component(const Actor &actor, const Part &part, const reflect::TypeInf
     return made != nullptr || stored != part.components.end();
 }
 
+auto asset_of(const Part &part, const std::string_view component, const std::string_view field) -> Guid
+{
+    const auto found{std::ranges::find(part.components, component, &Component::type)};
+    if (found == part.components.end())
+    {
+        return {};
+    }
+    const auto asset{std::ranges::find(found->assets, field, &AssetField::name)};
+    return asset != found->assets.end() && !asset->assets.empty() ? asset->assets.front() : Guid{};
+}
+
+auto mesh_of(const Part &part) -> Guid
+{
+    return asset_of(part, "render::MeshRenderer", "geometry");
+}
+
 auto is_enabled_in_scene(const Scene &scene, const Actor &actor, const Part &part) -> bool
 {
     const Actor *owner{&actor};

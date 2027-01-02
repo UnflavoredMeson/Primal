@@ -6,13 +6,16 @@
 #include "GizmoDrag.h"
 #include "Guid.h"
 #include "History.h"
+#include "Import.h"
 #include "LogView.h"
 #include "NewProject.h"
 #include "Platform/Window.h"
 #include "Project.h"
+#include "ProjectAssets.h"
 #include "RecentProjects.h"
 #include "Scene.h"
 #include "Selection.h"
+#include "ShownMesh.h"
 #include "ViewportState.h"
 
 #include <algorithm>
@@ -107,6 +110,10 @@ struct EditorState
     static constexpr u64 never_saved{~0ull}; // a saved_version for changes that no step stands for
     Selection selection{};
     std::optional<PrefabSession> prefab_session; // see PrefabEditing.h
+    ProjectAssets assets;
+    ImportState import;
+    shown_meshes meshes;      // those of the shown scene, see SceneMeshes.h
+    std::string asset_filter; // what is typed in the open list of assets
     BrowserState browser;
     std::optional<ProjectAction> prompt; // waits for the user's answer about the unsaved changes
     std::string problem;                 // what went wrong last, shown in the browser, the prompt or the menu bar

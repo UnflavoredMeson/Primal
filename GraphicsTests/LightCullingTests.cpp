@@ -10,6 +10,7 @@
 #include "Graphics/Renderer.h"
 #include "Graphics/Scene.h"
 #include "Model/EditorContent.h"
+#include "TestMeshes.h"
 #include "TestSession.h"
 #include "Utilities/Math.h"
 
@@ -105,13 +106,13 @@ auto spawn_part(const actor::Transform &transform, Args &&...args) -> T &
     return *part;
 }
 
-auto run(const editor::model::PlaceholderMesh &cube, const graphics::Surface surface) -> void
+auto run(const id::id_type cube, const id::id_type material, const graphics::Surface surface) -> void
 {
     const math::v4 down{math::quat_from_euler(math::v3{.x = math::half_pi})};
-    const std::array<id::id_type, 1> materials{cube.material};
+    const std::array<id::id_type, 1> materials{material};
     spawn_part<actor::MeshPart>(
         {.position = {.y = -0.5f}, .scale = {.x = 60.f, .y = 1.f, .z = 60.f}},
-        cube.geometry,
+        cube,
         std::span<const id::id_type>{materials});
     auto &lamp{spawn_part<actor::PointLightPart>(
         {.position = lamp_position}, render::PointLight{.intensity = 10.f, .range = lamp_range})};
@@ -171,16 +172,18 @@ TEST_CASE("the light culling keeps every light that reaches a tile, for both pro
         return;
     }
     {
-        editor::model::EditorContent content{};
-        REQUIRE(content.load("shaders/EditorDefault.shaderpack", graphics_test::platform()).has_value());
+        editor::model::EditorContent editor_content{};
+        REQUIRE(editor_content.load("shaders/EditorDefault.shaderpack", graphics_test::platform()).has_value());
         const graphics::Surface surface{graphics::create_offscreen_surface(width, height)};
         REQUIRE(surface.is_valid());
 
-        run(content.placeholder(), surface);
+        const id::id_type cube{graphics_test::create_cube()};
+        run(cube, editor_content.default_material(), surface);
 
         actor::destroy_all();
         graphics::scene::prepare();
-        content.unload();
+        content::destroy_resource(cube, content::AssetType::mesh);
+        editor_content.unload();
         graphics::remove_surface(surface.get_id());
     }
     session.shutdown_and_check();

@@ -21,6 +21,8 @@ namespace primal::editor::model
 [[nodiscard]] auto file_name_from(std::string_view text) -> std::string;
 // Whether Windows takes them for the same file. Only ASCII letters are compared without their case.
 [[nodiscard]] auto is_same_file_name(std::string_view a, std::string_view b) -> bool;
+// Equal for names that are the same.
+[[nodiscard]] auto file_name_key(std::string_view name) -> std::string;
 
 // `is_taken(name)` decides whether "Name 2", "Name 3", ... is needed.
 template <class Predicate>

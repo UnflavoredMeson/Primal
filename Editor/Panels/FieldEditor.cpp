@@ -3,9 +3,12 @@
 #include "FieldEditor.h"
 
 #include "Layout.h"
+#include "Model/AssetFile.h"
+#include "Model/AssetLibrary.h"
 #include "Model/ClassFields.h"
 #include "Model/Guid.h"
 #include "Model/JsonFile.h"
+#include "Model/LogView.h"
 #include "Model/SharedValues.h"
 #include "Theme.h"
 #include "Widgets.h"
@@ -408,6 +411,118 @@ auto draw_field_row(
     }
 }
 
+// What the list and its button call an asset.
+auto asset_name(const model::LibraryAsset &asset) -> std::string_view
+{
+    return std::string_view{asset.path}.substr(0, asset.path.size() - model::asset_extension.size());
+}
+
+auto asset_title(const model::EditorState &state, const model::Guid &guid) -> std::string
+{
+    if (!guid.is_valid())
+    {
+        return "None";
+    }
+    const model::LibraryAsset *const asset{state.assets.library.find(guid)};
+    if (asset == nullptr)
+    {
+        const bool is_library_behind{state.assets.scan || state.assets.is_scan_wanted};
+        return is_library_behind ? std::string{} : ICON_LC_TRIANGLE_ALERT " Missing";
+    }
+    return asset->problem ? std::format(ICON_LC_TRIANGLE_ALERT " {}", asset_name(*asset))
+                          : std::string{asset_name(*asset)};
+}
+
+// The list of all assets of the kind, with a text to filter it. The one that was chosen, in the frame it was.
+auto draw_asset_list(model::EditorState &state, const model::AssetKind kind, const std::optional<model::Guid> &current)
+    -> std::optional<model::Guid>
+{
+    std::optional<model::Guid> chosen;
+    static_cast<void>(ui::live_text_field("##filter", state.asset_filter, "Search", 0.f));
+    if (state.asset_filter.empty() &&
+        ui::list_row({.id = "none", .title = "None", .detail = {}, .note = {}, .is_selected = current == model::Guid{}})
+            .is_clicked)
+    {
+        chosen = model::Guid{};
+    }
+    std::vector<const model::LibraryAsset *> assets;
+    for (const model::LibraryAsset &asset : state.assets.library.assets())
+    {
+        if (asset.info.kind == kind && asset.info.guid.is_valid() && asset.hidden_by.empty() &&
+            model::contains_ignoring_case(asset_name(asset), state.asset_filter))
+        {
+            assets.push_back(&asset);
+        }
+    }
+    ui::clipped_rows(
+        static_cast<u32>(assets.size()),
+        [&](const u32 index)
+        {
+            const model::LibraryAsset &asset{*assets[index]};
+            const ui::RowResult row{ui::list_row(
+                {.id = asset.path,
+                 .title = std::string{asset_name(asset)},
+                 .detail = {},
+                 .note = {},
+                 .is_selected = asset.info.guid == current,
+                 .is_dimmed = asset.problem.has_value()})};
+            if (row.is_clicked)
+            {
+                chosen = asset.info.guid;
+            }
+        });
+    if (assets.empty())
+    {
+        ui::text(ui::Color::disabled, state.asset_filter.empty() ? "Import one first." : "Nothing has this name.");
+    }
+    return chosen;
+}
+
+auto draw_asset_row(
+    model::EditorState &state,
+    const FieldInfo &field,
+    const model::AssetKind kind,
+    const std::span<const FieldSource> sources) -> void
+{
+    const auto asset_in{
+        [&](const FieldSource &source) -> model::Guid
+        {
+            const auto found{std::ranges::find(source.assets, std::string_view{field.name}, &model::AssetField::name)};
+            return found != source.assets.end() && !found->assets.empty() ? found->assets.front() : model::Guid{};
+        }};
+    const model::Guid current{asset_in(sources.back())};
+    const bool is_same{std::ranges::all_of(sources, [&](const FieldSource &s) { return asset_in(s) == current; })};
+    const bool is_set{std::ranges::any_of(
+        sources, [&](const FieldSource &source) { return !source.is_from_prefab && asset_in(source).is_valid(); })};
+    bool must_reset{false};
+    bool was_opened{false};
+    std::optional<model::Guid> chosen;
+    ui::property_label(model::field_label(field.name), "An asset of the project", is_set ? &must_reset : nullptr);
+    ui::begin_mixed(!is_same);
+    const bool is_open{ui::begin_dropdown(
+        std::format("##{}", field.name).c_str(), asset_title(state, current).c_str(), 0.f, &was_opened)};
+    ui::end_mixed();
+    if (is_open)
+    {
+        if (was_opened)
+        {
+            state.asset_filter.clear();
+        }
+        chosen = draw_asset_list(state, kind, is_same ? std::optional{current} : std::nullopt);
+        ui::end_dropdown();
+    }
+    if (must_reset)
+    {
+        chosen = model::Guid{};
+    }
+    if (chosen)
+    {
+        std::vector<model::FieldOwner> owners;
+        std::ranges::transform(sources, std::back_inserter(owners), &FieldSource::owner);
+        report(state, model::set_assets(state, owners, field.name, *chosen));
+    }
+}
+
 }
 
 auto draw_field_rows(
@@ -422,7 +537,11 @@ auto draw_field_rows(
     const std::vector<const FieldInfo *> fields{model::class_fields(class_name)};
     for (const FieldInfo *const field : fields)
     {
-        if (!model::is_content_id(class_name, field->name))
+        if (const auto kind{model::asset_kind_of(class_name, field->name)})
+        {
+            draw_asset_row(state, *field, *kind, sources);
+        }
+        else if (!model::is_content_id(class_name, field->name))
         {
             draw_field_row(state, *state.project, *field, sources);
         }

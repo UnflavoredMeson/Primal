@@ -346,7 +346,7 @@ auto copy_icon(const Image &compressed, TextureData &data) -> void
     if (!std::filesystem::is_regular_file(path, file_error))
     {
         data.info.import_error = ImportError::file_not_found;
-        log::error(log::Category::content, "Texture source does not exist: {}", path.string());
+        log::error(log::Category::content, "Texture source does not exist: {}", path_utf8(path));
         return {};
     }
 
@@ -420,7 +420,7 @@ auto copy_icon(const Image &compressed, TextureData &data) -> void
     if (FAILED(result))
     {
         data.info.import_error = ImportError::load;
-        log::error(log::Category::content, "Unable to decode texture source: {}", path.string());
+        log::error(log::Category::content, "Unable to decode texture source: {}", path_utf8(path));
         return {};
     }
     data.info.import_error = ImportError::succeeded;
@@ -769,6 +769,11 @@ auto decompress(TextureData &data) -> void
     }
 }
 
+[[nodiscard]] auto prefilter_error(const ibl::IblError error) -> u32
+{
+    return error == ibl::IblError::no_device ? ImportError::no_device : ImportError::unknown;
+}
+
 auto finish_prefiltered_texture(TextureData &data, ScratchImage &result) -> void
 {
     texture_info_from_metadata(result.GetMetadata(), data.info);
@@ -805,10 +810,42 @@ auto prefilter_diffuse_ibl(TextureData &data) -> void
             log::Category::content,
             "Diffuse IBL prefiltering failed with error {}",
             std::to_underlying(result.error()));
+        data.info.import_error = prefilter_error(result.error());
         return;
     }
     ScratchImage filtered{std::move(*result)};
     finish_prefiltered_texture(data, filtered);
+}
+
+namespace
+{
+
+// The specular map has one size, for faces of every size.
+[[nodiscard]] auto resize_for_specular_map(ScratchImage &cubemaps) -> bool
+{
+    if (cubemaps.GetMetadata().width == ibl::specular_cubemap_size)
+    {
+        return true;
+    }
+    ScratchImage resized;
+    ScratchImage with_mips;
+    if (FAILED(Resize(
+            cubemaps.GetImages(),
+            cubemaps.GetImageCount(),
+            cubemaps.GetMetadata(),
+            ibl::specular_cubemap_size,
+            ibl::specular_cubemap_size,
+            TEX_FILTER_DEFAULT,
+            resized)) ||
+        FAILED(GenerateMipMaps(
+            resized.GetImages(), resized.GetImageCount(), resized.GetMetadata(), TEX_FILTER_DEFAULT, 0, with_mips)))
+    {
+        return false;
+    }
+    cubemaps = std::move(with_mips);
+    return true;
+}
+
 }
 
 auto prefilter_specular_ibl(TextureData &data) -> void
@@ -820,6 +857,11 @@ auto prefilter_specular_ibl(TextureData &data) -> void
         log::error(log::Category::content, "Specular IBL prefiltering received invalid texture subresources");
         return;
     }
+    if (!resize_for_specular_map(source))
+    {
+        log::error(log::Category::content, "The faces of an environment map can't be resized for prefiltering");
+        return;
+    }
     auto result{ibl::prefilter_specular(source, 1024)};
     if (!result)
     {
@@ -827,6 +869,7 @@ auto prefilter_specular_ibl(TextureData &data) -> void
             log::Category::content,
             "Specular IBL prefiltering failed with error {}",
             std::to_underlying(result.error()));
+        data.info.import_error = prefilter_error(result.error());
         return;
     }
     ScratchImage filtered{std::move(*result)};
@@ -840,6 +883,7 @@ auto compute_brdf_integration_lut(TextureData &data) -> void
     if (!result)
     {
         log::error(log::Category::content, "BRDF integration failed with error {}", std::to_underlying(result.error()));
+        data.info.import_error = prefilter_error(result.error());
         return;
     }
     update_texture_from_scratch(*result, data);

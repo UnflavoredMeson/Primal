@@ -4,6 +4,7 @@
 
 #include "Core/Log.h"
 #include "PathText.h"
+#include "PendingFile.h"
 
 #include <algorithm>
 #include <array>
@@ -12,6 +13,7 @@
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <span>
 #include <string>
 #include <system_error>
 
@@ -155,26 +157,10 @@ auto read_json(const std::filesystem::path &file) -> std::expected<json_value, J
 
 auto write_json(const std::filesystem::path &file, const json_value &value) -> std::expected<void, JsonError>
 {
-    std::error_code error{};
-    std::filesystem::create_directories(file.parent_path(), error);
-    std::filesystem::path temporary{file};
-    temporary += ".tmp";
+    const std::string text{to_file_text(value) + '\n'};
+    auto pending{PendingFile::write(file, {std::as_bytes(std::span{text})})};
+    if (!pending || !pending->commit())
     {
-        std::ofstream stream{temporary, std::ios::binary | std::ios::trunc};
-        stream << to_file_text(value) << '\n';
-        stream.close();
-        if (!stream)
-        {
-            log::error(log::Category::editor, "{} can't be written.", to_utf8(temporary));
-            std::filesystem::remove(temporary, error);
-            return std::unexpected{JsonError::cannot_write};
-        }
-    }
-    std::filesystem::rename(temporary, file, error);
-    if (error)
-    {
-        log::error(log::Category::editor, "{} can't be replaced (error {}).", to_utf8(file), error.value());
-        std::filesystem::remove(temporary, error);
         return std::unexpected{JsonError::cannot_write};
     }
     return {};

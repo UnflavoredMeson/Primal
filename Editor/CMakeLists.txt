@@ -9,6 +9,14 @@ add_subdirectory(UI)
 # EditorCore: the model and the panels, a static library. It uses only the UI layer's headers: the program that links
 # it links EditorUI too, and the unit tests EditorUITest.
 add_library(EditorCore STATIC
+    Model/AssetFile.cpp
+    Model/AssetLibrary.cpp
+    Model/BackgroundJob.cpp
+    Model/Import.cpp
+    Model/ImportJobs.cpp
+    Model/ImportRows.cpp
+    Model/ImportSettings.cpp
+    Model/ProjectAssets.cpp
     Model/ClassFields.cpp
     Model/ClassProbe.cpp
     Model/EditorCamera.cpp
@@ -33,12 +41,14 @@ add_library(EditorCore STATIC
     Model/NewProject.cpp
     Model/PartComponents.cpp
     Model/PathText.cpp
+    Model/PendingFile.cpp
     Model/Project.cpp
     Model/ProjectActions.cpp
     Model/RecentProjects.cpp
     Model/Scene.cpp
     Model/SceneFile.cpp
     Model/SceneMarkers.cpp
+    Model/SceneMeshes.cpp
     Model/SharedValues.cpp
     Model/ActorCopies.cpp
     Model/SceneView.cpp
@@ -46,9 +56,11 @@ add_library(EditorCore STATIC
     Model/ViewMath.cpp
     Model/ViewportPicking.cpp
     Model/WorldTransforms.cpp
+    Panels/AssetsPanel.cpp
     Panels/Details.cpp
     Panels/EditorUi.cpp
     Panels/FieldEditor.cpp
+    Panels/ImportWindow.cpp
     Panels/LogPanel.cpp
     Panels/Outliner.cpp
     Panels/ProjectBrowser.cpp
@@ -57,9 +69,12 @@ add_library(EditorCore STATIC
 )
 target_include_directories(EditorCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(EditorCore SYSTEM PUBLIC "${nlohmann_json_SOURCE_DIR}")
-# ContentToolsGeometry makes the placeholder mesh.
-target_link_libraries(EditorCore PUBLIC EditorUIHeaders PRIVATE ContentToolsGeometry)
+# ContentTools imports files into the project.
+target_link_libraries(EditorCore PUBLIC EditorUIHeaders PUBLIC ContentTools)
 set_target_properties(EditorCore PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_SCAN_FOR_MODULES OFF)
+# The one that imports a module of the engine. Its jobs::Counter is hidden, and GCC refuses a visible struct around it.
+set_source_files_properties(Model/BackgroundJob.cpp
+    PROPERTIES CXX_SCAN_FOR_MODULES ON COMPILE_OPTIONS -fvisibility=hidden)
 
 # The project templates next to the programs (x64/<Config>/ProjectTemplates/).
 add_custom_target(EditorProjectTemplates

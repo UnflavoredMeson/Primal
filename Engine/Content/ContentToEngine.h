@@ -28,6 +28,11 @@ enum class AssetType : u32
     count
 };
 
+// The formats that create_resource() reads. Raise one when its bytes change: imported assets of the older format then
+// ask to be imported again instead of being misread.
+inline constexpr u32 mesh_data_version{1};
+inline constexpr u32 texture_data_version{1};
+
 struct TextureFlags
 {
     // Kept unscoped so the flags can be combined directly as a u32 bitmask.

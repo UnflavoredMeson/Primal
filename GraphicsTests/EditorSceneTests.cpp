@@ -6,22 +6,30 @@
 #include "Graphics/Readback.h"
 #include "Graphics/Renderer.h"
 #include "Graphics/Scene.h"
+#include "Model/AssetFile.h"
 #include "Model/EditorContent.h"
 #include "Model/EditorState.h"
 #include "Model/Edits.h"
 #include "Model/GizmoDrag.h"
+#include "Model/Import.h"
 #include "Model/NewActor.h"
 #include "Model/PrefabEditing.h"
 #include "Model/PrefabEdits.h"
 #include "Model/ProjectActions.h"
+#include "Model/ProjectAssets.h"
+#include "Model/SceneMeshes.h"
 #include "Model/SceneView.h"
 #include "Model/ViewportPicking.h"
+#include "TestFolder.h"
+#include "TestMeshes.h"
 #include "TestSession.h"
 
 #include <doctest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -40,10 +48,44 @@ struct Viewport
 {
     model::EditorState state{};
     model::EditorContent content;
+    model::SceneMeshes meshes;
     model::SceneView view;
     graphics::Surface surface;
     game_entity::EntityId camera;
     bool is_outline_shown{false};
+    std::filesystem::file_time_type time{std::filesystem::file_time_type::clock::now()};
+
+    // An empty project in the folder.
+    auto open_project(const std::filesystem::path &folder) -> void
+    {
+        std::filesystem::create_directories(folder / "Content");
+        state.browser.is_shown = false;
+        state.history = {};
+        state.selection = {};
+        state.project = model::Project{
+            .name = "Ship",
+            .file = folder / "Ship.primal",
+            .scenes = {{.path = "Scenes/Main.scene", .scene = model::make_scene("Main")}}};
+    }
+    // As an import does. The same GUID: the asset is replaced.
+    auto write_cube(const model::Guid &guid, const f32 size) -> void
+    {
+        REQUIRE(state.project.has_value());
+        const std::filesystem::path file{
+            model::content_folder(*state.project) / "Cube.asset"}; // NOLINT(bugprone-unchecked-optional-access)
+        REQUIRE(
+            model::write_asset(file, {.guid = guid, .kind = model::AssetKind::mesh}, graphics_test::packed_cube(size))
+                .has_value());
+        time += std::chrono::seconds{1}; // whatever the file system's clock can tell apart
+        std::filesystem::last_write_time(file, time);
+        state.assets.is_scan_wanted = true;
+    }
+    auto set_mesh(const model::Guid &part, const model::Guid &mesh) -> void
+    {
+        const std::vector<model::FieldOwner> owners{
+            {.object = part, .behavior = {}, .component = "render::MeshRenderer"}};
+        REQUIRE(model::set_assets(state, owners, "geometry", mesh).has_value());
+    }
 
     // Selects as the app does: the answer comes while the frames of the next picture are rendered.
     auto click(const u32 x, const u32 y) -> void
@@ -64,12 +106,19 @@ struct Viewport
             graphics::request_readback(
                 surface.get_id(),
                 [&](const graphics::ReadbackImage &image) { picture = graphics::to_rgba8_srgb(image); }));
+        // The picture is of the first frame, so everything has to be read by then.
+        model::Scene storage;
+        model::finish_asset_scan(state);
+        meshes.update(state, model::scene_to_show(state, storage));
+        meshes.wait();
         for (u32 i{0}; i < graphics::frame_buffer_count + 1; ++i)
         {
             graphics_test::pump_events();
-            model::Scene storage;
-            view.update(model::scene_to_show(state, storage), content.placeholder());
+            const model::Scene *const shown{model::scene_to_show(state, storage)};
+            meshes.update(state, shown);
+            view.update(shown, state.meshes, content.default_material());
             graphics::scene::prepare();
+            meshes.destroy_unused();
             std::vector<id::id_type> outlined;
             if (is_outline_shown)
             {
@@ -96,13 +145,16 @@ constexpr size_t middle{(size_t{height / 2} * width + width / 2) * 4};
 
 auto run(Viewport &viewport) -> void
 {
+    const TestFolder folder;
     model::EditorState &state{viewport.state};
-    state.project = model::Project{
-        .name = "Ship",
-        .file = "Ship.primal",
-        .scenes = {{.path = "Scenes/Main.scene", .scene = model::make_scene("Main")}}};
+    viewport.open_project(folder.path());
+    const model::Guid mesh{model::new_guid()};
+    viewport.write_cube(mesh, 1.f);
     const std::vector<u8> empty{viewport.take_picture()};
     REQUIRE(model::add_actor(state, model::make_actor_of_part("actor::MeshPart")).has_value());
+    CHECK(viewport.take_picture() == empty); // it has no mesh yet
+    const model::Guid part{model::active_scene(state)->actors.back().parts.front().guid};
+    viewport.set_mesh(part, mesh);
     const std::vector<u8> cube{viewport.take_picture()};
     CHECK(graphics::scene::stats().visible_render_items == 1);
     CHECK(graphics::scene::stats().lights == 1);
@@ -153,26 +205,78 @@ auto run(Viewport &viewport) -> void
     CHECK(dark[middle] + 40 < cube[middle]);
     REQUIRE(model::undo(state));
     CHECK(viewport.take_picture() == cube);
+
+    // The asset is imported again, and the scene doesn't change.
+    viewport.write_cube(mesh, 2.f);
+    const std::vector<u8> larger{viewport.take_picture()};
+    CHECK(larger != cube);
+    viewport.is_outline_shown = true;
+    viewport.click(width / 2, height / 2);
+    CHECK(state.selection == model::select_actor(actor));
+    CHECK(viewport.take_picture() != outlined);
+    viewport.is_outline_shown = false;
+    viewport.write_cube(mesh, 1.f);
+    CHECK(viewport.take_picture() == cube);
+
+    REQUIRE(model::undo(state)); // the mesh
+    CHECK(viewport.take_picture() == empty);
     REQUIRE(model::undo(state));
+    CHECK(viewport.take_picture() == empty);
+}
+
+// From the FBX file to the picture, as with the Import window.
+auto run_import(Viewport &viewport) -> void
+{
+    const TestFolder folder;
+    model::EditorState &state{viewport.state};
+    viewport.open_project(folder.path());
+    const std::vector<u8> empty{viewport.take_picture()};
+    const auto wait{[&]
+                    {
+                        model::update_import(state, 0.f);
+                        model::finish_imports(state);
+                        model::finish_asset_scan(state);
+                    }};
+    const std::vector files{std::filesystem::path{PRIMAL_TEST_DATA_DIR} / "ImportTest.fbx"};
+    model::open_import(state, files);
+    wait();
+    REQUIRE(model::start_import(state, false));
+    wait();
+    REQUIRE(state.import.progress.size() == 1);
+    CHECK(state.import.progress[0].problem == std::string{});
+    REQUIRE_FALSE(state.assets.library.assets().empty());
+    for (const model::LibraryAsset &asset : state.assets.library.assets())
+    {
+        CAPTURE(asset.path);
+        const auto actor{model::add_actor(state, model::make_actor_of_part("actor::MeshPart"))};
+        REQUIRE(actor.has_value());
+        viewport.set_mesh(model::active_scene(state)->actors.back().parts.front().guid, asset.info.guid);
+        const std::vector<u8> picture{viewport.take_picture()};
+        CHECK(graphics::scene::stats().visible_render_items > 0);
+        const auto differs{std::ranges::mismatch(picture, empty)};
+        REQUIRE(differs.in1 != picture.end());
+        const auto pixel{static_cast<u32>((differs.in1 - picture.begin()) / 4)};
+        state.selection = {};
+        viewport.click(pixel % width, pixel / width);
+        CHECK(state.selection == model::select_actor(*actor));
+        REQUIRE(model::undo(state));
+        REQUIRE(model::undo(state));
+    }
     CHECK(viewport.take_picture() == empty);
 }
 
 // Two instances to the left and right of the middle, before and after an edit of their prefab.
 auto run_prefab(Viewport &viewport) -> void
 {
-    const std::filesystem::path folder{std::filesystem::temp_directory_path() / "primal-prefab-picture"};
-    std::filesystem::remove_all(folder);
-    std::filesystem::create_directories(folder);
+    const TestFolder folder;
     model::EditorState &state{viewport.state};
-    state.history = {};
-    state.selection = {};
-    state.project = model::Project{
-        .name = "Ship",
-        .file = folder / "Ship.primal",
-        .scenes = {{.path = "Scenes/Main.scene", .scene = model::make_scene("Main")}}};
+    viewport.open_project(folder.path());
+    const model::Guid mesh{model::new_guid()};
+    viewport.write_cube(mesh, 1.f);
     const std::vector<u8> empty{viewport.take_picture()};
     const auto box{model::add_actor(state, model::make_actor_of_part("actor::MeshPart"))};
     REQUIRE(box.has_value());
+    viewport.set_mesh(model::active_scene(state)->actors.back().parts.front().guid, mesh);
     const auto prefab{model::save_as_prefab(state, *box)};
     REQUIRE(prefab.has_value());
     REQUIRE(
@@ -196,6 +300,7 @@ auto run_prefab(Viewport &viewport) -> void
     const model::Guid edited{model::active_scene(state)->actors.at(0).guid};
     const auto part{model::add_part(state, edited, {}, "actor::MeshPart")};
     REQUIRE(part.has_value());
+    viewport.set_mesh(*part, mesh);
     REQUIRE(model::set_transform(state, *part, {.position = {.y = 1.1f}}).has_value());
     REQUIRE(model::save_opened_prefab(state));
     model::close_prefab(state);
@@ -209,7 +314,6 @@ auto run_prefab(Viewport &viewport) -> void
     CHECK(graphics::scene::stats().visible_render_items == 2);
     REQUIRE(model::redo(state));
     CHECK(viewport.take_picture() == four);
-    std::filesystem::remove_all(folder);
 }
 
 }
@@ -235,9 +339,12 @@ TEST_CASE("the viewport's picture follows edits and their undo")
 
         run(viewport);
         run_prefab(viewport);
+        run_import(viewport);
 
         viewport.view.clear();
+        viewport.meshes.clear(viewport.state);
         graphics::scene::prepare();
+        viewport.meshes.destroy_unused();
         viewport.content.unload();
         game_entity::remove(camera.get_id());
         graphics::remove_surface(viewport.surface.get_id());
@@ -251,7 +358,7 @@ TEST_CASE("a missing shader pack is an error, not a crash")
     const auto result{content.load("shaders/there is none.shaderpack", graphics_test::platform())};
     REQUIRE_FALSE(result.has_value());
     CHECK(result.error() == model::EditorContentError::no_shaders);
-    CHECK_FALSE(id::is_valid(content.placeholder().geometry));
+    CHECK_FALSE(id::is_valid(content.default_material()));
 }
 
 TEST_SUITE_END();

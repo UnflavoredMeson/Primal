@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Charles Smith
 // Distributed under the MIT license. See the LICENSE file in the project root for more information.
 #include "Arguments.h"
+#include "AssetImport.h"
 #include "Batch.h"
 #include "Common/PlatformDetection.h"
 #include "ContentTools.h"
@@ -110,12 +111,6 @@ class BatchRuntime
 [[nodiscard]] auto parse(const std::initializer_list<std::string_view> args) -> std::expected<Command, ArgumentError>
 {
     return parse_arguments(std::span<const std::string_view>{args.begin(), args.size()});
-}
-
-[[nodiscard]] auto path_utf8(const std::filesystem::path &path) -> std::string
-{
-    const std::u8string value{path.u8string()};
-    return {reinterpret_cast<const char *>(value.data()), value.size()};
 }
 
 [[nodiscard]] auto quote(const std::string &value) -> std::string
@@ -531,6 +526,41 @@ TEST_SUITE("PrimalImport")
         const auto after_manifest_change{run_batch(manifest, source_dir, output_dir)};
         REQUIRE(after_manifest_change);
         CHECK(*after_manifest_change == expected);
+    }
+
+    TEST_CASE("the two maps of an environment have their own size, and mirroring changes them")
+    {
+        const TempFolder folder;
+        const BatchRuntime runtime;
+        if (!gpu_ready())
+        {
+            return;
+        }
+        // 32 by 16 pixels, uncompressed, with a bright column on one side.
+        const std::filesystem::path source{folder.path() / "sky.hdr"};
+        {
+            std::ofstream file{source, std::ios::binary};
+            file << "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 16 +X 32\n";
+            for (u32 pixel{}; pixel < 32 * 16; ++pixel)
+            {
+                const u32 x{pixel % 32};
+                file.put(static_cast<char>(x == 5 ? 255 : 8)).put(static_cast<char>(4 * x)).put(100).put('\x81');
+            }
+        }
+        for (const auto &[map, size] :
+             {std::pair{tools::IblMap::diffuse, 32u}, std::pair{tools::IblMap::specular, 256u}})
+        {
+            CAPTURE(size);
+            const auto plain{tools::import_ibl_map({&source, 1}, map, false)};
+            const auto mirrored{tools::import_ibl_map({&source, 1}, map, true)};
+            REQUIRE(plain);
+            REQUIRE(mirrored);
+            const auto texture{require_value(test::engine_format::read_texture(*plain))};
+            CHECK(texture.width == size);
+            CHECK(texture.array_size == 6);
+            CHECK(texture.mip_levels == (map == tools::IblMap::diffuse ? 1 : tools::ibl::roughness_mip_levels));
+            CHECK(*plain != *mirrored);
+        }
     }
 
     TEST_CASE("an invalid batch line is reported even when its output is up to date")

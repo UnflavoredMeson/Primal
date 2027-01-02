@@ -6,6 +6,7 @@
 #include "Gizmo.h"
 #include "ImGuiBackend.h"
 #include "Layout.h"
+#include "Model/AssetFile.h"
 #include "Model/ClassFields.h"
 #include "Model/ClassProbe.h"
 #include "Model/EditorCamera.h"
@@ -13,12 +14,15 @@
 #include "Model/Edits.h"
 #include "Model/GizmoDrag.h"
 #include "Model/Guid.h"
+#include "Model/Import.h"
 #include "Model/NewActor.h"
+#include "Model/PartComponents.h"
 #include "Model/PathText.h"
 #include "Model/PrefabEditing.h"
 #include "Model/PrefabEdits.h"
 #include "Model/PrefabInstances.h"
 #include "Model/ProjectActions.h"
+#include "Model/ProjectAssets.h"
 #include "Model/ViewLayout.h"
 #include "Model/ViewportState.h"
 #include "Panels/EditorUi.h"
@@ -27,6 +31,7 @@
 #include "Panels/Viewport.h"
 #include "Platform/Platform.h"
 #include "PngFile.h"
+#include "TestPictures.h"
 #include "Theme.h"
 #include "UiTestEngine.h"
 #include "Utilities/MathSimd.h"
@@ -3119,6 +3124,370 @@ TEST_CASE("canvas: a surface's picture becomes a command with its id")
     }
     CHECK(surface_commands == 1);
     ui::imgui_backend::shutdown();
+}
+
+// The editor with an open project in a folder of its own, and pictures to import.
+struct ImportingEditor
+{
+    ImportingEditor()
+    {
+        std::filesystem::create_directories(folder.path() / "Content");
+        editor.state.project = model::Project{.name = "Ship", .file = folder.path() / "Ship.primal"};
+    }
+
+    auto open(const u32 count) -> void
+    {
+        model::open_import(editor.state, write_pictures(folder.path() / "Art", count));
+        REQUIRE(editor.state.import.window.rows.size() == count);
+    }
+    auto finish() -> void
+    {
+        model::finish_imports(editor.state);
+        model::finish_asset_scan(editor.state);
+    }
+    [[nodiscard]] auto assets() const -> std::vector<std::string>
+    {
+        std::vector<std::string> paths;
+        for (const model::LibraryAsset &asset : editor.state.assets.library.assets())
+        {
+            paths.push_back(asset.path);
+        }
+        return paths;
+    }
+
+    const ProjectFolder folder;
+    Editor editor;
+};
+
+TEST_CASE("editor: the assets are a tab behind the log")
+{
+    Editor editor{};
+    CHECK(editor.run("start", [](ImGuiTestContext *const context) { context->Yield(3); }));
+    CHECK(window("Assets")->DockId == window("Log")->DockId);
+    CHECK(window("Log")->DockTabIsVisible);
+    CHECK_FALSE(window("Assets")->DockTabIsVisible);
+}
+
+TEST_CASE("import window: settings change the selected files, Import makes the assets")
+{
+    ImportingEditor importing;
+    Editor &editor{importing.editor};
+    importing.open(3);
+    auto &rows{editor.state.import.window.rows};
+    CHECK(editor.run(
+        "choose",
+        [&rows](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->SetRef("//Import");
+            const auto row{[&rows](const size_t index)
+                           { return "**/row " + std::to_string(rows[index].id) + "/##row"; }};
+            context->ItemClick(row(0).c_str());
+            context->KeyDown(ImGuiMod_Ctrl);
+            context->ItemClick(row(2).c_str());
+            context->KeyUp(ImGuiMod_Ctrl);
+            context->ItemClick("**/##Normal map");
+            context->ItemClick("**/##Color space");
+            context->ItemClick("//$FOCUSED/$$2/Linear");
+        }));
+    CHECK(rows[0].is_selected);
+    CHECK_FALSE(rows[1].is_selected);
+    CHECK(rows[2].is_selected);
+    CHECK(rows[0].texture.is_normal_map);
+    CHECK_FALSE(rows[1].texture.is_normal_map);
+    CHECK(rows[2].texture.is_normal_map);
+    CHECK(rows[2].texture.color_space == tools::ColorSpace::linear);
+    CHECK(editor.run(
+        "import",
+        [&rows](ImGuiTestContext *const context)
+        {
+            context->SetRef("//Import");
+            context->ItemClick(("**/row " + std::to_string(rows[1].id) + "/##row").c_str());
+            context->ItemClick("Remove");
+            context->ItemClick("Import");
+            context->Yield(2);
+        }));
+    CHECK_FALSE(editor.state.import.window.is_open);
+    importing.finish();
+    CHECK(importing.assets() == std::vector<std::string>{"0.asset", "2.asset"});
+}
+
+TEST_CASE("import window: existing assets are replaced only after the question")
+{
+    ImportingEditor importing;
+    Editor &editor{importing.editor};
+    importing.open(1);
+    REQUIRE(model::start_import(editor.state, false));
+    importing.finish();
+    importing.open(1);
+    const auto time_of{[&] { return editor.state.assets.library.assets()[0].time; }};
+    const auto before{time_of()};
+    CHECK(editor.run(
+        "cancel",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->ItemClick("//Import/Import");
+            context->ItemClick("//Replace assets?/Cancel");
+            context->Yield(2);
+        }));
+    CHECK(editor.state.import.window.is_open);
+    CHECK_FALSE(editor.state.import.window.asks_to_replace);
+    importing.finish();
+    CHECK(time_of() == before);
+    CHECK(editor.run(
+        "replace",
+        [](ImGuiTestContext *const context)
+        {
+            context->ItemClick("//Import/Import");
+            context->ItemClick("//Replace assets?/Replace");
+            context->Yield(2);
+        }));
+    CHECK_FALSE(editor.state.import.window.is_open);
+    importing.finish();
+    CHECK(time_of() != before);
+}
+
+TEST_CASE("import window: an image dropped on another makes one texture of both")
+{
+    ImportingEditor importing;
+    Editor &editor{importing.editor};
+    importing.open(3);
+    auto &rows{editor.state.import.window.rows};
+    CHECK(editor.run(
+        "drop",
+        [&rows](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->SetRef("//Import");
+            const auto row{[&rows](const size_t index)
+                           { return "**/row " + std::to_string(rows[index].id) + "/##row"; }};
+            context->ItemDragAndDrop(row(2).c_str(), row(0).c_str());
+            context->Yield(2);
+            context->ItemDragAndDrop(row(1).c_str(), row(0).c_str());
+            context->Yield(2);
+        }));
+    REQUIRE(rows.size() == 1);
+    REQUIRE(rows[0].sources.size() == 3);
+    CHECK(rows[0].sources[1].filename() == "2.bmp");
+    const auto button{[&](const char *const icon, const char *const name, const u32 source)
+                      {
+                          return "**/" + std::string{icon} + "##" + name + " " + std::to_string(rows[0].id) + " " +
+                                 std::to_string(source);
+                      }};
+    CHECK(editor.run(
+        "buttons",
+        [&](ImGuiTestContext *const context)
+        {
+            context->SetRef("//Import");
+            context->ItemClick(button(ICON_LC_ARROW_DOWN, "Move down", 1).c_str());
+            context->ItemClick(button(ICON_LC_UNGROUP, "Ungroup", 2).c_str());
+            context->ItemClick(button(ICON_LC_X, "Remove", 1).c_str());
+            context->Yield(2);
+        }));
+    REQUIRE(rows.size() == 2);
+    CHECK(rows[0].sources.size() == 1);
+    CHECK(rows[0].sources[0].filename() == "0.bmp");
+    CHECK(rows[1].sources[0].filename() == "2.bmp");
+    CHECK(editor.run("cancel", [](ImGuiTestContext *const context) { context->ItemClick("//Import/Cancel"); }));
+    CHECK_FALSE(editor.state.import.window.is_open);
+}
+
+TEST_CASE("import window: what a dialog chose is for the project that it was opened in")
+{
+    ImportingEditor importing;
+    Editor &editor{importing.editor};
+    const auto files{write_pictures(importing.folder.path() / "Art", 1)};
+    const auto frame{[&] { return editor.run("frame", [](ImGuiTestContext *const context) { context->Yield(2); }); }};
+    editor.state.import.choice = model::ImportChoice{.project = "other.primal", .paths = files};
+    CHECK(frame());
+    CHECK_FALSE(editor.state.import.window.is_open);
+    CHECK_FALSE(editor.state.import.choice);
+    const std::filesystem::path project{importing.folder.path() / "Ship.primal"};
+    editor.state.import.choice = model::ImportChoice{.project = project, .paths = files};
+    CHECK(frame());
+    REQUIRE(editor.state.import.window.is_open);
+    editor.state.import.choice = model::ImportChoice{
+        .type = model::ImportChoice::Type::folder,
+        .project = project,
+        .paths = {importing.folder.path() / "Content" / "Walls"}};
+    CHECK(frame());
+    const model::ImportRow &row{editor.state.import.window.rows[0]};
+    CHECK(row.folder == "Walls");
+    editor.state.import.choice = model::ImportChoice{
+        .type = model::ImportChoice::Type::source, .project = project, .paths = {"gone.png"}, .row = row.id};
+    CHECK(frame());
+    CHECK(row.sources[0] == "gone.png");
+    CHECK(row.state == model::RowState::refused);
+    // It waits behind the browser and comes back.
+    const ImGuiWindow *const import_window{ImGui::FindWindowByName("Import")};
+    REQUIRE(import_window != nullptr);
+    CHECK(import_window->WasActive);
+    model::show_browser(editor.state, model::BrowserTab::open);
+    CHECK(frame());
+    CHECK(editor.state.import.window.is_open);
+    CHECK_FALSE(import_window->WasActive);
+    editor.state.browser.is_shown = false;
+    CHECK(editor.run(
+        "cancel",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(2);
+            context->ItemClick("//Import/Cancel");
+        }));
+    CHECK_FALSE(editor.state.import.window.is_open);
+}
+
+TEST_CASE("assets panel: an asset is imported again with its settings")
+{
+    ImportingEditor importing;
+    Editor &editor{importing.editor};
+    importing.open(2);
+    editor.state.import.window.rows[1].texture.mip_levels = 3;
+    REQUIRE(model::start_import(editor.state, false));
+    importing.finish();
+    CHECK(editor.run(
+        "re-import",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->ItemClick("//###Log/#TAB");
+            context->WindowFocus("//###Assets");
+            context->SetRef("//###Assets");
+            context->ItemClick("**/1.asset/##row");
+            context->ItemClick(ICON_LC_ROTATE_CW " Re-import...");
+            context->Yield(2);
+        }));
+    CHECK(editor.state.assets.selected == "1.asset");
+    REQUIRE(editor.state.import.window.rows.size() == 1);
+    CHECK(editor.state.import.window.rows[0].texture.mip_levels == 3);
+    CHECK(editor.run(
+        "menu",
+        [](ImGuiTestContext *const context)
+        {
+            context->ItemClick("//Import/Cancel");
+            context->SetRef("//###Assets");
+            context->ItemClick("**/0.asset/##row", ImGuiMouseButton_Right);
+            context->ItemClick("//$FOCUSED/Re-import...");
+            context->Yield(2);
+        }));
+    REQUIRE(editor.state.import.window.rows.size() == 1);
+    CHECK(editor.state.import.window.rows[0].texture.mip_levels == 0);
+}
+
+TEST_CASE("details: the mesh of several parts is chosen from a list, and taken away")
+{
+    ImportingEditor importing;
+    Editor &editor{importing.editor};
+    model::EditorState &state{editor.state};
+    // The list reads only what the files say about themselves.
+    const auto write{
+        [&](const char *const name, const model::AssetKind kind)
+        {
+            const model::Guid guid{model::new_guid()};
+            const std::vector<u8> data(8, 0);
+            REQUIRE(
+                model::write_asset(importing.folder.path() / "Content" / name, {.guid = guid, .kind = kind}, data)
+                    .has_value());
+            return guid;
+        }};
+    const model::Guid hull{write("Hull.asset", model::AssetKind::mesh)};
+    const model::Guid door{write("Door.asset", model::AssetKind::mesh)};
+    write("Door wood.asset", model::AssetKind::texture);
+    REQUIRE(state.project.has_value());
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): required above
+    state.project->scenes = {{.path = "Scenes/Main.scene", .scene = {.name = "Main"}}};
+    model::finish_asset_scan(state);
+    std::vector<model::Guid> actors;
+    for (u32 i{0}; i < 2; ++i)
+    {
+        actors.push_back(model::add_actor(state, model::make_actor_of_part("actor::MeshPart")).value_or(model::Guid{}));
+    }
+    const auto mesh{[&](const size_t index)
+                    { return model::mesh_of(model::find_actor(active_scene(editor), actors.at(index))->parts.at(0)); }};
+    const auto choose{[&](const char *const filter, const char *const row)
+                      {
+                          return editor.run(
+                              "choose",
+                              [=](ImGuiTestContext *const context)
+                              {
+                                  context->Yield(3);
+                                  context->ItemClick(details("##geometry").c_str());
+                                  context->Yield(2);
+                                  if (*filter != 0)
+                                  {
+                                      context->ItemInputValue("//$FOCUSED/##filter", filter);
+                                  }
+                                  CHECK_FALSE(context->ItemExists("//$FOCUSED/Door wood.asset/##row"));
+                                  CHECK(context->ItemExists("//$FOCUSED/Hull.asset/##row") == (*filter == 0));
+                                  context->ItemClick(row);
+                                  context->Yield(2);
+                              });
+                      }};
+    state.selection = model::select_actor(actors[0]);
+    CHECK(choose("DOO", "//$FOCUSED/Door.asset/##row"));
+    CHECK(mesh(0) == door);
+    CHECK_FALSE(mesh(1).is_valid());
+    CHECK(ImGui::GetCurrentContext()->OpenPopupStack.empty());
+
+    // Another list starts without the old filter, and the choice goes to both.
+    state.selection = model::select_actors(actors);
+    CHECK(choose("", "//$FOCUSED/Hull.asset/##row"));
+    CHECK(mesh(0) == hull);
+    CHECK(mesh(1) == hull);
+    REQUIRE(model::undo(state));
+    CHECK(mesh(0) == door);
+    CHECK_FALSE(mesh(1).is_valid());
+    REQUIRE(model::redo(state));
+    CHECK(choose("", "//$FOCUSED/none/##row"));
+    CHECK_FALSE(mesh(0).is_valid());
+    CHECK_FALSE(mesh(1).is_valid());
+    REQUIRE(model::undo(state));
+    CHECK(editor.run(
+        "reset",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->ItemClick(details("Geometry/" ICON_LC_UNDO_2 "##reset").c_str());
+            context->Yield(2);
+        }));
+    CHECK_FALSE(mesh(0).is_valid());
+    CHECK_FALSE(mesh(1).is_valid());
+    CHECK(state.problem.empty());
+
+    // Of an instance only the prefab can change it.
+    REQUIRE(model::undo(state));
+    REQUIRE(model::save_as_prefab(state, actors[0]).has_value());
+    state.selection = model::select_actor(actors[0]);
+    CHECK(editor.run(
+        "instance",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            CHECK((context->ItemInfo(details("##geometry").c_str()).ItemFlags & ImGuiItemFlags_Disabled) != 0);
+            CHECK_FALSE(context->ItemExists(details("Geometry/" ICON_LC_UNDO_2 "##reset").c_str()));
+        }));
+}
+
+TEST_CASE("assets panel: imports show how far they are")
+{
+    ImportingEditor importing;
+    Editor &editor{importing.editor};
+    editor.state.import.progress = {
+        {.id = 1, .name = "a.fbx", .fraction = 0.25f},
+        {.id = 2, .name = "b.png"},
+        {.id = 3, .name = "c.png", .state = model::ProgressState::done},
+        {.id = 4, .name = "d.png", .state = model::ProgressState::failed, .problem = "It is bad."}};
+    CHECK(editor.run(
+        "draw",
+        [](ImGuiTestContext *const context)
+        {
+            context->Yield(3);
+            context->WindowFocus("//###Assets");
+            context->Yield(2);
+        }));
+    CHECK(window("Assets")->DockTabIsVisible);
+    CHECK(editor.state.import.progress.size() == 4);
 }
 
 TEST_SUITE_END();

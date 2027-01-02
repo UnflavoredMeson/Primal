@@ -35,6 +35,9 @@ auto wrapped_text(Color text_color, std::string_view text) -> void;
 // A PNG file's picture as wide as the panel's rest, but not larger than it is. Nothing for a file that can't be read.
 auto picture(const std::filesystem::path &png) -> void;
 auto separator() -> void;
+// Over the rest of the line, or `width` letters of the font's size, with a text on it. No fraction: it is busy, for how
+// long isn't known.
+auto progress_bar(std::optional<f32> fraction, const std::string &text, f32 width = 0.f) -> void;
 // The next widget goes to the right of the last one.
 auto same_line() -> void;
 // Seconds since the last frame.
@@ -75,7 +78,10 @@ auto end_mixed() -> void;
 // the font's size: 0 takes the rest of the line, a negative one leaves that much of it.
 auto live_text_field(const char *label, std::string &value, const char *hint, f32 width) -> bool;
 // A button that opens a list of whatever is drawn until end_dropdown(), which is called only when it returns true.
-[[nodiscard]] auto begin_dropdown(const char *label, const char *title, f32 width) -> bool;
+// A click on a list_row() closes it.
+// `width` in letters of the font's size; 0 in a property grid, where it fills the column. `was_opened` is set in the
+// first frame of the list.
+[[nodiscard]] auto begin_dropdown(const char *label, const char *title, f32 width, bool *was_opened = nullptr) -> bool;
 auto end_dropdown() -> void;
 [[nodiscard]] auto combo(const char *label, std::span<const std::string> items, u32 &selected) -> EditResult;
 
@@ -89,11 +95,13 @@ struct ListRow
     std::filesystem::path picture{}; // a PNG file
     bool is_selected{false};
     bool is_dimmed{false};
+    bool has_problem{false}; // `detail` says which
 };
 struct RowResult
 {
     bool is_clicked{false};
     bool is_double_clicked{false};
+    bool is_ctrl_down{false};
 };
 [[nodiscard]] auto list_row(const ListRow &row) -> RowResult;
 

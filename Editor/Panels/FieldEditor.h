@@ -19,6 +19,8 @@ struct FieldSource
     model::FieldOwner owner{};
     std::vector<model::Field> stored;   // the values that were set
     std::vector<model::Field> defaults; // what the others are
+    std::vector<model::AssetField> assets;
+    bool is_from_prefab{false}; // its assets aren't marked as set
 };
 
 // The fields of one object, or of several of the same class: an edit goes to all of them, and a value that differs is

@@ -123,6 +123,13 @@ struct FieldChange
 [[nodiscard]] auto reset_fields(EditorState &state, std::span<const FieldOwner> owners, std::string_view name)
     -> edit_result;
 
+// Which asset the content id of the components is, see asset_kind_of(). None with an invalid GUID.
+[[nodiscard]] auto set_assets(
+    EditorState &state,
+    std::span<const FieldOwner> owners,
+    std::string_view name,
+    const Guid &asset) -> edit_result;
+
 // Whether the actor's class makes the part, or the part's class the component.
 [[nodiscard]] auto is_made_by_class(const Actor &actor, const Part &part) -> bool;
 [[nodiscard]] auto is_made_by_class(const Part &part, std::string_view component) -> bool;

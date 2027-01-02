@@ -309,24 +309,12 @@ class SceneBuilder
     Scene _scene{};
 };
 
-auto utf8_path(const std::filesystem::path &path) -> std::string
-{
-    const std::u8string value{path.u8string()};
-    std::string result;
-    result.reserve(value.size());
-    for (const char8_t character : value)
-    {
-        result.push_back(static_cast<char>(character));
-    }
-    return result;
-}
-
 }
 
 auto load_fbx(const std::filesystem::path &file, const GeometryImportSettings &settings, Progression *const progress)
     -> std::expected<Scene, FbxImportError>
 {
-    const std::string file_name{utf8_path(file)};
+    const std::string file_name{path_utf8(file)};
     ufbx_load_opts options{};
     options.generate_missing_normals = true;
     options.ignore_animation = !settings.import_animations;

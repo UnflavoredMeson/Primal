@@ -65,6 +65,10 @@ auto dock_default_layout(const u32 dock_space_id, const DefaultLayout &layout) -
     const ImGuiID bottom{ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, bottom_share, nullptr, &center)};
     ImGui::DockBuilderDockWindow(window_name({}, layout.center).c_str(), center);
     ImGui::DockBuilderDockWindow(window_name({}, layout.bottom).c_str(), bottom);
+    ImGui::DockBuilderDockWindow(window_name({}, layout.bottom_behind).c_str(), bottom);
+    // How ImGui makes the id of a window's tab.
+    ImGui::DockBuilderGetNode(bottom)->SelectedTabId =
+        ImHashStr("#TAB", 0, ImHashStr(window_name({}, layout.bottom).c_str()));
     ImGui::DockBuilderDockWindow(window_name({}, layout.right_top).c_str(), right_top);
     ImGui::DockBuilderDockWindow(window_name({}, layout.right_bottom).c_str(), right_bottom);
     ImGui::DockBuilderFinish(dock_space_id);

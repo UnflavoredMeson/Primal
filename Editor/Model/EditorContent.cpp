@@ -3,8 +3,6 @@
 #include "EditorContent.h"
 
 #include "Core/Log.h"
-#include "EnginePacking.h"
-#include "PrimitiveMesh.h"
 
 #include <algorithm>
 #include <fstream>
@@ -40,22 +38,6 @@ auto read_file(const std::filesystem::path &file) -> ShaderPackFile
     return result;
 }
 
-auto make_cube() -> id::id_type
-{
-    // The size is the distance from the center to a face.
-    auto scene{tools::create_primitive_mesh(
-        {.type = tools::PrimitiveMeshType::cube, .size = {.x = 0.5f, .y = 0.5f, .z = 0.5f}})};
-    if (!scene)
-    {
-        return id::invalid_id;
-    }
-    // A smoothing angle of 0 gives flat faces.
-    constexpr tools::GeometryImportSettings settings{.calculate_normals = 1, .calculate_tangents = 1};
-    tools::process_scene(*scene, settings, nullptr);
-    const std::vector<u8> packed{tools::pack_geometry_for_engine(scene->lod_groups[0])};
-    return content::create_resource(packed.data(), content::AssetType::mesh);
-}
-
 }
 
 EditorContent::~EditorContent()
@@ -83,11 +65,10 @@ auto EditorContent::load(const std::filesystem::path &shader_pack, const graphic
     material.surface = {.base_color = {150, 150, 150, 255}, .roughness = 200};
     material.shader_ids[graphics::ShaderType::vertex] = shader("EditorDefaultVS");
     material.shader_ids[graphics::ShaderType::pixel] = shader("EditorDefaultPS");
-    _placeholder.material = content::create_resource(&material, content::AssetType::material);
-    _placeholder.geometry = make_cube();
-    if (!id::is_valid(_placeholder.material) || !id::is_valid(_placeholder.geometry))
+    _default_material = content::create_resource(&material, content::AssetType::material);
+    if (!id::is_valid(_default_material))
     {
-        log::error(log::Category::editor, "The editor's placeholder mesh can't be made.");
+        log::error(log::Category::editor, "The editor's material can't be made.");
         return std::unexpected{EditorContentError::refused};
     }
     return {};
@@ -95,14 +76,9 @@ auto EditorContent::load(const std::filesystem::path &shader_pack, const graphic
 
 auto EditorContent::unload() -> void
 {
-    const PlaceholderMesh old{std::exchange(_placeholder, {})};
-    if (id::is_valid(old.geometry))
+    if (const id::id_type material{std::exchange(_default_material, id::invalid_id)}; id::is_valid(material))
     {
-        content::destroy_resource(old.geometry, content::AssetType::mesh);
-    }
-    if (id::is_valid(old.material))
-    {
-        content::destroy_resource(old.material, content::AssetType::material);
+        content::destroy_resource(material, content::AssetType::material);
     }
     for (const content::ShaderPackGroup &group : std::exchange(_shaders, {}))
     {

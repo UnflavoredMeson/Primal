@@ -27,6 +27,7 @@ struct ImportError
         format_mismatch,
         file_not_found,
         need_six_images,
+        no_device, // for prefiltering
     };
 };
 

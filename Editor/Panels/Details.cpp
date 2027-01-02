@@ -238,10 +238,12 @@ auto draw_component(
     {
         ui::begin_disabled(is_read_only);
         // Nothing of the prefab's is marked as set on this actor.
-        const FieldSource source{make_source(
+        FieldSource source{make_source(
             {.object = part.guid, .behavior = {}, .component = type},
             is_read_only ? std::vector<model::Field>{} : stored,
             is_read_only ? with_fields(defaults, stored) : defaults)};
+        source.assets = found != part.components.end() ? found->assets : std::vector<model::AssetField>{};
+        source.is_from_prefab = is_read_only;
         draw_fields(state, type, std::span{&source, 1}, grid_id(part.guid, type));
         ui::end_disabled();
         ui::end_section();
@@ -526,7 +528,9 @@ auto draw_shared_component(
             {.object = root.guid, .behavior = {}, .component = type},
             found != root.components.end() ? found->fields : std::vector<model::Field>{},
             made != nullptr ? *made : std::vector<model::Field>{})};
-        if (actor.prefab.is_valid())
+        source.assets = found != root.components.end() ? found->assets : std::vector<model::AssetField>{};
+        source.is_from_prefab = actor.prefab.is_valid();
+        if (source.is_from_prefab)
         {
             source.defaults = with_fields(std::move(source.defaults), std::exchange(source.stored, {}));
         }

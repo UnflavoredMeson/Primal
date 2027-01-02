@@ -15,12 +15,12 @@ auto lower(const char c) -> char
     return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
 }
 
+}
+
 auto contains_ignoring_case(const std::string_view text, const std::string_view part) -> bool
 {
     return part.empty() ||
            !std::ranges::search(text, part, [](const char a, const char b) { return lower(a) == lower(b); }).empty();
-}
-
 }
 
 auto LogView::update() -> u32

@@ -54,8 +54,12 @@ auto select_picked(EditorState &state, const Guid &part, const ViewPick &pick) -
 
 }
 
-auto marker_at(const Scene &scene, const EditorCamera &camera, const math::v2 position, const math::v2 size)
-    -> std::optional<Guid>
+auto marker_at(
+    const Scene &scene,
+    const EditorCamera &camera,
+    const shown_meshes &meshes,
+    const math::v2 position,
+    const math::v2 size) -> std::optional<Guid>
 {
     if (size.x <= 0.f || size.y <= 0.f)
     {
@@ -65,7 +69,7 @@ auto marker_at(const Scene &scene, const EditorCamera &camera, const math::v2 po
     std::optional<Guid> nearest;
     f32 nearest_distance{marker_reach};
     // As without a selection: how far a selected light reaches is no place to click it.
-    for (const MarkerLine &line : scene_markers(scene, {}, camera))
+    for (const MarkerLine &line : scene_markers(scene, {}, camera, meshes))
     {
         const auto pixels{project_line(view_projection, line.a, line.b, size)};
         if (!pixels)
@@ -90,7 +94,7 @@ auto click_view(EditorState &state, const ViewPick &pick) -> void
     }
     const ViewState &view{state.viewport.views.at(pick.view)};
     const math::v2 size{.x = static_cast<f32>(view.wanted_size.x), .y = static_cast<f32>(view.wanted_size.y)};
-    if (const std::optional<Guid> marker{marker_at(*scene, view.camera, pick.position, size)})
+    if (const std::optional<Guid> marker{marker_at(*scene, view.camera, state.meshes, pick.position, size)})
     {
         select_picked(state, *marker, pick);
         return;

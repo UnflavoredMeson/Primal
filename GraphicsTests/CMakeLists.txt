@@ -27,7 +27,10 @@ add_executable(GraphicsTests
 # engine shaders when they changed. EngineShaders: the engine's shaders and the TestShader pack.
 target_link_libraries(GraphicsTests PRIVATE Engine EditorCore EditorUI ShaderCompiler primal::doctest)
 target_include_directories(GraphicsTests PRIVATE "${PROJECT_SOURCE_DIR}/UnitTests")
-target_compile_definitions(GraphicsTests PRIVATE VK_NO_PROTOTYPES)
+target_compile_definitions(GraphicsTests PRIVATE
+    VK_NO_PROTOTYPES
+    PRIMAL_TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/UnitTests/Data"
+)
 add_dependencies(GraphicsTests EngineShaders)
 set_target_properties(GraphicsTests PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/x64/$<CONFIG>"

@@ -131,6 +131,10 @@
      <ClCompile Include="FrameTests.cpp" />
      <ClCompile Include="JobTests.cpp" />
      <ClCompile Include="IdTests.cpp" />
+     <ClCompile Include="AssetImportTests.cpp" />
+     <ClCompile Include="EditorAssetTests.cpp" />
+     <ClCompile Include="EditorImportTests.cpp" />
+     <ClCompile Include="EditorMeshTests.cpp" />
      <ClCompile Include="EditorCopyTests.cpp" />
      <ClCompile Include="EditorEditTests.cpp" />
      <ClCompile Include="EditorPrefabTests.cpp" />

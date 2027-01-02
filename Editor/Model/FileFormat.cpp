@@ -39,6 +39,32 @@ auto to_message(const FileError error) -> std::string_view
         case FileError::bad_data: return "The file's data is broken. The log says where.";
         case FileError::outside_project: return "The file is outside the project's folder.";
         case FileError::cannot_write: return "The project can't be saved. The log says why.";
+        case FileError::outdated_asset: return "The engine's format changed. Import the asset again.";
+    }
+    return {};
+}
+
+auto check_format(const json_value &json, const std::string_view source, const FileFormat &format)
+    -> std::expected<void, FileError>
+{
+    const auto fail{[&](const FileError error, const std::string_view reason)
+                    {
+                        log::warning(log::Category::editor, "{} can't be opened: {}.", source, reason);
+                        return std::unexpected{error};
+                    }};
+    const auto name{json.is_object() ? json.find("format") : json.end()};
+    if (name == json.end() || !name->is_string() || name->get_ref<const std::string &>() != format.name)
+    {
+        return fail(FileError::wrong_format, std::format("its format isn't {}", format.name));
+    }
+    const auto file_version{json.find("version")};
+    if (file_version == json.end() || !file_version->is_number_integer() || *file_version < 1)
+    {
+        return fail(FileError::wrong_format, "it has no format version");
+    }
+    if (*file_version > format.version)
+    {
+        return fail(FileError::newer_version, "its format is newer than this editor");
     }
     return {};
 }

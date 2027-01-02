@@ -134,6 +134,13 @@ auto separator() -> void
     ImGui::Separator();
 }
 
+auto progress_bar(const std::optional<f32> fraction, const std::string &text, const f32 width) -> void
+{
+    // ImGui moves the bar back and forth for a negative one.
+    const f32 value{fraction ? *fraction : -static_cast<f32>(ImGui::GetTime())};
+    ImGui::ProgressBar(value, {width > 0.f ? width * ImGui::GetFontSize() : -FLT_MIN, 0.f}, text.c_str());
+}
+
 auto same_line() -> void
 {
     ImGui::SameLine();
@@ -295,10 +302,36 @@ auto live_text_field(const char *const label, std::string &value, const char *co
         label, hint, value.data(), value.capacity() + 1, ImGuiInputTextFlags_CallbackResize, &resize_callback, &value);
 }
 
-auto begin_dropdown(const char *const label, const char *const title, const f32 width) -> bool
+namespace
 {
-    ImGui::SetNextItemWidth(width * ImGui::GetFontSize());
-    return ImGui::BeginCombo(label, title, ImGuiComboFlags_HeightLarge);
+
+// ImGui doesn't tell the test engine a combo's label, and tests look for it.
+auto tell_combo_label(
+    [[maybe_unused]] const ImGuiID id,
+    [[maybe_unused]] const char *const label,
+    [[maybe_unused]] const bool is_open) -> void
+{
+    // NOLINTNEXTLINE(misc-const-correctness): the test engine's hook takes the context as non-const
+    [[maybe_unused]] ImGuiContext &g{*ImGui::GetCurrentContext()};
+    IMGUI_TEST_ENGINE_ITEM_INFO(id, label, ImGuiItemStatusFlags_Openable | (is_open ? ImGuiItemStatusFlags_Opened : 0));
+}
+
+}
+
+auto begin_dropdown(const char *const label, const char *const title, const f32 width, bool *const was_opened) -> bool
+{
+    if (width != 0.f)
+    {
+        ImGui::SetNextItemWidth(width * ImGui::GetFontSize());
+    }
+    const ImGuiID id{ImGui::GetID(label)};
+    const bool is_open{ImGui::BeginCombo(label, is_mixed() ? "-" : title, ImGuiComboFlags_HeightLarge)};
+    tell_combo_label(id, label, is_open);
+    if (is_open && was_opened != nullptr && ImGui::IsWindowAppearing())
+    {
+        *was_opened = true;
+    }
+    return is_open;
 }
 
 auto end_dropdown() -> void
@@ -311,12 +344,9 @@ auto combo(const char *const label, const std::span<const std::string> items, u3
     const bool has_value{selected < items.size() && !is_mixed()};
     const char *const preview{has_value ? items[selected].c_str() : is_mixed() ? "-" : ""};
     bool changed{false};
-    [[maybe_unused]] const ImGuiID id{ImGui::GetID(label)};
+    const ImGuiID id{ImGui::GetID(label)};
     const bool is_open{ImGui::BeginCombo(label, preview)};
-    // ImGui doesn't tell the test engine a combo's label, and tests look for it.
-    // NOLINTNEXTLINE(misc-const-correctness): the test engine's hook takes the context as non-const
-    [[maybe_unused]] ImGuiContext &g{*ImGui::GetCurrentContext()};
-    IMGUI_TEST_ENGINE_ITEM_INFO(id, label, ImGuiItemStatusFlags_Openable | (is_open ? ImGuiItemStatusFlags_Opened : 0));
+    tell_combo_label(id, label, is_open);
     if (is_open)
     {
         for (u32 i{0}; i < items.size(); ++i)
@@ -354,7 +384,8 @@ auto list_row(const ListRow &row) -> RowResult
     ImGui::PopID();
     const RowResult result{
         .is_clicked = is_clicked,
-        .is_double_clicked = is_clicked && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)};
+        .is_double_clicked = is_clicked && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left),
+        .is_ctrl_down = ImGui::GetIO().KeyCtrl};
 
     ImDrawList &draw_list{*ImGui::GetWindowDrawList()};
     f32 x{min.x + style.FramePadding.x};
@@ -378,7 +409,7 @@ auto list_row(const ListRow &row) -> RowResult
     draw_list.AddText({x, title_y}, title_color, row.title.c_str());
     draw_list.PopClipRect();
     draw_list.PushClipRect(min, {right, min.y + height}, true);
-    draw_list.AddText({x, top + line}, color(Color::disabled), row.detail.c_str());
+    draw_list.AddText({x, top + line}, color(row.has_problem ? Color::warning : Color::disabled), row.detail.c_str());
     draw_list.PopClipRect();
     return result;
 }

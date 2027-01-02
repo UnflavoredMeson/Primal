@@ -8,7 +8,7 @@
 namespace primal::editor::model
 {
 
-// Why a project, scene or prefab file can't be read or written. The log has the details.
+// Why a project, scene, prefab or asset file can't be read or written. The log has the details.
 enum class FileError : u8
 {
     missing_file,
@@ -19,6 +19,7 @@ enum class FileError : u8
     bad_data,      // the right kind of file, with something in it that can't be
     outside_project,
     cannot_write,
+    outdated_asset, // its data is in a format of another engine version
 };
 // The message for the user.
 [[nodiscard]] auto to_message(FileError error) -> std::string_view;

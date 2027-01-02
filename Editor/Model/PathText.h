@@ -10,6 +10,8 @@ namespace primal::editor::model
 {
 
 [[nodiscard]] auto to_utf8(const std::filesystem::path &path) -> std::string;
+// The same with '/' on every system, for files that move between them.
+[[nodiscard]] auto to_portable_text(const std::filesystem::path &path) -> std::string;
 [[nodiscard]] auto path_from_utf8(std::string_view text) -> std::filesystem::path;
 
 }

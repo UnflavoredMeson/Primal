@@ -68,7 +68,6 @@
     <ClCompile>
       <SDLCheck>true</SDLCheck>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
       <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)UI\;$(PrimalImGuiDir);$(PrimalIconsLucideDir);$(PrimalJsonDir);$(SolutionDir)ContentTools\;$(SolutionDir)Engine\;$(SolutionDir)Engine\Common\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <!-- ImGui's user configuration, for ImGui's sources and every file that includes imgui.h. -->
       <PreprocessorDefinitions>IMGUI_USER_CONFIG="ImGuiConfig.h";_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
@@ -102,6 +101,13 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="Model\AssetFile.h" />
+    <ClInclude Include="Model\AssetLibrary.h" />
+    <ClInclude Include="Model\BackgroundJob.h" />
+    <ClInclude Include="Model\Import.h" />
+    <ClInclude Include="Model\ImportJobs.h" />
+    <ClInclude Include="Model\ImportSettings.h" />
+    <ClInclude Include="Model\ProjectAssets.h" />
     <ClInclude Include="Model\ClassFields.h" />
     <ClInclude Include="Model\ClassProbe.h" />
     <ClInclude Include="Model\EditorCamera.h" />
@@ -125,6 +131,7 @@
     <ClInclude Include="Model\PrefabInstances.h" />
     <ClInclude Include="Model\NewProject.h" />
     <ClInclude Include="Model\PathText.h" />
+    <ClInclude Include="Model\PendingFile.h" />
     <ClInclude Include="Model\Project.h" />
     <ClInclude Include="Model\ProjectActions.h" />
     <ClInclude Include="Model\RecentProjects.h" />
@@ -135,6 +142,8 @@
     <ClInclude Include="Model\GizmoDrag.h" />
     <ClInclude Include="Model\PartComponents.h" />
     <ClInclude Include="Model\SceneMarkers.h" />
+    <ClInclude Include="Model\SceneMeshes.h" />
+    <ClInclude Include="Model\ShownMesh.h" />
     <ClInclude Include="Model\SharedValues.h" />
     <ClInclude Include="Model\ActorCopies.h" />
     <ClInclude Include="Model\SceneView.h" />
@@ -143,6 +152,8 @@
     <ClInclude Include="Model\ViewportPicking.h" />
     <ClInclude Include="Model\WorldTransforms.h" />
     <ClInclude Include="Panels\Details.h" />
+    <ClInclude Include="Panels\ImportWindow.h" />
+    <ClInclude Include="Panels\AssetsPanel.h" />
     <ClInclude Include="Panels\EditorUi.h" />
     <ClInclude Include="Panels\LogPanel.h" />
     <ClInclude Include="Panels\FieldEditor.h" />
@@ -152,6 +163,14 @@
     <ClInclude Include="Panels\Viewport.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Model\AssetFile.cpp" />
+    <ClCompile Include="Model\AssetLibrary.cpp" />
+    <ClCompile Include="Model\BackgroundJob.cpp" />
+    <ClCompile Include="Model\Import.cpp" />
+    <ClCompile Include="Model\ImportJobs.cpp" />
+    <ClCompile Include="Model\ImportRows.cpp" />
+    <ClCompile Include="Model\ImportSettings.cpp" />
+    <ClCompile Include="Model\ProjectAssets.cpp" />
     <ClCompile Include="Model\ClassFields.cpp" />
     <ClCompile Include="Model\ClassProbe.cpp" />
     <ClCompile Include="Model\EditorCamera.cpp" />
@@ -172,6 +191,7 @@
     <ClCompile Include="Model\PrefabInstances.cpp" />
     <ClCompile Include="Model\NewProject.cpp" />
     <ClCompile Include="Model\PathText.cpp" />
+    <ClCompile Include="Model\PendingFile.cpp" />
     <ClCompile Include="Model\Project.cpp" />
     <ClCompile Include="Model\ProjectActions.cpp" />
     <ClCompile Include="Model\RecentProjects.cpp" />
@@ -182,6 +202,7 @@
     <ClCompile Include="Model\GizmoDrag.cpp" />
     <ClCompile Include="Model\PartComponents.cpp" />
     <ClCompile Include="Model\SceneMarkers.cpp" />
+    <ClCompile Include="Model\SceneMeshes.cpp" />
     <ClCompile Include="Model\SharedValues.cpp" />
     <ClCompile Include="Model\ActorCopies.cpp" />
     <ClCompile Include="Model\SceneView.cpp" />
@@ -190,6 +211,8 @@
     <ClCompile Include="Model\ViewportPicking.cpp" />
     <ClCompile Include="Model\WorldTransforms.cpp" />
     <ClCompile Include="Panels\Details.cpp" />
+    <ClCompile Include="Panels\ImportWindow.cpp" />
+    <ClCompile Include="Panels\AssetsPanel.cpp" />
     <ClCompile Include="Panels\EditorUi.cpp" />
     <ClCompile Include="Panels\LogPanel.cpp" />
     <ClCompile Include="Panels\FieldEditor.cpp" />
@@ -201,6 +224,15 @@
   <ItemGroup>
     <ProjectTemplateFile Include="ProjectTemplates\**\*" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Engine\Engine.vcxproj">
+      <Project>{fca0e998-f996-4f06-b797-b2aa744845d9}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
+  <!-- Model\BackgroundJob.cpp imports primal.jobs. -->
+  <Import Project="$(MSBuildProjectDirectory)\..\Engine\Modules.props" />
   <!-- The engine's generated reflection headers. -->
   <Import Project="$(SolutionDir)Engine\Reflection.targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

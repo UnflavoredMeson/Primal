@@ -4,19 +4,13 @@
 #include "Common/Id.h"
 #include "EngineAPI/GameEntity.h"
 #include "Scene.h"
+#include "ShownMesh.h"
 
 #include <optional>
 #include <vector>
 
 namespace primal::editor::model
 {
-
-// What a mesh part without a mesh is drawn with. The scene doesn't know it.
-struct PlaceholderMesh
-{
-    id::id_type geometry{id::invalid_id};
-    id::id_type material{id::invalid_id};
-};
 
 // The engine's side of the scene that the editor shows: an entity for each part, with its transform, mesh and lights.
 // They follow the scene's data. No actor is made and no game code runs.
@@ -31,8 +25,9 @@ class SceneView
     auto operator=(SceneView &&) -> SceneView & = delete;
 
     // Brings the entities in line with the scene; null: nothing is shown. Call it between frames, before the transforms
-    // are updated. A scene that didn't change costs a comparison.
-    auto update(const Scene *scene, const PlaceholderMesh &placeholder) -> void;
+    // are updated. A scene that didn't change costs a comparison. Every submesh gets `material`; a part whose mesh
+    // isn't among `meshes` has nothing to draw.
+    auto update(const Scene *scene, const shown_meshes &meshes, id::id_type material) -> void;
     // Removes the entities.
     auto clear() -> void;
 
@@ -58,11 +53,12 @@ class SceneView
     };
 
     [[nodiscard]] static auto nodes_of(const Scene &scene) -> std::vector<Node>;
-    auto make_entities(const Scene &scene, const PlaceholderMesh &placeholder) -> void;
-    auto change_entities(const Scene &scene, const PlaceholderMesh &placeholder) const -> void;
+    auto make_entities(const Scene &scene) -> void;
+    auto change_entities(const Scene &scene, bool are_meshes_new) const -> void;
 
     Scene _shown;
-    PlaceholderMesh _placeholder{};
+    shown_meshes _meshes;
+    id::id_type _material{id::invalid_id};
     std::vector<Node> _nodes; // the parts of all actors, in the scene's order
     std::vector<game_entity::Entity> _entities;
 };

@@ -404,7 +404,8 @@ auto viewport_lines(const model::EditorState &state, const model::EditorCamera &
     }
     if (const model::Scene *const scene{model::active_scene(state)})
     {
-        for (const auto &[part, a, b, is_selected] : model::scene_markers(*scene, state.selection, camera))
+        for (const auto &[part, a, b, is_selected] :
+             model::scene_markers(*scene, state.selection, camera, state.meshes))
         {
             add(a, b, is_selected ? ui::Color::accent : ui::Color::text);
         }

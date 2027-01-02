@@ -53,6 +53,9 @@
     <ClInclude Include="TestSession.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="TestMeshes.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="TestContent.h">
       <Filter>Header Files</Filter>
     </ClInclude>

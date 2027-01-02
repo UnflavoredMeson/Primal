@@ -54,7 +54,8 @@ auto set_components(
     const Actor &actor,
     const Part &part,
     const u32 components,
-    const PlaceholderMesh &placeholder) -> void
+    const shown_meshes &meshes,
+    const id::id_type material) -> void
 {
     const ecs::entity_id id{entity.get_id()};
     for_each_component(
@@ -67,10 +68,12 @@ auto set_components(
             }
             if constexpr (std::is_same_v<T, render::MeshRenderer>)
             {
-                value->geometry = placeholder.geometry;
-                value->materials.front() = placeholder.material;
-                value->material_count = 1;
-                value->visible = value->visible && id::is_valid(placeholder.geometry);
+                if (const auto mesh{meshes.find(mesh_of(part))}; mesh != meshes.end() && id::is_valid(material))
+                {
+                    value->geometry = mesh->second.geometry;
+                    value->material_count = std::min(mesh->second.submesh_count, render::max_mesh_materials);
+                    std::ranges::fill_n(value->materials.begin(), value->material_count, material);
+                }
             }
             if (T *const old{game_entity::world().write<T>(id)})
             {
@@ -153,7 +156,7 @@ auto SceneView::nodes_of(const Scene &scene) -> std::vector<Node>
     return nodes;
 }
 
-auto SceneView::make_entities(const Scene &scene, const PlaceholderMesh &placeholder) -> void
+auto SceneView::make_entities(const Scene &scene) -> void
 {
     for_each_part(
         scene,
@@ -162,7 +165,7 @@ auto SceneView::make_entities(const Scene &scene, const PlaceholderMesh &placeho
             transform::InitInfo info{};
             const game_entity::Entity entity{game_entity::create({.transform = &info})};
             set_transform(entity, part.transform);
-            set_components(entity, actor, part, _nodes[_entities.size()].components, placeholder);
+            set_components(entity, actor, part, _nodes[_entities.size()].components, _meshes, _material);
             _entities.push_back(entity);
         });
     // Once all are there: a parent can come after its children.
@@ -175,10 +178,8 @@ auto SceneView::make_entities(const Scene &scene, const PlaceholderMesh &placeho
     }
 }
 
-auto SceneView::change_entities(const Scene &scene, const PlaceholderMesh &placeholder) const -> void
+auto SceneView::change_entities(const Scene &scene, const bool are_meshes_new) const -> void
 {
-    const bool is_placeholder_new{
-        placeholder.geometry != _placeholder.geometry || placeholder.material != _placeholder.material};
     std::vector<const Part *> shown;
     for_each_part(_shown, [&](const Actor &, const Part &part) { shown.push_back(&part); });
     size_t i{0};
@@ -191,38 +192,39 @@ auto SceneView::change_entities(const Scene &scene, const PlaceholderMesh &place
             {
                 set_transform(_entities[i], part.transform);
             }
-            if (is_placeholder_new || old.components != part.components)
+            if (are_meshes_new || old.components != part.components)
             {
-                set_components(_entities[i], actor, part, _nodes[i].components, placeholder);
+                set_components(_entities[i], actor, part, _nodes[i].components, _meshes, _material);
             }
             ++i;
         });
 }
 
-auto SceneView::update(const Scene *const scene, const PlaceholderMesh &placeholder) -> void
+auto SceneView::update(const Scene *const scene, const shown_meshes &meshes, const id::id_type material) -> void
 {
     if (scene == nullptr)
     {
         clear();
         return;
     }
-    if (*scene == _shown && placeholder.geometry == _placeholder.geometry &&
-        placeholder.material == _placeholder.material)
+    const bool are_meshes_new{meshes != _meshes || material != _material};
+    if (*scene == _shown && !are_meshes_new)
     {
         return;
     }
+    _meshes = meshes;
+    _material = material;
     if (std::vector<Node> nodes{nodes_of(*scene)}; nodes == _nodes)
     {
-        change_entities(*scene, placeholder);
+        change_entities(*scene, are_meshes_new);
     }
     else
     {
         clear();
         _nodes = std::move(nodes);
-        make_entities(*scene, placeholder);
+        make_entities(*scene);
     }
     _shown = *scene;
-    _placeholder = placeholder;
 }
 
 }
